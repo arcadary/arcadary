@@ -12,6 +12,8 @@ public partial class LibraryScreen : Control
     private readonly Color _surface = new("#e7e7e7");
     private readonly Color _outline = new("#858585");
     private FontVariation _bold = null!;
+    private NesPlayback _playback = null!;
+    private Label _playError = null!;
     private NesCore _core = null!;
     private LanGameImportSession? _session;
     private VBoxContainer _library = null!;
@@ -47,12 +49,30 @@ public partial class LibraryScreen : Control
         BuildLibrary();
         BuildAddGames();
         _add.Hide();
+        _playback = new NesPlayback();
+        _playback.Hide();
+        AddChild(_playback);
+        _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _playback.Closed += ReturnFromGame;
         RefreshLibrary();
         FocusLibrary();
     }
 
     public override void _Input(InputEvent input)
     {
+        if (_playback.Visible)
+        {
+            if (IsShortcut(input, JoyButton.Invalid, Key.Escape) ||
+                input is InputEventJoypadButton { Pressed: true } joy &&
+                Input.IsJoyButtonPressed(joy.Device, JoyButton.Back) &&
+                Input.IsJoyButtonPressed(joy.Device, JoyButton.Start))
+            {
+                GetViewport().SetInputAsHandled();
+                _playback.Close();
+            }
+            return;
+        }
+
         // Godot's built-in accept action is not used for gamepad A on this screen.
         if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } &&
             GetViewport().GuiGetFocusOwner() is Button { Disabled: false } focused)
@@ -92,10 +112,10 @@ public partial class LibraryScreen : Control
 
         if (hasNewGames)
         {
-            bool wasEmpty = _empty.Visible;
+            string? focusedGame = GetViewport().GuiGetFocusOwner()?.Name;
             RefreshLibrary();
-            if (wasEmpty && _library.Visible)
-                FocusLibrary();
+            if (_library.Visible)
+                FocusLibrary(focusedGame);
         }
     }
 
@@ -135,7 +155,11 @@ public partial class LibraryScreen : Control
         _gridAdd = Action("Y   Add games", OpenAddGames, 16, 150, 36);
         top.AddChild(_gridAdd);
         all.AddChild(top);
+        _playError = Text(string.Empty, 16);
+        _playError.Hide();
+        all.AddChild(_playError);
         var scroll = Scroll();
+        scroll.FollowFocus = true;
         all.AddChild(scroll);
         _games = new GridContainer { Columns = 4, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _games.AddThemeConstantOverride("h_separation", 16);
@@ -146,7 +170,7 @@ public partial class LibraryScreen : Control
         _receiving = Text(string.Empty, 13, _quiet);
         _receiving.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         footer.AddChild(_receiving);
-        footer.AddChild(Text("Y   ADD GAMES     A   SELECT", 13, _quiet));
+        footer.AddChild(Text("Y   ADD GAMES     A   PLAY", 13, _quiet));
         _library.AddChild(Bar(footer, footer: true));
     }
 
@@ -284,21 +308,51 @@ public partial class LibraryScreen : Control
         Clear(_games);
         foreach (var game in library)
         {
-            var title = Text(game.Title, 19, bold: true);
-            title.CustomMinimumSize = new Vector2(0, 100);
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            title.VerticalAlignment = VerticalAlignment.Center;
-            title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            var tile = Box(title, 14, 10);
+            var tile = Action(game.Title, () => Play(game.FileSha1), 19, 190, 120);
+            tile.Name = $"Game_{game.FileSha1}";
+            tile.ClipText = true;
+            tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             tile.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            tile.CustomMinimumSize = new Vector2(190, 0);
             _games.AddChild(tile);
         }
     }
 
-    private void FocusLibrary()
+    private void Play(string fileSha1)
     {
-        (_owned.Visible ? _gridAdd : _emptyAdd).GrabFocus();
+        _playError.Hide();
+        var directory = Path.GetDirectoryName(OS.GetExecutablePath())!;
+        var mesen = Path.Combine(directory, "mesen_libretro.so");
+        try
+        {
+            _playback.Open(_core.Start(mesen, fileSha1), fileSha1);
+            _library.Hide();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            UnauthorizedAccessException or InvalidOperationException or DllNotFoundException or
+            EntryPointNotFoundException or BadImageFormatException)
+        {
+            GD.PushWarning(error.ToString());
+            _playError.Text = "Could not start this game.";
+            _playError.Show();
+        }
+    }
+
+    private void ReturnFromGame(string fileSha1, string? error)
+    {
+        _library.Show();
+        _playError.Text = error ?? string.Empty;
+        _playError.Visible = error is not null;
+        FocusLibrary($"Game_{fileSha1}");
+    }
+
+    private void FocusLibrary(string? focusedGame = null)
+    {
+        if (focusedGame is not null && _games.GetNodeOrNull<Button>(focusedGame) is { } tile)
+            tile.GrabFocus();
+        else if (_games.GetChildCount() > 0)
+            _games.GetChild<Button>(0).GrabFocus();
+        else
+            _emptyAdd.GrabFocus();
     }
 
     private void ResetResults()
