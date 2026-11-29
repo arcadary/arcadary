@@ -91,7 +91,11 @@ public sealed class NesCoreTests : IDisposable
 
         await Assert.ThrowsAsync<HttpRequestException>(() => core.LookupAsync(fileSha1, cancellation));
         Assert.Same(updated, core.GetCachedGame(fileSha1));
-        Assert.Equal(9, transport.Requests);
+        await Assert.ThrowsAsync<InvalidDataException>(() => core.LookupAsync(fileSha1, cancellation));
+        Assert.Same(updated, core.GetCachedGame(fileSha1));
+        await Assert.ThrowsAsync<InvalidDataException>(() => core.LookupAsync(fileSha1, cancellation));
+        Assert.Same(updated, core.GetCachedGame(fileSha1));
+        Assert.Equal(13, transport.Requests);
 
         await core.SetCatalogConsentAsync(false, cancellation);
         Assert.Null(core.GetCachedGame(fileSha1));
@@ -232,7 +236,7 @@ public sealed class NesCoreTests : IDisposable
             {
                 return Task.FromResult(Requests switch
                 {
-                    7 => FoundFile(identity.FileSha1, "unverified"),
+                    7 or 10 or 12 => FoundFile(identity.FileSha1, "unverified"),
                     9 => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
                     _ => new HttpResponseMessage(HttpStatusCode.NotFound),
                 });
@@ -244,27 +248,39 @@ public sealed class NesCoreTests : IDisposable
             if (Requests == 3)
                 Assert.Empty(request.Headers.IfNoneMatch);
             else
-                Assert.Equal(new EntityTagHeaderValue("\"one\""), Assert.Single(request.Headers.IfNoneMatch));
+                Assert.Equal(new EntityTagHeaderValue(Requests >= 11 ? "\"two\"" : "\"one\""),
+                    Assert.Single(request.Headers.IfNoneMatch));
             if (Requests == 6)
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotModified));
 
-            bool updated = Requests == 8;
+            bool updated = Requests >= 8;
             string title = updated ? "Updated Platform Game" : "Platform Game";
+            const string unknown = """{"status":"unknown","reason":null,"core_version":null,"tested_at":null}""";
+            const string works = """{"status":"works","reason":null,"core_version":null,"tested_at":null}""";
+            string machine = Requests switch
+            {
+                11 => string.Empty,
+                13 => ""","steam_machine":null""",
+                _ => $$""","steam_machine":{{works}}""",
+            };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Headers = { ETag = new EntityTagHeaderValue(updated ? "\"two\"" : "\"one\"") },
                 Content = new StringContent($$$"""
                     {
                       "id":"game-1", "title":"{{{title}}}",
+                      "year":null, "developer":null, "genre":null, "players":null,
+                      "about":null, "impact":null, "significance":null, "cover_picture":null,
                       "releases":[
                         {
-                          "system":"nes", "region":"USA",
+                          "system":"nes", "region":"USA", "revision":null, "label":null, "year":null, "publisher":null,
                           "files":[{"sha1":"{{{identity.FileSha1}}}","status":"unverified"}],
-                          "verification":{"steam_machine":{"status":"works"}}
+                          "verification":{"emulator":{{{unknown}}},"steam_deck":{{{unknown}}}{{{machine}}}}
                         },
                         {
-                          "system":"nes", "region":"Japan",
-                          "files":[{"sha1":"{{{identity.CatalogSha1}}}","status":"verified"}]
+                          "system":"nes", "region":"Japan", "revision":null, "label":null, "year":null, "publisher":null,
+                          "files":[{"sha1":"{{{identity.CatalogSha1}}}","status":"verified"}],
+                          "verification":{"emulator":{{{unknown}}},"steam_deck":{{{unknown}}},"steam_machine":{{{unknown}}}}
                         }
                       ],
                       "pictures":[], "videos":[]

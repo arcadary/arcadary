@@ -7,7 +7,12 @@ namespace Arcadary.Core;
 
 internal sealed class NesCatalog : IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
 
     private readonly Uri _origin;
     private readonly HttpClient _http;
@@ -67,13 +72,16 @@ internal sealed class NesCatalog : IDisposable
         {
             response.EnsureSuccessStatusCode();
             details = await ReadAsync<NesGameDetails>(response, cancellationToken).ConfigureAwait(false);
+            // The serializer honors member nullability, but not the nullability of collection elements.
             if (details.Id != gameId || string.IsNullOrWhiteSpace(details.Title) ||
-                details.Releases is null || details.Pictures is null || details.Videos is null)
+                details.Releases.Any(release => release is null || release.Files.Any(file => file is null)) ||
+                details.Pictures.Any(picture => picture is null) ||
+                details.Videos.Any(video => video is null || video.Chapters.Any(chapter => chapter is null)))
                 throw new InvalidDataException("Unexpected catalog game document.");
         }
 
         var matchedRelease = details.Releases.FirstOrDefault(release =>
-            release?.System == "nes" && release.Files?.Any(candidate => candidate?.Sha1 == file.Sha1) is true);
+            release.System == "nes" && release.Files.Any(candidate => candidate.Sha1 == file.Sha1));
         var game = new NesCatalogGame(details, file.Status, isExact, matchedRelease);
         cancellationToken.ThrowIfCancellationRequested();
         _cache[identity.FileSha1] = new CachedGame(game, validator);
