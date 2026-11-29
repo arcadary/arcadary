@@ -1,0 +1,45 @@
+repository: arcadary/arcadary
+approvals: "on"
+shared-instructions: .agents/ub_agents.md
+stop-labels: [needs-human, needs-changes]
+
+runtime-args:
+  claude:
+    - --permission-mode
+    - default
+    - --permission-prompts
+    - none
+    - --tools
+    - Read,Glob,Grep,Bash
+    - --allowedTools
+    - "Bash(git diff *)"
+    - "Bash(git show *)"
+    - "Bash(gh pr view *)"
+    - "Bash(gh pr checks *)"
+    - "Bash(gh pr review *)"
+    - "Bash(gh api user --jq .login)"
+    - "Bash({report_command} report *)"
+
+agents:
+  reviewer:
+    runtime: "claude:claude-opus-5-5:xhigh"
+    kind: pr
+    trigger: needs-review
+    outcomes:
+      approved: {add: [ready-to-merge]}
+      changes-requested: {add: [needs-changes]}
+      needs-human: {add: [needs-human]}
+    instructions: .agents/reviewer.md
+    worktree: true
+    agent-timeout-minutes: 45
+
+  integrator:
+    runtime: "claude:claude-opus-5-5:high"
+    kind: pr
+    trigger: ready-to-merge
+    outcomes:
+      merged: {merge: squash}
+      maintainer-merge: {add: [needs-human]}
+    instructions: .agents/integrator.md
+    worktree: true
+    agent-timeout-minutes: 45

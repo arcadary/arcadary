@@ -22,3 +22,5 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
 
 Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
+
+See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
