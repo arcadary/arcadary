@@ -22,10 +22,10 @@ description = "Run the Godot client with isolated development data"
 run = "bash tools/run.sh"
 
 [tasks.package]
-description = "Build the Linux x86-64 upload preview"
+description = "Build the Linux x86-64 NES preview"
 run = "bash tools/package-linux.sh"
 
 [tasks.deploy]
-description = "Build and deploy the upload preview to [user@host] (default: deck@steammachine)"
+description = "Build and deploy the NES preview to [user@host] (default: deck@steammachine)"
 depends = ["package"]
 run = "bash tools/deploy.sh"

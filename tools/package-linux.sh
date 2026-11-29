@@ -8,6 +8,13 @@ if [[ ! -f $archive ]]; then
   exit 1
 fi
 
+mesen=${ARCADARY_LINUX_MESEN:-"$HOME/.cache/arcadary/cores/linux-x64/mesen_libretro.so"}
+mesen_sha256=552f8ab6ac1fd08bd555f589eb999be73a469c79ccfa929f884adb2cf3366b43
+if [[ ! -r $mesen ]] || ! printf '%s  %s\n' "$mesen_sha256" "$mesen" | shasum -a 256 -c --status; then
+  echo 'Missing or unexpected Linux x86-64 Mesen core. Set ARCADARY_LINUX_MESEN to the pinned local build.' >&2
+  exit 1
+fi
+
 godot=${GODOT_BIN:-$(command -v Godot || command -v godot)}
 mkdir -p "$root/build"
 stage=$(mktemp -d "$root/build/package.XXXXXXXX")
@@ -38,11 +45,16 @@ dotnet sln "$stage/client/Arcadary.Client.sln" add "$stage/client/Arcadary.Clien
 "$godot" --headless --path "$stage/client" --export-release Linux "$stage/output/Arcadary.x86_64"
 test -x "$stage/output/Arcadary.x86_64"
 test -s "$stage/output/Arcadary.pck"
-if ! find "$stage/output" -name Arcadary.Client.dll -size +0c | grep -q .; then
-  echo 'Godot export did not produce the managed client.' >&2
-  exit 1
-fi
+runtime="$stage/output/data_Arcadary.Client_linuxbsd_x86_64"
+for file in Arcadary.Client.dll Arcadary.Core.dll libhostfxr.so libhostpolicy.so libcoreclr.so; do
+  if [[ ! -s $runtime/$file ]]; then
+    printf 'Godot export is missing %s.\n' "$file" >&2
+    exit 1
+  fi
+done
 cp "$root/LICENSE" "$stage/output/LICENSE"
+install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
+printf '%s  mesen_libretro.so\n' "$mesen_sha256" > "$stage/output/mesen.sha256"
 
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash
