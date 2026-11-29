@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Arcadary.Core;
 
 public sealed record NesIdentity(string FileSha1, string CatalogSha1);
-public sealed record NesLibraryGame(string FileSha1, string Title);
+public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffset? LastPlayed = null);
 
 public sealed class NesCore : IDisposable
 {
@@ -82,7 +82,7 @@ public sealed class NesCore : IDisposable
         return Directory.EnumerateFiles(LibraryDirectory, "*.nes")
             .Select(path => (Path: path, Sha1: Path.GetFileNameWithoutExtension(path)))
             .Where(game => IsSha1(game.Sha1))
-            .Select(game => new NesLibraryGame(game.Sha1, ReadTitle(game.Path) ?? game.Sha1))
+            .Select(game => new NesLibraryGame(game.Sha1, ReadTitle(game.Path) ?? game.Sha1, LastPlayed(game.Sha1)))
             .OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(game => game.FileSha1, StringComparer.Ordinal)
             .ToArray();
@@ -93,6 +93,15 @@ public sealed class NesCore : IDisposable
         try { return File.ReadAllText(path + ".title"); }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
+    }
+
+    /// <summary>Record a successfully started game for the local Recently played shelf.</summary>
+    public void RecordPlay(string fileSha1) => AtomicFile.Write(PlayHistoryPath(fileSha1), []);
+
+    private DateTimeOffset? LastPlayed(string fileSha1)
+    {
+        var entry = new FileInfo(PlayHistoryPath(fileSha1));
+        return entry.Exists ? entry.LastWriteTimeUtc : null;
     }
 
     public NesSession Start(string mesenLibrary, string fileSha1)
@@ -176,6 +185,7 @@ public sealed class NesCore : IDisposable
     }
 
     private string SettingsPath => Path.Combine(_data, "settings.json");
+    private string PlayHistoryPath(string sha1) => Path.Combine(_data, "played", ValidateSha1(sha1));
     private string LibraryDirectory => Path.Combine(_data, "library");
     private string GamePath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".nes");
 

@@ -33,6 +33,30 @@ public sealed class NesCoreTests : IDisposable
     }
 
     [Fact]
+    public void OnlyRecordedGamesHavePlayHistoryAfterReopening()
+    {
+        using var core = new NesCore(_data);
+        byte[] image = Cartridge();
+        var played = core.Import(new MemoryStream(image), "Zelda.nes");
+        image[12] = 1;
+        var other = core.Import(new MemoryStream(image), "Alpha.nes");
+        Assert.All(core.ListGames(), game => Assert.Null(game.LastPlayed));
+
+        core.RecordPlay(played.FileSha1);
+
+        using var reopened = new NesCore(_data);
+        Assert.Collection(reopened.ListGames(), first =>
+        {
+            Assert.Equal(other.FileSha1, first.FileSha1);
+            Assert.Null(first.LastPlayed);
+        }, second =>
+        {
+            Assert.Equal(played.FileSha1, second.FileSha1);
+            Assert.NotNull(second.LastPlayed);
+        });
+    }
+
+    [Fact]
     public async Task LookupRequiresConsentAndReusesTheRepresentationOn304()
     {
         var identity = NesCore.Identify(Cartridge());
@@ -114,8 +138,20 @@ public sealed class NesCoreTests : IDisposable
         var damaged = File.ReadAllBytes(state);
         damaged[^1] ^= 1;
         File.WriteAllBytes(state, damaged);
-        using var restarted = core.Start(mesen, game.FileSha1);
-        Assert.False(restarted.TryResume());
+        using (var restarted = core.Start(mesen, game.FileSha1))
+        {
+            Assert.False(restarted.TryResume());
+            for (var frame = 0; frame < 4; frame++)
+                restarted.Step();
+            restarted.SaveResume();
+            byte beforeReset = File.ReadAllBytes(saves + ".srm")[0];
+
+            restarted.Reset();
+            for (var frame = 0; frame < 4; frame++)
+                restarted.Step();
+            restarted.SaveResume();
+            Assert.Equal(beforeReset + 1, File.ReadAllBytes(saves + ".srm")[0]);
+        }
     }
 
     private static byte[] Cartridge()

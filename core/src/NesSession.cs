@@ -89,6 +89,12 @@ public sealed unsafe class NesSession : IDisposable
         return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
     }
 
+    public void Reset()
+    {
+        EnsureUsable();
+        _core.Reset();
+    }
+
     public bool HasResume()
     {
         EnsureUsable();
