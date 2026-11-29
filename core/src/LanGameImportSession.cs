@@ -50,8 +50,7 @@ public sealed class LanGameImportSession : IDisposable
         Code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         _codeBytes = Encoding.ASCII.GetBytes(Code);
         Address = ResolveAddressAsync(_names, networks.Select(network => network.Address).ToArray(),
-            static (name, cancellationToken) => Dns.GetHostAddressesAsync(name, AddressFamily.InterNetwork, cancellationToken),
-            _closed.Token);
+            LanHostnameLookup.ResolveAsync, _closed.Token);
         _ = ReceiveAsync(_closed.Token);
     }
 
