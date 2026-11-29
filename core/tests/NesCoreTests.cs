@@ -17,18 +17,18 @@ public sealed class NesCoreTests : IDisposable
     public void ImportDeduplicatesExactBytesAndKeepsCatalogIdentitySeparate()
     {
         using var core = new NesCore(_data);
-        byte[] rom = Cartridge();
-        var first = core.Import(new MemoryStream(rom), "Platform Game.nes");
-        Assert.Equal(first, core.Import(new MemoryStream(rom), "Duplicate.nes"));
+        byte[] image = Cartridge();
+        var first = core.Import(new MemoryStream(image), "Platform Game.nes");
+        Assert.Equal(first, core.Import(new MemoryStream(image), "Duplicate.nes"));
         Assert.Equal(new NesLibraryGame(first.FileSha1, "Platform Game"), Assert.Single(core.ListGames()));
         var stored = Path.Combine(_data, "library", first.FileSha1 + ".nes");
-        Assert.Equal(rom, File.ReadAllBytes(stored));
+        Assert.Equal(image, File.ReadAllBytes(stored));
 
-        rom[12] = 1; // Only a header byte changes.
-        var differentHeader = NesCore.Identify(rom);
+        image[12] = 1; // Only a header byte changes.
+        var differentHeader = NesCore.Identify(image);
         Assert.NotEqual(first.FileSha1, differentHeader.FileSha1);
         Assert.Equal(first.CatalogSha1, differentHeader.CatalogSha1);
-        Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(rom[..^1])));
+        Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(image[..^1])));
         Assert.Single(core.ListGames());
     }
 
@@ -100,15 +100,15 @@ public sealed class NesCoreTests : IDisposable
 
     private static byte[] Cartridge()
     {
-        byte[] rom = new byte[16 + 16 * 1024];
-        "NES\u001a"u8.CopyTo(rom);
-        rom[4] = 1; // One PRG bank, CHR RAM, mapper 0.
-        rom[6] = 2; // Battery RAM.
+        byte[] image = new byte[16 + 16 * 1024];
+        "NES\u001a"u8.CopyTo(image);
+        image[4] = 1; // One PRG bank, CHR RAM, mapper 0.
+        image[6] = 2; // Battery RAM.
         // Increment $6000 once after reset, then loop forever.
         ReadOnlySpan<byte> program = [0xad, 0x00, 0x60, 0x18, 0x69, 0x01, 0x8d, 0x00, 0x60, 0x4c, 0x09, 0x80];
-        program.CopyTo(rom.AsSpan(16));
-        rom[^5] = rom[^3] = rom[^1] = 0x80; // Interrupt and reset vectors.
-        return rom;
+        program.CopyTo(image.AsSpan(16));
+        image[^5] = image[^3] = image[^1] = 0x80; // Interrupt and reset vectors.
+        return image;
     }
 
     public void Dispose() => Directory.Delete(_data, recursive: true);

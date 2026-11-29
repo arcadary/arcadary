@@ -8,7 +8,7 @@ public sealed record NesLibraryGame(string FileSha1, string Title);
 
 public sealed class NesCore : IDisposable
 {
-    private const int MaxRomBytes = 16 * 1024 * 1024;
+    private const int MaxCartridgeBytes = 16 * 1024 * 1024;
     private readonly string _data;
     private readonly NesCatalog _catalog;
     private readonly SemaphoreSlim _catalogGate = new(1);
@@ -19,31 +19,31 @@ public sealed class NesCore : IDisposable
         _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), transport);
     }
 
-    public static NesIdentity Identify(ReadOnlySpan<byte> rom)
+    public static NesIdentity Identify(ReadOnlySpan<byte> image)
     {
-        if (rom.Length < 16 || rom.Length > MaxRomBytes || !rom.StartsWith("NES\u001a"u8))
+        if (image.Length < 16 || image.Length > MaxCartridgeBytes || !image.StartsWith("NES\u001a"u8))
             throw new InvalidDataException("Expected an iNES or NES 2.0 cartridge image.");
 
-        bool nes2 = (rom[7] & 0x0c) == 8;
-        int prgHigh = nes2 ? rom[9] & 15 : 0;
-        int chrHigh = nes2 ? rom[9] >> 4 : 0;
-        ulong prgSize = RomSize(rom[4], prgHigh, 16 * 1024);
-        ulong chrSize = RomSize(rom[5], chrHigh, 8 * 1024);
-        int start = (rom[6] & 4) != 0 ? 528 : 16;
+        bool nes2 = (image[7] & 0x0c) == 8;
+        int prgHigh = nes2 ? image[9] & 15 : 0;
+        int chrHigh = nes2 ? image[9] >> 4 : 0;
+        ulong prgSize = CartridgeDataSize(image[4], prgHigh, 16 * 1024);
+        ulong chrSize = CartridgeDataSize(image[5], chrHigh, 8 * 1024);
+        int start = (image[6] & 4) != 0 ? 528 : 16;
         // Check separately so even a bogus NES 2.0 exponent cannot overflow a sum.
-        if (prgSize == 0 || rom.Length < start || prgSize > (ulong)(rom.Length - start) ||
-            chrSize > (ulong)(rom.Length - start) - prgSize)
+        if (prgSize == 0 || image.Length < start || prgSize > (ulong)(image.Length - start) ||
+            chrSize > (ulong)(image.Length - start) - prgSize)
             throw new InvalidDataException("The NES cartridge image is truncated or has an invalid size.");
 
-        return new NesIdentity(GameChecksum.Sha1(rom), GameChecksum.Sha1(rom[16..]));
+        return new NesIdentity(GameChecksum.Sha1(image), GameChecksum.Sha1(image[16..]));
     }
 
-    private static ulong RomSize(byte low, int high, int unit)
+    private static ulong CartridgeDataSize(byte low, int high, int unit)
     {
         if (high != 15)
             return (ulong)((high << 8) | low) * (ulong)unit;
         int exponent = low >> 2;
-        return exponent > 24 ? MaxRomBytes + 1UL : (1UL << exponent) * (ulong)((low & 3) * 2 + 1);
+        return exponent > 24 ? MaxCartridgeBytes + 1UL : (1UL << exponent) * (ulong)((low & 3) * 2 + 1);
     }
 
     public NesIdentity Import(Stream source, string? fileName = null)
@@ -53,15 +53,15 @@ public sealed class NesCore : IDisposable
         int count;
         while ((count = source.Read(buffer)) != 0)
         {
-            if (bytes.Length + count > MaxRomBytes)
+            if (bytes.Length + count > MaxCartridgeBytes)
                 throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
             bytes.Write(buffer, 0, count);
         }
 
-        var rom = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
-        var identity = Identify(rom);
+        var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
+        var identity = Identify(image);
         string path = GamePath(identity.FileSha1);
-        AtomicFile.Write(path, rom, overwrite: false);
+        AtomicFile.Write(path, image, overwrite: false);
         if (fileName is not null)
         {
             string name = Path.GetFileNameWithoutExtension(fileName.Replace('\\', '/'));
@@ -97,11 +97,11 @@ public sealed class NesCore : IDisposable
     {
         string path = GamePath(fileSha1);
         using var stream = File.OpenRead(path);
-        if (stream.Length > MaxRomBytes)
+        if (stream.Length > MaxCartridgeBytes)
             throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
-        byte[] rom = new byte[stream.Length];
-        stream.ReadExactly(rom);
-        if (Identify(rom).FileSha1 != fileSha1 || stream.ReadByte() != -1)
+        byte[] image = new byte[stream.Length];
+        stream.ReadExactly(image);
+        if (Identify(image).FileSha1 != fileSha1 || stream.ReadByte() != -1)
             throw new InvalidDataException("The stored cartridge does not match its library checksum.");
         return new NesSession(mesenLibrary, path, Path.Combine(_data, "saves", fileSha1));
     }

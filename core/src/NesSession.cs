@@ -42,7 +42,7 @@ public sealed unsafe class NesSession : IDisposable
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
 
-    internal NesSession(string library, string romPath, string savePrefix)
+    internal NesSession(string library, string gamePath, string savePrefix)
     {
         library = Path.GetFullPath(library);
         using (var file = File.OpenRead(library))
@@ -51,7 +51,7 @@ public sealed unsafe class NesSession : IDisposable
         _resumePath = savePrefix + ".state";
         var saveDirectory = Path.Combine(Path.GetDirectoryName(savePrefix)!, "mesen");
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, romPath, saveDirectory);
+        _core = new Libretro(this, library, gamePath, saveDirectory);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)

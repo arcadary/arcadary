@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Arcadary.Core;
 
-// The ABI declarations and Mesen callback order follow the reviewed spike host.
+// The Mesen callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
     private readonly nint _library;
