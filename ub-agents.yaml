@@ -23,15 +23,33 @@ runtime-args:
 agents:
   reviewer:
     runtime: "claude:claude-opus-5-5:xhigh"
-    # Headless reviews need explicit permission for corpus reads.
-    runtime-args: [--permission-mode, default, --permission-prompts, none,
-                   --tools, "Read,Glob,Grep,Bash", --allowedTools,
-                   "Bash(git diff *)", "Bash(git show *)", "Bash(gh pr view *)",
-                   "Bash(gh pr checks *)", "Bash(gh pr review *)",
-                   "Bash(gh api user --jq .login)", "Bash({report_command} report *)",
-                   "mcp__arcadary-corpus__get_memories", "mcp__arcadary-corpus__get_doc",
-                   "mcp__arcadary-corpus__find_decisions", "mcp__arcadary-corpus__search",
-                   "mcp__arcadary-corpus__list_docs", "mcp__arcadary-corpus__get_help"]
+    runtime-args:
+      - --permission-mode
+      - default
+      - --permission-prompts
+      - none
+      - --tools
+      - Read,Glob,Grep,Bash
+      - --allowedTools
+      - "Bash(git diff *)"
+      - "Bash(git show *)"
+      - "Bash(gh pr view *)"
+      - "Bash(gh pr checks *)"
+      - "Bash(gh pr review *)"
+      - "Bash(gh api user --jq .login)"
+      - "Bash({report_command} report *)"
+      - mcp__arcadary-corpus__get_memories
+      - mcp__arcadary-corpus__get_doc
+      - mcp__arcadary-corpus__find_decisions
+      - mcp__arcadary-corpus__search
+      - mcp__arcadary-corpus__list_docs
+      - mcp__arcadary-corpus__get_help
+      - mcp__arcadary-corpus__create_doc
+      - --settings
+      # Keep the memory guard inline so it comes from the launcher's configuration.
+      - >-
+        {"hooks":{"PreToolUse":[{"matcher":"^mcp__arcadary-corpus__create_doc$","hooks":[{"type":"command",
+        "command":"jq -e '.tool_input | .kind == \"memory\" and .repository == \"arcadary/arcadary\" and ((.agent // \"claude\") == \"claude\")' >/dev/null || { echo 'The reviewer may only create memories scoped to arcadary/arcadary.' >&2; exit 2; }"}]}]}}
     kind: pr
     trigger: needs-review
     outcomes:
