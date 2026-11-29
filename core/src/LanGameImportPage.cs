@@ -44,6 +44,9 @@ internal static class LanGameImportPage
         const results = document.querySelector('#results');
         let token;
         let queue = Promise.resolve();
+        fetch('/pair/request', { method: 'POST' }).catch(() => {
+          if (!token) status.textContent = 'Could not reach the launcher.';
+        });
         pair.addEventListener('submit', async event => {
           event.preventDefault();
           const button = pair.querySelector('button');
