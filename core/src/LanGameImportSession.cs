@@ -35,8 +35,7 @@ public sealed class LanGameImportSession : IDisposable
     private int _disposed;
 
     public string Code { get; }
-    public Uri Address { get; }
-    public Task<Uri?> NameAddress { get; }
+    public Task<Uri> Address { get; }
     public bool IsPaired => Volatile.Read(ref _paired) != 0;
     public bool IsPairingLocked { get { lock (_pairing) return _wrongCodes >= PairingAttempts; } }
 
@@ -50,8 +49,9 @@ public sealed class LanGameImportSession : IDisposable
         _names = [shortName, shortName + ".local"];
         Code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         _codeBytes = Encoding.ASCII.GetBytes(Code);
-        Address = new UriBuilder(Uri.UriSchemeHttp, networks[0].Address.ToString(), Port).Uri;
-        NameAddress = ResolveNameAsync(_closed.Token);
+        Address = ResolveAddressAsync(_names, networks.Select(network => network.Address).ToArray(),
+            static (name, cancellationToken) => Dns.GetHostAddressesAsync(name, AddressFamily.InterNetwork, cancellationToken),
+            _closed.Token);
         _ = ReceiveAsync(_closed.Token);
     }
 
@@ -92,23 +92,27 @@ public sealed class LanGameImportSession : IDisposable
 
     public bool TryReadResult(out GameImportResult result) => _results.TryDequeue(out result!);
 
-    private async Task<Uri?> ResolveNameAsync(CancellationToken cancellationToken)
+    internal static async Task<Uri> ResolveAddressAsync(
+        IReadOnlyList<string> names, IPAddress[] localAddresses,
+        Func<string, CancellationToken, Task<IPAddress[]>> lookup, CancellationToken cancellationToken)
     {
-        foreach (string name in _names)
+        foreach (string name in names)
         {
+            if (cancellationToken.IsCancellationRequested)
+                break;
             if (Uri.CheckHostName(name) != UriHostNameType.Dns)
                 continue;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(1));
             try
             {
-                var resolved = await Dns.GetHostAddressesAsync(name, AddressFamily.InterNetwork, timeout.Token).ConfigureAwait(false);
-                if (resolved.Length != 0 && resolved.All(address => _networks.Any(network => network.Address.Equals(address))))
-                    return new UriBuilder(Uri.UriSchemeHttp, name, Address.Port).Uri;
+                var resolved = await lookup(name, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+                if (resolved.Length != 0 && resolved.All(localAddresses.Contains))
+                    return new UriBuilder(Uri.UriSchemeHttp, name, Port).Uri;
             }
             catch (Exception exception) when (exception is SocketException or OperationCanceledException) { }
         }
-        return null;
+        return new UriBuilder(Uri.UriSchemeHttp, localAddresses[0].ToString(), Port).Uri;
     }
 
     private async Task ReceiveAsync(CancellationToken cancellationToken)
@@ -170,7 +174,7 @@ public sealed class LanGameImportSession : IDisposable
 
     private bool IsLocal(HttpListenerRequest request)
     {
-        if (request.Url is not { } url || request.RemoteEndPoint?.Address is not { } remote || url.Port != Address.Port)
+        if (request.Url is not { } url || request.RemoteEndPoint?.Address is not { } remote || url.Port != Port)
             return false;
         if (remote.IsIPv4MappedToIPv6)
             remote = remote.MapToIPv4();

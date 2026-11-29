@@ -25,7 +25,6 @@ public partial class LibraryScreen : Control
     private Button _close = null!;
     private Button _end = null!;
     private Label _address = null!;
-    private Label _fallback = null!;
     private Label _code = null!;
     private Label _connection = null!;
     private Label _receiving = null!;
@@ -166,8 +165,7 @@ public partial class LibraryScreen : Control
         steps.AddChild(Text("Add games", 38, bold: true));
 
         _address = Text(string.Empty, 27, bold: true);
-        _fallback = Text(string.Empty, 16, _quiet);
-        steps.AddChild(Step("1", "On a laptop or phone on the same network, open", Box(_address, 14, 9), _fallback));
+        steps.AddChild(Step("1", "On a laptop or phone on the same network, open", Box(_address, 14, 9)));
         _code = Text(string.Empty, 36, bold: true);
         steps.AddChild(Step("2", "Enter this code", Box(_code, 14, 7)));
         steps.AddChild(Step("3", "Drop game files onto the page"));
@@ -222,33 +220,31 @@ public partial class LibraryScreen : Control
         try
         {
             _session = LanGameImportSession.Start(ImportGame);
-            _address.Text = PrintedUrl(_session.Address);
-            _fallback.Text = string.Empty;
+            _address.Text = "Finding address…";
             _code.Text = string.Join(' ', _session.Code[..3].ToCharArray()) + "   " +
                 string.Join(' ', _session.Code[3..].ToCharArray());
             _connection.Text = "Waiting for a laptop or phone to connect…";
-            _receiving.Text = $"Receiving games at {PrintedUrl(_session.Address)}";
+            _receiving.Text = string.Empty;
             _end.Disabled = false;
-            _ = ShowNameAddressAsync(_session);
+            _ = ShowAddressAsync(_session);
         }
         catch (Exception exception) when (exception is HttpListenerException or InvalidOperationException or
             NetworkInformationException or System.Net.Sockets.SocketException)
         {
             _address.Text = "Unavailable";
-            _fallback.Text = string.Empty;
             _code.Text = "—";
             _connection.Text = "Could not start Add games. Check your local network and try again.";
             _end.Disabled = true;
         }
     }
 
-    private async Task ShowNameAddressAsync(LanGameImportSession session)
+    private async Task ShowAddressAsync(LanGameImportSession session)
     {
-        if (await session.NameAddress is not { } name || !IsInsideTree() || _session != session)
+        var address = await session.Address;
+        if (!IsInsideTree() || _session != session)
             return;
-        _address.Text = PrintedUrl(name);
-        _fallback.Text = $"If that does not open: {PrintedUrl(session.Address)}";
-        _receiving.Text = $"Receiving games at {PrintedUrl(name)}";
+        _address.Text = address.GetLeftPart(UriPartial.Authority);
+        _receiving.Text = $"Receiving games at {_address.Text}";
     }
 
     private GameImportResult ImportGame(Stream content, string fileName)
@@ -369,7 +365,7 @@ public partial class LibraryScreen : Control
         return screen;
     }
 
-    private HBoxContainer Step(string number, string instruction, params Control[] details)
+    private HBoxContainer Step(string number, string instruction, Control? detail = null)
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 18);
@@ -388,7 +384,7 @@ public partial class LibraryScreen : Control
         var title = Text(instruction, 17);
         title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         content.AddChild(title);
-        foreach (var detail in details)
+        if (detail is not null)
             content.AddChild(detail);
         row.AddChild(content);
         return row;
@@ -500,6 +496,4 @@ public partial class LibraryScreen : Control
         if (label.Text != value)
             label.Text = value;
     }
-
-    private static string PrintedUrl(Uri uri) => uri.GetLeftPart(UriPartial.Authority);
 }
