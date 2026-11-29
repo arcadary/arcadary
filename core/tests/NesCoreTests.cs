@@ -75,13 +75,18 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal("Platform Game", first.Title);
         Assert.Equal("verified", first.FileStatus);
         Assert.False(first.IsExactFile);
+        Assert.Equal("Japan", first.MatchedRelease?.Region);
         Assert.Same(first, core.GetCachedGame(fileSha1));
 
         var unchanged = Assert.IsType<NesCatalogGame>(await core.LookupAsync(fileSha1, cancellation));
-        Assert.Equal(first, unchanged);
+        Assert.Same(first.Details, unchanged.Details);
+        Assert.Same(first.MatchedRelease, unchanged.MatchedRelease);
         var updated = Assert.IsType<NesCatalogGame>(await core.LookupAsync(fileSha1, cancellation));
         Assert.Equal("Updated Platform Game", updated.Title);
         Assert.True(updated.IsExactFile);
+        Assert.Equal("unverified", updated.FileStatus);
+        Assert.Equal("USA", updated.MatchedRelease?.Region);
+        Assert.Equal("works", updated.MatchedRelease?.Verification.SteamMachine.Status);
         Assert.Same(updated, core.GetCachedGame(fileSha1));
 
         await Assert.ThrowsAsync<HttpRequestException>(() => core.LookupAsync(fileSha1, cancellation));
@@ -244,14 +249,30 @@ public sealed class NesCoreTests : IDisposable
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotModified));
 
             bool updated = Requests == 8;
+            string title = updated ? "Updated Platform Game" : "Platform Game";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Headers = { ETag = new EntityTagHeaderValue(updated ? "\"two\"" : "\"one\"") },
-                Content = new StringContent(updated
-                    ? """{"id":"game-1","title":"Updated Platform Game","releases":[]}"""
-                    : """{"id":"game-1","title":"Platform Game","releases":[]}"""),
+                Content = new StringContent($$$"""
+                    {
+                      "id":"game-1", "title":"{{{title}}}",
+                      "releases":[
+                        {
+                          "system":"nes", "region":"USA",
+                          "files":[{"sha1":"{{{identity.FileSha1}}}","status":"unverified"}],
+                          "verification":{"steam_machine":{"status":"works"}}
+                        },
+                        {
+                          "system":"nes", "region":"Japan",
+                          "files":[{"sha1":"{{{identity.CatalogSha1}}}","status":"verified"}]
+                        }
+                      ],
+                      "pictures":[], "videos":[]
+                    }
+                    """),
             });
         }
+
         private static HttpResponseMessage FoundFile(string sha1, string status) => new(HttpStatusCode.OK)
         {
             Content = new StringContent($$"""
