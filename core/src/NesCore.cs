@@ -107,14 +107,21 @@ public sealed class NesCore : IDisposable
     public NesSession Start(string mesenLibrary, string fileSha1)
     {
         string path = GamePath(fileSha1);
+        var (image, _) = ReadCartridge(path, fileSha1);
+        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
+    }
+
+    private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)
+    {
         using var stream = File.OpenRead(path);
         if (stream.Length > MaxCartridgeBytes)
             throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
         byte[] image = new byte[stream.Length];
         stream.ReadExactly(image);
-        if (Identify(image).FileSha1 != fileSha1 || stream.ReadByte() != -1)
+        var identity = Identify(image);
+        if (identity.FileSha1 != fileSha1 || stream.ReadByte() != -1)
             throw new InvalidDataException("The stored cartridge does not match its library checksum.");
-        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
+        return (image, identity);
     }
 
     /// <summary>Null until the player has answered whether to use the catalog.</summary>
@@ -148,11 +155,19 @@ public sealed class NesCore : IDisposable
             await stopped.ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<NesCatalogMatch>> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default)
+    /// <summary>Return the last game document retrieved during this session, if catalog access is enabled.</summary>
+    public NesCatalogGame? GetCachedGame(string fileSha1)
+    {
+        lock (_consentLock)
+            return CatalogConsent is true ? _catalog.GetCached(ValidateSha1(fileSha1)) : null;
+    }
+
+    /// <summary>Revalidate catalog details for an imported game. Call on each Game Info open.</summary>
+    public async Task<NesCatalogGame?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default)
     {
         using var request = BeginLookup(cancellationToken, out var consent);
         if (request is null)
-            return [];
+            return null;
 
         var token = request.Token;
         try
@@ -160,16 +175,14 @@ public sealed class NesCore : IDisposable
             await _catalogGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                // Some catalog entries know the exact image. Older NES DAT entries hash the body.
-                var matches = await _catalog.FindAsync(ValidateSha1(identity.FileSha1), consent, token).ConfigureAwait(false);
-                return matches.Count != 0 || identity.FileSha1 == identity.CatalogSha1 ? matches
-                    : await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), consent, token).ConfigureAwait(false);
+                var (_, identity) = ReadCartridge(GamePath(fileSha1), fileSha1);
+                return await _catalog.FindAsync(identity, token).ConfigureAwait(false);
             }
             finally { _catalogGate.Release(); }
         }
         catch (OperationCanceledException) when (consent.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return [];
+            return null;
         }
     }
 
