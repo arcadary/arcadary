@@ -1,0 +1,16 @@
+/build/
+/.devdata/
+/cores/
+/library/
+/mise.local.toml
+.godot/
+bin/
+obj/
+*_libretro.*
+*.[nN][eE][sS]
+*.srm
+*.sav
+*.state*
+.env
+.env.local
+.DS_Store
