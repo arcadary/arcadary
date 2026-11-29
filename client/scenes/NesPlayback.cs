@@ -205,6 +205,23 @@ public sealed partial class NesPlayback : Control
             ("Save", SaveGame),
             ("Restart game", RestartGame),
             ("Quit to library", () => Close()));
+        ShowBatteryChangeWarning();
+    }
+
+    private void ShowBatteryChangeWarning()
+    {
+        try
+        {
+            _game!.HasResume(out bool batteryChanged);
+            ShowStatus(batteryChanged
+                ? "In-game save data changed.\nSave again here to keep Continue available."
+                : string.Empty);
+        }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+            ShowStatus("Could not read the saved state.");
+        }
     }
 
     private void ResumeGame()
@@ -307,7 +324,7 @@ public sealed partial class NesPlayback : Control
         if (_menu.Visible)
         {
             if (_statusUntil != 0 && now >= _statusUntil)
-                ShowStatus(string.Empty);
+                ShowBatteryChangeWarning();
             return;
         }
         if (_hintUntil != 0 && now >= _hintUntil)

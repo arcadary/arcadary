@@ -138,19 +138,35 @@ public sealed class NesCoreTests : IDisposable
         var damaged = File.ReadAllBytes(state);
         damaged[^1] ^= 1;
         File.WriteAllBytes(state, damaged);
+        int expectedBatteryAfterReset;
         using (var restarted = core.Start(mesen, game.FileSha1))
         {
-            Assert.False(restarted.TryResume());
+            Assert.False(restarted.HasResume(out bool batteryChanged));
+            Assert.False(batteryChanged);
             for (var frame = 0; frame < 4; frame++)
                 restarted.Step();
             restarted.SaveResume();
             byte beforeReset = File.ReadAllBytes(saves + ".srm")[0];
 
+            var checkpoint = File.ReadAllBytes(state);
             restarted.Reset();
             for (var frame = 0; frame < 4; frame++)
                 restarted.Step();
-            restarted.SaveResume();
-            Assert.Equal(beforeReset + 1, File.ReadAllBytes(saves + ".srm")[0]);
+            Assert.False(restarted.HasResume(out batteryChanged));
+            Assert.True(batteryChanged);
+            Assert.False(restarted.TryResume());
+            Assert.Equal(checkpoint, File.ReadAllBytes(state));
+            expectedBatteryAfterReset = beforeReset + 1;
+        }
+
+        Assert.Equal(expectedBatteryAfterReset, File.ReadAllBytes(saves + ".srm")[0]);
+        using (var reopened = core.Start(mesen, game.FileSha1))
+        {
+            Assert.False(reopened.HasResume(out bool batteryChanged));
+            Assert.True(batteryChanged);
+            reopened.SaveResume();
+            Assert.True(reopened.HasResume(out batteryChanged));
+            Assert.False(batteryChanged);
         }
     }
 
