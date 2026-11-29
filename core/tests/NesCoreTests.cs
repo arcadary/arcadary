@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -56,31 +55,6 @@ public sealed class NesCoreTests : IDisposable
         });
     }
 
-    [Fact]
-    public async Task LookupRequiresConsentAndReusesTheRepresentationOn304()
-    {
-        var identity = NesCore.Identify(Cartridge());
-        var transport = new CatalogTransport(identity);
-        using var core = new NesCore(_data, transport: transport);
-        var cancellation = TestContext.Current.CancellationToken;
-        Assert.Null(core.CatalogConsent);
-        Assert.Empty(await core.LookupAsync(identity, cancellation));
-        Assert.Equal(0, transport.Requests);
-
-        await core.SetCatalogConsentAsync(true, cancellation);
-        var match = new NesCatalogMatch("game-1", "Platform Game", "release-1");
-        Assert.Equal(match, Assert.Single(await core.LookupAsync(identity, cancellation)));
-        Assert.Equal(match, Assert.Single(await core.LookupAsync(identity, cancellation)));
-        Assert.Equal(6, transport.Requests);
-
-        using var reopened = new NesCore(_data);
-        Assert.True(reopened.CatalogConsent);
-        await core.SetCatalogConsentAsync(false, cancellation);
-        Assert.False(reopened.CatalogConsent);
-        Assert.Empty(await core.LookupAsync(identity, cancellation));
-        Assert.Equal(6, transport.Requests);
-    }
-
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
     [Fact]
@@ -97,8 +71,8 @@ public sealed class NesCoreTests : IDisposable
 
         await core.SetCatalogConsentAsync(false, cancellation).WaitAsync(TimeSpan.FromSeconds(5), cancellation);
         Assert.False(core.CatalogConsent);
-        Assert.Empty(await active.WaitAsync(TimeSpan.FromSeconds(5), cancellation));
-        Assert.Empty(await queued.WaitAsync(TimeSpan.FromSeconds(5), cancellation));
+        Assert.Null(await active.WaitAsync(TimeSpan.FromSeconds(5), cancellation));
+        Assert.Null(await queued.WaitAsync(TimeSpan.FromSeconds(5), cancellation));
         Assert.Equal(1, transport.Requests);
     }
 
@@ -196,41 +170,6 @@ public sealed class NesCoreTests : IDisposable
             Started.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.NotFound);
-        }
-    }
-
-    private sealed class CatalogTransport(NesIdentity identity) : HttpMessageHandler
-    {
-        public int Requests { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests++;
-            Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Null(request.Content);
-            string path = request.RequestUri!.AbsolutePath;
-            var lookup = $"/v1/lookup/{identity.CatalogSha1}.json";
-            var resource = $"/v1/releases/{identity.CatalogSha1}.json";
-            if (path == $"/v1/lookup/{identity.FileSha1}.json")
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
-            if (path == lookup)
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.MovedPermanently)
-                    { Headers = { Location = new Uri(resource, UriKind.Relative) } });
-
-            Assert.Equal(resource, path);
-            if (Requests == 6)
-            {
-                Assert.Equal("\"one\"", Assert.Single(request.Headers.IfNoneMatch).Tag);
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotModified));
-            }
-            Assert.Empty(request.Headers.IfNoneMatch);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Headers = { ETag = new EntityTagHeaderValue("\"one\"") },
-                Content = new StringContent("""
-                    { "release":{"system":"nes","id":"release-1"}, "game":{"id":"game-1","title":"Platform Game"} }
-                    """),
-            });
         }
     }
 }

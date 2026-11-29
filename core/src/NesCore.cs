@@ -18,7 +18,7 @@ public sealed class NesCore : IDisposable
     public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
     {
         _data = Path.GetFullPath(appDataDirectory);
-        _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), transport);
+        _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), Path.Combine(_data, "cache"), transport);
     }
 
     public static NesIdentity Identify(ReadOnlySpan<byte> image)
@@ -148,32 +148,39 @@ public sealed class NesCore : IDisposable
             await stopped.ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<NesCatalogMatch>> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default)
+    public Task<NesCatalogLookup?> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync(async token =>
+        {
+            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
+            try { return await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), token).ConfigureAwait(false); }
+            finally { _catalogGate.Release(); }
+        }, cancellationToken);
+
+    /// <summary>Get a local copy of immutable catalog media once the player has opted in.</summary>
+    public Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync(token => _catalog.GetMediaPathAsync(url, token), cancellationToken);
+
+    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, Task<T?>> operation,
+        CancellationToken cancellationToken) where T : class
     {
-        using var request = BeginLookup(cancellationToken, out var consent);
+        using var request = BeginCatalogOperation(cancellationToken, out var consent);
         if (request is null)
-            return [];
+            return null;
 
         var token = request.Token;
         try
         {
-            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
-            try
-            {
-                // Some catalog entries know the exact image. Older NES DAT entries hash the body.
-                var matches = await _catalog.FindAsync(ValidateSha1(identity.FileSha1), consent, token).ConfigureAwait(false);
-                return matches.Count != 0 || identity.FileSha1 == identity.CatalogSha1 ? matches
-                    : await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), consent, token).ConfigureAwait(false);
-            }
-            finally { _catalogGate.Release(); }
+            var result = await operation(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return result;
         }
         catch (OperationCanceledException) when (consent.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return [];
+            return null;
         }
     }
 
-    private CancellationTokenSource? BeginLookup(CancellationToken cancellationToken, out CancellationToken consent)
+    private CancellationTokenSource? BeginCatalogOperation(CancellationToken cancellationToken, out CancellationToken consent)
     {
         lock (_consentLock)
         {

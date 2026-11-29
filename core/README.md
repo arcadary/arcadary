@@ -1,6 +1,10 @@
 # Headless core
 
-`NesCore` is the entry point for the Godot client and other headless callers. It imports iNES and NES 2.0 cartridges into app data, lists imported files, and resolves catalog titles after opt-in. Exact file SHA-1 keys the local library and saves. Lookup tries that checksum first and the headerless SHA-1 second. Catalog ETags and responses are kept in memory for the life of the core. `CatalogConsent` is unset until the player answers.
+`NesCore` is the entry point for the Godot client and other headless callers. It imports iNES and NES 2.0 cartridges into app data and lists imported files. Exact file SHA-1 keys the local library and saves. After opt-in, `LookupAsync` uses the headerless `NesIdentity.CatalogSha1` to read the file match, then fetches the full game page by game ID. The result is null when consent or a file match is unavailable. A known file can have an unavailable game page.
+
+The file and game responses and their ETags are stored atomically in app data under `cache/documents/`. Each response is limited to 1 MiB. A 304 reuses the stored response for the ETag sent. Connection failures and 5xx responses can use the saved data and set `IsCached`. A 404 evicts the corresponding response.
+
+`GetMediaPathAsync` takes a media URL from the game page. With consent, it caches immutable media from `https://media.arcadary.org` under `cache/media/` and returns the local path, including on future runs. Each download is limited to 64 MiB and is published only once the transfer completes.
 
 `Start` takes the path to a trusted Mesen libretro library and the SHA-1 of an imported file. Use the returned session on the thread that started it. `Step` advances one frame, accepting two NES controller states and returning RGBA video and interleaved stereo PCM. `SaveResume` writes a resume point explicitly. Changed battery RAM is persisted about every five seconds of play, on save, and on close. A resume is accepted only when the core binary, battery RAM and state checksum still match.
 

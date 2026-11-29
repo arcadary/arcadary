@@ -1,94 +1,182 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace Arcadary.Core;
 
-public sealed record NesCatalogMatch(string GameId, string Title, string ReleaseId);
-
 internal sealed class NesCatalog : IDisposable
 {
+    private const int MaxJsonBytes = 1024 * 1024;
+    private const int MaxMediaBytes = 64 * 1024 * 1024;
+    private const string MediaHost = "media.arcadary.org";
+    private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
+    private readonly string _cacheDirectory;
     private readonly HttpClient _http;
-    private readonly Dictionary<Uri, CacheEntry> _cache = new();
 
-    internal NesCatalog(Uri origin, HttpMessageHandler? transport)
+    internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport)
     {
         if (!origin.IsAbsoluteUri || origin.Scheme != Uri.UriSchemeHttps || origin.UserInfo.Length != 0)
             throw new ArgumentException("The catalog requires an HTTPS service origin.", nameof(origin));
         _origin = origin;
-        _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-        {
-            Timeout = TimeSpan.FromSeconds(10),
-            MaxResponseContentBufferSize = 1024 * 1024,
-        };
+        _cacheDirectory = cacheDirectory;
+        _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
-    internal async Task<IReadOnlyList<NesCatalogMatch>> FindAsync(string sha1, CancellationToken consent, CancellationToken cancellationToken)
+    internal async Task<NesCatalogLookup?> FindAsync(string sha1, CancellationToken cancellationToken)
     {
-        consent.ThrowIfCancellationRequested();
-        cancellationToken.ThrowIfCancellationRequested();
-        var lookup = new Uri(_origin, $"/v1/lookup/{sha1}.json");
-        using var first = await _http.GetAsync(lookup, cancellationToken).ConfigureAwait(false);
-        if (first.StatusCode == HttpStatusCode.NotFound)
-            return [];
-        if (first.StatusCode != HttpStatusCode.MovedPermanently || first.Headers.Location is not { } location)
-        {
-            first.EnsureSuccessStatusCode();
-            throw new InvalidDataException("Unexpected catalog lookup response.");
-        }
-
-        var target = new Uri(lookup, location);
-        var path = target.AbsolutePath.Split('/');
-        if (target.GetLeftPart(UriPartial.Authority) != lookup.GetLeftPart(UriPartial.Authority) ||
-            target.UserInfo.Length != 0 || target.Query.Length != 0 || target.Fragment.Length != 0 ||
-            path is not ["", "v1", "releases" or "media", var file] || !file.EndsWith(".json", StringComparison.Ordinal))
-            throw new InvalidDataException("Unexpected catalog lookup redirect.");
-
-        try { NesCore.ValidateSha1(file[..^5]); }
-        catch (ArgumentException ex) { throw new InvalidDataException("Unexpected catalog resource checksum.", ex); }
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, target);
-        _cache.TryGetValue(target, out var cached);
-        if (cached is not null)
-            request.Headers.IfNoneMatch.Add(cached.ETag);
-
-        consent.ThrowIfCancellationRequested();
-        cancellationToken.ThrowIfCancellationRequested();
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotModified)
-            return cached?.Matches ?? throw new InvalidDataException("Catalog returned 304 without a cached response.");
-        if (response.StatusCode == HttpStatusCode.NotFound)
-        {
-            _cache.Remove(target);
-            return [];
-        }
-
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false));
-        IReadOnlyList<NesCatalogMatch> matches = path[2] == "media"
-            ? Array.AsReadOnly(json.RootElement.GetProperty("releases").EnumerateArray().Select(ReadMatch).OfType<NesCatalogMatch>().ToArray())
-            : ReadMatch(json.RootElement) is { } match ? [match] : [];
-        if (response.Headers.ETag is { } tag)
-            _cache[target] = new CacheEntry(tag, matches);
-        else
-            _cache.Remove(target);
-        return matches;
-    }
-
-    private static NesCatalogMatch? ReadMatch(JsonElement item)
-    {
-        var release = item.GetProperty("release");
-        if (release.GetProperty("system").GetString() is not "nes")
+        var (match, cachedFile) = await GetDocumentAsync<NesCatalogMatch>($"/v1/files/{sha1}.json", cancellationToken)
+            .ConfigureAwait(false);
+        if (match is null)
             return null;
-        var game = item.GetProperty("game");
-        return new NesCatalogMatch(Required(game, "id"), Required(game, "title"), Required(release, "id"));
+        if (string.IsNullOrEmpty(match.GameId))
+            return new NesCatalogLookup(match, null, cachedFile);
+
+        var (game, cachedGame) = await GetDocumentAsync<NesGamePage>($"/v1/games/{Uri.EscapeDataString(match.GameId)}.json", cancellationToken)
+            .ConfigureAwait(false);
+        return new NesCatalogLookup(match, game, cachedFile || cachedGame);
     }
 
-    private static string Required(JsonElement item, string property) => item.GetProperty(property).GetString()
-        ?? throw new InvalidDataException($"Catalog resource lacks {property}.");
+    internal async Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            uri.Host != MediaHost || !uri.IsDefaultPort ||
+            uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length != 0)
+            throw new ArgumentException("Expected an HTTPS URL on the Arcadary media origin without credentials.", nameof(url));
+
+        // Keep the formats used by the launcher recognizable to its local media loaders.
+        string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".ogv" ? extension : ""));
+        if (File.Exists(path))
+            return path;
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(60));
+        using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.OK)
+            throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
+        await AtomicFile.WriteNewAsync(path, file => CopyResponseAsync(response.Content, file, MaxMediaBytes, deadline.Token), deadline.Token)
+            .ConfigureAwait(false);
+        return path;
+    }
+
+    private async Task<(T? Value, bool IsCached)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
+        where T : class
+    {
+        var uri = new Uri(_origin, route);
+        string path = Path.Combine(_cacheDirectory, "documents", CacheKey(uri) + ".cache");
+        using var cache = OpenCachedDocument(path);
+        var cachedTag = ReadCachedTag(cache);
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (cachedTag is not null)
+            request.Headers.IfNoneMatch.Add(cachedTag);
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        HttpStatusCode status;
+        EntityTagHeaderValue? tag;
+        byte[]? body = null;
+        try
+        {
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            status = response.StatusCode;
+            tag = response.Headers.ETag;
+            if (status == HttpStatusCode.OK)
+            {
+                using var buffer = new MemoryStream();
+                await CopyResponseAsync(response.Content, buffer, MaxJsonBytes, deadline.Token).ConfigureAwait(false);
+                body = buffer.ToArray();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ReadOfflineDocument<T>(cache);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if ((int)status is >= 500 and <= 599)
+            return ReadOfflineDocument<T>(cache);
+        if (status == HttpStatusCode.NotFound)
+        {
+            try { File.Delete(path); }
+            catch (DirectoryNotFoundException) { }
+            return (null, false);
+        }
+        if (status == HttpStatusCode.NotModified)
+        {
+            if (cachedTag is null || (tag is not null && tag.Tag != cachedTag.Tag))
+                throw new InvalidDataException("Catalog returned 304 without a matching cached response.");
+            var cached = ReadCachedDocument<T>(cache)
+                ?? throw new InvalidDataException("Catalog returned 304 without a readable cached response.");
+            return (cached, false);
+        }
+        if (body is null)
+            throw new HttpRequestException("Unexpected catalog response.", null, status);
+
+        var document = JsonSerializer.Deserialize<JsonElement>(body);
+        var value = document.Deserialize<T>(DocumentJson) ?? throw new JsonException("Expected a catalog document.");
+        // The first line holds the ETag and the rest of the entry holds the JSON response.
+        AtomicFile.Write(path, Encoding.UTF8.GetBytes($"{tag}\n{document.GetRawText()}"));
+        return (value, false);
+    }
+
+    private static StreamReader? OpenCachedDocument(string path)
+    {
+        try
+        {
+            return new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
+        }
+        catch (IOException) { return null; }
+    }
+
+    private static EntityTagHeaderValue? ReadCachedTag(StreamReader? cache)
+    {
+        try
+        {
+            EntityTagHeaderValue.TryParse(cache?.ReadLine(), out var tag);
+            return tag == EntityTagHeaderValue.Any ? null : tag;
+        }
+        catch (IOException) { return null; }
+    }
+
+    private static T? ReadCachedDocument<T>(StreamReader? cache) where T : class
+    {
+        if (cache is null)
+            return null;
+        try { return JsonSerializer.Deserialize<T>(cache.ReadToEnd(), DocumentJson); }
+        catch (IOException) { }
+        catch (JsonException) { }
+        return null;
+    }
+
+    private static (T? Value, bool IsCached) ReadOfflineDocument<T>(StreamReader? cache) where T : class
+    {
+        var value = ReadCachedDocument<T>(cache);
+        return (value, value is not null);
+    }
+
+    private static string CacheKey(Uri uri) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
+
+    private static async Task CopyResponseAsync(HttpContent content, Stream destination, int maxBytes, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength > maxBytes)
+            throw new InvalidDataException("Catalog response exceeds the size limit.");
+
+        using var source = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var buffer = new byte[64 * 1024];
+        int count;
+        while ((count = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+        {
+            maxBytes -= count;
+            if (maxBytes < 0)
+                throw new InvalidDataException("Catalog response exceeds the size limit.");
+            await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     public void Dispose() => _http.Dispose();
-
-    private sealed record CacheEntry(EntityTagHeaderValue ETag, IReadOnlyList<NesCatalogMatch> Matches);
 }
