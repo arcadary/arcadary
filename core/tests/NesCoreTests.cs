@@ -39,18 +39,20 @@ public sealed class NesCoreTests : IDisposable
         var transport = new CatalogTransport(identity);
         using var core = new NesCore(_data, transport: transport);
         var cancellation = TestContext.Current.CancellationToken;
+        Assert.Null(core.CatalogConsent);
         Assert.Empty(await core.LookupAsync(identity, cancellation));
         Assert.Equal(0, transport.Requests);
 
-        await core.SetCatalogEnabledAsync(true, cancellation);
+        await core.SetCatalogConsentAsync(true, cancellation);
         var match = new NesCatalogMatch("game-1", "Platform Game", "release-1");
         Assert.Equal(match, Assert.Single(await core.LookupAsync(identity, cancellation)));
         Assert.Equal(match, Assert.Single(await core.LookupAsync(identity, cancellation)));
         Assert.Equal(6, transport.Requests);
 
         using var reopened = new NesCore(_data);
-        Assert.True(reopened.CatalogEnabled);
-        await core.SetCatalogEnabledAsync(false, cancellation);
+        Assert.True(reopened.CatalogConsent);
+        await core.SetCatalogConsentAsync(false, cancellation);
+        Assert.False(reopened.CatalogConsent);
         Assert.Empty(await core.LookupAsync(identity, cancellation));
         Assert.Equal(6, transport.Requests);
     }

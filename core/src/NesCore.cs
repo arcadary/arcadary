@@ -106,21 +106,22 @@ public sealed class NesCore : IDisposable
         return new NesSession(mesenLibrary, path, Path.Combine(_data, "saves", fileSha1));
     }
 
-    public bool CatalogEnabled
+    /// <summary>Null until the player has answered whether to use the catalog.</summary>
+    public bool? CatalogConsent
     {
         get
         {
             try
             {
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(SettingsPath))?.CatalogEnabled == true;
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(SettingsPath))?.CatalogConsent;
             }
-            catch (FileNotFoundException) { return false; }
-            catch (DirectoryNotFoundException) { return false; }
-            catch (JsonException) { return false; }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            catch (JsonException) { return null; }
         }
     }
 
-    public async Task SetCatalogEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    public async Task SetCatalogConsentAsync(bool enabled, CancellationToken cancellationToken = default)
     {
         await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -135,7 +136,7 @@ public sealed class NesCore : IDisposable
         await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!CatalogEnabled)
+            if (CatalogConsent is not true)
                 return [];
             // Some catalog entries know the exact image. Older NES DAT entries hash the body.
             var matches = await _catalog.FindAsync(ValidateSha1(identity.FileSha1), cancellationToken).ConfigureAwait(false);
@@ -165,5 +166,5 @@ public sealed class NesCore : IDisposable
         _catalogGate.Dispose();
     }
 
-    private sealed record Settings(bool CatalogEnabled);
+    private sealed record Settings(bool? CatalogConsent);
 }
