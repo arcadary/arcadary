@@ -89,16 +89,24 @@ public sealed unsafe class NesSession : IDisposable
         return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
     }
 
-    public bool HasResume()
+    public void Reset()
     {
         EnsureUsable();
-        return ReadResume() is not null;
+        _core.Reset();
+    }
+
+    public bool HasResume() => HasResume(out _);
+
+    public bool HasResume(out bool batteryChanged)
+    {
+        EnsureUsable();
+        return ReadResume(out batteryChanged) is not null;
     }
 
     public bool TryResume()
     {
         EnsureUsable();
-        if (ReadResume() is not { } bytes)
+        if (ReadResume(out _) is not { } bytes)
             return false;
         fixed (byte* state = bytes.AsSpan(StateHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
@@ -127,8 +135,9 @@ public sealed unsafe class NesSession : IDisposable
         AtomicFile.Write(_resumePath, bytes);
     }
 
-    private byte[]? ReadResume()
+    private byte[]? ReadResume(out bool batteryChanged)
     {
+        batteryChanged = false;
         int size = StateSize();
         if (size == 0)
             return null;
@@ -138,10 +147,13 @@ public sealed unsafe class NesSession : IDisposable
         catch (EndOfStreamException) { return null; }
         if (bytes is null)
             return null;
-        return bytes.AsSpan(0, 4).SequenceEqual("AN01"u8) &&
-            bytes.AsSpan(4, 32).SequenceEqual(_coreHash) &&
-            bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(SaveRam())) &&
-            bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))) ? bytes : null;
+        if (!bytes.AsSpan(0, 4).SequenceEqual("AN01"u8) ||
+            !bytes.AsSpan(4, 32).SequenceEqual(_coreHash) ||
+            !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))))
+            return null;
+
+        batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(SaveRam()));
+        return batteryChanged ? null : bytes;
     }
 
     private static byte[]? ReadSave(string path, int expectedSize)

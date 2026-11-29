@@ -7,7 +7,7 @@ namespace Arcadary.Core;
 internal sealed unsafe class Libretro : IDisposable
 {
     private readonly nint _library;
-    internal readonly delegate* unmanaged[Cdecl]<void> Run;
+    internal readonly delegate* unmanaged[Cdecl]<void> Run, Reset;
     private readonly delegate* unmanaged[Cdecl]<void> _unloadGame, _deinit;
     internal readonly delegate* unmanaged[Cdecl]<nuint> SerializeSize;
     internal readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> Serialize, Unserialize;
@@ -29,6 +29,7 @@ internal sealed unsafe class Libretro : IDisposable
         {
             _library = NativeLibrary.Load(path);
             Run = (delegate* unmanaged[Cdecl]<void>)Export("retro_run");
+            Reset = (delegate* unmanaged[Cdecl]<void>)Export("retro_reset");
             _unloadGame = (delegate* unmanaged[Cdecl]<void>)Export("retro_unload_game");
             _deinit = (delegate* unmanaged[Cdecl]<void>)Export("retro_deinit");
             SerializeSize = (delegate* unmanaged[Cdecl]<nuint>)Export("retro_serialize_size");

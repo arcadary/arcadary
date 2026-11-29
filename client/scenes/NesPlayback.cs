@@ -5,6 +5,8 @@ namespace Arcadary.Client;
 
 public sealed partial class NesPlayback : Control
 {
+    private const ulong StartHoldMilliseconds = 1_000;
+
     private readonly AspectRatioContainer _picture = new() { Ratio = 4f / 3 };
     private readonly TextureRect _video = new()
     {
@@ -13,13 +15,26 @@ public sealed partial class NesPlayback : Control
         TextureFilter = TextureFilterEnum.Nearest,
     };
     private readonly AudioStreamPlayer _speaker = new();
+    private readonly PanelContainer _hintPanel = new() { MouseFilter = MouseFilterEnum.Ignore };
+    private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly ColorRect _menu = new() { Color = new Color(0, 0, 0, 0.58f) };
+    private readonly Label _menuTitle = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly VBoxContainer _menuButtons = new();
+    private readonly Label _menuStatus = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Label _menuHelp = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private ImageTexture? _texture;
     private AudioStreamGeneratorPlayback? _audio;
     private NesSession? _game;
     private string _fileSha1 = string.Empty;
+    private string _title = string.Empty;
     private double _pendingTime;
+    private ulong _hintUntil, _statusUntil;
+    private (int Device, ulong PressedAt)? _startHold;
+    private bool _startTap, _pickingStart;
+    private NesButtons _blockedPlayer1, _blockedPlayer2;
 
-    public event Action<string, string?>? Closed;
+    public event Action<string?>? Closed;
+    public event Action<string>? Started;
 
     public override void _Ready()
     {
@@ -31,45 +46,316 @@ public sealed partial class NesPlayback : Control
         _picture.AddChild(_video);
         AddChild(_speaker);
 
-        var hint = new Label { Text = "SELECT + START   BACK TO LIBRARY" };
-        AddChild(hint);
-        hint.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide);
-        hint.HorizontalAlignment = HorizontalAlignment.Center;
+        AddChild(_hintPanel);
+        _hintPanel.SetAnchorsPreset(LayoutPreset.BottomRight);
+        _hintPanel.OffsetLeft = -418;
+        _hintPanel.OffsetTop = -62;
+        _hintPanel.OffsetRight = -22;
+        _hintPanel.OffsetBottom = -22;
+        _hintPanel.AddChild(_hint);
+        _hintPanel.Hide();
+        BuildMenu();
+        Input.JoyConnectionChanged += OnJoyConnectionChanged;
     }
 
-    public void Open(NesSession game, string fileSha1)
+    public void Open(NesSession game, string title, string fileSha1)
     {
         _game = game;
+        _title = title;
         _fileSha1 = fileSha1;
-        _pendingTime = 0;
         _speaker.Stream = new AudioStreamGenerator
         {
             MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
             MixRate = (float)game.SampleRate,
             BufferLength = 0.12f,
         };
+        Show();
+        bool hasResume;
+        try { hasResume = game.HasResume(); }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+            ShowStartMenu();
+            ShowStatus("Could not read the saved state.");
+            _menuButtons.GetChild<Button>(1).GrabFocus();
+            return;
+        }
+
+        if (hasResume)
+            ShowStartMenu();
+        else
+            StartGame();
+    }
+
+    public void HandleInput(InputEvent input)
+    {
+        if (_game is null)
+            return;
+
+        var escape = input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false };
+        if (_menu.Visible)
+        {
+            if (escape || input is InputEventJoypadButton { ButtonIndex: JoyButton.B, Pressed: true })
+            {
+                GetViewport().SetInputAsHandled();
+                if (_pickingStart)
+                    Close();
+                else
+                    ResumeGame();
+            }
+            else if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A } button)
+            {
+                GetViewport().SetInputAsHandled();
+                if (button.Pressed && GetViewport().GuiGetFocusOwner() is Button focused)
+                    focused.EmitSignal(Button.SignalName.Pressed);
+            }
+            return;
+        }
+
+        if (escape)
+        {
+            GetViewport().SetInputAsHandled();
+            Pause();
+        }
+        else if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Start } start &&
+            Input.GetConnectedJoypads().FirstOrDefault(start.Device) == start.Device)
+        {
+            GetViewport().SetInputAsHandled();
+            ulong now = Time.GetTicksMsec();
+            if (start.Pressed)
+                _startHold ??= (start.Device, now);
+            else if (_startHold is { } hold && hold.Device == start.Device)
+            {
+                _startHold = null;
+                if (now - hold.PressedAt >= StartHoldMilliseconds)
+                    Pause();
+                else
+                    _startTap = true;
+            }
+        }
+    }
+
+    private void OnJoyConnectionChanged(long device, bool connected)
+    {
+        if (_startHold is { } hold && ((!connected && device == hold.Device) ||
+            Input.GetConnectedJoypads().FirstOrDefault(-1) != hold.Device))
+            _startHold = null;
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut)
+        {
+            _startHold = null;
+            _startTap = false;
+        }
+    }
+
+    private void StartGame()
+    {
+        _pickingStart = false;
+        ResumeGame();
+        _hintUntil = Time.GetTicksMsec() + 5_000;
+        _hint.Text = Input.GetConnectedJoypads().Count == 0
+            ? "Press Escape for the menu"
+            : "Hold Start for 1 second for the menu";
+        _hintPanel.Show();
+        Started?.Invoke(_fileSha1);
+    }
+
+    private void ShowStartMenu()
+    {
+        _pickingStart = true;
+        ShowMenu("Ⓐ  Choose     Ⓑ  Back", ("Continue", ContinueSavedGame), ("Start over", StartOver));
+    }
+
+    private void ContinueSavedGame()
+    {
+        try
+        {
+            if (_game!.TryResume())
+            {
+                StartGame();
+                return;
+            }
+        }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+        }
+        ShowStatus("Could not load the saved state.");
+        _menuButtons.GetChild<Button>(1).GrabFocus();
+    }
+
+    private void StartOver()
+    {
+        _game!.Reset();
+        StartGame();
+    }
+
+    private void Pause()
+    {
+        _startHold = null;
+        _startTap = false;
+        _hintPanel.Hide();
+        _speaker.Stop();
+        _audio = null;
+        ShowMenu("Ⓐ  Choose     Ⓑ  Resume",
+            ("Resume", ResumeGame),
+            ("Save", SaveGame),
+            ("Restart game", RestartGame),
+            ("Quit to library", () => Close()));
+        ShowBatteryChangeWarning();
+    }
+
+    private void ShowBatteryChangeWarning()
+    {
+        try
+        {
+            _game!.HasResume(out bool batteryChanged);
+            ShowStatus(batteryChanged
+                ? "In-game save data changed.\nSave again here to keep Continue available."
+                : string.Empty);
+        }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+            ShowStatus("Could not read the saved state.");
+        }
+    }
+
+    private void ResumeGame()
+    {
+        _menu.Hide();
+        _pendingTime = 0;
+        var controllers = Input.GetConnectedJoypads();
+        _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true);
+        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         _speaker.Play();
         _audio = _speaker.GetStreamPlayback() as AudioStreamGeneratorPlayback;
-        Show();
     }
+
+    private void SaveGame()
+    {
+        try
+        {
+            _game!.SaveResume();
+            ShowStatus("Saved", 2_000);
+        }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+            ShowStatus("Could not save", 2_000);
+        }
+    }
+
+    private void RestartGame()
+    {
+        _game!.Reset();
+        ResumeGame();
+    }
+
+    private void BuildMenu()
+    {
+        AddChild(_menu);
+        _menu.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        _menu.AddChild(center);
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var panel = new PanelContainer();
+        var surface = new StyleBoxFlat { BgColor = new Color("#eaeaea") };
+        surface.ContentMarginLeft = surface.ContentMarginRight = 38;
+        surface.ContentMarginTop = surface.ContentMarginBottom = 26;
+        panel.AddThemeStyleboxOverride("panel", surface);
+        center.AddChild(panel);
+        var content = new VBoxContainer { CustomMinimumSize = new Vector2(338, 0) };
+        content.AddThemeConstantOverride("separation", 13);
+        panel.AddChild(content);
+        _menuTitle.CustomMinimumSize = new Vector2(0, 44);
+        _menuTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _menuTitle.AddThemeFontOverride("font", GetThemeFont("font", "Button"));
+        _menuTitle.AddThemeFontSizeOverride("font_size", 27);
+        content.AddChild(_menuTitle);
+        _menuButtons.AddThemeConstantOverride("separation", 13);
+        content.AddChild(_menuButtons);
+        _menuStatus.CustomMinimumSize = new Vector2(0, 20);
+        content.AddChild(_menuStatus);
+        _menuHelp.AddThemeFontSizeOverride("font_size", 13);
+        content.AddChild(_menuHelp);
+        _menu.Hide();
+    }
+
+    private void ShowMenu(string help, params (string Text, Action Activate)[] choices)
+    {
+        foreach (var child in _menuButtons.GetChildren())
+        {
+            _menuButtons.RemoveChild(child);
+            child.QueueFree();
+        }
+        foreach (var (text, activate) in choices)
+        {
+            var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, 45) };
+            button.Pressed += activate;
+            _menuButtons.AddChild(button);
+        }
+        _menuTitle.Text = _title;
+        _menuHelp.Text = help;
+        ShowStatus(string.Empty);
+        _menu.Show();
+        _menuButtons.GetChild<Button>(0).GrabFocus();
+    }
+
+    private void ShowStatus(string message, ulong autoClearAfter = 0)
+    {
+        _menuStatus.Text = message;
+        _statusUntil = autoClearAfter == 0 ? 0 : Time.GetTicksMsec() + autoClearAfter;
+    }
+
+    private static bool IsSessionError(Exception error) => error is IOException or InvalidDataException or
+        UnauthorizedAccessException or InvalidOperationException;
 
     public override void _Process(double delta)
     {
         if (_game is not { } game)
             return;
 
+        ulong now = Time.GetTicksMsec();
+        if (_menu.Visible)
+        {
+            if (_statusUntil != 0 && now >= _statusUntil)
+                ShowBatteryChangeWarning();
+            return;
+        }
+        if (_hintUntil != 0 && now >= _hintUntil)
+        {
+            _hintUntil = 0;
+            _hintPanel.Hide();
+        }
+        if (_startHold is { } hold && now - hold.PressedAt >= StartHoldMilliseconds)
+        {
+            Pause();
+            return;
+        }
+
         double frameTime = 1 / game.FramesPerSecond;
         _pendingTime = Math.Min(_pendingTime + delta, frameTime * 4);
         var controllers = Input.GetConnectedJoypads();
-        var player1 = ReadButtons(controllers.Count > 0 ? controllers[0] : -1, keyboard: true);
-        var player2 = controllers.Count > 1 ? ReadButtons(controllers[1], keyboard: false) : NesButtons.None;
+        var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true);
+        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+        _blockedPlayer1 &= player1;
+        _blockedPlayer2 &= player2;
+        player1 &= ~_blockedPlayer1;
+        player2 &= ~_blockedPlayer2;
         try
         {
             NesFrame frame = default;
             while (_pendingTime >= frameTime)
             {
                 _pendingTime -= frameTime;
-                frame = game.Step(player1, player2);
+                var buttons = _startTap ? player1 | NesButtons.Start : player1;
+                _startTap = false;
+                frame = game.Step(buttons, player2);
                 PlayAudio(frame.StereoPcm.Span);
                 if (game.ShutdownRequested)
                 {
@@ -90,8 +376,7 @@ public sealed partial class NesPlayback : Control
                     _texture.Update(image);
             }
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception error) when (IsSessionError(error))
         {
             GD.PushWarning(error.ToString());
             Close("Playback stopped.");
@@ -117,7 +402,9 @@ public sealed partial class NesPlayback : Control
         NesButtons buttons = NesButtons.None;
         if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.A;
         if (Pressed(JoyButton.X, Key.Z) || Pressed(JoyButton.B, Key.Z)) buttons |= NesButtons.B;
-        if (Pressed(JoyButton.Start, Key.Enter)) buttons |= NesButtons.Start;
+        // The first controller's Start is handled by the hold gesture.
+        if (keyboard ? Input.IsPhysicalKeyPressed(Key.Enter) : Pressed(JoyButton.Start, Key.None))
+            buttons |= NesButtons.Start;
         if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
         if (Pressed(JoyButton.DpadUp, Key.Up) || y < -0.5f) buttons |= NesButtons.Up;
         if (Pressed(JoyButton.DpadDown, Key.Down) || y > 0.5f) buttons |= NesButtons.Down;
@@ -128,16 +415,20 @@ public sealed partial class NesPlayback : Control
 
     public void Close(string? error = null)
     {
+        _menu.Hide();
+        _hintPanel.Hide();
         if (!Stop())
             error = "Could not write the game's battery save.";
         Hide();
-        Closed?.Invoke(_fileSha1, error);
+        Closed?.Invoke(error);
     }
 
     private bool Stop()
     {
         var game = _game;
         _game = null;
+        _startHold = null;
+        _startTap = false;
         _speaker.Stop();
         _audio = null;
         _video.Texture = null;
@@ -154,5 +445,15 @@ public sealed partial class NesPlayback : Control
         }
     }
 
-    public override void _ExitTree() => Stop();
+    public override void _ExitTree()
+    {
+        Input.JoyConnectionChanged -= OnJoyConnectionChanged;
+        // Exiting the launcher during play saves progress. The menu's Quit only closes the game.
+        if (_game is { } game && !_pickingStart)
+        {
+            try { game.SaveResume(); }
+            catch (Exception error) when (IsSessionError(error)) { GD.PushWarning(error.ToString()); }
+        }
+        Stop();
+    }
 }

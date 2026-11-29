@@ -7,6 +7,10 @@ namespace Arcadary.Client;
 
 public partial class LibraryScreen : Control
 {
+    private const int GridColumns = 6;
+    private const int CardGap = 16;
+    private const int GridCardWidth = 184;
+
     private readonly Color _ink = new("#151515");
     private readonly Color _quiet = new("#626262");
     private readonly Color _surface = new("#e7e7e7");
@@ -21,9 +25,15 @@ public partial class LibraryScreen : Control
     private VBoxContainer _results = null!;
     private CenterContainer _empty = null!;
     private MarginContainer _owned = null!;
+    private VBoxContainer _recentSection = null!;
+    private HBoxContainer _recent = null!;
+    private Label _recentTitle = null!;
+    private Label _recentTime = null!;
+    private Label _gameCount = null!;
+    private Label _acceptHint = null!;
+    private NodePath? _libraryFocus;
     private GridContainer _games = null!;
     private Button _emptyAdd = null!;
-    private Button _gridAdd = null!;
     private Button _close = null!;
     private Button _end = null!;
     private Label _address = null!;
@@ -54,6 +64,7 @@ public partial class LibraryScreen : Control
         AddChild(_playback);
         _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback.Closed += ReturnFromGame;
+        _playback.Started += RecordPlay;
         RefreshLibrary();
         FocusLibrary();
     }
@@ -62,14 +73,7 @@ public partial class LibraryScreen : Control
     {
         if (_playback.Visible)
         {
-            if (IsShortcut(input, JoyButton.Invalid, Key.Escape) ||
-                input is InputEventJoypadButton { Pressed: true } joy &&
-                Input.IsJoyButtonPressed(joy.Device, JoyButton.Back) &&
-                Input.IsJoyButtonPressed(joy.Device, JoyButton.Start))
-            {
-                GetViewport().SetInputAsHandled();
-                _playback.Close();
-            }
+            _playback.HandleInput(input);
             return;
         }
 
@@ -112,10 +116,9 @@ public partial class LibraryScreen : Control
 
         if (hasNewGames)
         {
-            string? focusedGame = GetViewport().GuiGetFocusOwner()?.Name;
             RefreshLibrary();
             if (_library.Visible)
-                FocusLibrary(focusedGame);
+                FocusLibrary();
         }
     }
 
@@ -127,51 +130,86 @@ public partial class LibraryScreen : Control
 
     private void BuildLibrary()
     {
-        _library.AddChild(Bar(Text("LIBRARY", 14, bold: true), footer: false));
+        var heading = Stack(5);
+        heading.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        heading.AddChild(Text("LIBRARY", 13, bold: true));
+        heading.AddChild(new ColorRect { Color = _ink, CustomMinimumSize = new Vector2(0, 2) });
+        _library.AddChild(Bar(heading, footer: false, verticalPadding: 16));
 
         _empty = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         _library.AddChild(_empty);
         var empty = Stack(16);
         _empty.AddChild(empty);
-        var heading = Text("No games yet", 37, bold: true);
-        heading.HorizontalAlignment = HorizontalAlignment.Center;
-        empty.AddChild(heading);
-        var subtitle = Text("Add game files from a laptop or phone on the same network.", 18, _quiet);
+        var title = Text("No games yet", 37, bold: true);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        empty.AddChild(title);
+        var subtitle = Text("Add game files from a laptop or phone on the same network.", 17, _quiet);
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         empty.AddChild(subtitle);
-        _emptyAdd = Action("Y   Add games", OpenAddGames, 20, 205, 54);
+        _emptyAdd = Action("Ⓨ  Add games", OpenAddGames, 20, 205, 54);
         _emptyAdd.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         empty.AddChild(_emptyAdd);
 
-        _owned = Inset(48, 28);
+        _playError = Text(string.Empty, 16);
+        var errorBanner = Inset(48, 8);
+        errorBanner.AddChild(_playError);
+        errorBanner.Hide();
+        _library.AddChild(errorBanner);
+
+        _owned = Inset(43, 0);
         _owned.SizeFlagsVertical = SizeFlags.ExpandFill;
         _library.AddChild(_owned);
-        var all = Stack(16);
-        _owned.AddChild(all);
-        var top = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Begin };
-        var title = Text("ALL GAMES", 14, bold: true);
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        top.AddChild(title);
-        _gridAdd = Action("Y   Add games", OpenAddGames, 16, 150, 36);
-        top.AddChild(_gridAdd);
-        all.AddChild(top);
-        _playError = Text(string.Empty, 16);
-        _playError.Hide();
-        all.AddChild(_playError);
         var scroll = Scroll();
         scroll.FollowFocus = true;
-        all.AddChild(scroll);
-        _games = new GridContainer { Columns = 4, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _games.AddThemeConstantOverride("h_separation", 16);
-        _games.AddThemeConstantOverride("v_separation", 16);
-        scroll.AddChild(_games);
+        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
+        _owned.AddChild(scroll);
+        // Give the scroll area enough padding to show the focus border on its edges.
+        var inset = Inset(5, 16);
+        inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        scroll.AddChild(inset);
+        var content = Stack(22);
+        inset.AddChild(content);
+
+        _recentSection = Stack(10);
+        _recentSection.AddChild(Text("RECENTLY PLAYED", 13, _quiet));
+        _recent = new HBoxContainer { Name = "RecentGames" };
+        _recent.AddThemeConstantOverride("separation", CardGap);
+        _recentSection.AddChild(_recent);
+        var recentDetail = new HBoxContainer();
+        recentDetail.AddThemeConstantOverride("separation", CardGap);
+        _recentTitle = Text(string.Empty, 16, bold: true);
+        _recentTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _recentTime = Text(string.Empty, 13, _quiet);
+        _recentTime.VerticalAlignment = VerticalAlignment.Center;
+        recentDetail.AddChild(_recentTitle);
+        recentDetail.AddChild(_recentTime);
+        _recentSection.AddChild(recentDetail);
+        content.AddChild(_recentSection);
+
+        var all = Stack(10);
+        _gameCount = Text(string.Empty, 13, _quiet);
+        all.AddChild(_gameCount);
+        _games = new GridContainer { Name = "AllGames", Columns = GridColumns };
+        _games.AddThemeConstantOverride("h_separation", CardGap);
+        _games.AddThemeConstantOverride("v_separation", CardGap);
+        all.AddChild(_games);
+        content.AddChild(all);
 
         var footer = new HBoxContainer();
-        _receiving = Text(string.Empty, 13, _quiet);
+        footer.AddThemeConstantOverride("separation", 24);
+        _receiving = Text(string.Empty, 12, _quiet);
         _receiving.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _receiving.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
-        footer.AddChild(Text("Y   ADD GAMES     A   PLAY", 13, _quiet));
-        _library.AddChild(Bar(footer, footer: true));
+        var add = Action("Ⓨ  ADD GAMES", OpenAddGames, 12, 0, 24);
+        add.Flat = true;
+        add.FocusMode = FocusModeEnum.None;
+        footer.AddChild(add);
+        _acceptHint = Text(string.Empty, 12, _quiet);
+        _acceptHint.VerticalAlignment = VerticalAlignment.Center;
+        footer.AddChild(_acceptHint);
+        _library.AddChild(Bar(footer, footer: true, verticalPadding: 8));
     }
 
     private void BuildAddGames()
@@ -305,54 +343,143 @@ public partial class LibraryScreen : Control
         var library = _core.ListGames();
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
+        _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  PLAY";
+        _gameCount.Text = $"ALL GAMES ({library.Count})";
         Clear(_games);
         foreach (var game in library)
         {
-            var tile = Action(game.Title, () => Play(game.FileSha1), 19, 190, 120);
-            tile.Name = $"Game_{game.FileSha1}";
-            tile.ClipText = true;
-            tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            var tile = AddTile(_games, game, GridCardWidth, 276, 16);
             tile.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            _games.AddChild(tile);
         }
+        // Keep a partial first row the same width as a full row.
+        for (int column = library.Count; column < GridColumns; column++)
+        {
+            _games.AddChild(new Control
+            {
+                CustomMinimumSize = new Vector2(GridCardWidth, 0),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                MouseFilter = MouseFilterEnum.Ignore,
+            });
+        }
+
+        var recent = library.Where(game => game.LastPlayed.HasValue)
+            .OrderByDescending(game => game.LastPlayed).Take(GridColumns).ToArray();
+        _recentSection.Visible = recent.Length != 0;
+        Clear(_recent);
+        for (int index = 0; index < recent.Length; index++)
+        {
+            bool featured = index == 0;
+            var game = recent[index];
+            var tile = AddTile(_recent, game, featured ? 432 : 134, 208, featured ? 21 : 15);
+            tile.FocusEntered += () => ShowRecentDetail(game);
+        }
+        if (recent.Length != 0)
+            ShowRecentDetail(recent[0]);
     }
 
-    private void Play(string fileSha1)
+    private Button AddTile(Container parent, NesLibraryGame game, int width, int height, int fontSize)
     {
-        _playError.Hide();
+        var tile = Action(game.Title, () => Play(game), fontSize, width, height);
+        tile.Name = $"Game_{game.FileSha1}";
+        tile.TooltipText = game.Title;
+        tile.AccessibilityDescription = "Unverified";
+        tile.ClipText = true;
+        tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        var fill = Surface(new Color("#dddddd"), 0);
+        fill.ContentMarginLeft = 8;
+        fill.ContentMarginRight = 8;
+        tile.AddThemeStyleboxOverride("normal", fill);
+        tile.AddThemeStyleboxOverride("hover", fill);
+        tile.AddThemeStyleboxOverride("pressed", fill);
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
+            tile.AddThemeColorOverride(state, new Color("#595959"));
+
+        tile.Draw += () =>
+        {
+            var topLeft = new Vector2(0.5f, 0.5f);
+            var topRight = new Vector2(tile.Size.X - 0.5f, 0.5f);
+            var bottomLeft = new Vector2(0.5f, tile.Size.Y - 0.5f);
+            var bottomRight = tile.Size - topLeft;
+            tile.DrawDashedLine(topLeft, topRight, _outline, 1, 1);
+            tile.DrawDashedLine(topRight, bottomRight, _outline, 1, 1);
+            tile.DrawDashedLine(bottomRight, bottomLeft, _outline, 1, 1);
+            tile.DrawDashedLine(bottomLeft, topLeft, _outline, 1, 1);
+        };
+
+        parent.AddChild(tile);
+        tile.FocusEntered += () => _libraryFocus = _owned.GetPathTo(tile);
+        return tile;
+    }
+
+    private void ShowRecentDetail(NesLibraryGame game)
+    {
+        _recentTitle.Text = game.Title;
+        float titleWidth = _bold.GetStringSize(game.Title, fontSize: _recentTitle.GetThemeFontSize("font_size")).X;
+        _recentTitle.CustomMinimumSize = new Vector2(Math.Min(titleWidth + 1, 430), 0);
+        int days = (DateTimeOffset.Now.Date - game.LastPlayed!.Value.LocalDateTime.Date).Days;
+        _recentTime.Text = days switch
+        {
+            <= 0 => "Last played today",
+            1 => "Last played yesterday",
+            _ => $"Last played {days} days ago",
+        };
+    }
+
+    private void Play(NesLibraryGame game)
+    {
+        ShowPlayError(null);
         var directory = Path.GetDirectoryName(OS.GetExecutablePath())!;
         var mesen = Path.Combine(directory, "mesen_libretro.so");
         try
         {
-            _playback.Open(_core.Start(mesen, fileSha1), fileSha1);
             _library.Hide();
+            _playback.Open(_core.Start(mesen, game.FileSha1), game.Title, game.FileSha1);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or InvalidOperationException or DllNotFoundException or
             EntryPointNotFoundException or BadImageFormatException)
         {
             GD.PushWarning(error.ToString());
-            _playError.Text = "Could not start this game.";
-            _playError.Show();
+            _library.Show();
+            ShowPlayError("Could not start this game.");
+            FocusLibrary();
         }
     }
 
-    private void ReturnFromGame(string fileSha1, string? error)
+    private void RecordPlay(string fileSha1)
     {
-        _library.Show();
-        _playError.Text = error ?? string.Empty;
-        _playError.Visible = error is not null;
-        FocusLibrary($"Game_{fileSha1}");
+        try { _core.RecordPlay(fileSha1); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning(error.ToString());
+        }
     }
 
-    private void FocusLibrary(string? focusedGame = null)
+    private void ReturnFromGame(string? error)
     {
-        if (focusedGame is not null && _games.GetNodeOrNull<Button>(focusedGame) is { } tile)
-            tile.GrabFocus();
-        else if (_games.GetChildCount() > 0)
-            _games.GetChild<Button>(0).GrabFocus();
-        else
+        RefreshLibrary();
+        _library.Show();
+        ShowPlayError(error);
+        FocusLibrary();
+    }
+
+    private void ShowPlayError(string? error)
+    {
+        _playError.Text = error ?? string.Empty;
+        _playError.GetParent<MarginContainer>().Visible = error is not null;
+    }
+
+    private void FocusLibrary()
+    {
+        if (_empty.Visible)
+        {
             _emptyAdd.GrabFocus();
+            return;
+        }
+
+        var previous = _libraryFocus is { } path ? _owned.GetNodeOrNull<Button>(path) : null;
+        var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
+        (previous ?? first).GrabFocus();
     }
 
     private void ResetResults()
@@ -444,7 +571,7 @@ public partial class LibraryScreen : Control
         return row;
     }
 
-    private PanelContainer Bar(Control contents, bool footer)
+    private PanelContainer Bar(Control contents, bool footer, int? verticalPadding = null)
     {
         var bar = new PanelContainer();
         var style = Surface(footer ? new Color("#dadada") : _surface, 0);
@@ -452,7 +579,7 @@ public partial class LibraryScreen : Control
         style.BorderWidthTop = footer ? 1 : 0;
         style.BorderWidthBottom = footer ? 0 : 1;
         bar.AddThemeStyleboxOverride("panel", style);
-        var padding = Inset(48, footer ? 12 : 20);
+        var padding = Inset(48, verticalPadding ?? (footer ? 12 : 20));
         padding.AddChild(contents);
         bar.AddChild(padding);
         return bar;
