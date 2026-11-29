@@ -9,7 +9,7 @@ This checkout contains the initial C# core and headless test suite. The Godot .N
 - [`tools/`](../tools/) holds local tooling. The Bench harness is a candidate for review and reuse.
 - [`docs/`](./) holds decisions, [spike reuse notes](reference-reuse.md), and [wireframes](wireframes/).
 
-The service is maintained in `arcadary/service`. `../arcadary-spike` is the read-only `bk-one/arcadary` reference.
+The service is maintained in `arcadary/service`. The spike repository is a read-only reference.
 
 ## Local tasks
 
