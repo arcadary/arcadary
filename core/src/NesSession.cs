@@ -1,0 +1,280 @@
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+
+namespace Arcadary.Core;
+
+[Flags]
+public enum NesButtons : ushort
+{
+    None = 0,
+    B = 1 << 0,
+    Select = 1 << 2,
+    Start = 1 << 3,
+    Up = 1 << 4,
+    Down = 1 << 5,
+    Left = 1 << 6,
+    Right = 1 << 7,
+    A = 1 << 8,
+}
+
+/// <summary>Video and audio buffers are valid until the next session call.</summary>
+public readonly record struct NesFrame(ReadOnlyMemory<byte> Rgba, int Width, int Height, ReadOnlyMemory<short> StereoPcm);
+
+/// <summary>A single game running in-process. Use and dispose on the thread that starts it.</summary>
+public sealed unsafe class NesSession : IDisposable
+{
+    private const int MaxSaveBytes = 16 * 1024 * 1024;
+    private const int StateHeaderBytes = 4 + 32 + 32 + 32;
+    private readonly int _thread = Environment.CurrentManagedThreadId;
+    private readonly Libretro _core;
+    private readonly string _batteryPath, _resumePath;
+    private readonly byte[] _coreHash;
+    private byte[] _lastBattery;
+    private int _framesSinceBatteryCheck;
+    private bool _disposed, _badFrame;
+    private NesButtons _player1, _player2;
+    private byte[] _rgba = [];
+    private readonly short[] _pcm = new short[32 * 1024];
+    private int _width, _height, _samples;
+
+    public double FramesPerSecond { get; private set; }
+    public double SampleRate { get; private set; }
+    public float AspectRatio { get; private set; }
+    public bool ShutdownRequested { get; internal set; }
+    internal int PixelFormat { get; set; }
+
+    internal NesSession(string library, string gamePath, byte[] image, string savePrefix)
+    {
+        library = Path.GetFullPath(library);
+        using (var file = File.OpenRead(library))
+            _coreHash = SHA256.HashData(file);
+        _batteryPath = savePrefix + ".srm";
+        _resumePath = savePrefix + ".state";
+        var saveDirectory = Path.Combine(Path.GetDirectoryName(savePrefix)!, "mesen");
+        Directory.CreateDirectory(saveDirectory);
+        _core = new Libretro(this, library, gamePath, image, saveDirectory);
+        try
+        {
+            if (FramesPerSecond == 0 || ShutdownRequested)
+                throw new InvalidDataException("Mesen did not start with usable audio and video timing.");
+            var ram = SaveRam();
+            if (!ram.IsEmpty && ReadSave(_batteryPath, ram.Length) is { } saved)
+                saved.AsSpan().CopyTo(ram);
+            _lastBattery = ram.ToArray();
+        }
+        catch
+        {
+            _core.Dispose();
+            throw;
+        }
+    }
+
+    public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None)
+    {
+        EnsureUsable();
+        if (ShutdownRequested)
+            throw new InvalidOperationException("Mesen requested shutdown.");
+        _player1 = player1;
+        _player2 = player2;
+        _samples = 0;
+        _badFrame = false;
+        _core.Run();
+        if (_badFrame)
+            throw new InvalidDataException("Mesen supplied an unsupported audio or video buffer.");
+        if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
+        {
+            FlushBattery();
+            _framesSinceBatteryCheck = 0;
+        }
+        return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
+    }
+
+    public bool HasResume()
+    {
+        EnsureUsable();
+        return ReadResume() is not null;
+    }
+
+    public bool TryResume()
+    {
+        EnsureUsable();
+        if (ReadResume() is not { } bytes)
+            return false;
+        fixed (byte* state = bytes.AsSpan(StateHeaderBytes))
+            return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
+    }
+
+    public void SaveResume()
+    {
+        EnsureUsable();
+        int size = StateSize();
+        if (size == 0)
+            throw new InvalidOperationException("Mesen did not provide a resume state.");
+
+        byte[] bytes = new byte[StateHeaderBytes + size];
+        var payload = bytes.AsSpan(StateHeaderBytes);
+        fixed (byte* state = payload)
+        {
+            if (_core.Serialize(state, (nuint)size) == 0)
+                throw new InvalidOperationException("Mesen could not serialize the resume state.");
+        }
+
+        "AN01"u8.CopyTo(bytes);
+        _coreHash.CopyTo(bytes.AsSpan(4));
+        FlushBattery();
+        SHA256.HashData(SaveRam(), bytes.AsSpan(36, 32));
+        SHA256.HashData(payload, bytes.AsSpan(68, 32));
+        AtomicFile.Write(_resumePath, bytes);
+    }
+
+    private byte[]? ReadResume()
+    {
+        int size = StateSize();
+        if (size == 0)
+            return null;
+        byte[]? bytes;
+        try { bytes = ReadSave(_resumePath, StateHeaderBytes + size); }
+        catch (InvalidDataException) { return null; }
+        catch (EndOfStreamException) { return null; }
+        if (bytes is null)
+            return null;
+        return bytes.AsSpan(0, 4).SequenceEqual("AN01"u8) &&
+            bytes.AsSpan(4, 32).SequenceEqual(_coreHash) &&
+            bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(SaveRam())) &&
+            bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))) ? bytes : null;
+    }
+
+    private static byte[]? ReadSave(string path, int expectedSize)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            if (file.Length != expectedSize)
+                throw new InvalidDataException($"Unexpected save size for {Path.GetFileName(path)}.");
+            var bytes = new byte[expectedSize];
+            file.ReadExactly(bytes);
+            if (file.ReadByte() != -1)
+                throw new InvalidDataException($"{Path.GetFileName(path)} changed while it was being read.");
+            return bytes;
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private int StateSize()
+    {
+        nuint size = _core.SerializeSize();
+        return size <= MaxSaveBytes ? (int)size : 0;
+    }
+
+    private Span<byte> SaveRam()
+    {
+        nuint bytes = _core.MemorySize(0); // RETRO_MEMORY_SAVE_RAM
+        if (bytes > MaxSaveBytes)
+            throw new InvalidDataException("Mesen supplied an unsupported battery RAM size.");
+        void* data = _core.MemoryData(0);
+        return data is not null ? new Span<byte>(data, (int)bytes) : Span<byte>.Empty;
+    }
+
+    private void FlushBattery()
+    {
+        var ram = SaveRam();
+        if (!ram.IsEmpty && !ram.SequenceEqual(_lastBattery))
+        {
+            AtomicFile.Write(_batteryPath, ram);
+            _lastBattery = ram.ToArray();
+        }
+    }
+
+    internal bool SetTiming(Libretro.AvInfo av)
+    {
+        if (!double.IsFinite(av.Fps) || !double.IsFinite(av.SampleRate) || av.Fps <= 0 || av.SampleRate <= 0)
+            return false;
+        FramesPerSecond = av.Fps;
+        SampleRate = av.SampleRate;
+        SetAspect(av.Geometry.Aspect);
+        return true;
+    }
+
+    internal void SetAspect(float aspect) => AspectRatio = float.IsFinite(aspect) && aspect > 0 ? aspect : 0;
+
+    internal short Input(uint port, uint id) => (short)(((ushort)(port == 0 ? _player1 : _player2) >> (int)id) & 1);
+
+    internal void ReceiveVideo(void* data, uint width, uint height, nuint pitch)
+    {
+        if (data is null) return; // Duplicate the previous frame.
+        int bytesPerPixel = PixelFormat == 1 ? 4 : 2;
+        if (width is 0 or > 1024 || height is 0 or > 1024 || pitch < (nuint)width * (nuint)bytesPerPixel || pitch > 64 * 1024)
+        {
+            _badFrame = true;
+            return;
+        }
+
+        _width = (int)width;
+        _height = (int)height;
+        int length = _width * _height * 4;
+        if (_rgba.Length != length)
+            _rgba = new byte[length];
+
+        for (int y = 0; y < _height; y++)
+        {
+            var row = (byte*)data + y * (int)pitch;
+            var pixels = _rgba.AsSpan(y * _width * 4, _width * 4);
+            for (int x = 0; x < _width; x++, pixels = pixels[4..])
+            {
+                if (PixelFormat == 1)
+                {
+                    uint pixel = Unsafe.ReadUnaligned<uint>(row + x * 4);
+                    pixels[0] = (byte)(pixel >> 16);
+                    pixels[1] = (byte)(pixel >> 8);
+                    pixels[2] = (byte)pixel;
+                }
+                else
+                {
+                    int pixel = Unsafe.ReadUnaligned<ushort>(row + x * 2);
+                    pixels[0] = Expand5((pixel >> (PixelFormat == 2 ? 11 : 10)) & 31);
+                    int green = (pixel >> 5) & (PixelFormat == 2 ? 63 : 31);
+                    pixels[1] = PixelFormat == 2 ? (byte)((green << 2) | (green >> 4)) : Expand5(green);
+                    pixels[2] = Expand5(pixel & 31);
+                }
+                pixels[3] = 255;
+            }
+        }
+    }
+
+    private static byte Expand5(int color) => (byte)((color << 3) | (color >> 2));
+
+    internal nuint ReceiveAudio(short* data, nuint frames)
+    {
+        if (frames == 0) return 0;
+        if (data is null || frames > (nuint)((_pcm.Length - _samples) / 2))
+        {
+            _badFrame = true;
+            return 0;
+        }
+
+        int samples = (int)frames * 2;
+        new ReadOnlySpan<short>(data, samples).CopyTo(_pcm.AsSpan(_samples));
+        _samples += samples;
+        return frames;
+    }
+
+    private void EnsureUsable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Environment.CurrentManagedThreadId != _thread)
+            throw new InvalidOperationException("Use the NES session on the thread that started it.");
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        EnsureUsable();
+        try { FlushBattery(); }
+        finally
+        {
+            _disposed = true;
+            _core.Dispose();
+        }
+    }
+}

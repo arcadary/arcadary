@@ -1,0 +1,198 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Arcadary.Core;
+
+public sealed record NesIdentity(string FileSha1, string CatalogSha1);
+public sealed record NesLibraryGame(string FileSha1, string Title);
+
+public sealed class NesCore : IDisposable
+{
+    private const int MaxCartridgeBytes = 16 * 1024 * 1024;
+    private readonly string _data;
+    private readonly NesCatalog _catalog;
+    private readonly SemaphoreSlim _catalogGate = new(1);
+    private readonly object _consentLock = new();
+    private CancellationTokenSource _consentLifetime = new();
+
+    public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
+    {
+        _data = Path.GetFullPath(appDataDirectory);
+        _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), transport);
+    }
+
+    public static NesIdentity Identify(ReadOnlySpan<byte> image)
+    {
+        if (image.Length < 16 || image.Length > MaxCartridgeBytes || !image.StartsWith("NES\u001a"u8))
+            throw new InvalidDataException("Expected an iNES or NES 2.0 cartridge image.");
+
+        bool nes2 = (image[7] & 0x0c) == 8;
+        int prgHigh = nes2 ? image[9] & 15 : 0;
+        int chrHigh = nes2 ? image[9] >> 4 : 0;
+        ulong prgSize = CartridgeDataSize(image[4], prgHigh, 16 * 1024);
+        ulong chrSize = CartridgeDataSize(image[5], chrHigh, 8 * 1024);
+        int start = (image[6] & 4) != 0 ? 528 : 16;
+        // Check separately so even a bogus NES 2.0 exponent cannot overflow a sum.
+        if (prgSize == 0 || image.Length < start || prgSize > (ulong)(image.Length - start) ||
+            chrSize > (ulong)(image.Length - start) - prgSize)
+            throw new InvalidDataException("The NES cartridge image is truncated or has an invalid size.");
+
+        return new NesIdentity(GameChecksum.Sha1(image), GameChecksum.Sha1(image[16..]));
+    }
+
+    private static ulong CartridgeDataSize(byte low, int high, int unit)
+    {
+        if (high != 15)
+            return (ulong)((high << 8) | low) * (ulong)unit;
+        int exponent = low >> 2;
+        return exponent > 24 ? MaxCartridgeBytes + 1UL : (1UL << exponent) * (ulong)((low & 3) * 2 + 1);
+    }
+
+    public NesIdentity Import(Stream source, string? fileName = null)
+    {
+        using var bytes = new MemoryStream();
+        byte[] buffer = new byte[64 * 1024];
+        int count;
+        while ((count = source.Read(buffer)) != 0)
+        {
+            if (bytes.Length + count > MaxCartridgeBytes)
+                throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
+            bytes.Write(buffer, 0, count);
+        }
+
+        var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
+        var identity = Identify(image);
+        string path = GamePath(identity.FileSha1);
+        AtomicFile.Write(path, image, overwrite: false);
+        if (fileName is not null)
+        {
+            string name = Path.GetFileNameWithoutExtension(fileName.Replace('\\', '/'));
+            string title = new string(name.Where(c => !char.IsControl(c)).Take(120).ToArray()).Trim();
+            if (title.Length > 0)
+                AtomicFile.Write(path + ".title", Encoding.UTF8.GetBytes(title), overwrite: false);
+        }
+        return identity;
+    }
+
+    public IReadOnlyList<NesLibraryGame> ListGames()
+    {
+        if (!Directory.Exists(LibraryDirectory))
+            return [];
+
+        return Directory.EnumerateFiles(LibraryDirectory, "*.nes")
+            .Select(path => (Path: path, Sha1: Path.GetFileNameWithoutExtension(path)))
+            .Where(game => IsSha1(game.Sha1))
+            .Select(game => new NesLibraryGame(game.Sha1, ReadTitle(game.Path) ?? game.Sha1))
+            .OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(game => game.FileSha1, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string? ReadTitle(string path)
+    {
+        try { return File.ReadAllText(path + ".title"); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    public NesSession Start(string mesenLibrary, string fileSha1)
+    {
+        string path = GamePath(fileSha1);
+        using var stream = File.OpenRead(path);
+        if (stream.Length > MaxCartridgeBytes)
+            throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
+        byte[] image = new byte[stream.Length];
+        stream.ReadExactly(image);
+        if (Identify(image).FileSha1 != fileSha1 || stream.ReadByte() != -1)
+            throw new InvalidDataException("The stored cartridge does not match its library checksum.");
+        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
+    }
+
+    /// <summary>Null until the player has answered whether to use the catalog.</summary>
+    public bool? CatalogConsent
+    {
+        get
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(SettingsPath))?.CatalogConsent;
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            catch (JsonException) { return null; }
+        }
+    }
+
+    public async Task SetCatalogConsentAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task? stopped = null;
+        lock (_consentLock)
+        {
+            if (!enabled)
+                stopped = _consentLifetime.CancelAsync();
+            AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(new Settings(enabled)));
+            if (enabled && _consentLifetime.IsCancellationRequested)
+                _consentLifetime = new CancellationTokenSource();
+        }
+        if (stopped is not null)
+            await stopped.ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<NesCatalogMatch>> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default)
+    {
+        using var request = BeginLookup(cancellationToken, out var consent);
+        if (request is null)
+            return [];
+
+        var token = request.Token;
+        try
+        {
+            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                // Some catalog entries know the exact image. Older NES DAT entries hash the body.
+                var matches = await _catalog.FindAsync(ValidateSha1(identity.FileSha1), consent, token).ConfigureAwait(false);
+                return matches.Count != 0 || identity.FileSha1 == identity.CatalogSha1 ? matches
+                    : await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), consent, token).ConfigureAwait(false);
+            }
+            finally { _catalogGate.Release(); }
+        }
+        catch (OperationCanceledException) when (consent.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+    }
+
+    private CancellationTokenSource? BeginLookup(CancellationToken cancellationToken, out CancellationToken consent)
+    {
+        lock (_consentLock)
+        {
+            consent = _consentLifetime.Token;
+            if (consent.IsCancellationRequested || CatalogConsent is not true)
+                return null;
+            return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, consent);
+        }
+    }
+
+    private string SettingsPath => Path.Combine(_data, "settings.json");
+    private string LibraryDirectory => Path.Combine(_data, "library");
+    private string GamePath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".nes");
+
+    private static bool IsSha1(string value) => value.Length == 40 &&
+        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+    internal static string ValidateSha1(string sha1)
+    {
+        if (!IsSha1(sha1))
+            throw new ArgumentException("Expected a lowercase SHA-1 checksum.", nameof(sha1));
+        return sha1;
+    }
+
+    public void Dispose()
+    {
+        _catalog.Dispose();
+    }
+
+    private sealed record Settings(bool? CatalogConsent);
+}
