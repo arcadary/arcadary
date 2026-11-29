@@ -10,8 +10,8 @@ linux-x64 = { rename_exe = "Godot" }
 linux-arm64 = { rename_exe = "Godot" }
 
 [tasks.check]
-description = "Check the launch script and run tests"
-run = ["bash -n tools/run.sh", "mise run test"]
+description = "Check the launch script and architecture rules, then run tests"
+run = ["bash -n tools/run.sh", "bash tools/check-architecture.sh", "mise run test"]
 
 [tasks.test]
 description = "Run headless core tests"

@@ -4,4 +4,4 @@ Development and corrections happen in interactive sessions. The loop reviews and
 
 Confirm the PR is open, ready, based on `main`, and matches the assigned candidate SHA. Check for `needs-human` or `needs-changes`. Hand a fork PR, a stacked PR, or a decision that needs a maintainer back to the interactive session. A moved head needs a new review handoff.
 
-Evaluate the NES v1 scope and architecture in `AGENTS.md` and the PR's acceptance criteria. Focus on reproducible defects, regressions, data integrity, and missing coverage for real risks. Keep tests headless and focused where possible. Changes to this loop's permissions or merge policy need a maintainer to merge them.
+Evaluate the NES v1 scope and architecture in `AGENTS.md` and the PR's acceptance criteria. Focus on reproducible defects, regressions, data integrity, and missing coverage for real risks. A finding blocks only when the behaviour works on `main` and breaks with the PR in realistic use; report anything else as a non-blocking note. Keep tests headless and focused where possible. Changes to this loop's permissions or merge policy need a maintainer to merge them.

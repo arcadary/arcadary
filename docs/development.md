@@ -15,7 +15,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 | Task | Behavior at bootstrap |
 | --- | --- |
-| `mise run check` | Checks the launch script and runs the headless core tests. |
+| `mise run check` | Checks the launch script and the architecture rules in `AGENTS.md` (`tools/check-architecture.sh`), then runs the headless core tests. |
 | `mise run test` | Runs the headless C# core tests with `dotnet test`. |
 | `mise run run` | Starts the Godot client with isolated data under `build/run-data/` once `client/project.godot` and a `godot` or `Godot` executable are available. Set `GODOT_BIN` to select an installed executable. |
 
