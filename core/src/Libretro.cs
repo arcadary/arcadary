@@ -17,8 +17,9 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath;
+    private GCHandle _gameData;
 
-    internal Libretro(NesSession session, string path, string gamePath, string saveDirectory)
+    internal Libretro(NesSession session, string path, string gamePath, byte[] image, string saveDirectory)
     {
         _session = session;
         if (Interlocked.CompareExchange(ref s_active, this, null) is not null)
@@ -40,8 +41,8 @@ internal sealed unsafe class Libretro : IDisposable
                 throw new InvalidDataException("Mesen must use libretro API version 1.");
             SystemInfo info = default;
             ((delegate* unmanaged[Cdecl]<SystemInfo*, void>)Export("retro_get_system_info"))(&info);
-            if (Marshal.PtrToStringUTF8(info.Name) != "Mesen" || info.NeedFullPath == 0)
-                throw new InvalidDataException("Expected the Mesen libretro core with file-based loading.");
+            if (Marshal.PtrToStringUTF8(info.Name) != "Mesen")
+                throw new InvalidDataException("Expected the Mesen libretro core.");
 
             _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
@@ -57,6 +58,13 @@ internal sealed unsafe class Libretro : IDisposable
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, uint, uint, uint, short>, void>)Export("retro_set_input_state"))(&InputState);
 
             var game = new GameInfo { Path = _gamePath };
+            if (info.NeedFullPath == 0)
+            {
+                // The core may retain the buffer until it unloads the cartridge.
+                _gameData = GCHandle.Alloc(image, GCHandleType.Pinned);
+                game.Data = (void*)_gameData.AddrOfPinnedObject();
+                game.Size = (nuint)image.Length;
+            }
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
                 throw new InvalidDataException("Mesen could not load this NES cartridge.");
             _loaded = true;
@@ -130,6 +138,7 @@ internal sealed unsafe class Libretro : IDisposable
     {
         if (_loaded) _unloadGame();
         if (_initialized) _deinit();
+        if (_gameData.IsAllocated) _gameData.Free();
         Marshal.FreeCoTaskMem(_gamePath);
         Marshal.FreeCoTaskMem(_savePath);
         if (_library != 0) NativeLibrary.Free(_library);

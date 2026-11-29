@@ -24,8 +24,10 @@ internal sealed class NesCatalog : IDisposable
         };
     }
 
-    internal async Task<IReadOnlyList<NesCatalogMatch>> FindAsync(string sha1, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<NesCatalogMatch>> FindAsync(string sha1, CancellationToken consent, CancellationToken cancellationToken)
     {
+        consent.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         var lookup = new Uri(_origin, $"/v1/lookup/{sha1}.json");
         using var first = await _http.GetAsync(lookup, cancellationToken).ConfigureAwait(false);
         if (first.StatusCode == HttpStatusCode.NotFound)
@@ -51,6 +53,8 @@ internal sealed class NesCatalog : IDisposable
         if (cached is not null)
             request.Headers.IfNoneMatch.Add(cached.ETag);
 
+        consent.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotModified)
             return cached?.Matches ?? throw new InvalidDataException("Catalog returned 304 without a cached response.");

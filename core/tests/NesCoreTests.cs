@@ -59,6 +59,25 @@ public sealed class NesCoreTests : IDisposable
 
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
+    [Fact]
+    public async Task OptOutCancelsActiveAndQueuedRequests()
+    {
+        var identity = NesCore.Identify(Cartridge());
+        var transport = new WaitingTransport();
+        using var core = new NesCore(_data, transport: transport);
+        var cancellation = TestContext.Current.CancellationToken;
+        await core.SetCatalogConsentAsync(true, cancellation);
+        var active = core.LookupAsync(identity, cancellation);
+        await transport.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellation);
+        var queued = core.LookupAsync(identity, cancellation);
+
+        await core.SetCatalogConsentAsync(false, cancellation).WaitAsync(TimeSpan.FromSeconds(5), cancellation);
+        Assert.False(core.CatalogConsent);
+        Assert.Empty(await active.WaitAsync(TimeSpan.FromSeconds(5), cancellation));
+        Assert.Empty(await queued.WaitAsync(TimeSpan.FromSeconds(5), cancellation));
+        Assert.Equal(1, transport.Requests);
+    }
+
     [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
     public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave()
     {
@@ -71,12 +90,13 @@ public sealed class NesCoreTests : IDisposable
         {
             Assert.False(session.HasResume());
             NesFrame frame = default;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < Math.Ceiling(session.FramesPerSecond * 5); i++)
                 frame = session.Step(NesButtons.A);
             Assert.True(session.FramesPerSecond > 0);
             Assert.True(session.SampleRate > 0);
             Assert.NotEmpty(frame.Rgba.ToArray());
             Assert.NotEmpty(frame.StereoPcm.ToArray());
+            Assert.NotEmpty(File.ReadAllBytes(saves + ".srm"));
             session.SaveResume();
         }
 
@@ -112,6 +132,20 @@ public sealed class NesCoreTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_data, recursive: true);
+
+    private sealed class WaitingTransport : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Requests { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            Started.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
 
     private sealed class CatalogTransport(NesIdentity identity) : HttpMessageHandler
     {

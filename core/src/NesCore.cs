@@ -12,6 +12,8 @@ public sealed class NesCore : IDisposable
     private readonly string _data;
     private readonly NesCatalog _catalog;
     private readonly SemaphoreSlim _catalogGate = new(1);
+    private readonly object _consentLock = new();
+    private CancellationTokenSource _consentLifetime = new();
 
     public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
     {
@@ -103,7 +105,7 @@ public sealed class NesCore : IDisposable
         stream.ReadExactly(image);
         if (Identify(image).FileSha1 != fileSha1 || stream.ReadByte() != -1)
             throw new InvalidDataException("The stored cartridge does not match its library checksum.");
-        return new NesSession(mesenLibrary, path, Path.Combine(_data, "saves", fileSha1));
+        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
     }
 
     /// <summary>Null until the player has answered whether to use the catalog.</summary>
@@ -123,27 +125,54 @@ public sealed class NesCore : IDisposable
 
     public async Task SetCatalogConsentAsync(bool enabled, CancellationToken cancellationToken = default)
     {
-        await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+        Task? stopped = null;
+        lock (_consentLock)
         {
+            if (!enabled)
+                stopped = _consentLifetime.CancelAsync();
             AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(new Settings(enabled)));
+            if (enabled && _consentLifetime.IsCancellationRequested)
+                _consentLifetime = new CancellationTokenSource();
         }
-        finally { _catalogGate.Release(); }
+        if (stopped is not null)
+            await stopped.ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<NesCatalogMatch>> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default)
     {
-        await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var request = BeginLookup(cancellationToken, out var consent);
+        if (request is null)
+            return [];
+
+        var token = request.Token;
         try
         {
-            if (CatalogConsent is not true)
-                return [];
-            // Some catalog entries know the exact image. Older NES DAT entries hash the body.
-            var matches = await _catalog.FindAsync(ValidateSha1(identity.FileSha1), cancellationToken).ConfigureAwait(false);
-            return matches.Count != 0 || identity.FileSha1 == identity.CatalogSha1 ? matches
-                : await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), cancellationToken).ConfigureAwait(false);
+            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                // Some catalog entries know the exact image. Older NES DAT entries hash the body.
+                var matches = await _catalog.FindAsync(ValidateSha1(identity.FileSha1), consent, token).ConfigureAwait(false);
+                return matches.Count != 0 || identity.FileSha1 == identity.CatalogSha1 ? matches
+                    : await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), consent, token).ConfigureAwait(false);
+            }
+            finally { _catalogGate.Release(); }
         }
-        finally { _catalogGate.Release(); }
+        catch (OperationCanceledException) when (consent.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+    }
+
+    private CancellationTokenSource? BeginLookup(CancellationToken cancellationToken, out CancellationToken consent)
+    {
+        lock (_consentLock)
+        {
+            consent = _consentLifetime.Token;
+            if (consent.IsCancellationRequested || CatalogConsent is not true)
+                return null;
+            return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, consent);
+        }
     }
 
     private string SettingsPath => Path.Combine(_data, "settings.json");
@@ -163,7 +192,6 @@ public sealed class NesCore : IDisposable
     public void Dispose()
     {
         _catalog.Dispose();
-        _catalogGate.Dispose();
     }
 
     private sealed record Settings(bool? CatalogConsent);

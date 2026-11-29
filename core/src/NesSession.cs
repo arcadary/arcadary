@@ -30,6 +30,7 @@ public sealed unsafe class NesSession : IDisposable
     private readonly string _batteryPath, _resumePath;
     private readonly byte[] _coreHash;
     private byte[] _lastBattery;
+    private int _framesSinceBatteryCheck;
     private bool _disposed, _badFrame;
     private NesButtons _player1, _player2;
     private byte[] _rgba = [];
@@ -42,7 +43,7 @@ public sealed unsafe class NesSession : IDisposable
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
 
-    internal NesSession(string library, string gamePath, string savePrefix)
+    internal NesSession(string library, string gamePath, byte[] image, string savePrefix)
     {
         library = Path.GetFullPath(library);
         using (var file = File.OpenRead(library))
@@ -51,7 +52,7 @@ public sealed unsafe class NesSession : IDisposable
         _resumePath = savePrefix + ".state";
         var saveDirectory = Path.Combine(Path.GetDirectoryName(savePrefix)!, "mesen");
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, saveDirectory);
+        _core = new Libretro(this, library, gamePath, image, saveDirectory);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
@@ -80,6 +81,11 @@ public sealed unsafe class NesSession : IDisposable
         _core.Run();
         if (_badFrame)
             throw new InvalidDataException("Mesen supplied an unsupported audio or video buffer.");
+        if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
+        {
+            FlushBattery();
+            _framesSinceBatteryCheck = 0;
+        }
         return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
     }
 
