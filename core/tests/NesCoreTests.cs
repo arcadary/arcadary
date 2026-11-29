@@ -1,0 +1,148 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Arcadary.Core.Tests;
+
+public sealed class NesCoreTests : IDisposable
+{
+    private readonly string _data = Directory.CreateTempSubdirectory("arcadary-nes-tests-").FullName;
+
+    [Fact]
+    public void ImportDeduplicatesExactBytesAndKeepsCatalogIdentitySeparate()
+    {
+        using var core = new NesCore(_data);
+        byte[] rom = Cartridge();
+        var first = core.Import(new MemoryStream(rom), "Platform Game.nes");
+        Assert.Equal(first, core.Import(new MemoryStream(rom), "Duplicate.nes"));
+        Assert.Equal(new NesLibraryGame(first.FileSha1, "Platform Game"), Assert.Single(core.ListGames()));
+        var stored = Path.Combine(_data, "library", first.FileSha1 + ".nes");
+        Assert.Equal(rom, File.ReadAllBytes(stored));
+
+        rom[12] = 1; // Only a header byte changes.
+        var differentHeader = NesCore.Identify(rom);
+        Assert.NotEqual(first.FileSha1, differentHeader.FileSha1);
+        Assert.Equal(first.CatalogSha1, differentHeader.CatalogSha1);
+        Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(rom[..^1])));
+        Assert.Single(core.ListGames());
+    }
+
+    [Fact]
+    public async Task LookupRequiresConsentAndReusesTheRepresentationOn304()
+    {
+        var identity = NesCore.Identify(Cartridge());
+        var transport = new CatalogTransport(identity);
+        using var core = new NesCore(_data, transport: transport);
+        var cancellation = TestContext.Current.CancellationToken;
+        Assert.Empty(await core.LookupAsync(identity, cancellation));
+        Assert.Equal(0, transport.Requests);
+
+        await core.SetCatalogEnabledAsync(true, cancellation);
+        var match = new NesCatalogMatch("game-1", "Platform Game", "release-1");
+        Assert.Equal(match, Assert.Single(await core.LookupAsync(identity, cancellation)));
+        Assert.Equal(match, Assert.Single(await core.LookupAsync(identity, cancellation)));
+        Assert.Equal(6, transport.Requests);
+
+        using var reopened = new NesCore(_data);
+        Assert.True(reopened.CatalogEnabled);
+        await core.SetCatalogEnabledAsync(false, cancellation);
+        Assert.Empty(await core.LookupAsync(identity, cancellation));
+        Assert.Equal(6, transport.Requests);
+    }
+
+    public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
+
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave()
+    {
+        string mesen = Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!;
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(Cartridge()));
+        string saves = Path.Combine(_data, "saves", game.FileSha1);
+
+        using (var session = core.Start(mesen, game.FileSha1))
+        {
+            Assert.False(session.HasResume());
+            NesFrame frame = default;
+            for (int i = 0; i < 5; i++)
+                frame = session.Step(NesButtons.A);
+            Assert.True(session.FramesPerSecond > 0);
+            Assert.True(session.SampleRate > 0);
+            Assert.NotEmpty(frame.Rgba.ToArray());
+            Assert.NotEmpty(frame.StereoPcm.ToArray());
+            session.SaveResume();
+        }
+
+        byte[] battery = File.ReadAllBytes(saves + ".srm");
+        Assert.NotEmpty(battery);
+        using (var session = core.Start(mesen, game.FileSha1))
+        {
+            Assert.True(session.HasResume());
+            Assert.True(session.TryResume());
+            session.Step();
+        }
+        Assert.Equal(battery, File.ReadAllBytes(saves + ".srm"));
+
+        string state = saves + ".state";
+        var damaged = File.ReadAllBytes(state);
+        damaged[^1] ^= 1;
+        File.WriteAllBytes(state, damaged);
+        using var restarted = core.Start(mesen, game.FileSha1);
+        Assert.False(restarted.TryResume());
+    }
+
+    private static byte[] Cartridge()
+    {
+        byte[] rom = new byte[16 + 16 * 1024];
+        "NES\u001a"u8.CopyTo(rom);
+        rom[4] = 1; // One PRG bank, CHR RAM, mapper 0.
+        rom[6] = 2; // Battery RAM.
+        // Increment $6000 once after reset, then loop forever.
+        ReadOnlySpan<byte> program = [0xad, 0x00, 0x60, 0x18, 0x69, 0x01, 0x8d, 0x00, 0x60, 0x4c, 0x09, 0x80];
+        program.CopyTo(rom.AsSpan(16));
+        rom[^5] = rom[^3] = rom[^1] = 0x80; // Interrupt and reset vectors.
+        return rom;
+    }
+
+    public void Dispose() => Directory.Delete(_data, recursive: true);
+
+    private sealed class CatalogTransport(NesIdentity identity) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Null(request.Content);
+            string path = request.RequestUri!.AbsolutePath;
+            var lookup = $"/v1/lookup/{identity.CatalogSha1}.json";
+            var resource = $"/v1/releases/{identity.CatalogSha1}.json";
+            if (path == $"/v1/lookup/{identity.FileSha1}.json")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            if (path == lookup)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.MovedPermanently)
+                    { Headers = { Location = new Uri(resource, UriKind.Relative) } });
+
+            Assert.Equal(resource, path);
+            if (Requests == 6)
+            {
+                Assert.Equal("\"one\"", Assert.Single(request.Headers.IfNoneMatch).Tag);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotModified));
+            }
+            Assert.Empty(request.Headers.IfNoneMatch);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Headers = { ETag = new EntityTagHeaderValue("\"one\"") },
+                Content = new StringContent("""
+                    { "release":{"system":"nes","id":"release-1"}, "game":{"id":"game-1","title":"Platform Game"} }
+                    """),
+            });
+        }
+    }
+}
