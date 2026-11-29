@@ -1,0 +1,307 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Arcadary.Core;
+
+public enum GameImportStatus { Added, AlreadyInLibrary, NotSupported }
+
+public sealed record GameImportResult(string Title, GameImportStatus Status, string Detail);
+
+/// <summary>A browser upload session available only on this device's local network.</summary>
+public sealed class LanGameImportSession : IDisposable
+{
+    private const int UploadLimit = 16 * 1024 * 1024;
+    private const int PairingAttempts = 5;
+    private const int Port = 8080;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly HttpListener _listener;
+    private readonly Func<Stream, string, GameImportResult> _import;
+    private readonly LocalNetwork[] _networks;
+    private readonly string[] _names;
+    private readonly ConcurrentQueue<GameImportResult> _results = new();
+    private readonly byte[] _token = Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    private readonly byte[] _codeBytes;
+    private readonly CancellationTokenSource _closed = new();
+    private readonly object _pairing = new();
+    private int _wrongCodes;
+    private bool _pairingOpen = true;
+    private int _paired;
+    private int _disposed;
+
+    public string Code { get; }
+    public Uri Address { get; }
+    public Task<Uri?> NameAddress { get; }
+    public bool IsPaired => Volatile.Read(ref _paired) != 0;
+    public bool IsPairingLocked { get { lock (_pairing) return _wrongCodes >= PairingAttempts; } }
+
+    private LanGameImportSession(Func<Stream, string, GameImportResult> import, HttpListener listener, LocalNetwork[] networks)
+    {
+        _import = import;
+        _networks = networks;
+        _listener = listener;
+        string host = Dns.GetHostName();
+        string shortName = host.Split('.', 2)[0];
+        _names = [shortName, shortName + ".local"];
+        Code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        _codeBytes = Encoding.ASCII.GetBytes(Code);
+        Address = new UriBuilder(Uri.UriSchemeHttp, networks[0].Address.ToString(), Port).Uri;
+        NameAddress = ResolveNameAsync(_closed.Token);
+        _ = ReceiveAsync(_closed.Token);
+    }
+
+    public static LanGameImportSession Start(Func<Stream, string, GameImportResult> import)
+    {
+        LocalNetwork[] networks = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
+                adapter.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+            .Select(adapter => adapter.GetIPProperties())
+            .OrderByDescending(properties => properties.GatewayAddresses.Any(gateway =>
+                gateway.Address.AddressFamily == AddressFamily.InterNetwork && !gateway.Address.Equals(IPAddress.Any)))
+            .SelectMany(properties => properties.UnicastAddresses)
+            .Where(address => address.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address.Address))
+            .Select(address => new LocalNetwork(address.Address, address.IPv4Mask))
+            .ToArray();
+        if (networks.Length == 0)
+            throw new InvalidOperationException("Connect this device to a local network to add games.");
+
+        var listener = new HttpListener { IgnoreWriteExceptions = true };
+        listener.Prefixes.Add($"http://*:{Port}/");
+        try
+        {
+            listener.Start();
+            return new LanGameImportSession(import, listener, networks);
+        }
+        catch
+        {
+            listener.Close();
+            throw;
+        }
+    }
+
+    public void SetPairingOpen(bool open)
+    {
+        lock (_pairing)
+            _pairingOpen = open;
+    }
+
+    public bool TryReadResult(out GameImportResult result) => _results.TryDequeue(out result!);
+
+    private async Task<Uri?> ResolveNameAsync(CancellationToken cancellationToken)
+    {
+        foreach (string name in _names)
+        {
+            if (Uri.CheckHostName(name) != UriHostNameType.Dns)
+                continue;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(1));
+            try
+            {
+                var resolved = await Dns.GetHostAddressesAsync(name, AddressFamily.InterNetwork, timeout.Token).ConfigureAwait(false);
+                if (resolved.Length != 0 && resolved.All(address => _networks.Any(network => network.Address.Equals(address))))
+                    return new UriBuilder(Uri.UriSchemeHttp, name, Address.Port).Uri;
+            }
+            catch (Exception exception) when (exception is SocketException or OperationCanceledException) { }
+        }
+        return null;
+    }
+
+    private async Task ReceiveAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            HttpListenerContext context;
+            try { context = await _listener.GetContextAsync().ConfigureAwait(false); }
+            catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException) { return; }
+
+            try { await HandleAsync(context, cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is IOException or HttpListenerException or ObjectDisposedException or OperationCanceledException)
+            {
+                context.Response.Abort();
+            }
+            finally { context.Response.Close(); }
+        }
+    }
+
+    private async Task HandleAsync(HttpListenerContext context, CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        var response = context.Response;
+        response.KeepAlive = false;
+        response.Headers["Cache-Control"] = "no-store";
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers["Content-Security-Policy"] =
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+
+        if (!IsLocal(request))
+        {
+            response.StatusCode = 403;
+            return;
+        }
+        if (request.HttpMethod == "GET" && request.RawUrl == "/")
+        {
+            await WriteAsync(response, 200, "text/html; charset=utf-8", LanGameImportPage.Html, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod != "POST" || !string.Equals(request.Headers["Origin"], "http://" + request.Headers["Host"], StringComparison.OrdinalIgnoreCase))
+        {
+            response.StatusCode = 403;
+            return;
+        }
+        switch (request.Url?.AbsolutePath)
+        {
+            case "/pair":
+                await PairAsync(context, cancellationToken).ConfigureAwait(false);
+                break;
+            case "/upload":
+                await UploadAsync(context, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                response.StatusCode = 404;
+                break;
+        }
+    }
+
+    private bool IsLocal(HttpListenerRequest request)
+    {
+        if (request.Url is not { } url || request.RemoteEndPoint?.Address is not { } remote || url.Port != Address.Port)
+            return false;
+        if (remote.IsIPv4MappedToIPv6)
+            remote = remote.MapToIPv4();
+        if (IPAddress.IsLoopback(remote) && (url.Host == "localhost" || url.Host == "127.0.0.1"))
+            return true;
+        if (!_networks.Any(network => network.Contains(remote)))
+            return false;
+        return _names.Contains(url.Host, StringComparer.OrdinalIgnoreCase) ||
+            _networks.Any(network => network.Address.ToString() == url.Host);
+    }
+
+    private Task PairAsync(HttpListenerContext context, CancellationToken cancellationToken)
+    {
+        string? code = context.Request.Headers["X-Pairing-Code"];
+        int status;
+        string? error;
+        lock (_pairing)
+        {
+            if (!_pairingOpen)
+                (status, error) = (403, "Open Add games on the launcher to pair.");
+            else if (_wrongCodes >= PairingAttempts)
+                (status, error) = (429, "Too many attempts. End the session and open a new one.");
+            else if (code is null || code.Length != 6 || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(code), _codeBytes))
+            {
+                _wrongCodes++;
+                (status, error) = (403, "The code did not match.");
+            }
+            else
+            {
+                Volatile.Write(ref _paired, 1);
+                (status, error) = (200, null);
+            }
+        }
+        return ReplyAsync(context.Response, status, error is null ? new { token = Encoding.ASCII.GetString(_token) } : new { error }, cancellationToken);
+    }
+
+    private async Task UploadAsync(HttpListenerContext context, CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        if (request.Headers["X-Upload-Token"] is not { Length: 64 } token ||
+            !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), _token))
+        {
+            await ReplyAsync(context.Response, 403, new { error = "Pair with the launcher again." }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var fileName = Path.GetFileName(request.QueryString["name"]?.Replace('\\', '/')) ?? string.Empty;
+        if (fileName.Length is 0 or > 255 || fileName.Any(char.IsControl))
+        {
+            await ReplyAsync(context.Response, 400, new { error = "The game file has an invalid name." }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        GameImportResult result;
+        if (!Path.GetExtension(fileName).Equals(".nes", StringComparison.OrdinalIgnoreCase) ||
+            request.ContentLength64 is <= 0 or > UploadLimit)
+        {
+            result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Choose an NES cartridge file no larger than 16 MB.");
+        }
+        else
+        {
+            using var content = new MemoryStream((int)request.ContentLength64);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            Task copy = request.InputStream.CopyToAsync(content, timeout.Token);
+            try { await copy.WaitAsync(timeout.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                _ = copy.ContinueWith(fault => _ = fault.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                throw;
+            }
+            if (content.Length != request.ContentLength64)
+            {
+                await ReplyAsync(context.Response, 400, new { error = "The file did not arrive in full." }, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            content.Position = 0;
+            try { result = _import(content, fileName); }
+            catch (InvalidDataException)
+            {
+                result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a valid NES cartridge file.");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                await ReplyAsync(context.Response, 500, new { error = "The launcher could not save that game." }, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        _results.Enqueue(result);
+        string message = result.Status switch
+        {
+            GameImportStatus.Added => "Added",
+            GameImportStatus.AlreadyInLibrary => "Already in the library",
+            _ => result.Detail,
+        };
+        await ReplyAsync(context.Response, 200, new { result = message }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Task ReplyAsync(HttpListenerResponse response, int status, object value, CancellationToken cancellationToken) =>
+        WriteAsync(response, status, "application/json; charset=utf-8", JsonSerializer.Serialize(value, Json), cancellationToken);
+
+    private static async Task WriteAsync(HttpListenerResponse response, int status, string contentType, string value, CancellationToken cancellationToken)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(value);
+        response.StatusCode = status;
+        response.ContentType = contentType;
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+        _closed.Cancel();
+        _listener.Close();
+        _closed.Dispose();
+    }
+
+    private sealed record LocalNetwork(IPAddress Address, IPAddress Mask)
+    {
+        public bool Contains(IPAddress candidate)
+        {
+            if (candidate.AddressFamily != AddressFamily.InterNetwork)
+                return false;
+            var mask = Mask.GetAddressBytes();
+            var own = Address.GetAddressBytes();
+            var other = candidate.GetAddressBytes();
+            return mask.Select((part, index) => (own[index] & part) == (other[index] & part)).All(equal => equal);
+        }
+    }
+}

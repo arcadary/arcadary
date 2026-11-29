@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+archive=${GODOT_EXPORT_TEMPLATES:-"$HOME/.cache/arcadary/build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz"}
+if [[ ! -f $archive ]]; then
+  echo "Missing Godot 4.7.1 .NET export templates. Set GODOT_EXPORT_TEMPLATES to the cached .tpz." >&2
+  exit 1
+fi
+
+godot=${GODOT_BIN:-$(command -v Godot || command -v godot)}
+mkdir -p "$root/build"
+stage=$(mktemp -d "$root/build/package.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+
+rsync -a --exclude=.godot --exclude=bin --exclude=obj "$root/client" "$root/core" "$stage/"
+mkdir "$stage/templates" "$stage/output"
+unzip -q -j "$archive" 'templates/linux_release.x86_64' -d "$stage/templates"
+
+cat > "$stage/client/export_presets.cfg" <<EOF
+[preset.0]
+name="Linux"
+platform="Linux"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+
+[preset.0.options]
+custom_template/release="$stage/templates/linux_release.x86_64"
+debug/export_console_wrapper=0
+binary_format/architecture="x86_64"
+dotnet/embed_build_outputs=false
+EOF
+
+dotnet new sln --format sln --name Arcadary.Client --output "$stage/client"
+dotnet sln "$stage/client/Arcadary.Client.sln" add "$stage/client/Arcadary.Client.csproj"
+"$godot" --headless --path "$stage/client" --export-release Linux "$stage/output/Arcadary.x86_64"
+test -x "$stage/output/Arcadary.x86_64"
+test -s "$stage/output/Arcadary.pck"
+if ! find "$stage/output" -name Arcadary.Client.dll -size +0c | grep -q .; then
+  echo 'Godot export did not produce the managed client.' >&2
+  exit 1
+fi
+cp "$root/LICENSE" "$stage/output/LICENSE"
+
+cat > "$stage/output/launch.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+data="${XDG_DATA_HOME:-$HOME/.local/share}/arcadary-upload"
+mkdir -p "$data"
+exec "$root/Arcadary.x86_64" --log-file "$data/godot.log" -- "--data=$data"
+EOF
+chmod +x "$stage/output/launch.sh"
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/arcadary-linux-x64.tar.gz" -C "$stage/output" .
+mv -f "$stage/arcadary-linux-x64.tar.gz" "$root/build/arcadary-linux-x64.tar.gz"
+printf 'Packaged %s\n' "$root/build/arcadary-linux-x64.tar.gz"

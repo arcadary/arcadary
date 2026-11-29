@@ -11,7 +11,7 @@ linux-arm64 = { rename_exe = "Godot" }
 
 [tasks.check]
 description = "Check the launch script and run tests"
-run = ["bash -n tools/run.sh", "mise run test"]
+run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh", "mise run test"]
 
 [tasks.test]
 description = "Run headless core tests"
@@ -20,3 +20,12 @@ run = "dotnet test core/tests/Arcadary.Core.Tests.csproj"
 [tasks.run]
 description = "Run the Godot client with isolated development data"
 run = "bash tools/run.sh"
+
+[tasks.package]
+description = "Build the Linux x86-64 upload preview"
+run = "bash tools/package-linux.sh"
+
+[tasks.deploy]
+description = "Build and deploy the upload preview to [user@host] (default: deck@steammachine)"
+depends = ["package"]
+run = "bash tools/deploy.sh"
