@@ -18,5 +18,6 @@ fi
 
 data="$root/build/run-data"
 mkdir -p "$data"
+dotnet build "$root/client/Arcadary.Client.csproj" --nologo
 exec env XDG_DATA_HOME="$data/data" XDG_CONFIG_HOME="$data/config" XDG_CACHE_HOME="$data/cache" \
   "$godot" --path "$root/client" --log-file "$data/godot.log" -- "--data=$data"

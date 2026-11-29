@@ -1,6 +1,6 @@
 # Arcadary development
 
-This checkout contains the initial C# core and headless test suite. The Godot .NET project is planned. See the [architecture decisions](decisions/).
+This checkout contains the initial C# core, headless tests, and the Godot .NET Library and Add games screens. See the [architecture decisions](decisions/).
 
 ## Layout
 
@@ -15,9 +15,15 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 | Task | Behavior at bootstrap |
 | --- | --- |
-| `mise run check` | Checks the launch script and runs the headless core tests. |
+| `mise run check` | Checks the shell scripts and runs the headless core tests. |
 | `mise run test` | Runs the headless C# core tests with `dotnet test`. |
-| `mise run run` | Starts the Godot client with isolated data under `build/run-data/` once `client/project.godot` and a `godot` or `Godot` executable are available. Set `GODOT_BIN` to select an installed executable. |
+| `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. |
+| `mise run package` | Exports a Linux x86-64 upload preview to `build/arcadary-linux-x64.tar.gz`. |
+| `mise run deploy` | Packages and deploys to `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
+
+Packaging uses the cached Godot 4.7.1 .NET export templates. Set `GODOT_EXPORT_TEMPLATES` to the `.tpz` path if it is stored outside the Arcadary cache.
+
+Deployment verifies the archive and checks startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network.
 
 Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
 
