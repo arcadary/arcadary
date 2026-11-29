@@ -23,6 +23,15 @@ runtime-args:
 agents:
   reviewer:
     runtime: "claude:claude-opus-5-5:xhigh"
+    # Headless reviews need explicit permission for corpus reads.
+    runtime-args: [--permission-mode, default, --permission-prompts, none,
+                   --tools, "Read,Glob,Grep,Bash", --allowedTools,
+                   "Bash(git diff *)", "Bash(git show *)", "Bash(gh pr view *)",
+                   "Bash(gh pr checks *)", "Bash(gh pr review *)",
+                   "Bash(gh api user --jq .login)", "Bash({report_command} report *)",
+                   "mcp__arcadary-corpus__get_memories", "mcp__arcadary-corpus__get_doc",
+                   "mcp__arcadary-corpus__find_decisions", "mcp__arcadary-corpus__search",
+                   "mcp__arcadary-corpus__list_docs", "mcp__arcadary-corpus__get_help"]
     kind: pr
     trigger: needs-review
     outcomes:
