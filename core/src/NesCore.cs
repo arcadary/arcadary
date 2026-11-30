@@ -107,14 +107,21 @@ public sealed class NesCore : IDisposable
     public NesSession Start(string mesenLibrary, string fileSha1)
     {
         string path = GamePath(fileSha1);
+        var (image, _) = ReadCartridge(path, fileSha1);
+        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
+    }
+
+    private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)
+    {
         using var stream = File.OpenRead(path);
         if (stream.Length > MaxCartridgeBytes)
             throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
         byte[] image = new byte[stream.Length];
         stream.ReadExactly(image);
-        if (Identify(image).FileSha1 != fileSha1 || stream.ReadByte() != -1)
+        var identity = Identify(image);
+        if (identity.FileSha1 != fileSha1 || stream.ReadByte() != -1)
             throw new InvalidDataException("The stored cartridge does not match its library checksum.");
-        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
+        return (image, identity);
     }
 
     /// <summary>Null until the player has answered whether to use the catalog.</summary>
@@ -148,13 +155,31 @@ public sealed class NesCore : IDisposable
             await stopped.ConfigureAwait(false);
     }
 
+    /// <summary>Return stored catalog details without contacting the service, if the player opted in.</summary>
+    public NesCatalogLookup? GetCachedGame(NesIdentity identity)
+    {
+        lock (_consentLock)
+            return CatalogConsent is true ? _catalog.GetCached(identity) : null;
+    }
+
+    public NesCatalogLookup? GetCachedGame(string fileSha1)
+    {
+        lock (_consentLock)
+            return CatalogConsent is true ? _catalog.GetCached(ReadCartridge(GamePath(fileSha1), fileSha1).Identity) : null;
+    }
+
     public Task<NesCatalogLookup?> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default) =>
-        WithCatalogConsentAsync(async token =>
-        {
-            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
-            try { return await _catalog.FindAsync(ValidateSha1(identity.CatalogSha1), token).ConfigureAwait(false); }
-            finally { _catalogGate.Release(); }
-        }, cancellationToken);
+        WithCatalogConsentAsync(token => LookupCatalogAsync(identity, token), cancellationToken);
+
+    public Task<NesCatalogLookup?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync(token => LookupCatalogAsync(ReadCartridge(GamePath(fileSha1), fileSha1).Identity, token), cancellationToken);
+
+    private async Task<NesCatalogLookup?> LookupCatalogAsync(NesIdentity identity, CancellationToken token)
+    {
+        await _catalogGate.WaitAsync(token).ConfigureAwait(false);
+        try { return await _catalog.FindAsync(identity, token).ConfigureAwait(false); }
+        finally { _catalogGate.Release(); }
+    }
 
     /// <summary>Get a local copy of immutable catalog media once the player has opted in.</summary>
     public Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken = default) =>

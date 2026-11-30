@@ -1,6 +1,10 @@
 namespace Arcadary.Core;
 
-public sealed record NesCatalogLookup(NesCatalogMatch File, NesGamePage? Game, bool IsCached);
+public sealed record NesCatalogLookup(NesCatalogMatch File, NesGamePage? Game, bool IsCached, bool IsExactFile = false)
+{
+    public NesCatalogRelease? MatchedRelease => Game?.Releases?.FirstOrDefault(release =>
+        release?.System == "nes" && release.Files?.Any(file => file?.Sha1 == File.Sha1) is true);
+}
 
 public sealed record NesCatalogMatch(string? Sha1, string? Status, string? System, string? Region, string? Revision, string? GameId);
 

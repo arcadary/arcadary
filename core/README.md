@@ -1,6 +1,6 @@
 # Headless core
 
-`NesCore` is the entry point for the Godot client and other headless callers. It imports iNES and NES 2.0 cartridges into app data and lists imported files. Exact file SHA-1 keys the local library and saves. After opt-in, `LookupAsync` uses the headerless `NesIdentity.CatalogSha1` to read the file match, then fetches the full game page by game ID. The result is null when consent or a file match is unavailable. A known file can have an unavailable game page.
+`NesCore` is the entry point for the Godot client and other headless callers. It imports iNES and NES 2.0 cartridges into app data and lists imported files. Exact file SHA-1 keys the local library and saves. After opt-in, open Game Info using `GetCachedGame` for any stored details and call `LookupAsync` to revalidate. Lookup tries the exact file SHA-1 first and falls back to the headerless SHA-1. It fetches the game page by game ID and identifies the release that contains the matched checksum. Use `IsExactFile` to distinguish exact matches from headerless matches. The result is null when consent or a file match is unavailable. A known file can have an unavailable game page.
 
 The file and game responses and their ETags are stored atomically in app data under `cache/documents/`. Each response is limited to 1 MiB. A 304 reuses the stored response for the ETag sent. Connection failures and 5xx responses can use the saved data and set `IsCached`. A 404 evicts the corresponding response.
 

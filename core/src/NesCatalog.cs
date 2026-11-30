@@ -25,19 +25,50 @@ internal sealed class NesCatalog : IDisposable
         _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
-    internal async Task<NesCatalogLookup?> FindAsync(string sha1, CancellationToken cancellationToken)
+    internal async Task<NesCatalogLookup?> FindAsync(NesIdentity identity, CancellationToken cancellationToken)
     {
-        var (match, cachedFile) = await GetDocumentAsync<NesCatalogMatch>($"/v1/files/{sha1}.json", cancellationToken)
+        var (match, cachedFile) = await FindFileAsync(identity.FileSha1, cancellationToken).ConfigureAwait(false);
+        if (match is null && identity.FileSha1 != identity.CatalogSha1)
+            (match, cachedFile) = await FindFileAsync(identity.CatalogSha1, cancellationToken).ConfigureAwait(false);
+
+        if (match?.GameId is not { Length: > 0 } gameId)
+            return match is null ? null : new NesCatalogLookup(match, null, cachedFile, match.Sha1 == identity.FileSha1);
+
+        var (game, cachedGame) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken)
             .ConfigureAwait(false);
+        if (game is not null && game.Id != gameId)
+            throw new InvalidDataException("The game document has a different catalog ID.");
+        return new NesCatalogLookup(match, game, cachedFile || cachedGame, match.Sha1 == identity.FileSha1);
+    }
+
+    internal NesCatalogLookup? GetCached(NesIdentity identity)
+    {
+        var match = GetCachedFile(identity.FileSha1);
+        if (match is null && identity.FileSha1 != identity.CatalogSha1)
+            match = GetCachedFile(identity.CatalogSha1);
         if (match is null)
             return null;
-        if (string.IsNullOrEmpty(match.GameId))
-            return new NesCatalogLookup(match, null, cachedFile);
 
-        var (game, cachedGame) = await GetDocumentAsync<NesGamePage>($"/v1/games/{Uri.EscapeDataString(match.GameId)}.json", cancellationToken)
-            .ConfigureAwait(false);
-        return new NesCatalogLookup(match, game, cachedFile || cachedGame);
+        var game = match.GameId is { Length: > 0 } gameId ? GetCachedDocument<NesGamePage>(GameRoute(gameId)) : null;
+        return new NesCatalogLookup(match, game?.Id == match.GameId ? game : null,
+            IsCached: true, IsExactFile: match.Sha1 == identity.FileSha1);
     }
+
+    private async Task<(NesCatalogMatch? Match, bool IsCached)> FindFileAsync(string sha1, CancellationToken cancellationToken)
+    {
+        var (match, isCached) = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
+        if (match is not null && !MatchesFile(match, sha1))
+            throw new InvalidDataException("The file response does not identify the requested NES checksum.");
+        return (match, isCached);
+    }
+
+    private NesCatalogMatch? GetCachedFile(string sha1) =>
+        GetCachedDocument<NesCatalogMatch>(FileRoute(sha1)) is { } match && MatchesFile(match, sha1) ? match : null;
+
+    private static bool MatchesFile(NesCatalogMatch match, string sha1) => match.Sha1 == sha1 && match.System == "nes";
+
+    private static string FileRoute(string sha1) => $"/v1/files/{NesCore.ValidateSha1(sha1)}.json";
+    private static string GameRoute(string gameId) => $"/v1/games/{Uri.EscapeDataString(gameId)}.json";
 
     internal async Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken)
     {
@@ -67,7 +98,7 @@ internal sealed class NesCatalog : IDisposable
         where T : class
     {
         var uri = new Uri(_origin, route);
-        string path = Path.Combine(_cacheDirectory, "documents", CacheKey(uri) + ".cache");
+        string path = DocumentCachePath(uri);
         using var cache = OpenCachedDocument(path);
         var cachedTag = ReadCachedTag(cache);
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
@@ -122,6 +153,15 @@ internal sealed class NesCatalog : IDisposable
         // The first line holds the ETag and the rest of the entry holds the JSON response.
         AtomicFile.Write(path, Encoding.UTF8.GetBytes($"{tag}\n{document.GetRawText()}"));
         return (value, false);
+    }
+
+    private string DocumentCachePath(Uri uri) => Path.Combine(_cacheDirectory, "documents", CacheKey(uri) + ".cache");
+
+    private T? GetCachedDocument<T>(string route) where T : class
+    {
+        using var cache = OpenCachedDocument(DocumentCachePath(new Uri(_origin, route)));
+        ReadCachedTag(cache);
+        return ReadCachedDocument<T>(cache);
     }
 
     private static StreamReader? OpenCachedDocument(string path)

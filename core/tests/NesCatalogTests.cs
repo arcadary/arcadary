@@ -13,6 +13,7 @@ public sealed class NesCatalogTests : IDisposable
 {
     private const string ExactSha1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string CatalogSha1 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private const string ExactFileRoute = "/v1/files/" + ExactSha1 + ".json";
     private const string FileRoute = "/v1/files/" + CatalogSha1 + ".json";
     private const string GameRoute = "/v1/games/game-1.json";
     private const string CoverUrl = "https://media.arcadary.org/catalog/cover.png";
@@ -34,16 +35,42 @@ public sealed class NesCatalogTests : IDisposable
 
         var result = Assert.IsType<NesCatalogLookup>(await core.LookupAsync(Identity, Cancellation));
         Assert.False(result.IsCached);
+        Assert.False(result.IsExactFile);
         Assert.Equal(new NesCatalogMatch(CatalogSha1, "verified", "nes", "USA", null, "game-1"), result.File);
         var game = Assert.IsType<NesGamePage>(result.Game);
         Assert.Equal(new NesCatalogPicture("nes", "title", 1, 256, 240, "Recorded licence", CoverUrl), game.CoverPicture);
 
         var release = Assert.Single(game.Releases!);
+        Assert.Same(release, result.MatchedRelease);
         Assert.Equal(new NesCatalogVerificationResult("works", null, "Mesen 1", new DateTimeOffset(2026, 11, 29, 21, 0, 0, TimeSpan.Zero)),
             release.Verification?.Emulator);
 
         var video = Assert.Single(game.Videos!);
         Assert.Equal(new NesCatalogChapter(0, "Start", ChapterUrl), Assert.Single(video.Chapters!));
+    }
+
+    [Fact]
+    public async Task RegisteredExactFileTakesPrecedenceOverTheHeaderlessLookup()
+    {
+        using var core = new NesCore(_data, transport: new CatalogTransport(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == ExactFileRoute)
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(FileJson.Replace(CatalogSha1, ExactSha1)),
+                };
+            Assert.Equal(GameRoute, request.RequestUri.AbsolutePath);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(GameJson.Replace(CatalogSha1, ExactSha1)),
+            };
+        }, handleExact: true));
+        await core.SetCatalogConsentAsync(true, Cancellation);
+
+        var result = Assert.IsType<NesCatalogLookup>(await core.LookupAsync(Identity, Cancellation));
+        Assert.True(result.IsExactFile);
+        Assert.Equal(ExactSha1, result.File.Sha1);
+        Assert.NotNull(result.MatchedRelease);
     }
 
     [Fact]
@@ -59,11 +86,16 @@ public sealed class NesCatalogTests : IDisposable
         using var core = new NesCore(_data, transport: transport);
         Assert.True(core.CatalogConsent);
 
+        var cached = Assert.IsType<NesCatalogLookup>(core.GetCachedGame(Identity));
+        Assert.True(cached.IsCached);
+        Assert.Equal("Platform Game", cached.Game?.Title);
+        Assert.Equal(0, transport.Requests);
+
         var result = Assert.IsType<NesCatalogLookup>(await core.LookupAsync(Identity, Cancellation));
         Assert.False(result.IsCached);
         Assert.Equal("verified", result.File.Status);
         Assert.Equal("Platform Game", result.Game?.Title);
-        Assert.Equal(2, transport.Requests);
+        Assert.Equal(3, transport.Requests);
     }
 
     [Theory]
@@ -258,6 +290,7 @@ public sealed class NesCatalogTests : IDisposable
           "id":"game-1", "title":"Platform Game",
           "cover_picture":{"system":"nes","kind":"title","position":1,"width":256,"height":240,"licence":"Recorded licence","url":"{{CoverUrl}}"},
           "releases":[{
+            "system":"nes","files":[{"sha1":"{{CatalogSha1}}","status":"verified"}],
             "verification":{
               "emulator":{"status":"works", "core_version":"Mesen 1", "tested_at":"2026-11-29T21:00:00Z"}
             }
@@ -276,7 +309,8 @@ public sealed class NesCatalogTests : IDisposable
             Position == 0 ? base.ReadAsync(buffer, cancellationToken) : throw new IOException("Media transfer interrupted.");
     }
 
-    private sealed class CatalogTransport(Func<HttpRequestMessage, HttpResponseMessage> respond, Task releaseResponses = null) : HttpMessageHandler
+    private sealed class CatalogTransport(Func<HttpRequestMessage, HttpResponseMessage> respond, Task releaseResponses = null,
+        bool handleExact = false) : HttpMessageHandler
     {
         public int Requests { get; private set; }
 
@@ -285,6 +319,8 @@ public sealed class NesCatalogTests : IDisposable
             Requests++;
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Null(request.Content);
+            if (!handleExact && request.RequestUri!.AbsolutePath == ExactFileRoute)
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (releaseResponses is not null)
                 await releaseResponses.WaitAsync(cancellationToken);
             return respond(request);
