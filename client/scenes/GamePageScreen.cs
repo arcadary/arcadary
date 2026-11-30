@@ -10,6 +10,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private enum PageTab { Info, Releases, Playthrough }
 
     private const int ContentInset = 48;
+    private const float ScrollStickDeadZone = 0.2f;
+    private const float ScrollSpeed = 720;
     private static readonly bool SteamDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
     private static readonly string DeviceName = SteamDeck ? "Steam Deck" : "Steam Machine";
     private static readonly Color Quiet = new("#626262");
@@ -24,16 +26,21 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly System.Action<NesLibraryGame, string?> _playGame;
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
-    private readonly List<(string Url, TextureRect Texture, Label Placeholder)> _pictures = [];
+    private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
+    private readonly Dictionary<string, Texture2D> _pictureTextures = [];
+    private readonly HashSet<string> _pictureLoads = [];
     private readonly VBoxContainer _body = Stack(0);
     private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!;
     private Label _hint = null!, _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
     private PlaythroughTab? _playthrough;
     private NesGameDetails _details = null!;
+    private NesGameDetails? _pendingDetails;
     private CancellationTokenSource? _visit;
     private PageTab _activeTab;
     private bool _lookingUp;
+    private Tween? _infoScrollTween;
+    private int _scrollJoypad;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, string?> playGame, System.Action back)
     {
@@ -66,19 +73,24 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _hint = Text("", 14, Quiet);
         _hint.HorizontalAlignment = HorizontalAlignment.Right;
         AddChild(Bar(_hint, footer: true, verticalPadding: 10));
+        BuildGalleryViewer();
     }
 
     internal void Open(NesLibraryGame game, bool catalogEnabled)
     {
-        _details = NesGameDetails.Local(game);
-        _lookingUp = catalogEnabled;
+        var cached = catalogEnabled ? _core.GetCachedGameDetails(game, SteamDeck) : null;
+        _details = cached ?? NesGameDetails.Local(game);
+        _lookingUp = catalogEnabled && cached is null;
         _activeTab = PageTab.Info;
         _visit = new CancellationTokenSource();
         ShowError(null);
         Show();
         Render();
         if (catalogEnabled)
+        {
+            LoadPictures(_visit.Token);
             _ = LoadDetailsAsync(game, _visit.Token);
+        }
     }
 
     internal void Close()
@@ -93,12 +105,40 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _visit?.Cancel();
         _visit?.Dispose();
         _visit = null;
+        _pendingDetails = null;
+        _pictureLoads.Clear();
+        _pictureTextures.Clear();
     }
 
     public override void _ExitTree() => EndVisit();
 
+    public override void _Process(double delta)
+    {
+        if (!IsVisibleInTree() || _activeTab != PageTab.Info || IsGalleryOpen)
+            return;
+
+        float axis = Input.GetJoyAxis(_scrollJoypad, JoyAxis.LeftY);
+        float strength = (Mathf.Abs(axis) - ScrollStickDeadZone) / (1 - ScrollStickDeadZone);
+        if (strength <= 0)
+            return;
+
+        StopGameInfoScroll();
+        double speed = ScrollSpeed * strength * (0.35f + 0.65f * strength);
+        _info.GetVScrollBar().Value += Math.CopySign(speed, axis) * delta;
+    }
+
     internal bool HandleInput(InputEvent input)
     {
+        if (IsGalleryOpen)
+            return HandleGalleryViewerInput(input);
+
+        if (_activeTab == PageTab.Info && input is InputEventJoypadMotion { Axis: JoyAxis.LeftY or JoyAxis.LeftX } motion)
+        {
+            if (motion.Axis == JoyAxis.LeftY && Mathf.Abs(motion.AxisValue) > ScrollStickDeadZone)
+                _scrollJoypad = motion.Device;
+            return true;
+        }
+
         if (IsShortcut(input, JoyButton.B, Key.Escape))
         {
             _back();
@@ -115,6 +155,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
         if (_activeTab == PageTab.Playthrough)
             return _playthrough!.HandleInput(input);
+        if (_activeTab == PageTab.Info && HandleGalleryNavigation(input))
+            return true;
 
         bool down = input.IsActionPressed("ui_down", allowEcho: true);
         bool up = input.IsActionPressed("ui_up", allowEcho: true);
@@ -122,7 +164,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return false;
         if (_activeTab == PageTab.Info)
         {
-            _info.ScrollVertical += down ? 110 : -110;
+            ScrollGameInfo(down ? 110 : -110);
             return true;
         }
 
@@ -140,14 +182,30 @@ internal sealed partial class GamePageScreen : VBoxContainer
         return false;
     }
 
+    private void ScrollGameInfo(int distance)
+    {
+        var scrollBar = _info.GetVScrollBar();
+        double target = scrollBar.Value + distance;
+        StopGameInfoScroll();
+        _infoScrollTween = _info.CreateTween();
+        _infoScrollTween.TweenProperty(scrollBar, "value", target, 0.16)
+            .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+    }
+
+    private void StopGameInfoScroll()
+    {
+        _infoScrollTween?.Kill();
+        _infoScrollTween = null;
+    }
+
     private async Task LoadDetailsAsync(NesLibraryGame game, CancellationToken token)
     {
+        NesGameDetails details;
         try
         {
-            var details = await Task.Run(() => _core.GetGameDetailsAsync(game, SteamDeck, token), token);
+            details = await Task.Run(() => _core.GetGameDetailsAsync(game, SteamDeck, token), token);
             if (token.IsCancellationRequested)
                 return;
-            _details = details;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
@@ -156,42 +214,74 @@ internal sealed partial class GamePageScreen : VBoxContainer
             if (token.IsCancellationRequested)
                 return;
             GD.PushWarning(error.ToString());
-            _details = NesGameDetails.Local(game, NesCatalogState.Unavailable);
+            details = NesGameDetails.Local(game, NesCatalogState.Unavailable);
         }
 
-        _lookingUp = false;
-        Render();
-        await Task.WhenAll(_pictures.Select(picture =>
-            LoadPictureAsync(picture.Url, picture.Texture, picture.Placeholder, token)));
+        if (_details.Catalog is not null && (details.CatalogState == NesCatalogState.Unavailable ||
+            JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_details), JsonSerializer.SerializeToElement(details))))
+            return;
+        if (IsGalleryOpen || _activeTab == PageTab.Playthrough)
+        {
+            _pendingDetails = details;
+            return;
+        }
+        ApplyDetails(details, token);
     }
 
-    private async Task LoadPictureAsync(string url, TextureRect texture, Label placeholder, CancellationToken token)
+    private void ApplyDetails(NesGameDetails details, CancellationToken token)
     {
+        bool releasesActive = _activeTab == PageTab.Releases;
+        int scroll = (releasesActive ? _releases : _info).ScrollVertical;
+        var focus = GetViewport().GuiGetFocusOwner();
+        var screenshot = _galleryPictures.FirstOrDefault(picture => picture.Button == focus).Url;
+        var release = _owned.FirstOrDefault(row => row.Button == focus).Release?.LocalGame?.FileSha1;
+        _details = details;
+        _lookingUp = false;
+        Render();
+        if (releasesActive && release is not null)
+            _owned.FirstOrDefault(row => row.Release.LocalGame?.FileSha1 == release).Button?.GrabFocus();
+        else if (!releasesActive && screenshot is not null)
+            _galleryPictures.FirstOrDefault(picture => picture.Url == screenshot).Button?.GrabFocus();
+        (releasesActive ? _releases : _info).SetDeferred(ScrollContainer.PropertyName.ScrollVertical, scroll);
+        LoadPictures(token);
+    }
+
+    private void ApplyPendingDetails()
+    {
+        if (_pendingDetails is not { } details || _visit is not { } visit)
+            return;
+        _pendingDetails = null;
+        ApplyDetails(details, visit.Token);
+    }
+
+    private void LoadPictures(CancellationToken token)
+    {
+        foreach (string url in _pictures.Select(picture => picture.Url).Distinct())
+        {
+            if (_pictureTextures.TryGetValue(url, out var texture))
+                ShowPicture(url, texture);
+            else if (_core.GetCachedScreenshotPath(url) is { } path)
+            {
+                using var image = Image.LoadFromFile(path);
+                ShowPicture(url, image is not null && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : null);
+            }
+            else if (_pictureLoads.Add(url))
+                _ = LoadPictureAsync(url, token);
+        }
+    }
+
+    private async Task LoadPictureAsync(string url, CancellationToken token)
+    {
+        Texture2D? texture = null;
         try
         {
-            var path = await _core.GetMediaPathAsync(url, token);
-            if (path is null || token.IsCancellationRequested)
-                return;
-            using var picture = await Task.Run(() => Image.LoadFromFile(path), token);
-            if (token.IsCancellationRequested || picture is null || picture.IsEmpty())
-                return;
-
-            var tile = (PanelContainer)texture.GetParent();
-            var border = tile.GetThemeStylebox("panel").GetMinimumSize();
-            var bounds = texture.Size.Max(tile.CustomMinimumSize - border);
-            if (bounds.X <= 0 && tile.GetParent() is GridContainer grid)
+            var path = await _core.GetScreenshotPathAsync(url, token);
+            if (path is not null && !token.IsCancellationRequested)
             {
-                // The gallery may finish loading while the Releases tab is visible.
-                float gutters = (grid.Columns - 1) * grid.GetThemeConstant("h_separation");
-                float width = Size.X - 2 * ContentInset - _info.GetVScrollBar().GetCombinedMinimumSize().X - gutters;
-                bounds.X = Math.Max(1, width / grid.Columns - border.X);
+                using var picture = await Task.Run(() => Image.LoadFromFile(path), token);
+                if (!token.IsCancellationRequested && picture is not null && !picture.IsEmpty())
+                    texture = ImageTexture.CreateFromImage(picture);
             }
-            var size = picture.GetSize();
-            float scale = Math.Min(bounds.Y / size.Y, bounds.X / size.X);
-            if (scale < 1)
-                picture.Resize(Math.Max(1, (int)(size.X * scale)), Math.Max(1, (int)(size.Y * scale)));
-            texture.Texture = ImageTexture.CreateFromImage(picture);
-            placeholder.Hide();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
@@ -199,6 +289,24 @@ internal sealed partial class GamePageScreen : VBoxContainer
         {
             GD.PushWarning(error.ToString());
         }
+        if (token.IsCancellationRequested)
+            return;
+        _pictureLoads.Remove(url);
+        ShowPicture(url, texture);
+    }
+
+    private void ShowPicture(string url, Texture2D? texture)
+    {
+        if (texture is not null)
+            _pictureTextures[url] = texture;
+        foreach (var tile in _pictures.Where(picture => picture.Url == url))
+        {
+            tile.Texture.Texture = texture;
+            tile.Placeholder.Text = tile.Fallback;
+            tile.Placeholder.Visible = texture is null;
+        }
+        if (IsGalleryOpen)
+            UpdateGalleryViewer();
     }
 
     private void Render()
@@ -206,6 +314,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ResetBody();
         _releasesTab.Text = $"Releases ({_details.Releases.Count})";
         _info = Scrolling(BuildInfo());
+        _info.FollowFocus = true;
         _releases = Scrolling(BuildReleases());
         _releases.FollowFocus = true;
         _body.AddChild(_info);
@@ -222,14 +331,17 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void ResetBody()
     {
+        CloseGallery(restoreFocus: false);
         Clear(_body);
         _playthrough = null;
         _owned.Clear();
         _pictures.Clear();
+        _galleryPictures.Clear();
     }
 
     private void SelectTab(PageTab tab)
     {
+        StopGameInfoScroll();
         _activeTab = tab;
         _infoTab.SetPressedNoSignal(tab == PageTab.Info);
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
@@ -248,7 +360,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
         {
             case PageTab.Info:
                 _play.GrabFocus();
-                _hint.Text = "↑ / ↓   Scroll     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play";
+                _hint.Text = _galleryPictures.Count == 0
+                    ? "L-Stick   Scroll     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play"
+                    : "L-Stick   Scroll     D-Pad   Pictures     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Select";
                 break;
             case PageTab.Releases:
                 _owned.First(pair => pair.Release == _details.Default).Button.GrabFocus();
@@ -258,6 +372,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 _hint.Text = "Ⓧ   Pause / resume     ← / →   Seek 10 s     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Go to chapter";
                 break;
         }
+        if (tab != PageTab.Playthrough && !IsGalleryOpen)
+            ApplyPendingDetails();
     }
 
     private VBoxContainer BuildInfo()
@@ -266,7 +382,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var content = Stack(24);
         var header = Row(36);
         content.AddChild(header);
-        var cover = Picture(catalog?.CoverPicture?.Url, Title);
+        var cover = Picture(catalog?.CoverPicture?.Url, Title, out _, out _);
         cover.CustomMinimumSize = new Vector2(496, 372);
         cover.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         header.AddChild(cover);
@@ -327,24 +443,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             content.AddChild(section);
         }
 
-        var pictures = catalog?.Pictures?.Where(picture => !string.IsNullOrWhiteSpace(picture.Url)).ToArray();
-        if (pictures is { Length: > 0 })
-        {
-            var gallery = Stack(8);
-            gallery.AddChild(Text("Pictures", 20, bold: true));
-            var grid = new GridContainer { Columns = 4 };
-            grid.AddThemeConstantOverride("h_separation", 12);
-            grid.AddThemeConstantOverride("v_separation", 12);
-            foreach (var picture in pictures)
-            {
-                var tile = Picture(picture.Url, "Picture unavailable");
-                tile.CustomMinimumSize = new Vector2(0, 198);
-                tile.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                grid.AddChild(tile);
-            }
-            gallery.AddChild(grid);
-            content.AddChild(gallery);
-        }
+        AddGallery(content, catalog?.Pictures);
         return content;
     }
 
@@ -510,25 +609,28 @@ internal sealed partial class GamePageScreen : VBoxContainer
         return button;
     }
 
-    private PanelContainer Picture(string? url, string fallback)
+    private PanelContainer Picture(string? url, string fallback, out TextureRect texture, out Label placeholder)
     {
         var style = new StyleBoxFlat { BgColor = new Color("#d7d7d7"), BorderColor = Line };
         style.SetBorderWidthAll(1);
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", style);
-        var placeholder = Paragraph(fallback, 18, bold: true);
+        bool available = !string.IsNullOrWhiteSpace(url);
+        placeholder = Paragraph(available ? "Loading picture…" : fallback, 18, bold: true);
         placeholder.HorizontalAlignment = HorizontalAlignment.Center;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
+        placeholder.MouseFilter = MouseFilterEnum.Ignore;
         panel.AddChild(placeholder);
-        var texture = new TextureRect
+        texture = new TextureRect
         {
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = MouseFilterEnum.Ignore,
+            TextureFilter = TextureFilterEnum.Nearest,
         };
         panel.AddChild(texture);
-        if (!string.IsNullOrWhiteSpace(url))
-            _pictures.Add((url, texture, placeholder));
+        if (available)
+            _pictures.Add((url!, texture, placeholder, fallback));
         return panel;
     }
 
