@@ -297,13 +297,13 @@ public sealed class LanGameImportSessionTests
             null, title, [CatalogRelease("USA", file)], [title], null);
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         var files = browser.Core.ListGames();
-        await browser.Core.RefreshLibraryCatalogAsync(files);
+        Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
         Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPicture);
         Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(titleUrl)));
         Assert.Null(browser.Core.GetCachedScreenshotPath(portraitUrl));
 
         catalog.Game = catalog.Game with { CoverPicture = portrait, Pictures = [title, portrait] };
-        await browser.Core.RefreshLibraryCatalogAsync(files);
+        Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
 
         var refreshed = Assert.Single(browser.Core.ListLibraryGames(true)).Catalog!;
         Assert.Equal(portrait, refreshed.LibraryPicture);
@@ -313,11 +313,12 @@ public sealed class LanGameImportSessionTests
         Assert.True(File.Exists(portraitPath));
 
         File.Delete(portraitPath);
-        await browser.Core.RefreshLibraryCatalogAsync(files);
+        Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
         Assert.True(File.Exists(portraitPath));
+        Assert.False(await browser.Core.RefreshLibraryCatalogAsync(files));
 
         using var offline = new NesCore(browser.Data, transport: new Catalog { Failure = new HttpRequestException("Offline") });
-        await offline.RefreshLibraryCatalogAsync(offline.ListGames());
+        Assert.False(await offline.RefreshLibraryCatalogAsync(offline.ListGames()));
         Assert.Equal(portrait, Assert.Single(offline.ListLibraryGames(true)).Catalog?.LibraryPicture);
         Assert.True(File.Exists(offline.GetCachedScreenshotPath(portraitUrl)));
     }

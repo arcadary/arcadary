@@ -15,13 +15,13 @@ public sealed partial class NesCore
     // When both locks are needed, acquire the library lock before the settings lock.
     private readonly object _libraryLock = new();
     private (NesSession Session, string File)? _playing;
-    private Task _catalogRefresh = Task.CompletedTask;
+    private Task<bool> _catalogRefresh = Task.FromResult(false);
     private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
 
     public static string DeviceName(bool steamDeck) => steamDeck ? "Steam Deck" : "Steam Machine";
 
     /// <summary>Refresh catalog data and library artwork in the background.</summary>
-    public Task RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
+    public Task<bool> RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
     {
         lock (_libraryLock)
         {
@@ -31,16 +31,17 @@ public sealed partial class NesCore
         }
     }
 
-    private async Task RefreshCatalogForLibraryAsync(IReadOnlyList<NesLibraryGame> files)
+    private async Task<bool> RefreshCatalogForLibraryAsync(IReadOnlyList<NesLibraryGame> files)
     {
         using var refresh = BeginCatalogOperation(CancellationToken.None, out _);
         if (refresh is null)
-            return;
+            return false;
+        bool changed = false;
         var checkedGames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
             if (refresh.IsCancellationRequested)
-                return;
+                return changed;
             if (_catalogMisses.Contains(file.FileSha1))
                 continue;
             try
@@ -58,7 +59,9 @@ public sealed partial class NesCore
                     await _catalogGate.WaitAsync(refresh.Token).ConfigureAwait(false);
                     try
                     {
-                        (game, _) = await _catalog.RefreshGameAsync(gameId, refresh.Token).ConfigureAwait(false);
+                        var result = await _catalog.RefreshGameAsync(gameId, refresh.Token).ConfigureAwait(false);
+                        game = result.Game;
+                        changed |= result.Changed;
                     }
                     finally { _catalogGate.Release(); }
                 }
@@ -68,20 +71,25 @@ public sealed partial class NesCore
                     if (result?.FileNotFound == true)
                         _catalogMisses.Add(file.FileSha1);
                     game = result?.Lookup?.Game;
+                    changed |= result?.Lookup is not null;
                 }
 
                 if (game?.Id is not { } checkedId)
                     continue;
-                if (game.LibraryPicture?.Url is { } picture)
+                if (game.LibraryPicture?.Url is { } picture && _catalog.GetCachedScreenshotPath(picture) is null)
+                {
                     await _catalog.GetScreenshotPathAsync(picture, refresh.Token).ConfigureAwait(false);
+                    changed = true;
+                }
                 checkedGames.Add(checkedId);
             }
-            catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
+            catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return changed; }
             catch (Exception)
             {
                 Trace.TraceWarning("The launcher could not refresh a catalog entry.");
             }
         }
+        return changed;
     }
 
     internal GameImportResult ImportForBrowser(Stream content, string fileName)

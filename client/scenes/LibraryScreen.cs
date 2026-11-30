@@ -53,7 +53,7 @@ public partial class LibraryScreen : Control
     private Label _catalogError = null!;
     private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
-    private Task? _libraryCatalogRefresh;
+    private Task<bool>? _libraryCatalogRefresh;
     private Task _libraryScrollRestore = Task.CompletedTask;
     private (Container Shelf, string FileSha1)? _libraryFocusCopy;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
@@ -188,10 +188,11 @@ public partial class LibraryScreen : Control
             return;
         }
 
-        if (_libraryCatalogRefresh is { IsCompleted: true } && _libraryScrollRestore.IsCompleted)
+        if (_libraryCatalogRefresh is { IsCompleted: true } refresh && _libraryScrollRestore.IsCompleted)
         {
             _libraryCatalogRefresh = null;
-            RefreshAfterCatalogLookup();
+            if (refresh.IsCompletedSuccessfully && refresh.Result)
+                RefreshAfterCatalogLookup();
         }
 
         if (_session is not { } session)
@@ -778,10 +779,7 @@ public partial class LibraryScreen : Control
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
         (previous ?? first).GrabFocus();
         if (previous is not null && scrollVertical is { } offset)
-        {
-            _libraryScroll.ScrollVertical = offset;
             _libraryScrollRestore = RestoreLibraryScroll(previous, offset);
-        }
     }
 
     private async Task RestoreLibraryScroll(Button tile, int offset)

@@ -58,20 +58,20 @@ internal sealed class NesCatalog : IDisposable
         NesGamePage? game = null;
         bool cachedGame = false;
         if (match.GameId is { Length: > 0 } gameId)
-            (game, cachedGame) = await RefreshGameAsync(gameId, cancellationToken).ConfigureAwait(false);
+            (game, cachedGame, _) = await RefreshGameAsync(gameId, cancellationToken).ConfigureAwait(false);
 
         return new LookupResult(new NesCatalogLookup(match, game, cachedFile || cachedGame, match.Sha1 == identity.FileSha1));
     }
 
-    internal async Task<(NesGamePage? Game, bool IsCached)> RefreshGameAsync(string gameId, CancellationToken cancellationToken)
+    internal async Task<(NesGamePage? Game, bool IsCached, bool Changed)> RefreshGameAsync(string gameId, CancellationToken cancellationToken)
     {
-        var (game, cached, _) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
+        var (game, cached, _, changed) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
         if (game is not null && game.Id != gameId)
             throw new InvalidDataException("The game document has a different catalog ID.");
         if (game is not null)
             IndexGameFiles(gameId, game, overwrite: true);
 
-        return (game, cached);
+        return (game, cached, changed);
     }
 
     internal NesCatalogLookup? GetCached(NesIdentity identity)
@@ -141,7 +141,7 @@ internal sealed class NesCatalog : IDisposable
         var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
         if (result.Value is { } match && !MatchesFile(match, sha1))
             throw new InvalidDataException("The file response does not identify the requested NES checksum.");
-        return result;
+        return (result.Value, result.IsCached, result.NotFound);
     }
 
     private NesCatalogMatch? GetCachedFile(string sha1) =>
@@ -319,7 +319,7 @@ internal sealed class NesCatalog : IDisposable
         return Path.Combine(_cacheDirectory, directory, CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
     }
 
-    private async Task<(T? Value, bool IsCached, bool NotFound)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
+    private async Task<(T? Value, bool IsCached, bool NotFound, bool Changed)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
         where T : class
     {
         var uri = new Uri(_origin, route);
@@ -361,7 +361,7 @@ internal sealed class NesCatalog : IDisposable
         {
             try { File.Delete(path); }
             catch (DirectoryNotFoundException) { }
-            return (null, false, true);
+            return (null, false, true, cache is not null);
         }
         if (status == HttpStatusCode.NotModified)
         {
@@ -369,7 +369,7 @@ internal sealed class NesCatalog : IDisposable
                 throw new InvalidDataException("Catalog returned 304 without a matching cached response.");
             var cached = ReadCachedDocument<T>(cache)
                 ?? throw new InvalidDataException("Catalog returned 304 without a readable cached response.");
-            return (cached, false, false);
+            return (cached, false, false, false);
         }
         if (body is null)
             throw new HttpRequestException("Unexpected catalog response.", null, status);
@@ -377,8 +377,11 @@ internal sealed class NesCatalog : IDisposable
         var document = JsonSerializer.Deserialize<JsonElement>(body);
         var value = document.Deserialize<T>(DocumentJson) ?? throw new JsonException("Expected a catalog document.");
         // The first line holds the ETag and the rest of the entry holds the JSON response.
-        AtomicFile.Write(path, Encoding.UTF8.GetBytes($"{tag}\n{document.GetRawText()}"));
-        return (value, false, false);
+        var json = document.GetRawText();
+        bool changed = cache?.ReadToEnd() != json;
+        if (changed || tag?.ToString() != cachedTag?.ToString())
+            AtomicFile.Write(path, Encoding.UTF8.GetBytes($"{tag}\n{json}"));
+        return (value, false, false, changed);
     }
 
     private string DocumentCachePath(Uri uri) => Path.Combine(_cacheDirectory, "documents", CacheKey(uri) + ".cache");
@@ -419,10 +422,10 @@ internal sealed class NesCatalog : IDisposable
         return null;
     }
 
-    private static (T? Value, bool IsCached, bool NotFound) ReadOfflineDocument<T>(StreamReader? cache) where T : class
+    private static (T? Value, bool IsCached, bool NotFound, bool Changed) ReadOfflineDocument<T>(StreamReader? cache) where T : class
     {
         var value = ReadCachedDocument<T>(cache);
-        return (value, value is not null, false);
+        return (value, value is not null, false, false);
     }
 
     private static string CacheKey(Uri uri) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
