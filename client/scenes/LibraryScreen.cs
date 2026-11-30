@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using Godot;
 using Arcadary.Core;
 using static Arcadary.Client.LauncherLayout;
@@ -48,9 +49,21 @@ public partial class LibraryScreen : Control
     private Label _catalogTitle = null!, _catalogChoice = null!;
     private Button _catalogEnable = null!, _catalogDisable = null!, _catalogBack = null!;
     private bool _savingCatalogChoice;
+    private PosixSignalRegistration? _terminationSignal;
+    private volatile bool _quitRequested;
 
     public override void _Ready()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            _terminationSignal = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                // Let Godot tear down playback and flush battery RAM on the session thread.
+                _quitRequested = true;
+            });
+        }
+
         var argument = OS.GetCmdlineUserArgs().FirstOrDefault(value => value.StartsWith("--data=", StringComparison.Ordinal));
         var data = argument is null ? ProjectSettings.GlobalizePath("user://") : argument[7..];
         _core = new NesCore(data);
@@ -146,6 +159,12 @@ public partial class LibraryScreen : Control
 
     public override void _Process(double delta)
     {
+        if (_quitRequested)
+        {
+            GetTree().Quit();
+            return;
+        }
+
         if (_session is not { } session)
             return;
 
@@ -169,6 +188,7 @@ public partial class LibraryScreen : Control
 
     public override void _ExitTree()
     {
+        _terminationSignal?.Dispose();
         _session?.Dispose();
         _core?.Dispose();
     }

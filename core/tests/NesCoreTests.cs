@@ -110,7 +110,7 @@ public sealed class NesCoreTests : IDisposable
 
         string state = saves + ".state";
         var damaged = File.ReadAllBytes(state);
-        damaged[^1] ^= 1;
+        damaged[100] ^= 1; // First byte of the AN01 snapshot payload.
         File.WriteAllBytes(state, damaged);
         int expectedBatteryAfterReset;
         using (var restarted = core.Start(mesen, game.FileSha1))
@@ -138,10 +138,87 @@ public sealed class NesCoreTests : IDisposable
         {
             Assert.False(reopened.HasResume(out bool batteryChanged));
             Assert.True(batteryChanged);
+            reopened.Step();
             reopened.SaveResume();
             Assert.True(reopened.HasResume(out batteryChanged));
             Assert.False(batteryChanged);
         }
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public void ResetFlushesBatteryBeforeResetting()
+    {
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(Cartridge()));
+        string battery = Path.Combine(_data, "saves", game.FileSha1 + ".srm");
+        using var session = core.Start(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!, game.FileSha1);
+        for (int i = 0; i < 4; i++)
+            session.Step();
+        Assert.False(File.Exists(battery));
+
+        // Block the write. If reset ran first, the next frames would increment battery RAM again.
+        Directory.CreateDirectory(battery);
+        try { Assert.ThrowsAny<IOException>(session.Reset); }
+        finally { Directory.Delete(battery); }
+        for (int i = 0; i < 4; i++)
+            session.Step();
+        session.Reset();
+        Assert.Equal(1, File.ReadAllBytes(battery)[0]);
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public void SaveKeepsTheLastPictureWithTheStateAndCanResumeWithoutIt()
+    {
+        string mesen = Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!;
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(Cartridge()));
+        string state = Path.Combine(_data, "saves", game.FileSha1 + ".state");
+        NesFrame frame;
+        byte[] pixels;
+        using (var session = core.Start(mesen, game.FileSha1))
+        {
+            frame = session.Step();
+            pixels = frame.Rgba.ToArray();
+            Assert.NotEmpty(pixels);
+            session.SaveResume();
+        }
+
+        using var reopened = core.Start(mesen, game.FileSha1);
+        Assert.True(reopened.HasResume(out _, out var picture));
+        Assert.NotNull(picture);
+        Assert.Equal(frame.Width, picture.Value.Width);
+        Assert.Equal(frame.Height, picture.Value.Height);
+        Assert.Equal(pixels, picture.Value.Rgba.ToArray());
+
+        byte[] saved = File.ReadAllBytes(state);
+        saved[^1] ^= 1; // Damage the picture while keeping the snapshot intact.
+        File.WriteAllBytes(state, saved);
+        Assert.True(reopened.HasResume(out _, out picture));
+        Assert.Null(picture);
+        Assert.True(reopened.TryResume());
+
+        // A legacy state has the AN01 snapshot prefix and no picture header or pixels.
+        File.WriteAllBytes(state, saved[..^(40 + pixels.Length)]);
+        Assert.True(reopened.HasResume(out _, out picture));
+        Assert.Null(picture);
+        Assert.True(reopened.TryResume());
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public void DisposeFlushesBatteryWithoutCreatingAResumeState()
+    {
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(Cartridge()));
+        string saves = Path.Combine(_data, "saves", game.FileSha1);
+        using (var session = core.Start(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!, game.FileSha1))
+        {
+            for (int i = 0; i < 4; i++)
+                session.Step();
+            Assert.False(File.Exists(saves + ".srm"));
+        }
+
+        Assert.Equal(1, File.ReadAllBytes(saves + ".srm")[0]);
+        Assert.False(File.Exists(saves + ".state"));
     }
 
     private static byte[] Cartridge()
