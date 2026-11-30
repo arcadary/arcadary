@@ -110,7 +110,7 @@ public sealed partial class NesCore : IDisposable
                 var cached = _catalog.GetCached(identity);
                 games[i] = game with
                 {
-                    AllTimeRank = AllTimeRanking.Find(cached?.File.GameId),
+                    AllTimeRank = AllTimeRanking.Find(_catalog.GetCachedMatch(identity)?.GameId),
                     CachedCoverPath = cached?.Game?.CoverPicture?.Url is { } url ? _catalog.GetCachedScreenshotPath(url) : null,
                 };
             }

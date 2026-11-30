@@ -563,15 +563,10 @@ public partial class LibraryScreen : Control
             }
         }
 
-        if (tile.Icon is null)
-            tile.Draw += DrawPlaceholderOutline;
-
-        parent.AddChild(tile);
-        tile.FocusEntered += () => _libraryFocus = _owned.GetPathTo(tile);
-        return tile;
-
-        void DrawPlaceholderOutline()
+        tile.Draw += () =>
         {
+            if (tile.Icon is not null)
+                return;
             var topLeft = new Vector2(0.5f, 0.5f);
             var topRight = new Vector2(tile.Size.X - 0.5f, 0.5f);
             var bottomLeft = new Vector2(0.5f, tile.Size.Y - 0.5f);
@@ -580,7 +575,11 @@ public partial class LibraryScreen : Control
             tile.DrawDashedLine(topRight, bottomRight, _outline, 1, 1);
             tile.DrawDashedLine(bottomRight, bottomLeft, _outline, 1, 1);
             tile.DrawDashedLine(bottomLeft, topLeft, _outline, 1, 1);
-        }
+        };
+
+        parent.AddChild(tile);
+        tile.FocusEntered += () => _libraryFocus = _owned.GetPathTo(tile);
+        return tile;
     }
 
     private void ShowRecentDetail(NesLibraryGame game)
