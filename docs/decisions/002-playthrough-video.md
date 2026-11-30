@@ -18,7 +18,7 @@ The comparison used a 73-second NES clip at 768 × 720 and 60 fps. Size drove th
 
 NES v1 plays the first playthrough for a game and system. It supports play, pause, and seeks by 10 seconds in either direction. The catalog streams each chapter into a local cache file. A small WebM reader in the .NET core demuxes AV1 and Opus. The core loads dav1d 1.5.5 from a supplied native library path and calls it through P/Invoke. It decodes Opus with the managed Concentus 2.2.3 implementation.
 
-The player prefetches the next chapter and keeps a bounded PCM buffer and a few video frames. Trimmed 48 kHz audio supplies the playback clock and determines the chapter boundaries. The catalog start times label chapters. WebM cues locate the video keyframe for a seek, and Opus is primed with the declared seek pre-roll.
+The player prefetches and opens the next chapter ahead of time and keeps a bounded PCM buffer and a few video frames. Trimmed 48 kHz audio supplies the playback clock. The catalog start times place each chapter on the timeline, and the last chapter's container duration ends it. WebM cues locate the video keyframe for a seek, and Opus is primed with the declared seek pre-roll. Frames reach the client as 8-bit I420 planes with their colour matrix and range, and the client converts them to RGB in its shader.
 
 dav1d uses BSD-2-Clause and Concentus uses a BSD-style license. Both are compatible with the launcher's GPL-3.0 license. Ship both sets of notices with the package.
 
