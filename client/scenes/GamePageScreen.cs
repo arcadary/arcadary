@@ -7,6 +7,8 @@ namespace Arcadary.Client;
 
 internal sealed partial class GamePageScreen : VBoxContainer
 {
+    private enum PageTab { Info, Releases, Playthrough }
+
     private const int ContentInset = 48;
     private static readonly bool SteamDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
     private static readonly string DeviceName = SteamDeck ? "Steam Deck" : "Steam Machine";
@@ -24,12 +26,14 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder)> _pictures = [];
     private readonly VBoxContainer _body = Stack(0);
-    private Button _infoTab = null!, _releasesTab = null!, _play = null!;
+    private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!;
     private Label _hint = null!, _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
+    private PlaythroughTab? _playthrough;
     private NesGameDetails _details = null!;
     private CancellationTokenSource? _visit;
-    private bool _releasesActive, _lookingUp;
+    private PageTab _activeTab;
+    private bool _lookingUp;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, string?> playGame, System.Action back)
     {
@@ -43,10 +47,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
         AddThemeConstantOverride("separation", 0);
         var tabs = Row(8);
         tabs.AddChild(Text("L1", 14, Quiet));
-        _infoTab = Tab("Game info", false);
-        _releasesTab = Tab("Releases (1)", true);
+        _infoTab = Tab("Game info", PageTab.Info);
+        _releasesTab = Tab("Releases (1)", PageTab.Releases);
+        _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
         tabs.AddChild(_infoTab);
         tabs.AddChild(_releasesTab);
+        tabs.AddChild(_playthroughTab);
         tabs.AddChild(Text("R1", 14, Quiet));
         AddChild(Bar(tabs, footer: false, verticalPadding: 10));
 
@@ -66,7 +72,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         _details = NesGameDetails.Local(game);
         _lookingUp = catalogEnabled;
-        _releasesActive = false;
+        _activeTab = PageTab.Info;
         _visit = new CancellationTokenSource();
         ShowError(null);
         Show();
@@ -99,18 +105,22 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return true;
         }
 
-        if (IsShortcut(input, JoyButton.LeftShoulder, Key.Bracketleft) ||
-            IsShortcut(input, JoyButton.RightShoulder, Key.Bracketright))
+        bool previous = IsShortcut(input, JoyButton.LeftShoulder, Key.Bracketleft);
+        if (previous || IsShortcut(input, JoyButton.RightShoulder, Key.Bracketright))
         {
-            SelectTab(!_releasesActive);
+            int count = _playthrough is null ? 2 : 3;
+            SelectTab((PageTab)(((int)_activeTab + (previous ? count - 1 : 1)) % count));
             return true;
         }
+
+        if (_activeTab == PageTab.Playthrough)
+            return _playthrough!.HandleInput(input);
 
         bool down = input.IsActionPressed("ui_down", allowEcho: true);
         bool up = input.IsActionPressed("ui_up", allowEcho: true);
         if (!down && !up)
             return false;
-        if (!_releasesActive)
+        if (_activeTab == PageTab.Info)
         {
             _info.ScrollVertical += down ? 110 : -110;
             return true;
@@ -200,29 +210,54 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releases.FollowFocus = true;
         _body.AddChild(_info);
         _body.AddChild(_releases);
-        SelectTab(_releasesActive);
+        if (_details.Playthrough is { } playthrough)
+        {
+            _playthrough = new PlaythroughTab(_core, playthrough, ContentInset);
+            _playthrough.Hide();
+            _body.AddChild(_playthrough);
+        }
+        _playthroughTab.Visible = _playthrough is not null;
+        SelectTab(_activeTab == PageTab.Playthrough && _playthrough is null ? PageTab.Info : _activeTab);
     }
 
     private void ResetBody()
     {
         Clear(_body);
+        _playthrough = null;
         _owned.Clear();
         _pictures.Clear();
     }
 
-    private void SelectTab(bool releases)
+    private void SelectTab(PageTab tab)
     {
-        _releasesActive = releases;
-        _infoTab.SetPressedNoSignal(!releases);
-        _releasesTab.SetPressedNoSignal(releases);
-        _info.Visible = !releases;
-        _releases.Visible = releases;
-        if (releases)
-            _owned.First(pair => pair.Release == _details.Default).Button.GrabFocus();
-        else
-            _play.GrabFocus();
-        _hint.Text = releases ? "L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play and make default"
-            : "↑ / ↓   Scroll     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play";
+        _activeTab = tab;
+        _infoTab.SetPressedNoSignal(tab == PageTab.Info);
+        _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
+        _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
+        _info.Visible = tab == PageTab.Info;
+        _releases.Visible = tab == PageTab.Releases;
+        if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
+        {
+            playthrough.Visible = tab == PageTab.Playthrough;
+            if (playthrough.Visible)
+                playthrough.Start();
+            else
+                playthrough.Stop();
+        }
+        switch (tab)
+        {
+            case PageTab.Info:
+                _play.GrabFocus();
+                _hint.Text = "↑ / ↓   Scroll     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play";
+                break;
+            case PageTab.Releases:
+                _owned.First(pair => pair.Release == _details.Default).Button.GrabFocus();
+                _hint.Text = "L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play and make default";
+                break;
+            case PageTab.Playthrough:
+                _hint.Text = "Ⓧ   Pause / resume     ← / →   Seek 10 s     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Go to chapter";
+                break;
+        }
     }
 
     private VBoxContainer BuildInfo()
@@ -459,12 +494,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
         facts.AddChild(Panel(line, rule, 0, 6));
     }
 
-    private Button Tab(string name, bool releases)
+    private Button Tab(string name, PageTab tab)
     {
         var button = new Button { Text = name, ToggleMode = true, FocusMode = FocusModeEnum.None };
         button.CustomMinimumSize = new Vector2(134, 36);
         button.AddThemeFontSizeOverride("font_size", 17);
-        button.Pressed += () => SelectTab(releases);
+        button.Pressed += () => SelectTab(tab);
         return button;
     }
 
