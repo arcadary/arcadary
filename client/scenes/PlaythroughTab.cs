@@ -9,6 +9,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
 {
     private const string Unavailable = "Chapter unavailable";
     private const string Loading = "Loading chapter…";
+    private const double ScanSpeed = 4;
+    private const string ScanHint = "L2 / R2   Hold: rewind / fast 4×     Ⓑ   Back     ";
 
     private readonly NesCore _core;
     private readonly NesPlaythrough _playthrough;
@@ -35,6 +37,12 @@ internal sealed partial class PlaythroughTab : MarginContainer
     };
     private readonly short[] _samples = new short[2 * PlaythroughPlayer.SampleRate / 10];
     private readonly Label _status = Text("", 17, SurfaceColor);
+    // A transparent button over the video takes focus, so A pauses and the theme draws the focus ring.
+    private readonly Button _videoFocus = new() { Name = "PlaythroughVideo", MouseFilter = MouseFilterEnum.Ignore };
+    private readonly CenterContainer _pausedIcon = new() { Name = "PausedIcon", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+    private readonly Label _scanLabel = Text("", 18, new Color("#151515"));
+    private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+    private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
     private readonly List<(Button Button, string Caption)> _chapters = [];
     private PlaythroughPlayer? _player;
     private AudioStreamGeneratorPlayback? _audio;
@@ -43,6 +51,13 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private long _sequence;
     private int? _playing;
     private Exception? _loggedError;
+    private int _scan, _lastChapter;
+    private bool _playAfterScan;
+    private double _scanTarget;
+    private string _hintText = "";
+
+    internal event Action<string>? HintChanged;
+    internal string Hint => _hintText;
 
     internal PlaythroughTab(NesCore core, NesPlaythrough playthrough)
     {
@@ -68,6 +83,18 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.VerticalAlignment = VerticalAlignment.Center;
         frame.AddChild(_status);
+        frame.AddChild(PausedIcon());
+        frame.AddChild(ScanOverlay());
+        frame.AddChild(_videoFocus);
+        foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
+            _videoFocus.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+        _videoFocus.Pressed += TogglePause;
+        _videoFocus.FocusEntered += () =>
+        {
+            _videoFocus.FocusNeighborRight = _videoFocus.GetPathTo(_chapters[_lastChapter].Button);
+            UpdateHint();
+        };
+        _videoFocus.FocusExited += UpdateHint;
         AddChild(_speaker);
 
         var scroll = Scroll();
@@ -97,9 +124,50 @@ internal sealed partial class PlaythroughTab : MarginContainer
             button.Pressed += () => PlayChapter(index);
             if (index == 0)
                 button.FocusEntered += () => RevealScrollStart(scroll);
+            button.FocusEntered += () => _lastChapter = index;
             list.AddChild(button);
             _chapters.Add((button, caption));
         }
+    }
+
+    public override void _Ready()
+    {
+        var self = _videoFocus.GetPathTo(_videoFocus);
+        _videoFocus.FocusNeighborLeft = _videoFocus.FocusNeighborTop = _videoFocus.FocusNeighborBottom = self;
+        foreach (var (button, _) in _chapters)
+            button.FocusNeighborLeft = button.GetPathTo(_videoFocus);
+        UpdateHint();
+    }
+
+    private CenterContainer PausedIcon()
+    {
+        var circle = new StyleBoxFlat { BgColor = new Color("#f0f0f0e6"), BorderColor = QuietColor };
+        circle.SetBorderWidthAll(2);
+        circle.SetCornerRadiusAll(52);
+        var bars = Row(12);
+        bars.AddChild(new ColorRect { Color = QuietColor, CustomMinimumSize = new Vector2(12, 40) });
+        bars.AddChild(new ColorRect { Color = QuietColor, CustomMinimumSize = new Vector2(12, 40) });
+        bars.Alignment = BoxContainer.AlignmentMode.Center;
+        var icon = Panel(bars, circle, 0, 0);
+        icon.CustomMinimumSize = new Vector2(104, 104);
+        bars.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _pausedIcon.AddChild(icon);
+        return _pausedIcon;
+    }
+
+    private MarginContainer ScanOverlay()
+    {
+        foreach (var side in new[] { "margin_left", "margin_bottom" })
+            _scanOverlay.AddThemeConstantOverride(side, 20);
+        var box = new StyleBoxFlat { BgColor = new Color("#f0f0f0e6"), BorderColor = QuietColor };
+        box.SetBorderWidthAll(1);
+        box.SetContentMarginAll(8);
+        box.ContentMarginLeft = box.ContentMarginRight = 16;
+        _scanLabel.AddThemeStyleboxOverride("normal", box);
+        _scanLabel.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _scanLabel.SizeFlagsVertical = SizeFlags.ShrinkEnd;
+        _scanOverlay.AddChild(_scanLabel);
+        return _scanOverlay;
     }
 
     internal void Start()
@@ -114,6 +182,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _player?.Dispose();
         _player = null;
         _loggedError = null;
+        _scan = 0;
+        _scanOverlay.Hide();
+        _pausedIcon.Hide();
         _sequence = 0;
         _video.Hide();
         MarkPlaying(null);
@@ -122,36 +193,68 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     public override void _ExitTree() => Stop();
 
-    internal bool HandleInput(InputEvent input)
+    // Holding a trigger scans; the trigger axes must not reach focus navigation.
+    internal static bool HandleInput(InputEvent input) =>
+        input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight };
+
+    private void TogglePause()
     {
-        bool toggle = IsShortcut(input, JoyButton.X, Key.X);
-        bool left = !toggle && input.IsActionPressed("ui_left");
-        if (!toggle && !left && !input.IsActionPressed("ui_right"))
-            return false;
-        if (!toggle && !Input.IsActionJustPressedByEvent(left ? "ui_left" : "ui_right", input))
-            return true;
-
-        if (_player is not { } player)
-            return true;
-
+        if (_player is not { } player || _scan != 0)
+            return;
         var state = player.State;
         if (state.Error is not null || state.IsEnded)
-            return true;
+            return;
+        if (state.IsPlaying)
+            player.Pause();
+        else
+            player.Play();
+        _speaker.StreamPaused = state.IsPlaying;
+    }
 
-        if (toggle)
+    private static int ScanDirection()
+    {
+        bool rewind = Input.IsKeyPressed(Key.Comma), forward = Input.IsKeyPressed(Key.Period);
+        foreach (int device in Input.GetConnectedJoypads())
         {
-            if (state.IsPlaying)
+            rewind |= Input.GetJoyAxis(device, JoyAxis.TriggerLeft) > 0.5f;
+            forward |= Input.GetJoyAxis(device, JoyAxis.TriggerRight) > 0.5f;
+        }
+        return rewind == forward ? 0 : forward ? 1 : -1;
+    }
+
+    private void Scan(PlaythroughPlayer player, PlaythroughPlayer.PlaybackState state, double delta)
+    {
+        int direction = state.Error is null && IsVisibleInTree() ? ScanDirection() : 0;
+        if (direction != _scan)
+        {
+            if (_scan == 0)
+            {
+                _playAfterScan = state.IsPlaying;
+                StopAudio();
+            }
+            _scanTarget = state.Position;
+            _scan = direction;
+            if (direction > 0)
+                player.Play();
+            else if (direction < 0 || !_playAfterScan)
                 player.Pause();
             else
                 player.Play();
-            _speaker.StreamPaused = state.IsPlaying;
+            _speaker.StreamPaused = false;
         }
-        else
+        if (_scan > 0)
         {
-            StopAudio();
-            player.SeekBy(left ? -10 : 10);
+            // The audio clock drives playback, so reading and dropping four times the audio plays at 4× without sound.
+            int frames = Math.Min((int)(ScanSpeed * delta * PlaythroughPlayer.SampleRate), _scanSamples.Length / 2);
+            player.ReadAudio(_scanSamples.AsSpan(0, 2 * frames));
         }
-        return true;
+        else if (_scan < 0)
+        {
+            // Rewind steps back with seeks, waiting for each frame so a slow decode lowers the step rate, not the speed.
+            _scanTarget = Math.Max(0, _scanTarget - ScanSpeed * delta);
+            if (!state.IsBuffering && state.Position - _scanTarget >= 0.25)
+                player.SeekBy(_scanTarget - state.Position);
+        }
     }
 
     private void PlayChapter(int index)
@@ -194,15 +297,39 @@ internal sealed partial class PlaythroughTab : MarginContainer
             GD.PushWarning(error.ToString());
         _loggedError = state.ErrorDetail;
 
+        Scan(player, state, delta);
+        state = player.State;
         var frame = state.Frame;
         if (frame is not null && frame.Sequence != _sequence)
             Upload(frame);
-        _video.Visible = frame is not null;
+        // While rewinding, keep the last frame up between seeks.
+        _video.Visible = frame is not null || _scan < 0 && _sequence != 0;
 
-        ShowStatus(state.Error ?? (state.IsBuffering ? Loading : null));
-        MarkPlaying(frame is not null && state.Error is null && !state.IsEnded ? state.ChapterIndex : null);
-        if (state.IsPlaying)
+        ShowStatus(state.Error ?? (state.IsBuffering && _scan == 0 ? Loading : null));
+        MarkPlaying(_video.Visible && state.Error is null && !state.IsEnded ? state.ChapterIndex : null);
+        _pausedIcon.Visible = _scan == 0 && frame is not null && !state.IsPlaying && !state.IsBuffering &&
+            state.Error is null && !state.IsEnded;
+        _scanOverlay.Visible = _scan != 0;
+        if (_scan != 0)
+        {
+            long seconds = (long)(_scan < 0 ? _scanTarget : state.Position);
+            var chapter = player.Chapters[state.ChapterIndex];
+            string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {state.ChapterIndex + 1}" : chapter.Title;
+            _scanLabel.Text = $"{title}  ·  {seconds / 60}:{seconds % 60:00}  ·  4× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
+        }
+        else if (state.IsPlaying)
             PlayAudio(player);
+        UpdateHint();
+    }
+
+    private void UpdateHint()
+    {
+        bool paused = _player is { } player && !player.IsPlaying;
+        string hint = ScanHint + (_videoFocus.HasFocus() ? paused ? "Ⓐ   Play" : "Ⓐ   Pause" : "Ⓐ   Go to chapter");
+        if (hint == _hintText)
+            return;
+        _hintText = hint;
+        HintChanged?.Invoke(hint);
     }
 
     private void Upload(PlaythroughFrame frame)
