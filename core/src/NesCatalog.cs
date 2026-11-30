@@ -93,15 +93,45 @@ internal sealed class NesCatalog : IDisposable
         uri.Host == MediaHost && uri.IsDefaultPort &&
         uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length == 0;
 
+    internal string? GetCachedScreenshotPath(string url)
+    {
+        if (!TryGetScreenshotUri(url, out var uri))
+            return null;
+
+        string path = MediaPath(uri, "media", ".png");
+        return File.Exists(path) ? path : null;
+    }
+
+    internal Task<string?> GetScreenshotPathAsync(string url, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetScreenshotUri(url, out var uri))
+            throw new ArgumentException("Expected a PNG screenshot URL on the Arcadary media origin.", nameof(url));
+
+        return DownloadMediaAsync(uri, MediaPath(uri, "media", ".png"), cancellationToken);
+    }
+
     internal async Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetMediaUri(url, out var uri))
             throw new ArgumentException("Expected an HTTPS URL on the Arcadary media origin without credentials.", nameof(url));
 
-        // Keep the formats used by the launcher recognizable to its local media loaders.
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
+        string path = extension == ".webm"
+            ? MediaPath(uri, "videos", extension)
+            : MediaPath(uri, "media", extension == ".png" ? extension : "");
+        return await DownloadMediaAsync(uri, path, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool TryGetScreenshotUri(string url, [NotNullWhen(true)] out Uri? uri) =>
+        TryGetMediaUri(url, out uri) && Path.GetExtension(uri.AbsolutePath).Equals(".png", StringComparison.OrdinalIgnoreCase);
+
+    private string MediaPath(Uri uri, string directory, string extension) =>
+        Path.Combine(_cacheDirectory, directory, CacheKey(uri) + extension);
+
+    private async Task<string?> DownloadMediaAsync(Uri uri, string path, CancellationToken cancellationToken)
+    {
         if (File.Exists(path))
             return path;
 

@@ -35,15 +35,17 @@ public sealed class NesGameDetailsTests : IDisposable
         core.RecordPlay(usa.FileSha1);
         File.SetLastWriteTimeUtc(Path.Combine(_data, "played", usa.FileSha1), played.UtcDateTime);
 
-        transport.Game = new NesGamePage("game-1", "Platform Game", null, null, 2, null, null, null, 1985, null,
+        var cover = new NesCatalogPicture("nes", "title", 0, 256, 240, null, "https://media.arcadary.org/title.png");
+        transport.Game = new NesGamePage("game-1", "Platform Game", null, null, 2, null, null, null, 1985, cover,
         [
             Release("Europe", [], null, null),
             Release("USA", [new(usa.CatalogSha1, "verified"), new(alternate.CatalogSha1, "unverified")],
                 new("works", null, null, null), new("attention", "Audio drops out.", null, null)),
             Release("Japan", [new(japan.CatalogSha1, "verified")],
                 new("does_not_work", null, null, null), new("works", null, null, null)),
-        ], null, null);
+        ], [cover], null);
 
+        Assert.Null(core.GetCachedGameDetails(opened, false));
         var local = await core.GetGameDetailsAsync(opened, false, Cancellation);
         Assert.Equal(NesCatalogState.NotLookedUp, local.CatalogState);
         Assert.Null(local.Catalog);
@@ -52,6 +54,8 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.False(File.Exists(Sidecar(alternate)));
 
         await core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.Null(core.GetCachedGameDetails(opened, false));
+        Assert.Equal(0, transport.Requests);
         var machine = await core.GetGameDetailsAsync(opened, false, Cancellation);
         Assert.Equal(NesCatalogState.Found, machine.CatalogState);
         Assert.Equal(alternate.CatalogSha1, File.ReadAllText(Sidecar(alternate)));
@@ -69,7 +73,17 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Equal("Audio drops out.", deck.Default.DeviceResult?.Reason);
 
         core.SetDefaultRelease(machine.GameId!, japan.FileSha1);
-        using var offline = new NesCore(_data, transport: new CatalogTransport());
+        var offlineTransport = new CatalogTransport();
+        using var offline = new NesCore(_data, transport: offlineTransport);
+        var stored = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(opened, true));
+        Assert.Equal(NesCatalogState.Found, stored.CatalogState);
+        Assert.Equal("Platform Game", stored.Catalog?.Title);
+        Assert.Equal(cover, stored.Catalog?.CoverPicture);
+        Assert.Equal(cover, Assert.Single(stored.Catalog!.Pictures!));
+        Assert.Equal(japan.FileSha1, stored.Default.LocalGame?.FileSha1);
+        Assert.True(stored.ShowVerifiedChip);
+        Assert.Equal(0, offlineTransport.Requests);
+
         var reopened = await offline.GetGameDetailsAsync(opened, true, Cancellation);
         Assert.Equal(NesCatalogState.Found, reopened.CatalogState);
         Assert.Equal("Japan", reopened.Default.Catalog?.Region);
@@ -83,6 +97,7 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Null(removed.Releases.Single(row => row.Catalog?.Region == "Japan").LocalGame);
 
         await offline.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Null(offline.GetCachedGameDetails(opened, true));
         Assert.Equal(NesCatalogState.NotLookedUp, (await offline.GetGameDetailsAsync(opened, true, Cancellation)).CatalogState);
         Assert.True(File.Exists(Directory.GetFiles(Path.Combine(_data, "config", "default-releases")).Single()));
     }
@@ -111,6 +126,7 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Null(page.AllTimeRank);
         Assert.Null(Assert.Single(core.ListGames()).AllTimeRank);
         Assert.Same(opened, Assert.Single(page.Releases).LocalGame);
+        Assert.Null(core.GetCachedGameDetails(opened, false));
         Assert.Equal(failGameLookup ? 3 : 2, transport.Requests);
     }
 

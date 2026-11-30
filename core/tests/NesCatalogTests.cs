@@ -160,9 +160,9 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Theory]
-    [InlineData(CoverUrl, ".png")]
-    [InlineData(ChapterUrl, ".webm")]
-    public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension)
+    [InlineData(CoverUrl, ".png", "media")]
+    [InlineData(ChapterUrl, ".webm", "videos")]
+    public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension, string cache)
     {
         byte[] bytes = [1, 2, 3];
         var releaseResponses = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -175,25 +175,44 @@ public sealed class NesCatalogTests : IDisposable
         string path;
         using (var core = new NesCore(_data, transport: transport))
         {
+            Assert.Null(core.GetCachedScreenshotPath(url));
             Assert.Null(await core.GetMediaPathAsync(url, Cancellation));
             Assert.Equal(0, transport.Requests);
             await core.SetCatalogConsentAsync(true, Cancellation);
 
-            var first = core.GetMediaPathAsync(url, Cancellation);
+            Assert.Null(core.GetCachedScreenshotPath(url));
+            var first = extension == ".png"
+                ? core.GetScreenshotPathAsync(url, Cancellation)
+                : core.GetMediaPathAsync(url, Cancellation);
             var second = core.GetMediaPathAsync(url, Cancellation);
             releaseResponses.SetResult();
             var paths = await Task.WhenAll(first, second);
             path = Assert.IsType<string>(paths[0]);
             Assert.Equal(path, paths[1]);
             Assert.Equal(extension, Path.GetExtension(path));
-            Assert.Equal(Path.Combine(_data, "cache", "media"), Path.GetDirectoryName(path));
+            Assert.Equal(Path.Combine(_data, "cache", cache), Path.GetDirectoryName(path));
             Assert.Equal(bytes, File.ReadAllBytes(path));
         }
 
         using var reopened = new NesCore(_data, transport: new CatalogTransport(_ => throw new InvalidOperationException("Unexpected media request.")));
+        Assert.Equal(extension == ".png" ? path : null, reopened.GetCachedScreenshotPath(url));
         Assert.Equal(path, await reopened.GetMediaPathAsync(url, Cancellation));
         await reopened.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Null(reopened.GetCachedScreenshotPath(url));
+        Assert.Null(await reopened.GetScreenshotPathAsync(url, Cancellation));
         Assert.Null(await reopened.GetMediaPathAsync(url, Cancellation));
+    }
+
+    [Fact]
+    public async Task ScreenshotRequestsRejectWebm()
+    {
+        var transport = new CatalogTransport(_ => throw new InvalidOperationException("Unexpected media request."));
+        using var core = new NesCore(_data, transport: transport);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+
+        Assert.Null(core.GetCachedScreenshotPath(ChapterUrl));
+        await Assert.ThrowsAsync<ArgumentException>(() => core.GetScreenshotPathAsync(ChapterUrl, Cancellation));
+        Assert.Equal(0, transport.Requests);
     }
 
     [Theory]
@@ -209,6 +228,8 @@ public sealed class NesCatalogTests : IDisposable
         using var core = new NesCore(_data, transport: transport);
         await core.SetCatalogConsentAsync(true, Cancellation);
 
+        Assert.Null(core.GetCachedScreenshotPath(url));
+        await Assert.ThrowsAsync<ArgumentException>(() => core.GetScreenshotPathAsync(url, Cancellation));
         await Assert.ThrowsAsync<ArgumentException>(() => core.GetMediaPathAsync(url, Cancellation));
         Assert.Equal(0, transport.Requests);
     }
@@ -262,7 +283,7 @@ public sealed class NesCatalogTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             catalog.GetMediaPathAsync(ChapterUrl, Cancellation).WaitAsync(TimeSpan.FromSeconds(5), Cancellation));
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "media")));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "videos")));
     }
 
     [Fact]
