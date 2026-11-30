@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -67,8 +69,14 @@ public sealed class PlaythroughPlayerTests
         player.Play();
         await prefetched.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
         await Ready(player);
-        Assert.Equal(0, player.Position);
-        var first = Assert.IsType<PlaythroughFrame>(player.CurrentFrame);
+        var initial = player.State;
+        Assert.Equal(0, initial.Position);
+        Assert.Equal(0, initial.ChapterIndex);
+        Assert.True(initial.IsPlaying);
+        Assert.False(initial.IsBuffering);
+        Assert.False(initial.IsEnded);
+        Assert.Null(initial.Error);
+        var first = Assert.IsType<PlaythroughFrame>(initial.Frame);
         Assert.Equal(0, first.Timestamp);
         Assert.Same(first, player.CurrentFrame);
 
@@ -101,7 +109,7 @@ public sealed class PlaythroughPlayerTests
         Assert.True(crossedInOneRead);
         Assert.Equal(1, player.ChapterIndex);
         Assert.InRange(frameTime, 1.5, 2);
-        Assert.Equal(2.008, player.Duration);
+        Assert.Equal(2.008, player.State.Duration);
         await Until(() =>
         {
             player.ReadAudio(samples);
@@ -160,6 +168,24 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    public async Task SeeksDirectlyToTheChapterStartOnTheNormalizedTimeline()
+    {
+        NesCatalogChapter[] chapters = [Chapters[0] with { Start = 10 }, Chapters[1] with { Start = 11 }];
+        using var player = new PlaythroughPlayer(Dav1dPath, chapters,
+            (index, _) => Task.FromResult(Fixture(index)));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => player.SeekToChapter(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => player.SeekToChapter(chapters.Length));
+        player.SeekToChapter(1);
+        await Ready(player);
+
+        Assert.Equal(1, player.ChapterIndex);
+        Assert.Equal(1, player.Position);
+        Assert.Equal(1, Assert.IsType<PlaythroughFrame>(player.CurrentFrame).Timestamp);
+        Assert.False(player.IsPlaying);
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
     public async Task PlayRetriesAPrefetchFailureFromTheCurrentPosition()
     {
         var prefetched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -180,7 +206,7 @@ public sealed class PlaythroughPlayerTests
             played += player.ReadAudio(output);
         }
         await Until(() => player.Error is not null);
-        Assert.Equal("next chapter unavailable", player.Error);
+        Assert.Equal("Chapter unavailable", player.Error);
         Assert.Equal(1, player.Position);
         Assert.False(player.IsPlaying);
 
@@ -210,14 +236,16 @@ public sealed class PlaythroughPlayerTests
         Assert.Equal(expectedTimestamp, Assert.IsType<PlaythroughFrame>(player.CurrentFrame).Timestamp, 3);
     }
 
-    [Fact]
-    public async Task ReportsProviderFailureAsAnErrorAndReturnsSilence()
+    [Theory]
+    [InlineData(null, "Not available offline")]
+    [InlineData(HttpStatusCode.NotFound, "Chapter unavailable")]
+    public async Task ReportsProviderFailureAsAnErrorAndReturnsSilence(HttpStatusCode? status, string message)
     {
         using var player = new PlaythroughPlayer("unused", Chapters,
-            (_, _) => Task.FromException<string>(new IOException("chapter unavailable")));
+            (_, _) => Task.FromException<string>(new HttpRequestException("Provider failure", null, status)));
         player.Play();
         await Until(() => player.Error is not null);
-        Assert.Equal("chapter unavailable", player.Error);
+        Assert.Equal(message, player.Error);
         Assert.False(player.IsPlaying);
         Assert.False(player.IsBuffering);
         short[] output = [1, 1, 1, 1];
@@ -233,7 +261,7 @@ public sealed class PlaythroughPlayerTests
             (_, _) => Task.FromResult(Fixture(0)));
         player.Play();
         await Until(() => player.Error is not null);
-        Assert.Contains("missing-arcadary-test-libdav1d", player.Error!);
+        Assert.Equal("Chapter unavailable", player.Error);
         Assert.Equal(0, player.ReadAudio(new short[960]));
     }
 

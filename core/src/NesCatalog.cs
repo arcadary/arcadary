@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -86,12 +87,15 @@ internal sealed class NesCatalog : IDisposable
     private static string FileRoute(string sha1) => $"/v1/files/{NesCore.ValidateSha1(sha1)}.json";
     private static string GameRoute(string gameId) => $"/v1/games/{Uri.EscapeDataString(gameId)}.json";
 
+    internal static bool TryGetMediaUri(string url, [NotNullWhen(true)] out Uri? uri) =>
+        Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        uri.Host == MediaHost && uri.IsDefaultPort &&
+        uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length == 0;
+
     internal async Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-            uri.Host != MediaHost || !uri.IsDefaultPort ||
-            uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length != 0)
+        if (!TryGetMediaUri(url, out var uri))
             throw new ArgumentException("Expected an HTTPS URL on the Arcadary media origin without credentials.", nameof(url));
 
         // Keep the formats used by the launcher recognizable to its local media loaders.

@@ -410,8 +410,7 @@ public sealed partial class NesPlayback : Control
         if (_audio is not { } audio)
             return;
         int frames = Math.Min(samples.Length / 2, audio.GetFramesAvailable());
-        for (int index = 0; index < frames; index++)
-            audio.PushFrame(new Vector2(samples[index * 2] / 32768f, samples[index * 2 + 1] / 32768f));
+        StereoAudio.PushFrames(audio, samples[..(2 * frames)]);
     }
 
     private static NesButtons ReadButtons(int controller, bool keyboard)

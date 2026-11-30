@@ -2,6 +2,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+
 archive=${GODOT_EXPORT_TEMPLATES:-"$HOME/.cache/arcadary/build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz"}
 if [[ ! -f $archive ]]; then
   echo "Missing Godot 4.7.1 .NET export templates. Set GODOT_EXPORT_TEMPLATES to the cached .tpz." >&2
@@ -12,6 +13,13 @@ mesen=${ARCADARY_LINUX_MESEN:-"$HOME/.cache/arcadary/cores/linux-x64/mesen_libre
 mesen_sha256=552f8ab6ac1fd08bd555f589eb999be73a469c79ccfa929f884adb2cf3366b43
 if [[ ! -r $mesen ]] || ! printf '%s  %s\n' "$mesen_sha256" "$mesen" | shasum -a 256 -c --status; then
   echo 'Missing or unexpected Linux x86-64 Mesen core. Set ARCADARY_LINUX_MESEN to the pinned local build.' >&2
+  exit 1
+fi
+
+dav1d=${ARCADARY_LINUX_DAV1D:-"$root/build/dav1d/linux-x64/libdav1d.so.7"}
+dav1d_sha256=b68530b70456699e09a1339039dff874bd77d123a4ad2106ed491c676dee1153
+if [[ ! -r $dav1d ]] || ! printf '%s  %s\n' "$dav1d_sha256" "$dav1d" | shasum -a 256 -c --status; then
+  echo 'Missing or unexpected Linux x86-64 dav1d library. Set ARCADARY_LINUX_DAV1D to the pinned local build.' >&2
   exit 1
 fi
 
@@ -46,7 +54,7 @@ dotnet sln "$stage/client/Arcadary.Client.sln" add "$stage/client/Arcadary.Clien
 test -x "$stage/output/Arcadary.x86_64"
 test -s "$stage/output/Arcadary.pck"
 runtime="$stage/output/data_Arcadary.Client_linuxbsd_x86_64"
-for file in Arcadary.Client.dll Arcadary.Core.dll libhostfxr.so libhostpolicy.so libcoreclr.so; do
+for file in Arcadary.Client.dll Arcadary.Core.dll Concentus.dll libhostfxr.so libhostpolicy.so libcoreclr.so; do
   if [[ ! -s $runtime/$file ]]; then
     printf 'Godot export is missing %s.\n' "$file" >&2
     exit 1
@@ -54,7 +62,9 @@ for file in Arcadary.Client.dll Arcadary.Core.dll libhostfxr.so libhostpolicy.so
 done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
-printf '%s  mesen_libretro.so\n' "$mesen_sha256" > "$stage/output/mesen.sha256"
+install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
+printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
+cat "$root/docs/licenses/dav1d.txt" "$root/docs/licenses/Concentus.txt" > "$stage/output/THIRD_PARTY_NOTICES"
 
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash

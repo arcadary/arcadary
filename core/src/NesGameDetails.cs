@@ -9,6 +9,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
     NesReleaseDetails Default, NesCatalogState CatalogState)
 {
     public bool ShowVerifiedChip => Default.DeviceResult?.Status == "works";
+    public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
 
     public static NesGameDetails Local(NesLibraryGame game, NesCatalogState state = NesCatalogState.NotLookedUp,
         NesCatalogMatch? match = null)
