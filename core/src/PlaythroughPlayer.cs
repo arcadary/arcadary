@@ -114,6 +114,13 @@ public sealed class PlaythroughPlayer : IDisposable
         lock (_gate) RequestSeek(WebmTime.FramesFromSeconds(WebmTime.SecondsFromFrames(_seeking ? _target : _position) + delta));
     }
 
+    public void SeekToChapter(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _starts.Length);
+        lock (_gate) RequestSeek(WebmTime.FramesFromSeconds(_starts[index]));
+    }
+
     private void RequestSeek(long target)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -235,7 +242,9 @@ public sealed class PlaythroughPlayer : IDisposable
                 {
                     if (!work.IsCancellationRequested)
                     {
-                        _error = ex.Message;
+                        _error = ex is HttpRequestException { StatusCode: null } or OperationCanceledException
+                            ? "Not available offline"
+                            : "Chapter unavailable";
                         _playing = _seeking = false;
                     }
                 }

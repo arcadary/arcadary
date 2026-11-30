@@ -18,6 +18,10 @@ fi
 
 data="$root/build/run-data"
 mkdir -p "$data"
+local_dav1d="$root/build/dav1d/macos-arm64/libdav1d.dylib"
+if [[ -z ${ARCADARY_DAV1D:-} && -f $local_dav1d ]]; then
+  export ARCADARY_DAV1D="$local_dav1d"
+fi
 dotnet build "$root/client/Arcadary.Client.csproj" --nologo
 exec env XDG_DATA_HOME="$data/data" XDG_CONFIG_HOME="$data/config" XDG_CACHE_HOME="$data/cache" \
   "$godot" --path "$root/client" --log-file "$data/godot.log" -- "--data=$data"

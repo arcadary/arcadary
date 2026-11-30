@@ -2,6 +2,24 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+dav1d=${ARCADARY_LINUX_DAV1D:-"$root/build/dav1d/linux-x64/libdav1d.so.7"}
+dav1d_provenance="$(dirname "$dav1d")/provenance.txt"
+if [[ ! -r $dav1d || ! -s $dav1d_provenance ]]; then
+  echo 'Missing Linux x86-64 dav1d library or provenance.txt. Run `mise run dav1d -- linux-x64`.' >&2
+  exit 1
+fi
+dav1d_sha256=$(awk '$1 == "libdav1d.so.7" { print $2 }' "$dav1d_provenance")
+if [[ ! $dav1d_sha256 =~ ^[0-9a-f]{64}$ ]] || ! printf '%s  %s\n' "$dav1d_sha256" "$dav1d" | shasum -a 256 -c --status; then
+  echo 'Linux dav1d library does not match provenance.txt. Run `mise run dav1d -- linux-x64`.' >&2
+  exit 1
+fi
+dav1d_source="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads/dav1d/dav1d-1.5.5.tar.xz"
+dav1d_source_sha256=ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+if [[ ! -r $dav1d_source ]] || ! printf '%s  %s\n' "$dav1d_source_sha256" "$dav1d_source" | shasum -a 256 -c --status; then
+  echo 'Missing or unexpected pinned dav1d-1.5.5 source archive for the license notice.' >&2
+  exit 1
+fi
+
 archive=${GODOT_EXPORT_TEMPLATES:-"$HOME/.cache/arcadary/build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz"}
 if [[ ! -f $archive ]]; then
   echo "Missing Godot 4.7.1 .NET export templates. Set GODOT_EXPORT_TEMPLATES to the cached .tpz." >&2
@@ -46,7 +64,7 @@ dotnet sln "$stage/client/Arcadary.Client.sln" add "$stage/client/Arcadary.Clien
 test -x "$stage/output/Arcadary.x86_64"
 test -s "$stage/output/Arcadary.pck"
 runtime="$stage/output/data_Arcadary.Client_linuxbsd_x86_64"
-for file in Arcadary.Client.dll Arcadary.Core.dll libhostfxr.so libhostpolicy.so libcoreclr.so; do
+for file in Arcadary.Client.dll Arcadary.Core.dll Concentus.dll libhostfxr.so libhostpolicy.so libcoreclr.so; do
   if [[ ! -s $runtime/$file ]]; then
     printf 'Godot export is missing %s.\n' "$file" >&2
     exit 1
@@ -55,6 +73,14 @@ done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 printf '%s  mesen_libretro.so\n' "$mesen_sha256" > "$stage/output/mesen.sha256"
+install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
+printf '%s  libdav1d.so.7\n' "$dav1d_sha256" > "$stage/output/dav1d.sha256"
+{
+  printf 'dav1d 1.5.5\n\n'
+  tar -xOf "$dav1d_source" dav1d-1.5.5/COPYING
+  printf '\nConcentus 2.2.3\n\n'
+  cat "$root/docs/licenses/Concentus.txt"
+} > "$stage/output/THIRD_PARTY_NOTICES"
 
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash

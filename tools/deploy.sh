@@ -25,8 +25,8 @@ printf '%s  %s\n' "$1" "$stage/package.tar.gz" | sha256sum -c -
 mkdir "$stage/app"
 tar -xzf "$stage/package.tar.gz" -C "$stage/app"
 cd "$stage/app"
-sha256sum -c mesen.sha256
-dependencies=$(ldd ./mesen_libretro.so)
+sha256sum -c mesen.sha256 dav1d.sha256
+dependencies=$(ldd ./mesen_libretro.so ./libdav1d.so.7)
 if grep -F 'not found' <<< "$dependencies"; then exit 1; fi
 timeout 30s ./Arcadary.x86_64 --headless --quit-after 3 --log-file "$stage/godot.log" -- "--data=$stage/smoke" > "$stage/startup.log" 2>&1 || {
   cat "$stage/startup.log" >&2
