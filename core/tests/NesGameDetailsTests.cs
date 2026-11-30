@@ -19,6 +19,98 @@ public sealed class NesGameDetailsTests : IDisposable
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task LibraryGroupsRecognizedCopiesWithoutChangingPerFileHistory()
+    {
+        var transport = new CatalogTransport();
+        using var core = new NesCore(_data, transport: transport);
+        var japanUsa = Import(core, "Dr. Mario (Japan, USA) (Rev 1)", 1);
+        var alternate = Import(core, "Dr. Mario (alternate dump)", 1, header: 1);
+        var europe = Import(core, "Dr. Mario (Europe)", 2);
+        var local1 = Import(core, "Dr. Mario", 3);
+        var local2 = Import(core, "Dr. Mario", 4);
+        transport.ExactSha1 = japanUsa.FileSha1;
+        transport.Game = new NesGamePage("dr-mario", "Dr. Mario", null, null, null, null, null, null, 1990, null,
+        [
+            Release("Japan / USA", [new(japanUsa.CatalogSha1, "verified")], null, null) with { Revision = "Rev 1" },
+            Release("Europe", [new(europe.CatalogSha1, "unverified")], null, null),
+        ], null, null);
+
+        var date = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+        var history = new[] { local1, europe, alternate, local2, japanUsa }.Select((file, index) =>
+            (file.FileSha1, Played: date.AddHours(-index))).ToArray();
+        foreach (var (sha1, played) in history)
+        {
+            core.RecordPlay(sha1);
+            File.SetLastWriteTimeUtc(Path.Combine(_data, "played", sha1), played);
+        }
+
+        var library = core.ListGames();
+        Assert.Equal(history.Select(entry => entry.FileSha1),
+            core.ListLibraryGames(false).OrderByDescending(game => game.LastPlayed)
+                .Select(game => game.Default.LocalGame!.FileSha1));
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        await core.GetGameDetailsAsync(library.Single(file => file.FileSha1 == japanUsa.FileSha1), false, Cancellation);
+
+        var offlineTransport = new CatalogTransport();
+        using var offline = new NesCore(_data, transport: offlineTransport);
+        library = offline.ListGames();
+        var games = offline.ListLibraryGames(false);
+        Assert.Equal(3, games.Count);
+        var recent = games.OrderByDescending(game => game.LastPlayed).ToArray();
+        Assert.Equal(new[] { local1.FileSha1, europe.FileSha1, local2.FileSha1 },
+            recent.Select(game => game.Default.LocalGame!.FileSha1));
+        Assert.Equal("Dr. Mario", recent[1].Title);
+        var details = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(recent[1].Default.LocalGame!, false));
+        Assert.Equal(europe.FileSha1, details.Default.LocalGame?.FileSha1);
+        Assert.Equal(new[] { "Japan / USA", "Europe" }, details.Releases.Select(row => row.Catalog?.Region));
+        Assert.Equal(new[] { japanUsa.FileSha1, alternate.FileSha1, europe.FileSha1 }.Order(StringComparer.Ordinal),
+            NesCore.OwnedFiles(details).Select(file => file.FileSha1).Order(StringComparer.Ordinal));
+        Assert.Equal(0, offlineTransport.Requests);
+
+        // Setting a preferred release changes Play's default, without moving the game in Recently Played.
+        offline.SetDefaultRelease("dr-mario", japanUsa.FileSha1);
+        var preferred = Assert.Single(offline.ListLibraryGames(false), game => game.GameId == "dr-mario");
+        Assert.Equal(japanUsa.FileSha1, preferred.Default.LocalGame?.FileSha1);
+        Assert.Equal(recent[1].LastPlayed, preferred.LastPlayed);
+
+        Assert.Equal(history.OrderBy(entry => entry.FileSha1),
+            library.Select(file => (file.FileSha1, Played: file.LastPlayed!.Value.UtcDateTime)).OrderBy(entry => entry.FileSha1));
+        foreach (var (sha1, played) in history)
+            Assert.Equal(played, File.GetLastWriteTimeUtc(Path.Combine(_data, "played", sha1)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LibraryKeepsKnownCopiesTogetherWhenTheGamePageIsIncompleteOrUnavailable(bool unavailable)
+    {
+        var transport = new CatalogTransport
+        {
+            Failure = unavailable ? HttpStatusCode.ServiceUnavailable : null,
+            FailGameLookup = unavailable,
+        };
+        using var core = new NesCore(_data, transport: transport);
+        var japanUsa = Import(core, "Dr. Mario (Japan, USA) (Rev 1)", 1);
+        var europe = Import(core, "Dr. Mario (Europe)", 2);
+        transport.Game = new NesGamePage("dr-mario", "Dr. Mario", null, null, null, null, null, null, 1990, null,
+            [Release("Japan / USA", [new(japanUsa.CatalogSha1, "verified")], null, null)], null, null);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        await core.LookupAsync(japanUsa, Cancellation);
+        await core.LookupAsync(europe, Cancellation);
+        core.SetDefaultRelease("dr-mario", europe.FileSha1);
+
+        var game = Assert.Single(core.ListLibraryGames(false));
+        Assert.Equal("dr-mario", game.GameId);
+        Assert.Equal(europe.FileSha1, game.Default.LocalGame?.FileSha1);
+        var owned = new[] { japanUsa.FileSha1, europe.FileSha1 }.Order(StringComparer.Ordinal);
+        Assert.Equal(owned, NesCore.OwnedFiles(game).Select(file => file.FileSha1).Order(StringComparer.Ordinal));
+
+        var details = await core.GetGameDetailsAsync(game.Default.LocalGame!, false, Cancellation);
+        Assert.Equal(owned, NesCore.OwnedFiles(details).Select(file => file.FileSha1).Order(StringComparer.Ordinal));
+        Assert.Equal(europe.FileSha1, details.Default.LocalGame?.FileSha1);
+    }
+
+    [Fact]
     public async Task ResolvesOwnedReleasesByCatalogChecksumAndKeepsDefaultOfflineAcrossRestarts()
     {
         var transport = new CatalogTransport();

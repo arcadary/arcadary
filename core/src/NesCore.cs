@@ -191,7 +191,8 @@ public sealed partial class NesCore : IDisposable
             {
                 if (CatalogConsent is not true || ReadIdentity(opened.FileSha1) is not { } identity)
                     return null;
-                return ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
+                var details = ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
+                return details is { Catalog: null, Releases.Count: 1 } ? null : details;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -248,20 +249,19 @@ public sealed partial class NesCore : IDisposable
     private NesGameDetails? ResolveGameDetails(NesLibraryGame opened, NesIdentity identity, NesCatalogLookup? lookup,
         bool steamDeck, CancellationToken cancellationToken)
     {
-        if (lookup is not { Game: { } catalog, File.GameId: { } gameId })
+        if (lookup is null || CatalogGameId(lookup.File) is null)
             return null;
 
         var copies = ReadLibrary().Select(game =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return (Game: game, Identity: game.FileSha1 == identity.FileSha1 ? identity : ReadIdentity(game.FileSha1));
+            if (game.FileSha1 == identity.FileSha1)
+                return new LibraryCopy(game, identity, lookup.File);
+            var other = ReadIdentity(game.FileSha1);
+            return new LibraryCopy(game, other, other is null ? null : _catalog.GetCachedMatch(other));
         });
-        return ResolveDetails(opened, catalog, gameId, copies, steamDeck, lookup.File.Status == "verified");
+        return ResolveOwnedGame(opened, lookup.File, lookup.Game, copies, steamDeck);
     }
-
-    private NesGameDetails ResolveDetails(NesLibraryGame opened, NesGamePage catalog, string gameId,
-        IEnumerable<(NesLibraryGame Game, NesIdentity? Identity)> copies, bool steamDeck, bool openedVerified) =>
-        NesGameDetails.Resolve(opened, catalog, gameId, copies, ReadDefaultRelease(gameId), steamDeck, openedVerified);
 
     private NesIdentity? ReadLibraryIdentity(string fileSha1)
     {

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text;
 using Godot;
 using Arcadary.Core;
 using static Arcadary.Client.LauncherLayout;
@@ -50,7 +51,9 @@ public partial class LibraryScreen : Control
     private Label _catalogError = null!;
     private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
-    private Task? _tileRankRefresh;
+    private Task? _libraryCatalogRefresh;
+    private (Container Shelf, string FileSha1)? _libraryFocusCopy;
+    private IReadOnlyList<NesGameDetails> _listedGames = [];
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
 
@@ -182,10 +185,10 @@ public partial class LibraryScreen : Control
             return;
         }
 
-        if (_tileRankRefresh is { IsCompleted: true })
+        if (_libraryCatalogRefresh is { IsCompleted: true })
         {
-            _tileRankRefresh = null;
-            AddNewTileRanks();
+            _libraryCatalogRefresh = null;
+            RefreshAfterCatalogLookup();
         }
 
         if (_session is not { } session)
@@ -499,11 +502,11 @@ public partial class LibraryScreen : Control
         CloseAddGames();
     }
 
-    private bool RefreshLibrary()
+    private bool RefreshLibrary(bool refreshCatalog = true)
     {
         bool wasUnavailable = !_empty.Visible && !_owned.Visible;
-        IReadOnlyList<NesLibraryGame> library;
-        try { library = _core.ListGames(); }
+        IReadOnlyList<NesGameDetails> library;
+        try { library = _core.ListLibraryGames(GamePageScreen.SteamDeck); }
         catch (LibraryPathRedirectedException refusal)
         {
             _empty.Hide();
@@ -514,15 +517,20 @@ public partial class LibraryScreen : Control
         }
         if (wasUnavailable)
             ShowPlayError(null);
-        var catalogRefresh = _core.RefreshLibraryCatalogAsync(library);
-        _tileRankRefresh = _core.CatalogConsent is true && library.Any(game => game.AllTimeRank is null)
-            ? catalogRefresh : null;
+        if (refreshCatalog)
+        {
+            var catalogRefresh = _core.RefreshLibraryCatalogAsync(library.SelectMany(NesCore.OwnedFiles).ToArray());
+            _libraryCatalogRefresh = _core.CatalogConsent is true && library.Any(game => game.Catalog is null)
+                ? catalogRefresh : null;
+        }
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
         _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  OPEN GAME";
         _gameCount.Text = $"ALL GAMES ({library.Count})";
+        _listedGames = library;
         Clear(_games);
-        foreach (var game in library)
+        foreach (var game in library.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(TileName, StringComparer.Ordinal))
         {
             var tile = AddTile(_games, game, GridCardWidth, 276, 16);
             tile.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -539,7 +547,8 @@ public partial class LibraryScreen : Control
         }
 
         var recent = library.Where(game => game.LastPlayed.HasValue)
-            .OrderByDescending(game => game.LastPlayed).Take(GridColumns).ToArray();
+            .OrderByDescending(game => game.LastPlayed).ThenBy(TileName, StringComparer.Ordinal)
+            .Take(GridColumns).ToArray();
         _recentSection.Visible = recent.Length != 0;
         Clear(_recent);
         for (int index = 0; index < recent.Length; index++)
@@ -554,10 +563,16 @@ public partial class LibraryScreen : Control
         return true;
     }
 
-    private Button AddTile(Container parent, NesLibraryGame game, int width, int height, int fontSize)
+    private static string TileName(NesGameDetails game) => game.GameId is { } id
+        ? $"Game_Catalog_{Convert.ToHexString(Encoding.UTF8.GetBytes(id))}"
+        : $"Game_{game.Default.LocalGame!.FileSha1}";
+
+    private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize)
     {
-        var tile = Action(game.Title, () => OpenGamePage(game), fontSize, width, height);
-        tile.Name = $"Game_{game.FileSha1}";
+        var file = game.Default.LocalGame!;
+        string tileName = TileName(game);
+        var tile = Action(game.Title, () => OpenGamePage(file), fontSize, width, height);
+        tile.Name = tileName;
         tile.TooltipText = game.Title;
         tile.AccessibilityName = game.Title;
         tile.AccessibilityDescription = "Unverified";
@@ -575,7 +590,7 @@ public partial class LibraryScreen : Control
         foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
             tile.AddThemeColorOverride(state, new Color("#595959"));
 
-        if (game.CachedCoverPath is { } path)
+        if (game.Catalog?.CoverPicture?.Url is { } url && _core.GetCachedScreenshotPath(url) is { } path)
         {
             using var image = Image.LoadFromFile(path);
             if (image is not null && !image.IsEmpty())
@@ -606,6 +621,7 @@ public partial class LibraryScreen : Control
         tile.FocusEntered += () =>
         {
             _libraryFocus = _owned.GetPathTo(tile);
+            _libraryFocusCopy = (parent, file.FileSha1);
             // FollowFocus reveals the tile but can leave its heading above the viewport.
             if (parent == _recent || (parent == _games && !_recentSection.Visible && tile.GetIndex() < GridColumns))
                 _libraryScroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
@@ -613,7 +629,7 @@ public partial class LibraryScreen : Control
         return tile;
     }
 
-    private void ShowRecentDetail(NesLibraryGame game)
+    private void ShowRecentDetail(NesGameDetails game)
     {
         _recentTitle.Text = game.Title;
         float titleWidth = BoldFont.GetStringSize(game.Title, fontSize: _recentTitle.GetThemeFontSize("font_size")).X;
@@ -706,24 +722,23 @@ public partial class LibraryScreen : Control
             return;
 
         var previous = _libraryFocus is { } path ? _owned.GetNodeOrNull<Button>(path) : null;
+        if (previous is null && _libraryFocusCopy is { } focus)
+        {
+            var game = _listedGames.FirstOrDefault(game => NesCore.OwnedFiles(game)
+                .Any(file => file.FileSha1 == focus.FileSha1));
+            if (game is not null)
+                previous = focus.Shelf.GetNodeOrNull<Button>(TileName(game));
+        }
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
         (previous ?? first).GrabFocus();
     }
 
-    private void AddNewTileRanks()
+    private void RefreshAfterCatalogLookup()
     {
-        IReadOnlyList<NesLibraryGame> library;
-        try { library = _core.ListGames(); }
-        catch (LibraryPathRedirectedException) { return; }
-
-        foreach (var game in library)
-        {
-            if (game.AllTimeRank is not { } rank)
-                continue;
-            string tilePath = $"Game_{game.FileSha1}";
-            AddTileRank(_games.GetNodeOrNull<Button>(tilePath), rank.Rank);
-            AddTileRank(_recent.GetNodeOrNull<Button>(tilePath), rank.Rank);
-        }
+        var focused = GetViewport().GuiGetFocusOwner();
+        bool restoreFocus = focused is not null && _owned.IsAncestorOf(focused);
+        if (RefreshLibrary(refreshCatalog: false) && restoreFocus)
+            FocusLibrary();
     }
 
     private static void AddTileRank(Button? tile, int rank)
