@@ -6,8 +6,10 @@ namespace Arcadary.Client;
 
 internal sealed partial class GamePageScreen
 {
-    private const int GalleryColumns = 4;
+    private const int GalleryPictureHeight = 196;
+    private const int GalleryPictureBorder = 1;
     private readonly List<(Button Button, TextureRect Texture, Label Placeholder, string Url)> _galleryPictures = [];
+    private ScrollContainer _galleryScroll = null!;
     private ColorRect _galleryViewer = null!;
     private TextureRect _viewerPicture = null!;
     private Label _viewerStatus = null!, _viewerPosition = null!;
@@ -35,15 +37,23 @@ internal sealed partial class GamePageScreen
         hint.HorizontalAlignment = HorizontalAlignment.Right;
         heading.AddChild(hint);
         gallery.AddChild(heading);
-        var grid = new GridContainer { Columns = GalleryColumns };
-        grid.AddThemeConstantOverride("h_separation", 12);
-        grid.AddThemeConstantOverride("v_separation", 12);
+        _galleryScroll = new ScrollContainer
+        {
+            Name = "PictureStrip",
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            FollowFocus = true,
+        };
+        var gutter = Inset(5, 5);
+        var strip = Row(12);
+        gutter.AddChild(strip);
+        _galleryScroll.AddChild(gutter);
+        gallery.AddChild(_galleryScroll);
         foreach (var picture in ordered)
         {
             int index = _galleryPictures.Count;
             var tile = Picture(picture.Url, "Picture unavailable", out var texture, out var placeholder);
-            tile.CustomMinimumSize = new Vector2(0, 198);
-            tile.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            tile.CustomMinimumSize = GalleryPictureSize(picture.Width ?? 0, picture.Height ?? 0);
             var button = new Button
             {
                 Name = $"Screenshot{index + 1}",
@@ -53,11 +63,34 @@ internal sealed partial class GamePageScreen
             };
             button.Pressed += () => OpenGallery(index);
             tile.AddChild(button);
-            grid.AddChild(tile);
+            strip.AddChild(tile);
             _galleryPictures.Add((button, texture, placeholder, picture.Url!));
         }
-        gallery.AddChild(grid);
         content.AddChild(gallery);
+    }
+
+    private static Vector2 GalleryPictureSize(int width, int height)
+    {
+        float aspect = width > 0 && height > 0 ? (float)width / height : 4f / 3;
+        // Keep unusually wide or narrow images usable while fitting their full contents.
+        float fittedWidth = Mathf.Round(GalleryPictureHeight * Mathf.Clamp(aspect, 0.5f, 2.4f));
+        return new Vector2(fittedWidth + 2 * GalleryPictureBorder, GalleryPictureHeight + 2 * GalleryPictureBorder);
+    }
+
+    private void SizeGalleryPictures(string url, Texture2D texture)
+    {
+        bool resized = false;
+        var size = GalleryPictureSize(texture.GetWidth(), texture.GetHeight());
+        foreach (var picture in _galleryPictures.Where(picture => picture.Url == url))
+        {
+            var tile = (Control)picture.Button.GetParent();
+            if (tile.CustomMinimumSize == size)
+                continue;
+            tile.CustomMinimumSize = size;
+            resized = true;
+        }
+        if (resized && GetViewport().GuiGetFocusOwner() is Button focus && _galleryScroll.IsAncestorOf(focus))
+            _galleryScroll.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, focus);
     }
 
     private void BuildGalleryViewer()
@@ -194,18 +227,15 @@ internal sealed partial class GamePageScreen
         int index = _galleryPictures.FindIndex(picture => picture.Button == focus);
         if (index < 0)
             return false;
-        if (up && index < GalleryColumns)
+        if (up)
         {
             FocusGameInfoStart();
             return true;
         }
 
-        int target = index;
-        if (up) target -= GalleryColumns;
-        if (down && (index / GalleryColumns + 1) * GalleryColumns < _galleryPictures.Count)
-            target = Math.Min(index + GalleryColumns, _galleryPictures.Count - 1);
-        if (left && index % GalleryColumns > 0) target--;
-        if (right && index % GalleryColumns < GalleryColumns - 1 && index + 1 < _galleryPictures.Count) target++;
+        if (!left && !right)
+            return false;
+        int target = Math.Clamp(index + (right ? 1 : -1), 0, _galleryPictures.Count - 1);
         if (target != index)
             _galleryPictures[target].Button.GrabFocus();
         return true;

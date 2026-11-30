@@ -311,7 +311,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private void ShowPicture(string url, Texture2D? texture)
     {
         if (texture is not null)
+        {
             _pictureTextures[url] = texture;
+            SizeGalleryPictures(url, texture);
+        }
         foreach (var tile in _pictures.Where(picture => picture.Url == url))
         {
             tile.Texture.Texture = texture;
