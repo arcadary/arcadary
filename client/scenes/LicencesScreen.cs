@@ -11,12 +11,20 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
 
         Below are their projects and the licences they chose. Arcadary itself is free software under the GNU General Public License, version 3.
         """;
+    private const float StickDeadZone = 0.2f;
+    private const double InitialScrollSpeed = 100;
+    private const double MaximumScrollSpeed = 1400;
+    private const double AccelerationTime = 1.25;
+
     private readonly VBoxContainer _list = Stack(0), _detail = Stack(0);
     private readonly List<Button> _rows = [];
     private ScrollContainer _textScroll = null!;
     private Label _title = null!, _metadata = null!;
     private VBoxContainer _text = null!;
     private Button? _opened;
+    private int _stickDevice = -1;
+    private int _stickDirection;
+    private double _stickHoldTime;
 
     public override void _Ready()
     {
@@ -69,7 +77,7 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         _textScroll.AddChild(textInset);
         _text = Stack(12);
         textInset.AddChild(_text);
-        _detail.AddChild(HintBar(Text("↑ / ↓ Scroll     LB / RB Page     B Back", 16, QuietColor)));
+        _detail.AddChild(HintBar(Text("L-Stick / ↑ ↓ Scroll     LB / RB Page     B Back", 16, QuietColor)));
         _detail.Hide();
     }
 
@@ -79,12 +87,38 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         _rows[0].GrabFocus();
     }
 
+    public override void _Process(double delta)
+    {
+        if (_stickDevice < 0)
+            return;
+
+        float axis = Input.GetJoyAxis(_stickDevice, JoyAxis.LeftY);
+        float strength = (Mathf.Abs(axis) - StickDeadZone) / (1 - StickDeadZone);
+        if (!_detail.IsVisibleInTree() || strength <= 0)
+        {
+            StopStickScroll();
+            return;
+        }
+
+        int direction = Math.Sign(axis);
+        if (direction != _stickDirection)
+        {
+            _stickDirection = direction;
+            _stickHoldTime = 0;
+        }
+
+        double speed = Mathf.Lerp(InitialScrollSpeed, MaximumScrollSpeed, _stickHoldTime / AccelerationTime);
+        _textScroll.GetVScrollBar().Value += direction * speed * strength * delta;
+        _stickHoldTime = Math.Min(_stickHoldTime + delta, AccelerationTime);
+    }
+
     internal bool HandleInput(InputEvent input)
     {
         if (IsShortcut(input, JoyButton.B, Key.Escape))
         {
             if (_detail.Visible)
             {
+                StopStickScroll();
                 _detail.Hide();
                 _list.Show();
                 _opened?.GrabFocus();
@@ -99,14 +133,29 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         if (!_detail.Visible)
             return false;
 
+        if (input is InputEventJoypadMotion motion)
+        {
+            if (motion.Axis != JoyAxis.LeftY)
+                return false;
+
+            if (Mathf.Abs(motion.AxisValue) <= StickDeadZone)
+            {
+                if (_stickDevice == motion.Device)
+                    StopStickScroll();
+            }
+            else if (_stickDevice != motion.Device)
+            {
+                StopStickScroll();
+                _stickDevice = motion.Device;
+            }
+            return true;
+        }
+
         int page = Math.Max(40, (int)_textScroll.Size.Y - 40);
         if (IsShortcut(input, JoyButton.LeftShoulder, Key.Pageup))
             _textScroll.ScrollVertical -= page;
         else if (IsShortcut(input, JoyButton.RightShoulder, Key.Pagedown))
             _textScroll.ScrollVertical += page;
-        // Stick motion would repeat every frame; scroll on d-pad and keys only.
-        else if (input is InputEventJoypadMotion)
-            return false;
         else if (input.IsActionPressed("ui_up", allowEcho: true))
             _textScroll.ScrollVertical -= 40;
         else if (input.IsActionPressed("ui_down", allowEcho: true))
@@ -114,6 +163,13 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         else
             return false;
         return true;
+    }
+
+    private void StopStickScroll()
+    {
+        _stickDevice = -1;
+        _stickDirection = 0;
+        _stickHoldTime = 0;
     }
 
     private void OpenText(LauncherLicence part, Button row)
