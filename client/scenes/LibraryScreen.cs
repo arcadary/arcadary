@@ -54,6 +54,7 @@ public partial class LibraryScreen : Control
     private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
     private Task? _libraryCatalogRefresh;
+    private Task _libraryScrollRestore = Task.CompletedTask;
     private (Container Shelf, string FileSha1)? _libraryFocusCopy;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
     private PosixSignalRegistration? _terminationSignal;
@@ -187,7 +188,7 @@ public partial class LibraryScreen : Control
             return;
         }
 
-        if (_libraryCatalogRefresh is { IsCompleted: true })
+        if (_libraryCatalogRefresh is { IsCompleted: true } && _libraryScrollRestore.IsCompleted)
         {
             _libraryCatalogRefresh = null;
             RefreshAfterCatalogLookup();
@@ -777,10 +778,13 @@ public partial class LibraryScreen : Control
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
         (previous ?? first).GrabFocus();
         if (previous is not null && scrollVertical is { } offset)
-            RestoreLibraryScroll(previous, offset);
+        {
+            _libraryScroll.ScrollVertical = offset;
+            _libraryScrollRestore = RestoreLibraryScroll(previous, offset);
+        }
     }
 
-    private async void RestoreLibraryScroll(Button tile, int offset)
+    private async Task RestoreLibraryScroll(Button tile, int offset)
     {
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!GodotObject.IsInstanceValid(tile) || !tile.HasFocus())
