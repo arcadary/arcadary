@@ -71,6 +71,13 @@ def seed(data):
                         "position": 1, "duration": len(chapters), "chapters": chapters}],
         })
 
+    for pattern in range(3, 27):
+        game_id = f"library-smoke-{pattern}"
+        title = f"Library Fixture {pattern:02d}"
+        write_document(docs, f"games/{game_id}", {
+            "id": game_id, "title": title, "releases": [owned_release(pattern, title, game_id, "USA")],
+        })
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

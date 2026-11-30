@@ -555,6 +555,7 @@ function gameInfo(game) {
   const note = notes[game.catalogState] || (!game.verifiedCopy ? 'This file is unverified.' : '');
   if (note) content.append(node('p', note, 'muted'));
   const gameFacts = facts([['Developer', game.developer], ['Publisher', game.publisher], ['Genre', game.genre], ['Players', game.players]]);
+  gameFacts.classList.add('game-facts');
   if (gameFacts.childElementCount) content.append(gameFacts);
   content.append(section('Verification on ' + device, facts([
     ['Status', verdict(game.verification)], ['Reason', game.verification?.reason],

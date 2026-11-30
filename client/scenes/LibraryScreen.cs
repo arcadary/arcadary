@@ -38,6 +38,7 @@ public partial class LibraryScreen : Control
     private Label _acceptHint = null!;
     private Control _acceptHintGroup = null!;
     private NodePath? _libraryFocus;
+    private int _libraryScrollBeforeDetails;
     private GridContainer _games = null!;
     private Button _emptyAdd = null!;
     private Button _close = null!;
@@ -688,6 +689,7 @@ public partial class LibraryScreen : Control
 
     private void OpenGamePage(NesLibraryGame game)
     {
+        _libraryScrollBeforeDetails = _libraryScroll.ScrollVertical;
         ShowPlayError(null);
         _library.Hide();
         _gamePage.Open(game, _core.CatalogConsent is true);
@@ -698,7 +700,7 @@ public partial class LibraryScreen : Control
         _gamePage.Close();
         RefreshLibrary();
         _library.Show();
-        FocusLibrary();
+        FocusLibrary(_libraryScrollBeforeDetails);
     }
 
     private void Play(NesLibraryGame game)
@@ -754,7 +756,7 @@ public partial class LibraryScreen : Control
         _playError.GetParent<MarginContainer>().Visible = error is not null;
     }
 
-    private void FocusLibrary()
+    private void FocusLibrary(int? scrollVertical = null)
     {
         if (_empty.Visible)
         {
@@ -774,14 +776,30 @@ public partial class LibraryScreen : Control
         }
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
         (previous ?? first).GrabFocus();
+        if (previous is not null && scrollVertical is { } offset)
+            RestoreLibraryScroll(previous, offset);
+    }
+
+    private async void RestoreLibraryScroll(Button tile, int offset)
+    {
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!GodotObject.IsInstanceValid(tile) || !tile.HasFocus())
+            return;
+        _libraryScroll.ScrollVertical = offset;
+
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (GodotObject.IsInstanceValid(tile) && tile.HasFocus() &&
+            !_libraryScroll.GetGlobalRect().Intersects(tile.GetGlobalRect()))
+            _libraryScroll.EnsureControlVisible(tile);
     }
 
     private void RefreshAfterCatalogLookup()
     {
         var focused = GetViewport().GuiGetFocusOwner();
         bool restoreFocus = focused is not null && _owned.IsAncestorOf(focused);
+        int scrollVertical = _libraryScroll.ScrollVertical;
         if (RefreshLibrary(refreshCatalog: false) && restoreFocus)
-            FocusLibrary();
+            FocusLibrary(scrollVertical);
     }
 
     private static void AddTileRank(Button? tile, int rank)
