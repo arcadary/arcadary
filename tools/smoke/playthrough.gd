@@ -1,0 +1,106 @@
+extends Node
+
+
+func _ready() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	var tree := get_tree()
+	await tree.process_frame
+	var launcher := tree.current_scene
+	var viewport := get_viewport()
+	var first := viewport.gui_get_focus_owner() as Button
+	if not check(is_instance_valid(first) and first.text == "A Incompatible Fixture",
+			"the real launcher opens the Library with the first fixture focused"):
+		return
+	await tap(JOY_BUTTON_A)
+	if not check(button_named(launcher, "Game info") != null and button_named(launcher, "Playthrough") == null,
+			"a game with only an SNES playthrough keeps the Playthrough tab hidden"):
+		return
+
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	var second_game := viewport.gui_get_focus_owner() as Button
+	if not check(is_instance_valid(second_game) and second_game.text == "B Compatible Fixture",
+			"back returns to the Library and D-pad selects the second game"):
+		return
+	await tap(JOY_BUTTON_A)
+	var tab := button_named(launcher, "Playthrough")
+	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
+		return
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	var second := button_named(launcher, "Second chapter")
+	if not check(is_instance_valid(second), "the Playthrough tab lists the fixture chapters"):
+		return
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	if not check(viewport.gui_get_focus_owner() == second, "D-pad selects the second chapter"):
+		return
+	await tap(JOY_BUTTON_A)
+	var video: TextureRect
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline:
+		video = visible_video(launcher)
+		if video != null and second.text.begins_with("▶"):
+			break
+		await tree.process_frame
+	if not check(video != null and second.text.begins_with("▶"), "the selected chapter decodes a 64 × 48 frame"):
+		return
+	if not OS.get_cmdline_user_args().has("--smoke-headless"):
+		if not check(DisplayServer.get_name() != "headless", "a display is available for framebuffer readback"):
+			return
+		await RenderingServer.frame_post_draw
+		if not check(has_video_colors(viewport, video), "the decoded fixture paints colored viewport pixels"):
+			return
+
+	print("Playthrough launcher smoke passed.")
+	tree.quit()
+
+
+func button_named(launcher: Node, title: String) -> Button:
+	for node in launcher.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.is_visible_in_tree() and button.text.contains(title):
+			return button
+	return null
+
+
+func visible_video(launcher: Node) -> TextureRect:
+	for node in launcher.find_children("*", "TextureRect", true, false):
+		var video := node as TextureRect
+		if video.is_visible_in_tree() and video.texture != null and video.texture.get_size() == Vector2(64, 48):
+			return video
+	return null
+
+
+func tap(index: JoyButton) -> void:
+	for pressed in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = index
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+
+
+func has_video_colors(viewport: Viewport, video: TextureRect) -> bool:
+	var image := viewport.get_texture().get_image()
+	var scale := Vector2(image.get_size()) / viewport.get_visible_rect().size
+	var rect := video.get_global_rect()
+	var colorful := 0
+	# Sample the interior of the video area. The blank panel and frame edges are gray.
+	for y in range(1, 6):
+		for x in range(1, 6):
+			var pixel := Vector2i((rect.position + rect.size * Vector2(x, y) / 6.0) * scale)
+			var color := image.get_pixelv(pixel)
+			if maxf(color.r, maxf(color.g, color.b)) - minf(color.r, minf(color.g, color.b)) > 0.25:
+				colorful += 1
+	return colorful >= 5
+
+
+func check(condition: bool, description: String) -> bool:
+	if condition:
+		print("PASS: ", description)
+	else:
+		push_error("FAIL: " + description)
+		get_tree().quit(1)
+	return condition
