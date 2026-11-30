@@ -23,7 +23,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 Packaging uses the cached Godot 4.7.1 .NET export templates and the pinned Linux x86-64 Mesen library. The archive includes the executable, resource pack, .NET runtime and Mesen. Set `GODOT_EXPORT_TEMPLATES` or `ARCADARY_LINUX_MESEN` if either build input is stored outside the Arcadary cache.
 
-Deployment verifies the archive, the bundled Mesen hash and dependencies, and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network.
+Deployment verifies the archive, the bundled Mesen hash and dependencies, and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network. Turn on **Start automatically** there to start the listener on future launches. Opening the upload page can then bring up a pairing code while the Library is visible. **End session** stops the current listener until Add Games opens again or the launcher restarts with automatic start enabled.
 
 Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
 

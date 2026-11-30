@@ -30,20 +30,23 @@ public sealed class LanGameImportSession : IDisposable
     private readonly CancellationTokenSource _closed = new();
     private readonly object _pairing = new();
     private int _wrongCodes;
-    private bool _pairingOpen = true;
-    private int _paired;
+    private bool _pairingOpen;
+    private int _pairingCount;
+    private long _pairingRequestedUntil;
     private int _disposed;
 
     public string Code { get; }
     public Task<Uri> Address { get; }
-    public bool IsPaired => Volatile.Read(ref _paired) != 0;
+    public int PairingCount => Volatile.Read(ref _pairingCount);
+    public bool IsPaired => PairingCount != 0;
     public bool IsPairingLocked { get { lock (_pairing) return _wrongCodes >= PairingAttempts; } }
 
-    private LanGameImportSession(Func<Stream, string, GameImportResult> import, HttpListener listener, LocalNetwork[] networks)
+    private LanGameImportSession(Func<Stream, string, GameImportResult> import, HttpListener listener, LocalNetwork[] networks, bool pairingOpen)
     {
         _import = import;
         _networks = networks;
         _listener = listener;
+        _pairingOpen = pairingOpen;
         string host = Dns.GetHostName();
         string shortName = host.Split('.', 2)[0];
         _names = [shortName, shortName + ".local"];
@@ -54,7 +57,7 @@ public sealed class LanGameImportSession : IDisposable
         _ = ReceiveAsync(_closed.Token);
     }
 
-    public static LanGameImportSession Start(Func<Stream, string, GameImportResult> import)
+    public static LanGameImportSession Start(Func<Stream, string, GameImportResult> import, bool pairingOpen = true)
     {
         LocalNetwork[] networks = NetworkInterface.GetAllNetworkInterfaces()
             .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
@@ -74,7 +77,7 @@ public sealed class LanGameImportSession : IDisposable
         try
         {
             listener.Start();
-            return new LanGameImportSession(import, listener, networks);
+            return new LanGameImportSession(import, listener, networks, pairingOpen);
         }
         catch
         {
@@ -86,7 +89,20 @@ public sealed class LanGameImportSession : IDisposable
     public void SetPairingOpen(bool open)
     {
         lock (_pairing)
+        {
             _pairingOpen = open;
+            _pairingRequestedUntil = 0;
+        }
+    }
+
+    public bool TakePairingRequest()
+    {
+        lock (_pairing)
+        {
+            bool pending = _pairingRequestedUntil > Environment.TickCount64;
+            _pairingRequestedUntil = 0;
+            return pending;
+        }
     }
 
     public bool TryReadResult(out GameImportResult result) => _results.TryDequeue(out result!);
@@ -159,6 +175,14 @@ public sealed class LanGameImportSession : IDisposable
         }
         switch (request.Url?.AbsolutePath)
         {
+            case "/pair/request":
+                lock (_pairing)
+                {
+                    if (!_pairingOpen)
+                        _pairingRequestedUntil = Environment.TickCount64 + 120_000;
+                }
+                response.StatusCode = 204;
+                break;
             case "/pair":
                 await PairAsync(context, cancellationToken).ConfigureAwait(false);
                 break;
@@ -193,7 +217,7 @@ public sealed class LanGameImportSession : IDisposable
         lock (_pairing)
         {
             if (!_pairingOpen)
-                (status, error) = (403, "Open Add games on the launcher to pair.");
+                (status, error) = (403, "Check Arcadary for the pairing prompt, or open Add games.");
             else if (_wrongCodes >= PairingAttempts)
                 (status, error) = (429, "Too many attempts. End the session and open a new one.");
             else if (code is null || code.Length != 6 || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(code), _codeBytes))
@@ -203,7 +227,7 @@ public sealed class LanGameImportSession : IDisposable
             }
             else
             {
-                Volatile.Write(ref _paired, 1);
+                Interlocked.Increment(ref _pairingCount);
                 (status, error) = (200, null);
             }
         }

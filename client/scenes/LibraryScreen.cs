@@ -36,6 +36,8 @@ public partial class LibraryScreen : Control
     private Button _emptyAdd = null!;
     private Button _close = null!;
     private Button _end = null!;
+    private CheckButton _autoStart = null!;
+    private Label _autoStartHint = null!;
     private Label _address = null!;
     private Label _code = null!;
     private Label _connection = null!;
@@ -65,6 +67,14 @@ public partial class LibraryScreen : Control
         _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
+        BuildPairingPrompt();
+        try { _autoStart.SetPressedNoSignal(_core.StartAddGamesAutomatically); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning(error.Message);
+        }
+        if (_autoStart.ButtonPressed)
+            StartAddGames(pairingOpen: false);
         RefreshLibrary();
         FocusLibrary();
     }
@@ -77,11 +87,22 @@ public partial class LibraryScreen : Control
             return;
         }
 
+        if (_pairingPrompt.Visible)
+        {
+            if (IsShortcut(input, JoyButton.B, Key.Escape))
+                ClosePairingPrompt();
+            if (input is not InputEventMouse)
+                GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // Godot's built-in accept action is not used for gamepad A on this screen.
         if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } &&
             GetViewport().GuiGetFocusOwner() is Button { Disabled: false } focused)
         {
             GetViewport().SetInputAsHandled();
+            if (focused.ToggleMode)
+                focused.ButtonPressed = !focused.ButtonPressed;
             focused.EmitSignal(Button.SignalName.Pressed);
         }
         else if (_library.Visible && IsShortcut(input, JoyButton.Y, Key.Y))
@@ -105,6 +126,7 @@ public partial class LibraryScreen : Control
         if (_session is not { } session)
             return;
 
+        UpdatePairingPrompt(session);
         SetText(_connection, session.IsPairingLocked ? "Too many attempts. End the session to get a new code."
             : session.IsPaired ? "●  Connected" : "Waiting for a laptop or phone to connect…");
         bool hasNewGames = false;
@@ -117,7 +139,7 @@ public partial class LibraryScreen : Control
         if (hasNewGames)
         {
             RefreshLibrary();
-            if (_library.Visible)
+            if (_library.Visible && !_pairingPrompt.Visible)
                 FocusLibrary();
         }
     }
@@ -246,6 +268,16 @@ public partial class LibraryScreen : Control
         var statusItems = Stack(14);
         statusItems.AddChild(_connection);
         statusItems.AddChild(actions);
+        _autoStart = new CheckButton { Text = "Start automatically" };
+        _autoStart.AddThemeColorOverride("font_color", _ink);
+        _autoStart.AddThemeColorOverride("font_hover_color", _ink);
+        _autoStart.AddThemeColorOverride("font_pressed_color", _ink);
+        _autoStart.AddThemeStyleboxOverride("focus", Theme.GetStylebox("focus", "Button"));
+        _autoStart.Toggled += SetAddGamesAutoStart;
+        statusItems.AddChild(_autoStart);
+        _autoStartHint = Text(AutoStartHint, 15, _quiet);
+        _autoStartHint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        statusItems.AddChild(_autoStartHint);
         status.AddChild(statusItems);
         steps.AddChild(status);
 
@@ -272,23 +304,42 @@ public partial class LibraryScreen : Control
         _library.Hide();
         _add.Show();
         _close.GrabFocus();
-        if (_session is not null)
+        if (_session is { } session)
+            session.SetPairingOpen(true);
+        else
+            StartAddGames(pairingOpen: true);
+    }
+
+    private const string AutoStartHint = "Receive games whenever Arcadary is running, without opening this screen.";
+
+    private void SetAddGamesAutoStart(bool enabled)
+    {
+        try { _core.StartAddGamesAutomatically = enabled; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _session.SetPairingOpen(true);
+            _autoStart.SetPressedNoSignal(!enabled);
+            _autoStartHint.Text = "Could not save the automatic start setting.";
+            GD.PushWarning(error.Message);
             return;
         }
+        _autoStartHint.Text = AutoStartHint;
+        if (enabled && _session is null)
+            StartAddGames(pairingOpen: true);
+    }
 
+    private void StartAddGames(bool pairingOpen)
+    {
         ResetResults();
         try
         {
-            _session = LanGameImportSession.Start(ImportGame);
+            var session = LanGameImportSession.Start(ImportGame, pairingOpen);
+            _session = session;
             _address.Text = "Finding address…";
-            _code.Text = string.Join(' ', _session.Code[..3].ToCharArray()) + "   " +
-                string.Join(' ', _session.Code[3..].ToCharArray());
+            _code.Text = $"{session.Code[..3]}   {session.Code[3..]}";
             _connection.Text = "Waiting for a laptop or phone to connect…";
             _receiving.Text = string.Empty;
             _end.Disabled = false;
-            _ = ShowAddressAsync(_session);
+            _ = ShowAddressAsync(session);
         }
         catch (Exception exception) when (exception is HttpListenerException or InvalidOperationException or
             NetworkInformationException or System.Net.Sockets.SocketException)
@@ -306,6 +357,7 @@ public partial class LibraryScreen : Control
         if (!IsInsideTree() || _session != session)
             return;
         _address.Text = address.GetLeftPart(UriPartial.Authority);
+        _promptAddress.Text = _address.Text;
         _receiving.Text = $"Receiving games at {_address.Text}";
     }
 

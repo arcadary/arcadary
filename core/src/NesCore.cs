@@ -124,20 +124,32 @@ public sealed class NesCore : IDisposable
         return (image, identity);
     }
 
-    /// <summary>Null until the player has answered whether to use the catalog.</summary>
-    public bool? CatalogConsent
+    /// <summary>Null until the player answers whether to use the catalog.</summary>
+    public bool? CatalogConsent => ReadSettings().CatalogConsent;
+
+    public bool StartAddGamesAutomatically
     {
-        get
+        get => ReadSettings().StartAddGamesAutomatically;
+        set
         {
-            try
-            {
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(SettingsPath))?.CatalogConsent;
-            }
-            catch (FileNotFoundException) { return null; }
-            catch (DirectoryNotFoundException) { return null; }
-            catch (JsonException) { return null; }
+            lock (_consentLock)
+                WriteSettings(ReadSettings() with { StartAddGamesAutomatically = value });
         }
     }
+
+    private Settings ReadSettings()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(SettingsPath)) ?? new Settings();
+        }
+        catch (FileNotFoundException) { return new Settings(); }
+        catch (DirectoryNotFoundException) { return new Settings(); }
+        catch (JsonException) { return new Settings(); }
+    }
+
+    private void WriteSettings(Settings settings) =>
+        AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(settings));
 
     public async Task SetCatalogConsentAsync(bool enabled, CancellationToken cancellationToken = default)
     {
@@ -147,7 +159,7 @@ public sealed class NesCore : IDisposable
         {
             if (!enabled)
                 stopped = _consentLifetime.CancelAsync();
-            AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(new Settings(enabled)));
+            WriteSettings(ReadSettings() with { CatalogConsent = enabled });
             if (enabled && _consentLifetime.IsCancellationRequested)
                 _consentLifetime = new CancellationTokenSource();
         }
@@ -236,5 +248,5 @@ public sealed class NesCore : IDisposable
         _catalog.Dispose();
     }
 
-    private sealed record Settings(bool? CatalogConsent);
+    private sealed record Settings(bool? CatalogConsent = null, bool StartAddGamesAutomatically = false);
 }
