@@ -9,6 +9,7 @@
     <PackageReference Include="Concentus" Version="2.2.3" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="data/all-time-rank.json" LogicalName="Arcadary.AllTimeRank.json" />
     <InternalsVisibleTo Include="Arcadary.Core.Tests" />
     <EmbeddedResource Include="licences/*.txt" LogicalName="Arcadary.Licences.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="Arcadary.Licences.LICENSE" />

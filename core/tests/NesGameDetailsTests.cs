@@ -108,8 +108,46 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Equal(expected, page.CatalogState);
         Assert.Null(page.Catalog);
         Assert.Equal(failGameLookup ? "game-1" : null, page.GameId);
+        Assert.Null(page.AllTimeRank);
+        Assert.Null(Assert.Single(core.ListGames()).AllTimeRank);
         Assert.Same(opened, Assert.Single(page.Releases).LocalGame);
         Assert.Equal(failGameLookup ? 3 : 2, transport.Requests);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task UsesASuccessfulFileLookupForRankEvenWithoutAGamePage(HttpStatusCode? gameFailure)
+    {
+        var transport = new CatalogTransport { Failure = gameFailure, FailGameLookup = true };
+        using var core = new NesCore(_data, transport: transport);
+        var identity = Import(core, "Local title", 1);
+        transport.ExactSha1 = identity.FileSha1;
+        transport.Game = new NesGamePage("mega-man-2", "Mega Man 2", null, null, null, null, null, null, null, null,
+            [Release("USA", [new(identity.CatalogSha1, "unverified")], null, null)], null, null);
+        var opened = Assert.Single(core.ListGames());
+
+        Assert.Null((await core.GetGameDetailsAsync(opened, false, Cancellation)).AllTimeRank);
+        Assert.Equal(0, transport.Requests);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.Null(Assert.Single(core.ListGames()).AllTimeRank);
+        Assert.Equal(0, transport.Requests);
+
+        var page = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        Assert.Equal(gameFailure is null ? NesCatalogState.Found : NesCatalogState.Unavailable, page.CatalogState);
+        Assert.Equal(4, page.AllTimeRank?.Rank);
+        Assert.Equal(page.AllTimeRank, Assert.Single(core.ListGames()).AllTimeRank);
+        Assert.Equal(3, transport.Requests);
+
+        using var offline = new NesCore(_data, transport: new CatalogTransport());
+        var cached = Assert.Single(offline.ListGames());
+        Assert.Equal(page.AllTimeRank, cached.AllTimeRank);
+        Assert.Equal(page.AllTimeRank, (await offline.GetGameDetailsAsync(cached, false, Cancellation)).AllTimeRank);
+
+        await offline.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Null(Assert.Single(offline.ListGames()).AllTimeRank);
+        Assert.Null((await offline.GetGameDetailsAsync(cached, false, Cancellation)).AllTimeRank);
     }
 
     [Fact]

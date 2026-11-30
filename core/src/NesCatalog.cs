@@ -60,9 +60,7 @@ internal sealed class NesCatalog : IDisposable
 
     internal NesCatalogLookup? GetCached(NesIdentity identity)
     {
-        var match = GetCachedFile(identity.FileSha1);
-        if (match is null && identity.FileSha1 != identity.CatalogSha1)
-            match = GetCachedFile(identity.CatalogSha1);
+        var match = GetCachedMatch(identity);
         if (match is null)
             return null;
 
@@ -70,6 +68,9 @@ internal sealed class NesCatalog : IDisposable
         return new NesCatalogLookup(match, game?.Id == match.GameId ? game : null,
             IsCached: true, IsExactFile: match.Sha1 == identity.FileSha1);
     }
+
+    internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1) ??
+        (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1) : null);
 
     private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, CancellationToken cancellationToken)
     {
@@ -193,7 +194,7 @@ internal sealed class NesCatalog : IDisposable
         {
             return new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
         }
-        catch (IOException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static EntityTagHeaderValue? ReadCachedTag(StreamReader? cache)
