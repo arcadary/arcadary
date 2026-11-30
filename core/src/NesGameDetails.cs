@@ -31,15 +31,21 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
         return new NesGameDetails(null, gameId, [row], row, state);
     }
 
+    internal static HashSet<string?> ReleaseChecksums(IEnumerable<NesCatalogRelease> releases) =>
+        releases.Where(release => release?.System == "nes").SelectMany(release => release.Files ?? [])
+            .Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    internal static string ReleaseChecksum(NesIdentity identity, HashSet<string?> knownChecksums) =>
+        knownChecksums.Contains(identity.FileSha1) ? identity.FileSha1 : identity.CatalogSha1;
+
     internal static NesGameDetails Resolve(NesLibraryGame opened, NesGamePage catalog, string gameId,
         IEnumerable<(NesLibraryGame Game, NesIdentity? Identity)> copies, string? savedDefault, bool steamDeck,
         bool openedVerified)
     {
         var releases = (catalog.Releases ?? []).Where(release => release is not null).ToArray();
-        var releaseChecksums = releases.Where(release => release.System == "nes").SelectMany(release => release.Files ?? [])
-            .Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var releaseChecksums = ReleaseChecksums(releases);
         var byChecksum = copies.Where(copy => copy.Identity is not null).ToLookup(
-            copy => releaseChecksums.Contains(copy.Game.FileSha1) ? copy.Game.FileSha1 : copy.Identity!.CatalogSha1,
+            copy => ReleaseChecksum(copy.Identity!, releaseChecksums),
             copy => copy.Game, StringComparer.OrdinalIgnoreCase);
         var rows = new List<NesReleaseDetails>();
         NesReleaseDetails? openedRow = null, savedRow = null;

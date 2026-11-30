@@ -369,6 +369,37 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task DropsAnEquivalentChecksumButImportsAnotherRelease()
+    {
+        var first = Cartridge(1);
+        var alternate = Cartridge(2);
+        var japan = Cartridge(3);
+        var firstIdentity = NesCore.Identify(first);
+        var alternateIdentity = NesCore.Identify(alternate);
+        var japanIdentity = NesCore.Identify(japan);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null, null, null,
+                [CatalogRelease("USA", firstIdentity.CatalogSha1, alternateIdentity.CatalogSha1),
+                    CatalogRelease("Japan", japanIdentity.CatalogSha1)], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        string token = await browser.PairAsync();
+
+        using var added = await browser.SendAsync("POST", "/upload?name=USA.nes", token, bytes: first);
+        Assert.Equal("Added", (await JsonAsync(added)).GetProperty("result").GetString());
+        using var duplicate = await browser.SendAsync("POST", "/upload?name=Alternate.nes", token, bytes: alternate);
+        Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
+        using var other = await browser.SendAsync("POST", "/upload?name=Japan.nes", token, bytes: japan);
+        Assert.Equal("Added", (await JsonAsync(other)).GetProperty("result").GetString());
+
+        var game = Assert.Single(browser.Core.ListLibraryGames(true));
+        Assert.Equal(2, game.Releases.Count(release => release.LocalGame is not null));
+        Assert.Equal(new[] { japanIdentity.FileSha1, firstIdentity.FileSha1 }, browser.Core.ListGames().Select(file => file.FileSha1));
+    }
+
+    [Fact]
     public async Task GroupsCatalogReleasesAndProjectsOnlyTheHostResult()
     {
         var catalog = new Catalog();
@@ -401,6 +432,9 @@ public sealed class LanGameImportSessionTests
 
         using var page = await browser.SendAsync("GET", "/api/game?id=" + first, token);
         var details = await JsonAsync(page);
+        var releases = Assert.Single(browser.Core.ListLibraryGames(true)).Releases;
+        var usa = Assert.Single(releases, release => release.Catalog?.Region == "USA");
+        Assert.Equal(2, usa.OwnedFiles.Count);
         Assert.Contains("Deck result", details.GetRawText());
         Assert.DoesNotContain("Machine result", details.GetRawText());
         Assert.DoesNotContain("Emulator result", details.GetRawText());
@@ -471,8 +505,15 @@ public sealed class LanGameImportSessionTests
             if (uri.Host == "media.arcadary.org")
                 content = new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10]);
             else if (uri.AbsolutePath.StartsWith("/v1/files/", StringComparison.Ordinal))
-                content = JsonContent.Create(new NesCatalogMatch(Path.GetFileNameWithoutExtension(uri.AbsolutePath),
-                    "verified", "nes", null, null, Game!.Id), options: DocumentJson);
+            {
+                string sha1 = Path.GetFileNameWithoutExtension(uri.AbsolutePath);
+                var release = Game?.Releases?.FirstOrDefault(release => release.Files?.Any(file => file.Sha1 == sha1) is true);
+                if (release is null)
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+                var file = release.Files!.First(file => file.Sha1 == sha1);
+                content = JsonContent.Create(new NesCatalogMatch(sha1, file.Status, release.System, release.Region,
+                    release.Revision, Game!.Id), options: DocumentJson);
+            }
             else
                 content = JsonContent.Create(Game, options: DocumentJson);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });

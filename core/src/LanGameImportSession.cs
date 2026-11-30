@@ -319,8 +319,8 @@ public sealed partial class LanGameImportSession : IDisposable
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            content.Position = 0;
-            try { result = _core.ImportForBrowser(content, fileName); }
+            var image = content.GetBuffer().AsMemory(0, (int)content.Length);
+            try { result = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false); }
             catch (InvalidDataException)
             {
                 result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");

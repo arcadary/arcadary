@@ -92,15 +92,62 @@ public sealed partial class NesCore
         return changed;
     }
 
-    internal GameImportResult ImportForBrowser(Stream content, string fileName)
+    internal async Task<GameImportResult> ImportForBrowserAsync(ReadOnlyMemory<byte> image, string fileName,
+        CancellationToken cancellationToken)
+    {
+        var identity = Identify(image.Span);
+        if (TryImportBrowserImage(image.Span, identity, fileName, checkOnline: true) is { } result)
+            return result;
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        try { await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
+            InvalidDataException or System.Text.Json.JsonException) { }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return TryImportBrowserImage(image.Span, identity, fileName, checkOnline: false)!;
+    }
+
+    private GameImportResult? TryImportBrowserImage(ReadOnlySpan<byte> image, NesIdentity identity, string fileName, bool checkOnline)
     {
         lock (_libraryLock)
+        lock (_settingsLock)
         {
-            var identity = Import(content, fileName, out bool added);
-            string title = ReadTitle(GamePath(identity.FileSha1)) ?? Path.GetFileNameWithoutExtension(fileName);
-            return added ? new GameImportResult(title, GameImportStatus.Added, "NES", identity.FileSha1)
-                : new GameImportResult(title, GameImportStatus.AlreadyInLibrary, "NES");
+            CheckLibraryDirectory();
+            string path = GamePath(identity.FileSha1);
+            bool alreadyStored = File.Exists(path);
+            if (!alreadyStored && CatalogConsent is true)
+            {
+                var installed = ReadLibrary();
+                if (FindInstalledEquivalent(installed, _catalog.GetCached(identity)) is { } equivalent)
+                    return new GameImportResult(equivalent.Title, GameImportStatus.AlreadyInLibrary, "NES");
+                if (checkOnline && installed.Length > 0)
+                    return null;
+            }
+
+            StoreCartridge(image, identity, fileName);
+            string title = ReadTitle(path) ?? Path.GetFileNameWithoutExtension(fileName);
+            return alreadyStored ? new GameImportResult(title, GameImportStatus.AlreadyInLibrary, "NES")
+                : new GameImportResult(title, GameImportStatus.Added, "NES", identity.FileSha1);
         }
+    }
+
+    private NesLibraryGame? FindInstalledEquivalent(IEnumerable<NesLibraryGame> installed, NesCatalogLookup? lookup)
+    {
+        if (lookup?.MatchedRelease?.Files is not { } files || lookup.Game?.Releases is not { } releases)
+            return null;
+
+        var equivalentChecksums = files.Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var knownChecksums = NesGameDetails.ReleaseChecksums(releases);
+        foreach (var game in installed)
+        {
+            if (ReadIdentity(game.FileSha1) is { } identity &&
+                equivalentChecksums.Contains(NesGameDetails.ReleaseChecksum(identity, knownChecksums)))
+                return game;
+        }
+        return null;
     }
 
     /// <summary>Group local copies using catalog data already on the device, when enabled.</summary>
