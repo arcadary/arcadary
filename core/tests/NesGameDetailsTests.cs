@@ -102,6 +102,38 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.True(File.Exists(Directory.GetFiles(Path.Combine(_data, "config", "default-releases")).Single()));
     }
 
+    [Fact]
+    public async Task CachedGameDetailsAndBrowserLibraryCanReadTogether()
+    {
+        var transport = new CatalogTransport();
+        using var core = new NesCore(_data, transport: transport);
+        var identity = Import(core, "Local title", 1);
+        transport.ExactSha1 = identity.FileSha1;
+        transport.Game = new NesGamePage("game-1", "Catalog title", null, null, null, null, null, null, null, null,
+            [Release("USA", [new(identity.FileSha1, "verified")], null, null)], null, null);
+        var opened = Assert.Single(core.ListGames());
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        await core.GetGameDetailsAsync(opened, false, Cancellation);
+        int requests = transport.Requests;
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tv = Task.Run(async () =>
+        {
+            await start.Task;
+            for (int i = 0; i < 25; i++)
+                Assert.Equal("Catalog title", core.GetCachedGameDetails(opened, false)?.Title);
+        }, Cancellation);
+        var browser = Task.Run(async () =>
+        {
+            await start.Task;
+            for (int i = 0; i < 25; i++)
+                Assert.Equal("Catalog title", Assert.Single(core.ListLibraryGames(false)).Title);
+        }, Cancellation);
+        start.SetResult();
+        await Task.WhenAll(tv, browser).WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
+        Assert.Equal(requests, transport.Requests);
+    }
+
     [Theory]
     [InlineData(null, false, HttpStatusCode.NotFound, NesCatalogState.Unavailable)]
     [InlineData(HttpStatusCode.NotFound, false, HttpStatusCode.NotFound, NesCatalogState.NotFound)]
@@ -154,6 +186,7 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Equal(gameFailure is null ? NesCatalogState.Found : NesCatalogState.Unavailable, page.CatalogState);
         Assert.Equal(4, page.AllTimeRank?.Rank);
         Assert.Equal(page.AllTimeRank, Assert.Single(core.ListGames()).AllTimeRank);
+        Assert.Equal(page.AllTimeRank, Assert.Single(core.ListLibraryGames(false)).AllTimeRank);
         Assert.Equal(3, transport.Requests);
 
         using var offline = new NesCore(_data, transport: new CatalogTransport());

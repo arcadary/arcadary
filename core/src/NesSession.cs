@@ -33,6 +33,7 @@ public sealed unsafe class NesSession : IDisposable
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
     private readonly string _batteryPath, _resumePath;
+    private readonly Action<NesSession> _onClosed;
     private readonly byte[] _coreHash;
     private byte[] _lastBattery;
     private int _framesSinceBatteryCheck;
@@ -48,20 +49,31 @@ public sealed unsafe class NesSession : IDisposable
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
 
-    internal NesSession(string library, string gamePath, byte[] image, string savePrefix)
+    internal static string BatteryPath(string savePrefix) => savePrefix + ".srm";
+    internal static string ResumePath(string savePrefix) => savePrefix + ".state";
+
+    internal NesSession(string library, string gamePath, byte[] image, string savePrefix, string saveDirectory,
+        Action<NesSession> onClosed)
     {
         library = Path.GetFullPath(library);
-        using (var file = File.OpenRead(library))
+        try
+        {
+            using var file = File.OpenRead(library);
             _coreHash = SHA256.HashData(file);
-        _batteryPath = savePrefix + ".srm";
-        _resumePath = savePrefix + ".state";
-        var saveDirectory = Path.Combine(Path.GetDirectoryName(savePrefix)!, "mesen");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new MesenLoadException("Could not read the Mesen core library.", error);
+        }
+        _batteryPath = BatteryPath(savePrefix);
+        _resumePath = ResumePath(savePrefix);
+        _onClosed = onClosed;
         Directory.CreateDirectory(saveDirectory);
         _core = new Libretro(this, library, gamePath, image, saveDirectory);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
-                throw new InvalidDataException("Mesen did not start with usable audio and video timing.");
+                throw new MesenLoadException("Mesen did not start with usable audio and video timing.");
             var ram = SaveRam();
             if (!ram.IsEmpty && ReadSave(_batteryPath, ram.Length) is { } saved)
                 saved.AsSpan().CopyTo(ram);
@@ -338,7 +350,8 @@ public sealed unsafe class NesSession : IDisposable
         finally
         {
             _disposed = true;
-            _core.Dispose();
+            try { _core.Dispose(); }
+            finally { _onClosed(this); }
         }
     }
 }

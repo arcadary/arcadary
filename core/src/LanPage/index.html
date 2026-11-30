@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Arcadary</title>
+  <style>/* INLINE_STYLES */</style>
+</head>
+<body data-device="DEVICE_NAME">
+  <main id="pair-page" class="pair-page">
+    <div class="brand"><span class="logo"></span>Arcadary</div>
+    <div id="pair-connection" class="alert" role="status" hidden>
+      <span>Connection lost. Check that Arcadary is still running.</span>
+      <button type="button" class="secondary" data-retry>Retry</button>
+    </div>
+    <form id="pair" class="panel pair-card">
+      <h2>Connect to your DEVICE_NAME</h2>
+      <label for="code" class="muted">Enter the 6-digit code shown in Arcadary on your device.</label>
+      <input id="code" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+        required pattern="[0-9]{6}" maxlength="6" aria-describedby="pair-error" autofocus>
+      <p id="pair-error" role="alert" class="error" hidden></p>
+      <button id="connect" type="submit" class="primary">Connect</button>
+      <p class="muted hint">Open Add games on your device to see the code.</p>
+    </form>
+    <p id="address" class="muted hint"></p>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <header class="mobile-bar">
+      <div class="brand"><span class="logo"></span>Arcadary</div>
+      <button type="button" class="primary" data-add>Add games</button>
+      <button type="button" id="mobile-menu" aria-label="Library menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+    </header>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="brand desktop-brand"><span class="logo"></span>Arcadary</div>
+      <button type="button" class="primary desktop-add" data-add>Add games</button>
+      <nav aria-label="Library">
+        <p class="nav-label">Library</p>
+        <button type="button" data-view="all">All games <span id="all-count"></span></button>
+        <button type="button" data-view="favorites">Favorites <span id="favorites-count"></span></button>
+        <button type="button" data-view="unverified">Unverified <span id="unverified-count"></span></button>
+        <p class="nav-label">Systems</p>
+        <button type="button" data-view="nes">NES <span id="nes-count"></span></button>
+      </nav>
+      <footer>
+        <strong id="host"></strong>
+        <p class="connection"><span class="dot"></span><span id="connected">Connected</span></p>
+        <button type="button" class="plain" id="disconnect">Disconnect</button>
+        <div class="auto-start">
+          <label class="switch-line"><input id="auto-start" type="checkbox" role="switch" aria-describedby="auto-start-hint">Start automatically</label>
+          <p id="auto-start-hint" class="muted hint">Start the web service when Arcadary starts</p>
+        </div>
+      </footer>
+    </aside>
+
+    <main class="library">
+      <div class="topbar"><span class="muted">Library /</span> <span id="crumb">All games</span></div>
+      <div class="content">
+        <div id="library-connection" class="alert" role="status" hidden>
+          <span>Connection lost. Check that Arcadary is still running.</span>
+          <button type="button" class="secondary" data-retry>Retry</button>
+        </div>
+        <div>
+          <h1 id="heading">All games</h1>
+          <p id="library-note" class="muted"></p>
+        </div>
+        <div id="toolbar" class="toolbar">
+          <label class="filter-box">
+            <input id="filter" type="search" placeholder="Filter games" aria-label="Filter games" aria-keyshortcuts="Control+F /">
+            <kbd id="filter-shortcut" aria-hidden="true">Ctrl+F</kbd>
+          </label>
+          <select id="system" aria-label="System">
+            <option value="">System: Any</option>
+            <option value="NES">System: NES</option>
+          </select>
+          <select id="status" aria-label="Status">
+            <option value="">Status: Any</option>
+            <option value="verified">Verified</option>
+            <option value="unverified">Unverified</option>
+          </select>
+          <label class="switch-line"><input id="favorite-only" type="checkbox" role="switch">Favorites only</label>
+          <select id="sort" aria-label="Sort">
+            <option value="title">Sort: Title A–Z</option>
+            <option value="allTimeRank">Sort: All-time</option>
+            <option value="year">Sort: Year</option>
+            <option value="releases">Sort: Releases</option>
+            <option value="added">Sort: Recently added</option>
+          </select>
+        </div>
+        <div id="bulk" class="bulk" hidden>
+          <strong id="selected-count" aria-live="polite"></strong>
+          <button type="button" id="bulk-favorite">☆ Favorite</button>
+          <button type="button" id="bulk-remove" class="danger-text">Remove from library</button>
+          <button type="button" id="bulk-clear" class="plain">Clear</button>
+        </div>
+        <div id="empty" class="empty" hidden>
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <h2>Drop your game files here</h2>
+          <p class="muted">Or choose files from your laptop or phone.</p>
+          <button type="button" class="primary" data-add>Choose files</button>
+        </div>
+        <div id="no-match" class="empty" hidden>
+          <h2>No games match your filters</h2>
+          <button type="button" id="clear-filter">Clear filter</button>
+        </div>
+        <div id="table-panel" class="panel" hidden>
+          <table aria-label="Games">
+            <thead>
+              <tr>
+                <th><input id="select-all" type="checkbox" aria-label="Select all matching games"></th>
+                <th><span class="sr-only">Cover</span></th>
+                <th>Title</th>
+                <th id="all-time-header"><button type="button" id="sort-all-time" class="plain sort-heading">All-time <span aria-hidden="true">↕</span></button></th>
+                <th>Year</th>
+                <th>System</th>
+                <th>On DEVICE_NAME</th>
+                <th>Releases</th>
+                <th>Added</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="row-count" class="muted hint" aria-live="polite"></p>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+    <header class="sheet-bar">
+      <span class="muted">Library / Game details</span>
+      <button type="button" id="close-sheet" class="plain icon" aria-label="Close game details" autofocus>×</button>
+    </header>
+    <div id="sheet-connection" class="alert" role="status" hidden>
+      <span>Connection lost.</span>
+      <button type="button" class="secondary" data-retry>Retry</button>
+    </div>
+    <div id="sheet-body" class="sheet-body"></div>
+  </dialog>
+  <dialog id="confirm" class="panel confirmation" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-copy" class="muted"></p>
+    <p id="confirm-error" role="alert" class="error" hidden></p>
+    <div class="actions">
+      <button type="button" id="cancel-remove" autofocus>Cancel</button>
+      <button type="button" id="confirm-remove" class="danger">Remove</button>
+    </div>
+  </dialog>
+
+  <input id="files" type="file" multiple hidden>
+  <div id="drag-overlay" popover="manual" aria-hidden="true" hidden>
+    <div class="panel"><span class="upload-icon">↑</span><h2>Drop to add to your DEVICE_NAME</h2>
+      <p class="muted">Your game files stay on your device.</p></div>
+  </div>
+  <section id="tray" class="panel floating" aria-labelledby="tray-title" hidden>
+    <header><h2 id="tray-title">Adding games</h2><button type="button" id="close-tray" class="plain">Clear</button></header>
+    <ol id="upload-results" aria-live="polite"></ol>
+    <progress id="upload-progress" aria-label="Files processed"></progress>
+  </section>
+  <div id="toast" class="panel floating" role="status" hidden></div>
+  <script>/* INLINE_SCRIPT */</script>
+</body>
+</html>

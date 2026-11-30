@@ -10,7 +10,7 @@ public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffse
     public AllTimeRank? AllTimeRank { get; internal init; }
 }
 
-public sealed class NesCore : IDisposable
+public sealed partial class NesCore : IDisposable
 {
     private const int MaxCartridgeBytes = 16 * 1024 * 1024;
     private readonly string _data;
@@ -21,7 +21,7 @@ public sealed class NesCore : IDisposable
 
     public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
     {
-        _data = Path.GetFullPath(appDataDirectory);
+        _data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDataDirectory));
         _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), Path.Combine(_data, "cache"), transport);
     }
 
@@ -52,7 +52,9 @@ public sealed class NesCore : IDisposable
         return exponent > 24 ? MaxCartridgeBytes + 1UL : (1UL << exponent) * (ulong)((low & 3) * 2 + 1);
     }
 
-    public NesIdentity Import(Stream source, string? fileName = null)
+    public NesIdentity Import(Stream source, string? fileName = null) => Import(source, fileName, out _);
+
+    private NesIdentity Import(Stream source, string? fileName, out bool added)
     {
         using var bytes = new MemoryStream();
         byte[] buffer = new byte[64 * 1024];
@@ -66,6 +68,17 @@ public sealed class NesCore : IDisposable
 
         var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
         var identity = Identify(image);
+        lock (_libraryLock)
+        {
+            CheckLibraryDirectory();
+            added = !File.Exists(GamePath(identity.FileSha1));
+            StoreCartridge(image, identity, fileName);
+        }
+        return identity;
+    }
+
+    private void StoreCartridge(ReadOnlySpan<byte> image, NesIdentity identity, string? fileName)
+    {
         string path = GamePath(identity.FileSha1);
         AtomicFile.Write(path, image, overwrite: false);
         if (fileName is not null)
@@ -76,24 +89,21 @@ public sealed class NesCore : IDisposable
                 AtomicFile.Write(path + ".title", Encoding.UTF8.GetBytes(title), overwrite: false);
         }
         CacheCatalogSha1(identity, overwrite: false);
-        return identity;
     }
 
     public IReadOnlyList<NesLibraryGame> ListGames()
     {
-        var games = ListLocalGames();
-        if (games.Length == 0)
-            return games;
-
+        lock (_libraryLock)
         lock (_settingsLock)
         {
-            if (CatalogConsent is not true)
+            var games = ReadLibrary();
+            if (games.Length == 0 || CatalogConsent is not true)
                 return games;
 
             for (int i = 0; i < games.Length; i++)
             {
                 var game = games[i];
-                if (ReadLibraryIdentity(game.FileSha1) is { } identity &&
+                if (ReadIdentity(game.FileSha1) is { } identity &&
                     AllTimeRanking.Find(_catalog.GetCachedMatch(identity)?.GameId) is { } rank)
                     games[i] = game with { AllTimeRank = rank };
             }
@@ -101,8 +111,9 @@ public sealed class NesCore : IDisposable
         }
     }
 
-    private NesLibraryGame[] ListLocalGames()
+    private NesLibraryGame[] ReadLibrary()
     {
+        CheckLibraryDirectory();
         if (!Directory.Exists(LibraryDirectory))
             return [];
 
@@ -133,9 +144,20 @@ public sealed class NesCore : IDisposable
 
     public NesSession Start(string mesenLibrary, string fileSha1)
     {
-        string path = GamePath(fileSha1);
-        var (image, _) = ReadCartridge(path, fileSha1);
-        return new NesSession(mesenLibrary, path, image, Path.Combine(_data, "saves", fileSha1));
+        lock (_libraryLock)
+        {
+            CheckLibraryDirectory();
+            string path = GamePath(fileSha1);
+            byte[] image;
+            try { (image, _) = ReadCartridge(path, fileSha1); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                throw new LibraryFileMissingException();
+            }
+            var session = new NesSession(mesenLibrary, path, image, SavePrefix(fileSha1), MesenSaveDirectory, ReleasePlayingFile);
+            _playing = (session, fileSha1);
+            return session;
+        }
     }
 
     private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)
@@ -155,11 +177,12 @@ public sealed class NesCore : IDisposable
     /// <summary>Resolve stored game info without contacting the catalog.</summary>
     public NesGameDetails? GetCachedGameDetails(NesLibraryGame opened, bool steamDeck)
     {
+        lock (_libraryLock)
         lock (_settingsLock)
         {
             try
             {
-                if (CatalogConsent is not true || ReadLibraryIdentity(opened.FileSha1) is not { } identity)
+                if (CatalogConsent is not true || ReadIdentity(opened.FileSha1) is not { } identity)
                     return null;
                 return ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
             }
@@ -170,8 +193,11 @@ public sealed class NesCore : IDisposable
         }
     }
 
-    public async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
-        CancellationToken cancellationToken = default)
+    public Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
+        CancellationToken cancellationToken = default) => GetGameDetailsAsync(opened, steamDeck, null, cancellationToken);
+
+    internal async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
+        TimeSpan? lookupTimeout, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (CatalogConsent is not true)
@@ -179,26 +205,37 @@ public sealed class NesCore : IDisposable
         if (ReadLibraryIdentity(opened.FileSha1) is not { } identity)
             return NesGameDetails.Local(opened, NesCatalogState.Unavailable);
 
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (lookupTimeout is { } timeout)
+            deadline.CancelAfter(timeout);
         NesCatalog.LookupResult? result;
         try
         {
-            result = await LookupCatalogAsync(() => identity, cancellationToken).ConfigureAwait(false);
+            result = await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false);
+            if (result is null)
+                return NesGameDetails.Local(opened);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            result = new NesCatalog.LookupResult(null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
             InvalidDataException or JsonException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            lock (_settingsLock)
-                return CatalogConsent is true
-                    ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, _catalog.GetCachedMatch(identity))
-                    : NesGameDetails.Local(opened);
+            result = new NesCatalog.LookupResult(null);
         }
-        if (result is null)
-            return NesGameDetails.Local(opened);
-        if (result.FileNotFound)
-            return NesGameDetails.Local(opened, NesCatalogState.NotFound);
-        return ResolveGameDetails(opened, identity, result.Lookup, steamDeck, cancellationToken)
-            ?? NesGameDetails.Local(opened, NesCatalogState.Unavailable, result.Lookup?.File);
+        lock (_libraryLock)
+        lock (_settingsLock)
+        {
+            if (CatalogConsent is not true)
+                return NesGameDetails.Local(opened);
+            if (result.FileNotFound)
+                return NesGameDetails.Local(opened, NesCatalogState.NotFound);
+            var lookup = result.Lookup is { Game: not null } ? result.Lookup : _catalog.GetCached(identity) ?? result.Lookup;
+            return ResolveGameDetails(opened, identity, lookup, steamDeck, cancellationToken)
+                ?? NesGameDetails.Local(opened, NesCatalogState.Unavailable, lookup?.File);
+        }
     }
 
     private NesGameDetails? ResolveGameDetails(NesLibraryGame opened, NesIdentity identity, NesCatalogLookup? lookup,
@@ -207,17 +244,35 @@ public sealed class NesCore : IDisposable
         if (lookup is not { Game: { } catalog, File.GameId: { } gameId })
             return null;
 
-        var copies = ListLocalGames().Select(game =>
+        var copies = ReadLibrary().Select(game =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return (Game: game, Identity: game.FileSha1 == identity.FileSha1 ? identity : ReadLibraryIdentity(game.FileSha1));
+            return (Game: game, Identity: game.FileSha1 == identity.FileSha1 ? identity : ReadIdentity(game.FileSha1));
         });
-        return NesGameDetails.Resolve(opened, catalog, gameId, copies, ReadDefaultRelease(gameId),
-            steamDeck, lookup.File.Status == "verified");
+        return ResolveDetails(opened, catalog, gameId, copies, steamDeck, lookup.File.Status == "verified");
     }
+
+    private NesGameDetails ResolveDetails(NesLibraryGame opened, NesGamePage catalog, string gameId,
+        IEnumerable<(NesLibraryGame Game, NesIdentity? Identity)> copies, bool steamDeck, bool openedVerified) =>
+        NesGameDetails.Resolve(opened, catalog, gameId, copies, ReadDefaultRelease(gameId), steamDeck, openedVerified);
 
     private NesIdentity? ReadLibraryIdentity(string fileSha1)
     {
+        lock (_libraryLock)
+            return ReadIdentity(fileSha1);
+    }
+
+    private NesIdentity? ReadIdentity(string fileSha1)
+    {
+        if (!File.Exists(GamePath(fileSha1)))
+            return null;
+        try
+        {
+            CheckLibraryDirectory();
+            RejectLink(GamePath(fileSha1));
+            RejectLink(CatalogSha1Path(fileSha1));
+        }
+        catch (IOException) { return null; }
         try
         {
             string catalogSha1 = File.ReadAllText(CatalogSha1Path(fileSha1));
@@ -250,8 +305,15 @@ public sealed class NesCore : IDisposable
         }
     }
 
-    public void SetDefaultRelease(string gameId, string fileSha1) =>
-        AtomicFile.Write(DefaultReleasePath(gameId), Encoding.UTF8.GetBytes(ValidateSha1(fileSha1)));
+    public void SetDefaultRelease(string gameId, string fileSha1)
+    {
+        lock (_libraryLock)
+        {
+            if (!File.Exists(GamePath(fileSha1)))
+                throw new LibraryFileMissingException();
+            AtomicFile.Write(DefaultReleasePath(gameId), Encoding.UTF8.GetBytes(fileSha1));
+        }
+    }
 
     private string? ReadDefaultRelease(string gameId)
     {
@@ -259,7 +321,8 @@ public sealed class NesCore : IDisposable
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 
-    private string DefaultReleasePath(string gameId) => Path.Combine(_data, "config", "default-releases",
+    private string DefaultReleaseDirectory => Path.Combine(_data, "config", "default-releases");
+    private string DefaultReleasePath(string gameId) => Path.Combine(DefaultReleaseDirectory,
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(gameId))));
 
     /// <summary>Null until the player answers whether to use the catalog.</summary>
@@ -359,7 +422,8 @@ public sealed class NesCore : IDisposable
     public string? GetCachedScreenshotPath(string url)
     {
         lock (_settingsLock)
-            return CatalogConsent is true ? _catalog.GetCachedScreenshotPath(url) : null;
+            return CatalogConsent is true && new DirectoryInfo(_data).LinkTarget is null
+                ? _catalog.GetCachedScreenshotPath(url) : null;
     }
 
     /// <summary>Get a local copy of a PNG screenshot once the player has opted in.</summary>
@@ -379,6 +443,13 @@ public sealed class NesCore : IDisposable
                     ?? throw new InvalidOperationException("Catalog access is disabled.");
                 return (media.Path, media);
             });
+
+    internal string? GetCachedPictureByKey(string? key)
+    {
+        lock (_settingsLock)
+            return CatalogConsent is true && new DirectoryInfo(_data).LinkTarget is null
+                ? _catalog.GetCachedPictureByKey(key) : null;
+    }
 
     private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken) where T : class
@@ -423,7 +494,7 @@ public sealed class NesCore : IDisposable
     private string GamePath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".nes");
     private string CatalogSha1Path(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".catalog-sha1");
 
-    private static bool IsSha1(string value) => value.Length == 40 &&
+    internal static bool IsSha1(string? value) => value?.Length == 40 &&
         value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     internal static string ValidateSha1(string sha1)
@@ -435,9 +506,12 @@ public sealed class NesCore : IDisposable
 
     public void Dispose()
     {
+        lock (_settingsLock)
+            _consentLifetime.Cancel();
         _catalog.Dispose();
     }
 
     private sealed record Settings(bool? CatalogConsent = null, bool StartAddGamesAutomatically = false,
-        bool ShareAnonymousUsageData = false);
+        bool ShareAnonymousUsageData = false,
+        HashSet<string>? FavoriteGames = null);
 }

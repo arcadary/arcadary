@@ -1,13 +1,20 @@
 namespace Arcadary.Core;
 
 public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGame? LocalGame,
-    bool VerifiedCopy, NesCatalogVerificationResult? DeviceResult, DateTimeOffset? LastPlayed);
+    bool VerifiedCopy, NesCatalogVerificationResult? DeviceResult, DateTimeOffset? LastPlayed)
+{
+    public IReadOnlyList<NesLibraryGame> OwnedFiles { get; init; } = LocalGame is null ? [] : [LocalGame];
+
+    public string Label => string.Join(" · ", new[] { Catalog?.Region, Catalog?.Revision, Catalog?.Label }
+        .Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } label ? label : "Local copy";
+}
 
 public enum NesCatalogState { NotLookedUp, NotFound, Unavailable, Found }
 
 public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadOnlyList<NesReleaseDetails> Releases,
     NesReleaseDetails Default, NesCatalogState CatalogState)
 {
+    public string Title => string.IsNullOrWhiteSpace(Catalog?.Title) ? Default.LocalGame!.Title : Catalog.Title;
     public bool ShowVerifiedChip => Default.DeviceResult?.Status == "works";
     public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
     public AllTimeRank? AllTimeRank => AllTimeRanking.Find(GameId);
@@ -46,7 +53,10 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
             var selected = owned.FirstOrDefault();
             var device = steamDeck ? release.Verification?.SteamDeck : release.Verification?.SteamMachine;
             var row = new NesReleaseDetails(release, selected.Game, selected.Verified, device,
-                owned.Max(copy => copy.Game.LastPlayed));
+                owned.Max(copy => copy.Game.LastPlayed))
+            {
+                OwnedFiles = owned.Select(copy => copy.Game).DistinctBy(copy => copy.FileSha1).ToArray(),
+            };
             rows.Add(row);
             if (owned.Any(copy => copy.Game.FileSha1 == opened.FileSha1))
                 openedRow ??= row;

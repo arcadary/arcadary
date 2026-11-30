@@ -1,0 +1,256 @@
+using System.Diagnostics;
+
+namespace Arcadary.Core;
+
+public sealed class LibraryFileMissingException() : IOException("The game file is no longer in the library.");
+
+public sealed class LibraryPathRedirectedException() : IOException(
+    "Arcadary cannot use symbolic links for the library or its data. Use a folder without symbolic links.");
+
+internal sealed class GameRunningException() : InvalidOperationException(
+    "Close the game on the launcher before removing it.");
+
+public sealed partial class NesCore
+{
+    // When both locks are needed, acquire the library lock before the settings lock.
+    private readonly object _libraryLock = new();
+    private (NesSession Session, string File)? _playing;
+    private Task _catalogRefresh = Task.CompletedTask;
+    private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
+
+    public static string DeviceName(bool steamDeck) => steamDeck ? "Steam Deck" : "Steam Machine";
+
+    /// <summary>Fill missing catalog data in the background. Later refreshes retry unavailable lookups.</summary>
+    public Task RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
+    {
+        lock (_libraryLock)
+        {
+            if (files.Count != 0 && _catalogRefresh.IsCompleted && CatalogConsent is true)
+                _catalogRefresh = Task.Run(() => RefreshMissingCatalogAsync(files));
+            return _catalogRefresh;
+        }
+    }
+
+    private async Task RefreshMissingCatalogAsync(IReadOnlyList<NesLibraryGame> files)
+    {
+        using var refresh = BeginCatalogOperation(CancellationToken.None, out _);
+        if (refresh is null)
+            return;
+        foreach (var file in files)
+        {
+            if (refresh.IsCancellationRequested)
+                return;
+            if (_catalogMisses.Contains(file.FileSha1))
+                continue;
+            try
+            {
+                var identity = ReadLibraryIdentity(file.FileSha1);
+                if (identity is null || GetCachedGame(identity)?.Game is not null)
+                    continue;
+                var result = await LookupCatalogAsync(() => identity, refresh.Token).ConfigureAwait(false);
+                if (result?.FileNotFound == true)
+                    _catalogMisses.Add(file.FileSha1);
+            }
+            catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
+            catch (Exception)
+            {
+                Trace.TraceWarning("The launcher could not refresh a catalog entry.");
+            }
+        }
+    }
+
+    internal GameImportResult ImportForBrowser(Stream content, string fileName)
+    {
+        lock (_libraryLock)
+        {
+            var identity = Import(content, fileName, out bool added);
+            string title = ReadTitle(GamePath(identity.FileSha1)) ?? Path.GetFileNameWithoutExtension(fileName);
+            return added ? new GameImportResult(title, GameImportStatus.Added, "NES", identity.FileSha1)
+                : new GameImportResult(title, GameImportStatus.AlreadyInLibrary, "NES");
+        }
+    }
+
+    /// <summary>Group local copies using catalog data already on the device, when enabled.</summary>
+    public IReadOnlyList<NesGameDetails> ListLibraryGames(bool steamDeck)
+    {
+        lock (_libraryLock)
+        lock (_settingsLock)
+        {
+            var files = ReadLibrary();
+            if (CatalogConsent is not true)
+                return files.Select(game => NesGameDetails.Local(game)).ToArray();
+
+            var copies = files.Select(game => (Game: game, Identity: ReadIdentity(game.FileSha1))).ToArray();
+            var claimed = new HashSet<string>(StringComparer.Ordinal);
+            var games = new List<NesGameDetails>();
+            var localGames = new List<NesGameDetails>();
+            foreach (var copy in copies)
+            {
+                if (claimed.Contains(copy.Game.FileSha1))
+                    continue;
+                var match = copy.Identity is { } identity ? _catalog.GetCached(identity) : null;
+                if (match is not { Game: { } catalog, File.GameId: { } gameId })
+                {
+                    localGames.Add(NesGameDetails.Local(copy.Game, match: match?.File));
+                    continue;
+                }
+
+                var details = ResolveDetails(copy.Game, catalog, gameId,
+                    copies.Where(candidate => !claimed.Contains(candidate.Game.FileSha1)),
+                    steamDeck, match.File.Status == "verified");
+                foreach (var file in OwnedFiles(details))
+                    claimed.Add(file.FileSha1);
+                games.Add(details);
+            }
+            games.AddRange(localGames.Where(game => !claimed.Contains(game.Default.LocalGame!.FileSha1)));
+            return games;
+        }
+    }
+
+    internal static IEnumerable<NesLibraryGame> OwnedFiles(NesGameDetails game) =>
+        game.Releases.SelectMany(release => release.OwnedFiles).DistinctBy(file => file.FileSha1);
+
+    public bool IsFavorite(NesGameDetails game) => IsFavorite(game, ReadSettings().FavoriteGames);
+
+    internal static bool IsFavorite(NesGameDetails game, HashSet<string>? favorites) =>
+        favorites is not null && OwnedFiles(game).Any(file => favorites.Contains(file.FileSha1));
+
+    internal HashSet<string>? ReadFavorites(IEnumerable<NesGameDetails> games)
+    {
+        lock (_settingsLock)
+        {
+            var settings = ReadSettings();
+            var favorites = settings.FavoriteGames;
+            if (favorites is not { Count: > 0 })
+                return favorites;
+
+            // A copy can be starred before the catalog identifies its other owned releases.
+            int count = favorites.Count;
+            foreach (var game in games.Where(game => game.GameId is not null && IsFavorite(game, favorites)))
+                favorites.UnionWith(OwnedFiles(game).Select(file => file.FileSha1));
+            if (favorites.Count != count)
+                WriteSettings(settings);
+            return favorites;
+        }
+    }
+
+    public void SetFavorite(NesGameDetails game, bool favorite) => SetFavorites([game], favorite);
+
+    internal void SetFavorites(IEnumerable<NesGameDetails> games, bool favorite)
+    {
+        lock (_settingsLock)
+        {
+            var settings = ReadSettings();
+            var favorites = settings.FavoriteGames ?? [];
+            var keys = games.SelectMany(OwnedFiles).Select(file => ValidateSha1(file.FileSha1));
+            if (favorite)
+                favorites.UnionWith(keys);
+            else
+                favorites.ExceptWith(keys);
+            WriteSettings(settings with { FavoriteGames = favorites });
+        }
+    }
+
+    internal DateTimeOffset AddedAt(NesLibraryGame file) => File.GetLastWriteTimeUtc(GamePath(file.FileSha1));
+
+    /// <summary>Delete an imported copy and the progress stored for that exact file.</summary>
+    public bool RemoveLibraryFile(string fileSha1) => RemoveLibraryFiles([fileSha1]);
+
+    internal bool RemoveLibraryFiles(IEnumerable<string> fileSha1s)
+    {
+        lock (_libraryLock)
+        {
+            var files = fileSha1s.Select(ValidateSha1).ToHashSet(StringComparer.Ordinal);
+            if (_playing is { } playing && files.Contains(playing.File))
+                throw new GameRunningException();
+
+            // Refuse redirected app-data directories before touching any game or progress.
+            string config = Path.Combine(_data, "config");
+            foreach (string directory in new[] { _data, LibraryDirectory, SaveDirectory,
+                MesenSaveDirectory, Path.Combine(_data, "played"), config, DefaultReleaseDirectory })
+                RejectLink(directory);
+            RejectLink(SettingsPath);
+
+            if (!files.Any(file => File.Exists(GamePath(file))))
+                return false;
+
+            var defaults = DefaultReleasesFor(files).ToArray();
+            var paths = files.Select(DeletionPaths).ToArray();
+            foreach (string path in paths.SelectMany(group => group))
+                RejectLink(path);
+
+            // Keep the cartridge visible until its associated files are gone so a failed removal can be retried.
+            foreach (string path in defaults)
+                File.Delete(path);
+            foreach (string[] group in paths)
+                foreach (string path in group)
+                {
+                    try { File.Delete(path); }
+                    catch (DirectoryNotFoundException) { }
+                }
+
+            lock (_settingsLock)
+            {
+                var settings = ReadSettings();
+                if (settings.FavoriteGames is { } favorites && files.Any(favorites.Contains))
+                {
+                    favorites.ExceptWith(files);
+                    WriteSettings(settings);
+                }
+            }
+            return true;
+        }
+    }
+
+    private IEnumerable<string> DefaultReleasesFor(HashSet<string> files)
+    {
+        if (!Directory.Exists(DefaultReleaseDirectory))
+            yield break;
+        foreach (string path in Directory.EnumerateFiles(DefaultReleaseDirectory))
+        {
+            string key = Path.GetFileName(path);
+            if (key.Length != 64 || key.AsSpan().ContainsAnyExcept("0123456789abcdef"))
+                continue;
+            RejectLink(path);
+            if (files.Contains(File.ReadAllText(path)))
+                yield return path;
+        }
+    }
+
+    private string[] DeletionPaths(string sha1)
+    {
+        string game = GamePath(sha1);
+        string save = SavePrefix(sha1);
+        // The core names mapper-specific saves after the cartridge basename.
+        var mesen = Directory.Exists(MesenSaveDirectory)
+            ? Directory.EnumerateFiles(MesenSaveDirectory, sha1 + ".*") : [];
+        // The resume picture is stored inside the state file.
+        return [.. mesen, NesSession.BatteryPath(save), NesSession.ResumePath(save),
+            PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), game];
+    }
+
+    private static void RejectLink(string path)
+    {
+        if (new FileInfo(path).LinkTarget is not null)
+            throw new LibraryPathRedirectedException();
+    }
+
+    private string SaveDirectory => Path.Combine(_data, "saves");
+    private string SavePrefix(string sha1) => Path.Combine(SaveDirectory, ValidateSha1(sha1));
+    private string MesenSaveDirectory => Path.Combine(SaveDirectory, "mesen");
+
+    private void CheckLibraryDirectory()
+    {
+        RejectLink(_data);
+        RejectLink(LibraryDirectory);
+    }
+
+    private void ReleasePlayingFile(NesSession session)
+    {
+        lock (_libraryLock)
+        {
+            if (_playing?.Session == session)
+                _playing = null;
+        }
+    }
+}

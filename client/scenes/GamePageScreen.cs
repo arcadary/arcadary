@@ -12,8 +12,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private const int ContentInset = 48;
     private const float ScrollStickDeadZone = 0.2f;
     private const float ScrollSpeed = 720;
-    private static readonly bool SteamDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
-    private static readonly string DeviceName = SteamDeck ? "Steam Deck" : "Steam Machine";
+    internal static readonly bool SteamDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
+    private static readonly string DeviceName = NesCore.DeviceName(SteamDeck);
     private static readonly Color Quiet = new("#626262");
     private static readonly Color Line = new("#b7b7b7");
     private static readonly (string Label, int Width, bool Expand)[] ReleaseColumns =
@@ -382,7 +382,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var content = Stack(24);
         var header = Row(36);
         content.AddChild(header);
-        var cover = Picture(catalog?.CoverPicture?.Url, Title, out _, out _);
+        var cover = Picture(catalog?.CoverPicture?.Url, _details.Title, out _, out _);
         cover.CustomMinimumSize = new Vector2(496, 372);
         cover.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         header.AddChild(cover);
@@ -390,7 +390,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var summary = Stack(12);
         summary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         header.AddChild(summary);
-        summary.AddChild(Paragraph(Title, 43, bold: true));
+        summary.AddChild(Paragraph(_details.Title, 43, bold: true));
         int? year = catalog?.Year ?? _details.Default.Catalog?.Year;
         summary.AddChild(IdentityLine(year is { } value ? $"NES · {value}" : "NES", _details.AllTimeRank));
 
@@ -451,7 +451,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         var content = Stack(11);
         var heading = Row(14);
-        var title = Text(Title, 26, bold: true);
+        var title = Text(_details.Title, 26, bold: true);
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         heading.AddChild(title);
@@ -471,11 +471,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
             }
 
             var catalog = release.Catalog;
-            string version = string.Join(" · ", new[] { catalog?.Region, catalog?.Revision, catalog?.Label }
-                .Where(part => !string.IsNullOrWhiteSpace(part)));
             var columns = Columns(
             [
-                version.Length != 0 ? version : catalog is null ? "Local copy" : "—",
+                release.Label,
                 catalog?.Year?.ToString() ?? "—",
                 catalog?.Publisher ?? "—",
                 DeviceStatus(release.DeviceResult),
@@ -501,7 +499,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 {
                     Flat = true,
                     CustomMinimumSize = new Vector2(0, 50),
-                    AccessibilityName = version.Length != 0 ? version : "Local copy",
+                    AccessibilityName = release.Label,
                 };
                 button.Pressed += () => _playGame(release.LocalGame, _details.GameId);
                 row.AddChild(button);
@@ -521,9 +519,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _error.Text = message ?? "";
         ((Control)_error.GetParent()).Visible = message is not null;
     }
-
-    private string Title => string.IsNullOrWhiteSpace(_details.Catalog?.Title)
-        ? _details.Default.LocalGame!.Title : _details.Catalog.Title;
 
     private static string DeviceStatus(NesCatalogVerificationResult? result)
     {

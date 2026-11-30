@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -11,39 +12,44 @@ namespace Arcadary.Core;
 
 public enum GameImportStatus { Added, AlreadyInLibrary, NotSupported }
 
-public sealed record GameImportResult(string Title, GameImportStatus Status, string Detail);
+public sealed record GameImportResult(string Title, GameImportStatus Status, string Detail, string? FileSha1 = null);
 
-/// <summary>A browser upload session available only on this device's local network.</summary>
-public sealed class LanGameImportSession : IDisposable
+/// <summary>A paired library session available only on this device's local network.</summary>
+public sealed partial class LanGameImportSession : IDisposable
 {
     private const int UploadLimit = 16 * 1024 * 1024;
     private const int PairingAttempts = 5;
     private const int Port = 8080;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpListener _listener;
-    private readonly Func<Stream, string, GameImportResult> _import;
+    private readonly NesCore _core;
+    private readonly bool _steamDeck;
+    private readonly int _port;
     private readonly LocalNetwork[] _networks;
     private readonly string[] _names;
     private readonly ConcurrentQueue<GameImportResult> _results = new();
-    private readonly byte[] _token = Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    private readonly HashSet<string> _tokens = new(StringComparer.Ordinal);
     private readonly byte[] _codeBytes;
     private readonly CancellationTokenSource _closed = new();
     private readonly object _pairing = new();
     private int _wrongCodes;
     private bool _pairingOpen;
     private int _pairingCount;
+    private int _connectedCount;
     private long _pairingRequestedUntil;
     private int _disposed;
 
     public string Code { get; }
     public Task<Uri> Address { get; }
     public int PairingCount => Volatile.Read(ref _pairingCount);
-    public bool IsPaired => PairingCount != 0;
+    public bool IsPaired => Volatile.Read(ref _connectedCount) != 0;
     public bool IsPairingLocked { get { lock (_pairing) return _wrongCodes >= PairingAttempts; } }
 
-    private LanGameImportSession(Func<Stream, string, GameImportResult> import, HttpListener listener, LocalNetwork[] networks, bool pairingOpen)
+    private LanGameImportSession(NesCore core, bool steamDeck, int port, HttpListener listener, LocalNetwork[] networks, bool pairingOpen)
     {
-        _import = import;
+        _core = core;
+        _steamDeck = steamDeck;
+        _port = port;
         _networks = networks;
         _listener = listener;
         _pairingOpen = pairingOpen;
@@ -52,12 +58,13 @@ public sealed class LanGameImportSession : IDisposable
         _names = [shortName, shortName + ".local"];
         Code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         _codeBytes = Encoding.ASCII.GetBytes(Code);
-        Address = ResolveAddressAsync(_names, networks.Select(network => network.Address).ToArray(),
-            LanHostnameLookup.ResolveAsync, _closed.Token);
+        Address = networks.Length == 0 ? Task.FromResult(new Uri($"http://127.0.0.1:{port}/"))
+            : ResolveAddressAsync(_names, networks.Select(network => network.Address).ToArray(),
+                LanHostnameLookup.ResolveAsync, _closed.Token);
         _ = ReceiveAsync(_closed.Token);
     }
 
-    public static LanGameImportSession Start(Func<Stream, string, GameImportResult> import, bool pairingOpen = true)
+    public static LanGameImportSession Start(NesCore core, bool steamDeck, bool pairingOpen = true)
     {
         LocalNetwork[] networks = NetworkInterface.GetAllNetworkInterfaces()
             .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
@@ -72,12 +79,20 @@ public sealed class LanGameImportSession : IDisposable
         if (networks.Length == 0)
             throw new InvalidOperationException("Connect this device to a local network to add games.");
 
+        return Start(core, steamDeck, Port, networks, pairingOpen, "*");
+    }
+
+    internal static LanGameImportSession StartLoopback(NesCore core, bool steamDeck, int port, bool pairingOpen = true) =>
+        Start(core, steamDeck, port, [], pairingOpen, "127.0.0.1");
+
+    private static LanGameImportSession Start(NesCore core, bool steamDeck, int port, LocalNetwork[] networks, bool pairingOpen, string host)
+    {
         var listener = new HttpListener { IgnoreWriteExceptions = true };
-        listener.Prefixes.Add($"http://*:{Port}/");
+        listener.Prefixes.Add($"http://{host}:{port}/");
         try
         {
             listener.Start();
-            return new LanGameImportSession(import, listener, networks, pairingOpen);
+            return new LanGameImportSession(core, steamDeck, port, listener, networks, pairingOpen);
         }
         catch
         {
@@ -138,12 +153,24 @@ public sealed class LanGameImportSession : IDisposable
             try { context = await _listener.GetContextAsync().ConfigureAwait(false); }
             catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException) { return; }
 
-            try { await HandleAsync(context, cancellationToken).ConfigureAwait(false); }
-            catch (Exception exception) when (exception is IOException or HttpListenerException or ObjectDisposedException or OperationCanceledException)
+            try
             {
-                context.Response.Abort();
+                try { await HandleAsync(context, cancellationToken).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+                catch (Exception)
+                {
+                    Trace.TraceWarning("The launcher could not complete a LAN request.");
+                    await ReplyAsync(context.Response, 500, new { error = "The launcher could not complete that request." },
+                        cancellationToken).ConfigureAwait(false);
+                }
+                context.Response.Close();
             }
-            finally { context.Response.Close(); }
+            catch (Exception)
+            {
+                // A disconnected client or an already-started response can prevent an error reply.
+                try { context.Response.Abort(); }
+                catch (Exception) { }
+            }
         }
     }
 
@@ -155,7 +182,7 @@ public sealed class LanGameImportSession : IDisposable
         response.Headers["Cache-Control"] = "no-store";
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Content-Security-Policy"] =
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'";
 
         if (!IsLocal(request))
         {
@@ -164,40 +191,59 @@ public sealed class LanGameImportSession : IDisposable
         }
         if (request.HttpMethod == "GET" && request.RawUrl == "/")
         {
-            await WriteAsync(response, 200, "text/html; charset=utf-8", LanGameImportPage.Html, cancellationToken).ConfigureAwait(false);
+            await WriteAsync(response, 200, "text/html; charset=utf-8",
+                LanGameImportPage.ForDevice(NesCore.DeviceName(_steamDeck)), cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        if (request.HttpMethod != "POST" || !string.Equals(request.Headers["Origin"], "http://" + request.Headers["Host"], StringComparison.OrdinalIgnoreCase))
+        bool get = request.HttpMethod == "GET";
+        bool post = request.HttpMethod == "POST";
+        string? origin = request.Headers["Origin"];
+        if ((!get && !post) || ((post || origin is not null) &&
+            !string.Equals(origin, "http://" + request.Headers["Host"], StringComparison.OrdinalIgnoreCase)))
         {
             response.StatusCode = 403;
             return;
         }
-        switch (request.Url?.AbsolutePath)
+        string? path = request.Url?.AbsolutePath;
+        if (post && path == "/pair/request")
         {
-            case "/pair/request":
-                lock (_pairing)
-                {
-                    if (!_pairingOpen)
-                        _pairingRequestedUntil = Environment.TickCount64 + 120_000;
-                }
-                response.StatusCode = 204;
-                break;
-            case "/pair":
-                await PairAsync(context, cancellationToken).ConfigureAwait(false);
-                break;
-            case "/upload":
-                await UploadAsync(context, cancellationToken).ConfigureAwait(false);
-                break;
-            default:
-                response.StatusCode = 404;
-                break;
+            lock (_pairing)
+            {
+                if (!_pairingOpen)
+                    _pairingRequestedUntil = Environment.TickCount64 + 120_000;
+            }
+            response.StatusCode = 204;
+            return;
         }
+        if (post && path == "/pair")
+        {
+            await PairAsync(context, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (request.Headers["X-Upload-Token"] is not { Length: 64 } token || !_tokens.Contains(token))
+        {
+            response.StatusCode = 403;
+            return;
+        }
+        if (post && path == "/disconnect")
+        {
+            _tokens.Remove(token);
+            Volatile.Write(ref _connectedCount, _tokens.Count);
+            response.StatusCode = 204;
+            return;
+        }
+        if (post && path == "/upload")
+        {
+            await UploadAsync(context, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        await HandleLibraryAsync(context, path, cancellationToken).ConfigureAwait(false);
     }
 
     private bool IsLocal(HttpListenerRequest request)
     {
-        if (request.Url is not { } url || request.RemoteEndPoint?.Address is not { } remote || url.Port != Port)
+        if (request.Url is not { } url || request.RemoteEndPoint?.Address is not { } remote || url.Port != _port)
             return false;
         if (remote.IsIPv4MappedToIPv6)
             remote = remote.MapToIPv4();
@@ -214,6 +260,7 @@ public sealed class LanGameImportSession : IDisposable
         string? code = context.Request.Headers["X-Pairing-Code"];
         int status;
         string? error;
+        string? token = null;
         lock (_pairing)
         {
             if (!_pairingOpen)
@@ -227,22 +274,19 @@ public sealed class LanGameImportSession : IDisposable
             }
             else
             {
+                token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                _tokens.Add(token);
+                Volatile.Write(ref _connectedCount, _tokens.Count);
                 Interlocked.Increment(ref _pairingCount);
                 (status, error) = (200, null);
             }
         }
-        return ReplyAsync(context.Response, status, error is null ? new { token = Encoding.ASCII.GetString(_token) } : new { error }, cancellationToken);
+        return ReplyAsync(context.Response, status, error is null ? new { token } : new { error }, cancellationToken);
     }
 
     private async Task UploadAsync(HttpListenerContext context, CancellationToken cancellationToken)
     {
         var request = context.Request;
-        if (request.Headers["X-Upload-Token"] is not { Length: 64 } token ||
-            !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), _token))
-        {
-            await ReplyAsync(context.Response, 403, new { error = "Pair with the launcher again." }, cancellationToken).ConfigureAwait(false);
-            return;
-        }
         var fileName = Path.GetFileName(request.QueryString["name"]?.Replace('\\', '/')) ?? string.Empty;
         if (fileName.Length is 0 or > 255 || fileName.Any(char.IsControl))
         {
@@ -254,7 +298,7 @@ public sealed class LanGameImportSession : IDisposable
         if (!Path.GetExtension(fileName).Equals(".nes", StringComparison.OrdinalIgnoreCase) ||
             request.ContentLength64 is <= 0 or > UploadLimit)
         {
-            result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Choose an NES cartridge file no larger than 16 MB.");
+            result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");
         }
         else
         {
@@ -276,10 +320,15 @@ public sealed class LanGameImportSession : IDisposable
 
             cancellationToken.ThrowIfCancellationRequested();
             content.Position = 0;
-            try { result = _import(content, fileName); }
+            try { result = _core.ImportForBrowser(content, fileName); }
             catch (InvalidDataException)
             {
-                result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a valid NES cartridge file.");
+                result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");
+            }
+            catch (LibraryPathRedirectedException refusal)
+            {
+                await ReplyAsync(context.Response, 409, new { error = refusal.Message }, cancellationToken).ConfigureAwait(false);
+                return;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -292,10 +341,10 @@ public sealed class LanGameImportSession : IDisposable
         string message = result.Status switch
         {
             GameImportStatus.Added => "Added",
-            GameImportStatus.AlreadyInLibrary => "Already in the library",
+            GameImportStatus.AlreadyInLibrary => "Already in your library",
             _ => result.Detail,
         };
-        await ReplyAsync(context.Response, 200, new { result = message }, cancellationToken).ConfigureAwait(false);
+        await ReplyAsync(context.Response, 200, new { result = message, fileSha1 = result.FileSha1 }, cancellationToken).ConfigureAwait(false);
     }
 
     private static Task ReplyAsync(HttpListenerResponse response, int status, object value, CancellationToken cancellationToken) =>

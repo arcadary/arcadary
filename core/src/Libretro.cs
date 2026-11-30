@@ -3,6 +3,12 @@ using System.Runtime.InteropServices;
 
 namespace Arcadary.Core;
 
+/// <summary>A Mesen startup failure with a message safe to log.</summary>
+public sealed class MesenLoadException : IOException
+{
+    internal MesenLoadException(string message, Exception? inner = null) : base(message, inner) { }
+}
+
 // The Mesen callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
@@ -39,11 +45,11 @@ internal sealed unsafe class Libretro : IDisposable
             MemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Export("retro_get_memory_size");
 
             if (((delegate* unmanaged[Cdecl]<uint>)Export("retro_api_version"))() != 1)
-                throw new InvalidDataException("Mesen must use libretro API version 1.");
+                throw new MesenLoadException("Mesen must use libretro API version 1.");
             SystemInfo info = default;
             ((delegate* unmanaged[Cdecl]<SystemInfo*, void>)Export("retro_get_system_info"))(&info);
             if (Marshal.PtrToStringUTF8(info.Name) != "Mesen")
-                throw new InvalidDataException("Expected the Mesen libretro core.");
+                throw new MesenLoadException("Expected the Mesen libretro core.");
 
             _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
@@ -67,7 +73,7 @@ internal sealed unsafe class Libretro : IDisposable
                 game.Size = (nuint)image.Length;
             }
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
-                throw new InvalidDataException("Mesen could not load this NES cartridge.");
+                throw new MesenLoadException("Mesen could not load this NES cartridge.");
             _loaded = true;
 
             AvInfo av = default;
@@ -77,9 +83,19 @@ internal sealed unsafe class Libretro : IDisposable
             device(0, 1);
             device(1, 1);
         }
-        catch
+        catch (Exception error)
         {
             Dispose();
+            // Native loader messages may include file paths.
+            var message = error switch
+            {
+                DllNotFoundException => "The native loader could not load Mesen or one of its dependencies.",
+                BadImageFormatException => "The Mesen core has an unsupported binary format or architecture.",
+                EntryPointNotFoundException => "The Mesen core is missing a required libretro entry point.",
+                _ => null,
+            };
+            if (message is not null)
+                throw new MesenLoadException(message, error);
             throw;
         }
     }

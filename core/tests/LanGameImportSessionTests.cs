@@ -1,7 +1,16 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -58,5 +67,436 @@ public sealed class LanGameImportSessionTests
 
         Assert.Equal($"http://{expectedHost}:8080/", url.AbsoluteUri);
         Assert.Equal(names[..expectedLookups], lookups);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/library")]
+    [InlineData("GET", "/api/game?id=0000000000000000000000000000000000000000")]
+    [InlineData("GET", "/api/picture")]
+    [InlineData("POST", "/api/favorite")]
+    [InlineData("POST", "/api/remove")]
+    [InlineData("POST", "/api/start-automatically")]
+    [InlineData("POST", "/upload?name=test.nes")]
+    [InlineData("POST", "/disconnect")]
+    public async Task RefusesMissingAndInvalidTokensWithoutReplyData(string method, string path)
+    {
+        using var browser = new Browser();
+        foreach (string? token in new[] { null, new string('A', 64) })
+        {
+            using var reply = await browser.SendAsync(method, path, token);
+            Assert.Equal(HttpStatusCode.Forbidden, reply.StatusCode);
+            Assert.Equal("", await reply.Content.ReadAsStringAsync(Cancellation));
+        }
+    }
+
+    [Fact]
+    public async Task PairingKeepsTheCodeFlowAndDisconnectRevokesOnlyThatBrowser()
+    {
+        using var browser = new Browser(pairingOpen: false);
+        using var page = await browser.SendAsync("GET", "/");
+        var html = await page.Content.ReadAsStringAsync(Cancellation);
+        Assert.Contains("Connect to your Steam Deck", html);
+        Assert.Contains("On Steam Deck", html);
+        Assert.Contains("Filter games", html);
+        Assert.Contains("Start automatically", html);
+        Assert.DoesNotContain("Last played", html);
+        Assert.Contains("id=\"sort-all-time\"", html);
+        Assert.Contains("<option value=\"allTimeRank\">Sort: All-time</option>", html);
+        Assert.DoesNotContain("INLINE_", html);
+        Assert.DoesNotContain("<script src", html);
+        Assert.DoesNotContain("https://", html);
+        Assert.Contains("connect-src 'self'", Assert.Single(page.Headers.GetValues("Content-Security-Policy")));
+
+        using var hidden = await browser.SendAsync("POST", "/pair", code: browser.Session.Code);
+        Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
+        using var requested = await browser.SendAsync("POST", "/pair/request");
+        Assert.Equal(HttpStatusCode.NoContent, requested.StatusCode);
+        Assert.True(browser.Session.TakePairingRequest());
+        browser.Session.SetPairingOpen(true);
+        string wrongCode = browser.Session.Code == "000000" ? "000001" : "000000";
+        using var wrong = await browser.SendAsync("POST", "/pair", code: wrongCode);
+        Assert.Equal(HttpStatusCode.Forbidden, wrong.StatusCode);
+        Assert.Equal("The code did not match.", (await JsonAsync(wrong)).GetProperty("error").GetString());
+
+        string first = await browser.PairAsync();
+        string second = await browser.PairAsync();
+        Assert.NotEqual(first, second);
+        Assert.True(browser.Session.IsPaired);
+        browser.Session.SetPairingOpen(false);
+        using var afterClose = await browser.SendAsync("GET", "/api/library", second);
+        Assert.Equal(HttpStatusCode.OK, afterClose.StatusCode);
+        using var crossOrigin = await browser.SendAsync("POST", "/api/start-automatically", second,
+            """{"enabled":true}""", origin: "http://example.com");
+        Assert.Equal(HttpStatusCode.Forbidden, crossOrigin.StatusCode);
+        Assert.False(browser.Core.StartAddGamesAutomatically);
+
+        using var disconnected = await browser.SendAsync("POST", "/disconnect", first);
+        Assert.Equal(HttpStatusCode.NoContent, disconnected.StatusCode);
+        using var revoked = await browser.SendAsync("GET", "/api/library", first);
+        Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+        using var remaining = await browser.SendAsync("GET", "/api/library", second);
+        Assert.Equal(HttpStatusCode.OK, remaining.StatusCode);
+        Assert.True(browser.Session.IsPaired);
+        using var last = await browser.SendAsync("POST", "/disconnect", second);
+        Assert.False(browser.Session.IsPaired);
+    }
+
+    [Fact]
+    public async Task PairedLibraryUploadsFiltersPrivateDataAndPersistsWrites()
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] cartridge = Cartridge(1);
+        var upload = "/upload?name=" + Uri.EscapeDataString("<Example>.nes");
+        using var added = await browser.SendAsync("POST", upload, token, bytes: cartridge);
+        var addedJson = await JsonAsync(added);
+        Assert.Equal("Added", addedJson.GetProperty("result").GetString());
+        string id = addedJson.GetProperty("fileSha1").GetString()!;
+        using var duplicate = await browser.SendAsync("POST", upload, token, bytes: cartridge);
+        Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
+        using var rejected = await browser.SendAsync("POST", "/upload?name=bad.nes", token, bytes: [1, 2, 3]);
+        Assert.Equal("Not a supported game file", (await JsonAsync(rejected)).GetProperty("result").GetString());
+
+        using var library = await browser.SendAsync("GET", "/api/library", token);
+        var libraryJson = await JsonAsync(library);
+        Assert.False(libraryJson.GetProperty("startAutomatically").GetBoolean());
+        Assert.False(libraryJson.GetProperty("catalogEnabled").GetBoolean());
+        Assert.False(libraryJson.TryGetProperty("device", out _));
+        var row = Assert.Single(libraryJson.GetProperty("games").EnumerateArray());
+        Assert.Equal("<Example>", row.GetProperty("title").GetString());
+        Assert.Equal("NES", row.GetProperty("system").GetString());
+        Assert.False(row.GetProperty("favorite").GetBoolean());
+        Assert.False(row.GetProperty("verified").GetBoolean());
+        Assert.Equal(1, row.GetProperty("releases").GetInt32());
+        Assert.InRange(row.GetProperty("added").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
+
+        using var game = await browser.SendAsync("GET", "/api/game?id=" + id, token);
+        var gameJson = await JsonAsync(game);
+        Assert.Equal("NotLookedUp", gameJson.GetProperty("catalogState").GetString());
+        Assert.Equal(JsonValueKind.Null, gameJson.GetProperty("verification").ValueKind);
+        var release = Assert.Single(gameJson.GetProperty("releases").EnumerateArray());
+        Assert.True(release.GetProperty("isDefault").GetBoolean());
+        Assert.Equal("<Example>.nes", Assert.Single(release.GetProperty("files").EnumerateArray()).GetProperty("name").GetString());
+        using var unavailable = await browser.SendAsync("GET", "/api/game?id=" + new string('0', 40), token);
+        Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+
+        browser.Core.ShareAnonymousUsageData = true;
+        using var favorite = await browser.SendAsync("POST", "/api/favorite", token,
+            JsonSerializer.Serialize(new { games = new[] { id }, favorite = true }));
+        Assert.Equal(HttpStatusCode.OK, favorite.StatusCode);
+        using var setting = await browser.SendAsync("POST", "/api/start-automatically", token, """{"enabled":true}""");
+        Assert.True((await JsonAsync(setting)).GetProperty("startAutomatically").GetBoolean());
+
+        using var reopened = new NesCore(browser.Data);
+        Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(true))));
+        Assert.True(reopened.StartAddGamesAutomatically);
+        Assert.True(reopened.ShareAnonymousUsageData);
+        Assert.Null(reopened.CatalogConsent);
+
+        using var unfavorite = await browser.SendAsync("POST", "/api/favorite", token,
+            JsonSerializer.Serialize(new { games = new[] { id }, favorite = false }));
+        Assert.Equal(HttpStatusCode.OK, unfavorite.StatusCode);
+        Assert.False(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(true))));
+        using var disabled = await browser.SendAsync("POST", "/api/start-automatically", token, """{"enabled":false}""");
+        Assert.False((await JsonAsync(disabled)).GetProperty("startAutomatically").GetBoolean());
+        Assert.False(reopened.StartAddGamesAutomatically);
+    }
+
+    [Theory]
+    [InlineData("/api/favorite", """{"games":["../wrong"],"favorite":true}""")]
+    [InlineData("/api/favorite", """{"games":["0000000000000000000000000000000000000000"]}""")]
+    [InlineData("/api/remove", """{"files":[]}""")]
+    [InlineData("/api/remove", """{"files":["../../original.nes"]}""")]
+    [InlineData("/api/start-automatically", """{"enabled":"true"}""")]
+    [InlineData("/api/start-automatically", """{"wrong":true}""")]
+    [InlineData("/api/start-automatically", "{")]
+    public async Task RejectsInvalidCommands(string path, string json)
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        using var reply = await browser.SendAsync("POST", path, token, json);
+        Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
+        Assert.False(browser.Core.StartAddGamesAutomatically);
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    [Fact]
+    public async Task RemovesExactlyTheConfirmedFilesAndAcceptsABulkSelection()
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        string first = browser.Import(1);
+        string second = browser.Import(2);
+        string third = browser.Import(3);
+        string[] selected = [first, second];
+        using var bulk = await browser.SendAsync("POST", "/api/remove", token,
+            JsonSerializer.Serialize(new { files = selected }));
+        Assert.Equal(HttpStatusCode.OK, bulk.StatusCode);
+        Assert.True(browser.Session.TakeLibraryChange());
+        Assert.Equal(third, Assert.Single(browser.Core.ListGames()).FileSha1);
+        string finalCopy = JsonSerializer.Serialize(new { files = new[] { third } });
+        using var release = await browser.SendAsync("POST", "/api/remove", token, finalCopy);
+        Assert.Equal(HttpStatusCode.OK, release.StatusCode);
+        Assert.Empty(browser.Core.ListGames());
+
+        using var repeated = await browser.SendAsync("POST", "/api/remove", token, finalCopy);
+        Assert.Equal(HttpStatusCode.NotFound, repeated.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnexpectedRequestFailureReturnsGenericJsonAndKeepsServing()
+    {
+        var transport = new Catalog { Failure = new InvalidOperationException("Private cartridge details") };
+        using var browser = new Browser(transport: transport);
+        string file = browser.Import(1);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        string token = await browser.PairAsync();
+
+        using var failed = await browser.SendAsync("GET", "/api/game?id=" + file, token);
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.Equal("application/json", failed.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("""{"error":"The launcher could not complete that request."}""",
+            await failed.Content.ReadAsStringAsync(Cancellation));
+        using var next = await browser.SendAsync("POST", "/api/start-automatically", token, """{"enabled":true}""");
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+        Assert.True((await JsonAsync(next)).GetProperty("startAutomatically").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AFailedCatalogLookupIsRetriedOnALaterRefresh()
+    {
+        var catalog = new Catalog { Failure = new HttpRequestException("Offline") };
+        using var browser = new Browser(transport: catalog);
+        string file = browser.Import(1);
+        catalog.Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null,
+            null, null, [CatalogRelease("USA", file)], null, null);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        var files = browser.Core.ListGames();
+
+        await browser.Core.RefreshLibraryCatalogAsync(files);
+        Assert.Null(Assert.Single(browser.Core.ListLibraryGames(true)).Catalog);
+
+        catalog.Failure = null;
+        await browser.Core.RefreshLibraryCatalogAsync(files);
+        var game = Assert.Single(browser.Core.ListLibraryGames(true));
+        Assert.Equal("Catalog title", game.Title);
+        Assert.True(game.ShowVerifiedChip);
+    }
+
+    [Fact]
+    public async Task LibraryAndGameJsonCarryTheBundledGlobalRank()
+    {
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog);
+        string file = browser.Import(1);
+        catalog.Game = new NesGamePage("mega-man-2", "Mega Man 2", null, null, null, null, null, null,
+            1988, null, [CatalogRelease("USA", file)], null, null);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        await browser.Core.LookupAsync(file, Cancellation);
+        catalog.Failure = new HttpRequestException("Offline");
+        string token = await browser.PairAsync();
+
+        using var library = await browser.SendAsync("GET", "/api/library", token);
+        var row = Assert.Single((await JsonAsync(library)).GetProperty("games").EnumerateArray());
+        Assert.Equal(4, row.GetProperty("allTimeRank").GetInt32());
+        Assert.Equal(2, catalog.Requests);
+
+        using var game = await browser.SendAsync("GET", "/api/game?id=" + file, token);
+        Assert.Equal(4, (await JsonAsync(game)).GetProperty("game").GetProperty("allTimeRank").GetInt32());
+
+        await browser.Core.SetCatalogConsentAsync(false, Cancellation);
+        using var privateLibrary = await browser.SendAsync("GET", "/api/library", token);
+        var local = Assert.Single((await JsonAsync(privateLibrary)).GetProperty("games").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, local.GetProperty("allTimeRank").ValueKind);
+    }
+
+    [Fact]
+    public async Task GroupsCatalogReleasesAndProjectsOnlyTheHostResult()
+    {
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog);
+        string first = browser.Import(1);
+        string second = browser.Import(2);
+        string third = browser.Import(3);
+        const string cover = "https://media.arcadary.org/test.png";
+        var picture = new NesCatalogPicture("nes", "title", 1, 256, 224, null, cover);
+        catalog.Game = new NesGamePage("example", "Catalog title", "Developer", null, 2,
+            "About the game.", null, null, 1985, picture,
+            [CatalogRelease("USA", first, second), CatalogRelease("Japan", third)], [picture], null);
+        // Star one copy while the player still sees it as a local game.
+        browser.Core.SetFavorite(NesGameDetails.Local(browser.Core.ListGames().First(file => file.FileSha1 == first)), true);
+        // Only one file match needs to have been cached to resolve the other owned copies.
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        await browser.Core.LookupAsync(first, Cancellation);
+        var coverPath = Assert.IsType<string>(await browser.Core.GetMediaPathAsync(cover, Cancellation));
+        var chapterPath = Assert.IsType<string>(await browser.Core.GetMediaPathAsync("https://media.arcadary.org/chapter.webm", Cancellation));
+        Assert.EndsWith(".webm", chapterPath);
+        string token = await browser.PairAsync();
+
+        using var list = await browser.SendAsync("GET", "/api/library", token);
+        var summary = Assert.Single((await JsonAsync(list)).GetProperty("games").EnumerateArray());
+        Assert.Equal("Catalog title", summary.GetProperty("title").GetString());
+        Assert.Equal(2, summary.GetProperty("releases").GetInt32());
+        Assert.Equal(3, summary.GetProperty("files").GetArrayLength());
+        Assert.True(summary.GetProperty("verified").GetBoolean());
+        Assert.True(summary.GetProperty("favorite").GetBoolean());
+
+        using var page = await browser.SendAsync("GET", "/api/game?id=" + first, token);
+        var details = await JsonAsync(page);
+        Assert.Contains("Deck result", details.GetRawText());
+        Assert.DoesNotContain("Machine result", details.GetRawText());
+        Assert.DoesNotContain("Emulator result", details.GetRawText());
+        var result = details.GetProperty("verification");
+        Assert.Equal("Mesen test", result.GetProperty("coreVersion").GetString());
+        Assert.Equal("2026-11-30", result.GetProperty("testedAt").GetDateTimeOffset().ToString("yyyy-MM-dd"));
+        Assert.Equal(2, details.GetProperty("releases").EnumerateArray().First().GetProperty("files").GetArrayLength());
+        string thumbnail = summary.GetProperty("thumbnail").GetString()!;
+        Assert.StartsWith("/api/picture?key=", thumbnail);
+        Assert.DoesNotContain('&', thumbnail);
+        using var image = await browser.SendAsync("GET", thumbnail, token);
+        Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+        Assert.NotEmpty(await image.Content.ReadAsByteArrayAsync(Cancellation));
+        using var invalidPicture = await browser.SendAsync("GET", "/api/picture?key=" + Path.GetFileName(chapterPath), token);
+        Assert.Equal(HttpStatusCode.NotFound, invalidPicture.StatusCode);
+
+        using var fileRemoval = await browser.SendAsync("POST", "/api/remove", token,
+            JsonSerializer.Serialize(new { files = new[] { first } }));
+        Assert.Equal(HttpStatusCode.OK, fileRemoval.StatusCode);
+        var group = Assert.Single(browser.Core.ListLibraryGames(true));
+        Assert.True(browser.Core.IsFavorite(group));
+        Assert.Equal(2, NesCore.OwnedFiles(group).Count());
+        using var reopened = new NesCore(browser.Data);
+        Assert.Equal(2, NesCore.OwnedFiles(Assert.Single(reopened.ListLibraryGames(true))).Count());
+
+        await browser.Core.SetCatalogConsentAsync(false, Cancellation);
+        int requests = catalog.Requests;
+        using var privatePage = await browser.SendAsync("GET", "/api/game?id=" + second, token);
+        Assert.DoesNotContain("Catalog title", await privatePage.Content.ReadAsStringAsync(Cancellation));
+        using var privatePicture = await browser.SendAsync("GET", thumbnail, token);
+        Assert.Equal(HttpStatusCode.NotFound, privatePicture.StatusCode);
+        Assert.Equal(requests, catalog.Requests);
+
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        using var removed = await browser.SendAsync("POST", "/api/remove", token,
+            JsonSerializer.Serialize(new { files = new[] { second, third } }));
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Empty(browser.Core.ListGames());
+        using var cachedPicture = await browser.SendAsync("GET", thumbnail, token);
+        Assert.Equal(HttpStatusCode.OK, cachedPicture.StatusCode);
+
+        File.Delete(coverPath);
+        using var missingPicture = await browser.SendAsync("GET", thumbnail, token);
+        Assert.Equal(HttpStatusCode.NotFound, missingPicture.StatusCode);
+        Assert.Empty(await missingPicture.Content.ReadAsByteArrayAsync(Cancellation));
+        Assert.Equal(requests, catalog.Requests);
+    }
+
+    private static NesCatalogRelease CatalogRelease(string region, params string[] files) =>
+        new("nes", region, null, null, 1985, "Publisher", files.Select(file => new NesCatalogFile(file, "verified")).ToArray(),
+            new(new("works", "Emulator result", null, null), new("attention", "Machine result", null, null),
+                new("works", "Deck result", "Mesen test", new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero))));
+
+    private sealed class Catalog : HttpMessageHandler
+    {
+        private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        public NesGamePage? Game { get; set; }
+        public Exception? Failure { get; set; }
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            if (Failure is { } error)
+                throw error;
+            var uri = request.RequestUri!;
+            HttpContent content;
+            if (uri.Host == "media.arcadary.org")
+                content = new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10]);
+            else if (uri.AbsolutePath.StartsWith("/v1/files/", StringComparison.Ordinal))
+                content = JsonContent.Create(new NesCatalogMatch(Path.GetFileNameWithoutExtension(uri.AbsolutePath),
+                    "verified", "nes", null, null, Game!.Id), options: DocumentJson);
+            else
+                content = JsonContent.Create(Game, options: DocumentJson);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    internal static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
+    {
+        using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(Cancellation));
+        return json.RootElement.Clone();
+    }
+
+    private static byte[] Cartridge(byte payload)
+    {
+        byte[] bytes = new byte[16 + 16 * 1024];
+        "NES\u001a"u8.CopyTo(bytes);
+        bytes[4] = 1;
+        bytes[^1] = payload;
+        return bytes;
+    }
+
+    internal sealed class Browser : IDisposable
+    {
+        private readonly DirectoryInfo _data = Directory.CreateTempSubdirectory("arcadary-lan-");
+        private readonly HttpClient _client = new(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(8) };
+        public string Data => _data.FullName;
+        public NesCore Core { get; }
+        public LanGameImportSession Session { get; }
+
+        public Browser(bool pairingOpen = true, HttpMessageHandler? transport = null)
+        {
+            Core = new NesCore(Data, transport: transport);
+            using var socket = new TcpListener(IPAddress.Loopback, 0);
+            socket.Start();
+            int port = ((IPEndPoint)socket.LocalEndpoint).Port;
+            socket.Stop();
+            Session = LanGameImportSession.StartLoopback(Core, true, port, pairingOpen);
+            _client.BaseAddress = Session.Address.GetAwaiter().GetResult();
+        }
+
+        public string Import(byte payload) => Core.Import(new MemoryStream(Cartridge(payload)), "Game.nes").FileSha1;
+
+        public async Task<string> PairAsync()
+        {
+            using var response = await SendAsync("POST", "/pair", code: Session.Code);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await JsonAsync(response)).GetProperty("token").GetString()!;
+        }
+
+        public async Task<HttpResponseMessage> SendAsync(string method, string path, string? token = null,
+            string? json = null, string? code = null, string? origin = null, byte[]? bytes = null)
+        {
+            using var request = CreateRequest(method, path, token, json, code, origin, bytes);
+            return await _client.SendAsync(request, Cancellation);
+        }
+
+        public HttpResponseMessage Send(string method, string path, string token, string json)
+        {
+            using var request = CreateRequest(method, path, token, json, null, null, null);
+            return _client.Send(request, Cancellation);
+        }
+
+        private HttpRequestMessage CreateRequest(string method, string path, string? token, string? json,
+            string? code, string? origin, byte[]? bytes)
+        {
+            var request = new HttpRequestMessage(new HttpMethod(method), path);
+            if (method == "POST") request.Headers.Add("Origin", origin ?? _client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+            if (token is not null) request.Headers.Add("X-Upload-Token", token);
+            if (code is not null) request.Headers.Add("X-Pairing-Code", code);
+            if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            if (bytes is not null) request.Content = new ByteArrayContent(bytes);
+            return request;
+        }
+
+        public void Dispose()
+        {
+            _client.Dispose();
+            Session.Dispose();
+            Core.Dispose();
+            _data.Delete(recursive: true);
+        }
     }
 }
