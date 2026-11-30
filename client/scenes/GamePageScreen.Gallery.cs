@@ -74,13 +74,8 @@ internal sealed partial class GamePageScreen
         margin.AddChild(layout);
         var stage = new Control { SizeFlagsVertical = SizeFlags.ExpandFill };
         layout.AddChild(stage);
-        _viewerPicture = new TextureRect
-        {
-            Name = "ScreenshotImage",
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-        };
+        _viewerPicture = Artwork();
+        _viewerPicture.Name = "ScreenshotImage";
         stage.AddChild(_viewerPicture);
         _viewerPicture.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _viewerStatus = Text("", 18, Colors.White);

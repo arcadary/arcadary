@@ -146,6 +146,26 @@ internal static class LauncherLayout
         }
     }
 
+    private static ShaderMaterial? _artworkMaterial;
+
+    internal static TextureRect Artwork() => new()
+    {
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+        TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps,
+        Material = _artworkMaterial ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://scenes/Artwork.gdshader") },
+    };
+
+    internal static ImageTexture? ArtworkTexture(Image? image)
+    {
+        if (image is null || image.IsEmpty())
+            return null;
+
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
+    }
+
     internal static ScrollContainer Scroll() => new()
     {
         SizeFlagsVertical = Control.SizeFlags.ExpandFill,

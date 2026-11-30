@@ -618,9 +618,6 @@ public partial class LibraryScreen : Control
         tile.AccessibilityDescription = "Unverified";
         tile.ClipText = true;
         tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        if (game.AllTimeRank is { } rank)
-            AddTileRank(tile, rank.Rank);
-
         var fill = Surface(new Color("#dddddd"), 0);
         fill.ContentMarginLeft = 8;
         fill.ContentMarginRight = 8;
@@ -630,32 +627,37 @@ public partial class LibraryScreen : Control
         foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
             tile.AddThemeColorOverride(state, new Color("#595959"));
 
+        ImageTexture? cover = null;
         if (game.Catalog?.CoverPicture?.Url is { } url && _core.GetCachedScreenshotPath(url) is { } path)
         {
             using var image = Image.LoadFromFile(path);
-            if (image is not null && !image.IsEmpty())
-            {
-                tile.Icon = ImageTexture.CreateFromImage(image);
-                tile.ExpandIcon = true;
-                tile.IconAlignment = HorizontalAlignment.Center;
-                tile.TextureFilter = TextureFilterEnum.Nearest;
-                tile.Text = string.Empty;
-            }
+            cover = ArtworkTexture(image);
         }
 
-        tile.Draw += () =>
+        if (cover is not null)
         {
-            if (tile.Icon is not null)
-                return;
-            var topLeft = new Vector2(0.5f, 0.5f);
-            var topRight = new Vector2(tile.Size.X - 0.5f, 0.5f);
-            var bottomLeft = new Vector2(0.5f, tile.Size.Y - 0.5f);
-            var bottomRight = tile.Size - topLeft;
-            tile.DrawDashedLine(topLeft, topRight, _outline, 1, 1);
-            tile.DrawDashedLine(topRight, bottomRight, _outline, 1, 1);
-            tile.DrawDashedLine(bottomRight, bottomLeft, _outline, 1, 1);
-            tile.DrawDashedLine(bottomLeft, topLeft, _outline, 1, 1);
-        };
+            var artwork = Artwork();
+            artwork.Texture = cover;
+            tile.AddChild(artwork);
+            artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            tile.Text = string.Empty;
+        }
+        else
+        {
+            tile.Draw += () =>
+            {
+                var topLeft = new Vector2(0.5f, 0.5f);
+                var topRight = new Vector2(tile.Size.X - 0.5f, 0.5f);
+                var bottomLeft = new Vector2(0.5f, tile.Size.Y - 0.5f);
+                var bottomRight = tile.Size - topLeft;
+                tile.DrawDashedLine(topLeft, topRight, _outline, 1, 1);
+                tile.DrawDashedLine(topRight, bottomRight, _outline, 1, 1);
+                tile.DrawDashedLine(bottomRight, bottomLeft, _outline, 1, 1);
+                tile.DrawDashedLine(bottomLeft, topLeft, _outline, 1, 1);
+            };
+        }
+        if (game.AllTimeRank is { } rank)
+            AddTileRank(tile, rank.Rank);
 
         parent.AddChild(tile);
         tile.FocusEntered += () =>
