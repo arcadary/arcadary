@@ -559,8 +559,7 @@ public partial class LibraryScreen : Control
         if (refreshCatalog)
         {
             var catalogRefresh = _core.RefreshLibraryCatalogAsync(library.SelectMany(NesCore.OwnedFiles).ToArray());
-            _libraryCatalogRefresh = _core.CatalogConsent is true && library.Any(game => game.Catalog is null)
-                ? catalogRefresh : null;
+            _libraryCatalogRefresh = _core.CatalogConsent is true && library.Count > 0 ? catalogRefresh : null;
         }
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
@@ -595,7 +594,7 @@ public partial class LibraryScreen : Control
         {
             bool featured = index == 0;
             var game = recent[index];
-            var tile = AddTile(_recent, game, featured ? 432 : 134, 208, featured ? 21 : 15);
+            var tile = AddTile(_recent, game, featured ? 432 : 134, 208, featured ? 21 : 15, featured);
             tile.FocusEntered += () => ShowRecentDetail(game);
         }
         if (recent.Length != 0)
@@ -607,7 +606,7 @@ public partial class LibraryScreen : Control
         ? $"Game_Catalog_{Convert.ToHexString(Encoding.UTF8.GetBytes(id))}"
         : $"Game_{game.Default.LocalGame!.FileSha1}";
 
-    private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize)
+    private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize, bool featured = false)
     {
         var file = game.Default.LocalGame!;
         string tileName = TileName(game);
@@ -628,7 +627,7 @@ public partial class LibraryScreen : Control
             tile.AddThemeColorOverride(state, new Color("#595959"));
 
         ImageTexture? cover = null;
-        if (game.Catalog?.CoverPicture?.Url is { } url && _core.GetCachedScreenshotPath(url) is { } path)
+        if (game.Catalog?.LibraryPicture?.Url is { } url && _core.GetCachedScreenshotPath(url) is { } path)
         {
             using var image = Image.LoadFromFile(path);
             cover = ArtworkTexture(image);
@@ -637,6 +636,8 @@ public partial class LibraryScreen : Control
         if (cover is not null)
         {
             var artwork = Artwork();
+            if (!featured && cover.GetWidth() < cover.GetHeight())
+                artwork.StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered;
             artwork.Texture = cover;
             tile.AddChild(artwork);
             artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

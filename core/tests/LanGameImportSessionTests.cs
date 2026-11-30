@@ -284,6 +284,55 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task ExistingLibraryCatalogRefreshesToSelectedCoverAndKeepsTitleInDetails()
+    {
+        const string titleUrl = "https://media.arcadary.org/title.png";
+        const string portraitUrl = "https://media.arcadary.org/portrait.png";
+        var title = new NesCatalogPicture("nes", "title", 0, 256, 240, null, titleUrl);
+        var portrait = new NesCatalogPicture("nes", "gameplay", 1, 552, 828, null, portraitUrl);
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog);
+        string file = browser.Import(1);
+        catalog.Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null,
+            null, title, [CatalogRelease("USA", file)], [title], null);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        await browser.Core.LookupAsync(file, Cancellation);
+        Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.Null(browser.Core.GetCachedScreenshotPath(portraitUrl));
+
+        catalog.Game = catalog.Game with { CoverPicture = portrait, Pictures = [title, portrait] };
+        await browser.Core.RefreshLibraryCatalogAsync(browser.Core.ListGames());
+
+        var refreshed = Assert.Single(browser.Core.ListLibraryGames(true)).Catalog!;
+        Assert.Equal(portrait, refreshed.LibraryPicture);
+        Assert.Equal(title, refreshed.DetailsPicture);
+        Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(portraitUrl)));
+
+        using var offline = new NesCore(browser.Data, transport: new Catalog { Failure = new HttpRequestException("Offline") });
+        await offline.RefreshLibraryCatalogAsync(offline.ListGames());
+        Assert.Equal(portrait, Assert.Single(offline.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.True(File.Exists(offline.GetCachedScreenshotPath(portraitUrl)));
+    }
+
+    [Fact]
+    public async Task LibraryArtworkFallsBackToTheFirstScreenshotInGalleryOrder()
+    {
+        var first = new NesCatalogPicture("nes", "gameplay", 1, 256, 240, null, "https://media.arcadary.org/first.png");
+        var later = first with { Position = 2, Url = "https://media.arcadary.org/later.png" };
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog);
+        string file = browser.Import(1);
+        catalog.Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null,
+            null, null, [CatalogRelease("USA", file)], [later, first], null);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        await browser.Core.RefreshLibraryCatalogAsync(browser.Core.ListGames());
+
+        Assert.Equal(first, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(first.Url!)));
+        Assert.Null(browser.Core.GetCachedScreenshotPath(later.Url!));
+    }
+
+    [Fact]
     public async Task LibraryAndGameJsonCarryTheBundledGlobalRank()
     {
         var catalog = new Catalog();

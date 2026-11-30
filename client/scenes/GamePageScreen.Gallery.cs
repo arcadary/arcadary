@@ -20,12 +20,9 @@ internal sealed partial class GamePageScreen
 
     private bool IsGalleryOpen => _galleryViewer.Visible;
 
-    private void AddGallery(VBoxContainer content, IReadOnlyList<NesCatalogPicture>? pictures)
+    private void AddGallery(VBoxContainer content, IEnumerable<NesCatalogPicture>? pictures)
     {
-        var ordered = pictures?.Where(picture => picture is not null && !string.IsNullOrWhiteSpace(picture.Url))
-            .OrderBy(picture => picture.Kind != "title")
-            .ThenBy(picture => picture.Position ?? int.MaxValue)
-            .ToArray();
+        var ordered = pictures?.ToArray();
         if (ordered is not { Length: > 0 })
             return;
 

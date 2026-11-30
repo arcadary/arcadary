@@ -451,7 +451,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var content = Stack(24);
         var header = Row(36);
         content.AddChild(header);
-        var cover = Picture(catalog?.CoverPicture?.Url, _details.Title, out _, out _);
+        var cover = Picture(catalog?.DetailsPicture?.Url, _details.Title, out _, out _);
         cover.CustomMinimumSize = new Vector2(496, 372);
         cover.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         header.AddChild(cover);
@@ -512,7 +512,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             content.AddChild(section);
         }
 
-        AddGallery(content, catalog?.Pictures);
+        AddGallery(content, catalog?.GalleryPictures);
         return content;
     }
 

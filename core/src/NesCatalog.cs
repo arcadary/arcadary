@@ -58,15 +58,20 @@ internal sealed class NesCatalog : IDisposable
         NesGamePage? game = null;
         bool cachedGame = false;
         if (match.GameId is { Length: > 0 } gameId)
-        {
-            (game, cachedGame, _) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
-            if (game is not null && game.Id != gameId)
-                throw new InvalidDataException("The game document has a different catalog ID.");
-            if (game is not null)
-                IndexGameFiles(gameId, game, overwrite: true);
-        }
+            (game, cachedGame) = await RefreshGameAsync(gameId, cancellationToken).ConfigureAwait(false);
 
         return new LookupResult(new NesCatalogLookup(match, game, cachedFile || cachedGame, match.Sha1 == identity.FileSha1));
+    }
+
+    internal async Task<(NesGamePage? Game, bool IsCached)> RefreshGameAsync(string gameId, CancellationToken cancellationToken)
+    {
+        var (game, cached, _) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
+        if (game is not null && game.Id != gameId)
+            throw new InvalidDataException("The game document has a different catalog ID.");
+        if (game is not null)
+            IndexGameFiles(gameId, game, overwrite: true);
+
+        return (game, cached);
     }
 
     internal NesCatalogLookup? GetCached(NesIdentity identity)

@@ -17,21 +17,22 @@ public sealed partial class NesCore
     private (NesSession Session, string File)? _playing;
     private Task _catalogRefresh = Task.CompletedTask;
     private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _libraryCatalogChecked = new(StringComparer.Ordinal);
 
     public static string DeviceName(bool steamDeck) => steamDeck ? "Steam Deck" : "Steam Machine";
 
-    /// <summary>Fill missing catalog data in the background. Later refreshes retry unavailable lookups.</summary>
+    /// <summary>Refresh catalog data and library artwork in the background once per game per session.</summary>
     public Task RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
     {
         lock (_libraryLock)
         {
             if (files.Count != 0 && _catalogRefresh.IsCompleted && CatalogConsent is true)
-                _catalogRefresh = Task.Run(() => RefreshMissingCatalogAsync(files));
+                _catalogRefresh = Task.Run(() => RefreshCatalogForLibraryAsync(files));
             return _catalogRefresh;
         }
     }
 
-    private async Task RefreshMissingCatalogAsync(IReadOnlyList<NesLibraryGame> files)
+    private async Task RefreshCatalogForLibraryAsync(IReadOnlyList<NesLibraryGame> files)
     {
         using var refresh = BeginCatalogOperation(CancellationToken.None, out _);
         if (refresh is null)
@@ -45,11 +46,35 @@ public sealed partial class NesCore
             try
             {
                 var identity = ReadLibraryIdentity(file.FileSha1);
-                if (identity is null || GetCachedGame(identity)?.Game is not null)
+                if (identity is null)
                     continue;
-                var result = await LookupCatalogAsync(() => identity, refresh.Token).ConfigureAwait(false);
-                if (result?.FileNotFound == true)
-                    _catalogMisses.Add(file.FileSha1);
+
+                var cached = GetCachedGame(identity)?.Game;
+                NesGamePage? game;
+                if (cached?.Id is { } gameId)
+                {
+                    if (_libraryCatalogChecked.Contains(gameId))
+                        continue;
+                    await _catalogGate.WaitAsync(refresh.Token).ConfigureAwait(false);
+                    try
+                    {
+                        (game, _) = await _catalog.RefreshGameAsync(gameId, refresh.Token).ConfigureAwait(false);
+                    }
+                    finally { _catalogGate.Release(); }
+                }
+                else
+                {
+                    var result = await LookupCatalogAsync(() => identity, refresh.Token).ConfigureAwait(false);
+                    if (result?.FileNotFound == true)
+                        _catalogMisses.Add(file.FileSha1);
+                    game = result?.Lookup?.Game;
+                }
+
+                if (game?.Id is not { } checkedId)
+                    continue;
+                if (game.LibraryPicture?.Url is { } picture)
+                    await _catalog.GetScreenshotPathAsync(picture, refresh.Token).ConfigureAwait(false);
+                _libraryCatalogChecked.Add(checkedId);
             }
             catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
             catch (Exception)
