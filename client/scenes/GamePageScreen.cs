@@ -276,7 +276,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         header.AddChild(summary);
         summary.AddChild(Paragraph(Title, 43, bold: true));
         int? year = catalog?.Year ?? _details.Default.Catalog?.Year;
-        summary.AddChild(IdentityLine(year is { } value ? $"NES · {value}" : "NES"));
+        summary.AddChild(IdentityLine(year is { } value ? $"NES · {value}" : "NES", _details.AllTimeRank));
 
         _play = new Button
         {
@@ -446,10 +446,17 @@ internal sealed partial class GamePageScreen : VBoxContainer
         return days switch { <= 0 => "Today", 1 => "Yesterday", _ => $"{days} days ago" };
     }
 
-    private HBoxContainer IdentityLine(string subtitle)
+    private HBoxContainer IdentityLine(string subtitle, AllTimeRank? rank = null)
     {
         var line = Row(10);
         line.AddChild(Text(subtitle, 17, Quiet));
+        if (rank is not null)
+        {
+            var chip = new StyleBoxFlat { BgColor = new Color("#eeeeee"), BorderColor = Line };
+            chip.SetBorderWidthAll(1);
+            chip.SetCornerRadiusAll(4);
+            line.AddChild(Panel(Text($"#{rank.Rank} of the all-time best", 14, bold: true), chip, 8, 4));
+        }
         if (_details.ShowVerifiedChip)
         {
             var chip = new StyleBoxFlat { BgColor = new Color("#dce9de"), BorderColor = new Color("#90aa95") };

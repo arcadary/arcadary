@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rank": 1,
+      "game": "super-mario-bros-3",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 2,
+      "game": "the-legend-of-zelda",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 3,
+      "game": "super-mario-bros",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 4,
+      "game": "mega-man-2",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 5,
+      "game": "castlevania-iii-dracula-s-curse",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 6,
+      "game": "metroid",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 7,
+      "game": "mike-tyson-s-punch-out",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 8,
+      "game": "dragon-warrior-dragon-quest",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 9,
+      "game": "bionic-commando",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 10,
+      "game": "ducktales",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 11,
+      "game": "final-fantasy",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 12,
+      "game": "contra",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 13,
+      "game": "r-c-pro-am",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 14,
+      "game": "excitebike",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 15,
+      "game": "river-city-ransom",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 16,
+      "game": "mega-man-3",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 17,
+      "game": "ninja-gaiden",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 18,
+      "game": "super-mario-bros-2",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 19,
+      "game": "castlevania",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 20,
+      "game": "kid-icarus",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 21,
+      "game": "zelda-ii-the-adventure-of-link",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 22,
+      "game": "blaster-master",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 23,
+      "game": "bubble-bobble",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 24,
+      "game": "blades-of-steel",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 25,
+      "game": "castlevania-ii-simon-s-quest",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 26,
+      "game": "metal-gear",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 27,
+      "game": "kirby-s-adventure",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 28,
+      "game": "baseball-stars",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 29,
+      "game": "adventure-island-ii",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 30,
+      "game": "mega-man",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 31,
+      "game": "micro-machines",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 32,
+      "game": "snake-rattle-n-roll",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 33,
+      "game": "batman-the-video-game",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 34,
+      "game": "gradius",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 35,
+      "game": "startropics",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 36,
+      "game": "faxanadu",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 37,
+      "game": "jackal",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 38,
+      "game": "life-force",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 39,
+      "game": "dragon-warrior-iv",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 40,
+      "game": "battletoads",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 41,
+      "game": "teenage-mutant-ninja-turtles-ii-the-arcade-game",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 42,
+      "game": "crystalis",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 43,
+      "game": "ninja-gaiden-ii-the-dark-sword-of-chaos",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 44,
+      "game": "klax",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 45,
+      "game": "fester-s-quest",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 46,
+      "game": "metal-storm",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 47,
+      "game": "vice-project-doom",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 48,
+      "game": "tetris",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 49,
+      "game": "kid-niki-radical-ninja",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 50,
+      "game": "shadowgate",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 51,
+      "game": "dr-mario",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 52,
+      "game": "adventures-of-lolo-3",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 53,
+      "game": "tecmo-super-bowl",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 54,
+      "game": "ghosts-n-goblins",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 55,
+      "game": "double-dragon-iii-the-sacred-stones",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 56,
+      "game": "wizards-warriors",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 57,
+      "game": "rad-racer",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 58,
+      "game": "mega-man-6",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 59,
+      "game": "rygar",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 60,
+      "game": "super-c",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 61,
+      "game": "maniac-mansion",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 62,
+      "game": "kung-fu",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 63,
+      "game": "gargoyle-s-quest-ii",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 64,
+      "game": "ironsword-wizards-warriors-ii",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 65,
+      "game": "stinger",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 66,
+      "game": "cobra-triangle",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 67,
+      "game": "qix",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 68,
+      "game": "little-nemo-the-dream-master",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 69,
+      "game": "tecmo-world-wrestling",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 70,
+      "game": "legendary-wings",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 71,
+      "game": "chip-n-dale-rescue-rangers",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 72,
+      "game": "ikari-warriors",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 73,
+      "game": "spy-hunter",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 74,
+      "game": "a-boy-and-his-blob-trouble-on-blobolonia",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 75,
+      "game": "the-goonies-ii",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 76,
+      "game": "battletoads-double-dragon",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 77,
+      "game": "duck-hunt",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 78,
+      "game": "ring-king",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 79,
+      "game": "ice-climber",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 80,
+      "game": "demon-sword",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 81,
+      "game": "journey-to-silius",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 82,
+      "game": "power-blade",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 83,
+      "game": "double-dragon-ii-the-revenge",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 84,
+      "game": "mega-man-5",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 85,
+      "game": "lode-runner",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 86,
+      "game": "mickey-mousecapade",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 87,
+      "game": "the-guardian-legend",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 88,
+      "game": "zombie-nation",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 89,
+      "game": "willow",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 90,
+      "game": "section-z",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 91,
+      "game": "mario-bros",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 92,
+      "game": "skate-or-die-2-the-search-for-double-trouble",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 93,
+      "game": "little-samson",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 94,
+      "game": "kickle-cubicle",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 95,
+      "game": "mega-man-4",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 96,
+      "game": "dragon-warrior-iii",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 97,
+      "game": "astyanax",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 98,
+      "game": "teenage-mutant-ninja-turtles",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 99,
+      "game": "rush-n-attack",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 100,
+      "game": "ice-hockey",
+      "systems": [
+        "nes"
+      ]
+    }
+  ]
+}
