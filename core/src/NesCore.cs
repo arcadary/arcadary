@@ -8,6 +8,7 @@ public sealed record NesIdentity(string FileSha1, string CatalogSha1);
 public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffset? LastPlayed = null)
 {
     public AllTimeRank? AllTimeRank { get; internal init; }
+    public string? CachedCoverPath { get; internal init; }
 }
 
 public sealed partial class NesCore : IDisposable
@@ -103,9 +104,15 @@ public sealed partial class NesCore : IDisposable
             for (int i = 0; i < games.Length; i++)
             {
                 var game = games[i];
-                if (ReadIdentity(game.FileSha1) is { } identity &&
-                    AllTimeRanking.Find(_catalog.GetCachedMatch(identity)?.GameId) is { } rank)
-                    games[i] = game with { AllTimeRank = rank };
+                if (ReadIdentity(game.FileSha1) is not { } identity)
+                    continue;
+
+                var cached = _catalog.GetCached(identity);
+                games[i] = game with
+                {
+                    AllTimeRank = AllTimeRanking.Find(cached?.File.GameId),
+                    CachedCoverPath = cached?.Game?.CoverPicture?.Url is { } url ? _catalog.GetCachedScreenshotPath(url) : null,
+                };
             }
             return games;
         }

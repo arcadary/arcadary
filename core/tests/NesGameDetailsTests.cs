@@ -200,6 +200,41 @@ public sealed class NesGameDetailsTests : IDisposable
     }
 
     [Fact]
+    public async Task LibraryResolvesDownloadedCoverAfterGameDetailsAndRestart()
+    {
+        const string coverUrl = "https://media.arcadary.org/title.png";
+        byte[] coverBytes = [1, 2, 3];
+        var transport = new CatalogTransport { CoverBytes = coverBytes };
+        using var core = new NesCore(_data, transport: transport);
+        var identity = Import(core, "Castlevania", 1);
+        transport.ExactSha1 = identity.FileSha1;
+        var cover = new NesCatalogPicture("nes", "title", 0, 256, 240, null, coverUrl);
+        transport.Game = new NesGamePage("castlevania", "Castlevania", null, null, null, null, null, null, 1987, cover,
+            [Release("USA", [new(identity.CatalogSha1, "verified")], null, null)], [cover], null);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+
+        var opened = Assert.Single(core.ListGames());
+        Assert.Null(opened.CachedCoverPath);
+        var details = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        Assert.Equal(cover, details.Catalog?.CoverPicture);
+        Assert.Null(Assert.Single(core.ListGames()).CachedCoverPath);
+
+        string path = Assert.IsType<string>(await core.GetScreenshotPathAsync(coverUrl, Cancellation));
+        Assert.Equal(coverBytes, File.ReadAllBytes(path));
+        core.RecordPlay(identity.FileSha1);
+        Assert.Equal(path, Assert.Single(core.ListGames()).CachedCoverPath);
+
+        var offlineTransport = new CatalogTransport();
+        using var reopened = new NesCore(_data, transport: offlineTransport);
+        var playedGame = Assert.Single(reopened.ListGames());
+        Assert.NotNull(playedGame.LastPlayed);
+        Assert.Equal(path, playedGame.CachedCoverPath);
+        await reopened.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Null(Assert.Single(reopened.ListGames()).CachedCoverPath);
+        Assert.Equal(0, offlineTransport.Requests);
+    }
+
+    [Fact]
     public async Task SavedExactFileWinsWhenTwoLocalFilesShareTheSameCatalogChecksum()
     {
         var transport = new CatalogTransport();
@@ -269,6 +304,7 @@ public sealed class NesGameDetailsTests : IDisposable
     {
         private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
         public NesGamePage? Game { get; set; }
+        public byte[]? CoverBytes { get; init; }
         public HttpStatusCode? Failure { get; init; }
         public bool FailGameLookup { get; init; }
         public string? ExactSha1 { get; set; }
@@ -279,6 +315,8 @@ public sealed class NesGameDetailsTests : IDisposable
         {
             Requests++;
             string route = request.RequestUri!.AbsolutePath;
+            if (route == "/title.png" && CoverBytes is not null)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(CoverBytes) });
             bool fileLookup = route.StartsWith("/v1/files/", StringComparison.Ordinal);
             string sha1 = Path.GetFileNameWithoutExtension(route);
             if (fileLookup && sha1 == ExactSha1 && ExactFailure is { } exactFailure)
