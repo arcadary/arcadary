@@ -18,6 +18,11 @@ func run() -> void:
 	if not check(is_instance_valid(first) and first.text == "A Incompatible Fixture",
 			"the real launcher opens the Library with the first fixture focused"):
 		return
+	var library := scroll_ancestor(first)
+	var first_tile := first.name
+	library.scroll_vertical = 24
+	if not check(library.scroll_vertical == 24, "the Library can scroll before opening game details"):
+		return
 	await tap(JOY_BUTTON_A)
 	if not check(button_named(launcher, "Game info") != null and button_named(launcher, "Playthrough") == null,
 			"a game with only an SNES playthrough keeps the Playthrough tab hidden"):
@@ -45,6 +50,26 @@ func run() -> void:
 		return
 
 	await tap(JOY_BUTTON_B)
+	var restored := viewport.gui_get_focus_owner()
+	if not check(restored != null and restored.name == first_tile and library.scroll_vertical == 24,
+			"B restores the same Library tile and scroll offset"):
+		return
+	for _row in range(3):
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	var lower_tile := viewport.gui_get_focus_owner().name
+	library.scroll_vertical += 16
+	var library_offset := library.scroll_vertical
+	if not check(lower_tile != first_tile and library_offset > 24, "the D-pad reaches a lower Library row"):
+		return
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_B)
+	var lower_restored := viewport.gui_get_focus_owner()
+	if not check(lower_restored != null and lower_restored.name == lower_tile and library.scroll_vertical == library_offset,
+			"B restores the same tile and scroll offset on a lower Library row"):
+		return
+	for _row in range(3):
+		await tap(JOY_BUTTON_DPAD_UP)
+
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	var second_game := viewport.gui_get_focus_owner() as Button
 	if not check(is_instance_valid(second_game) and second_game.text == "B Compatible Fixture",
