@@ -50,6 +50,7 @@ func run() -> void:
 		return
 
 	await tap(JOY_BUTTON_B)
+	await tree.process_frame
 	var restored := viewport.gui_get_focus_owner()
 	if not check(restored != null and restored.name == first_tile and library.scroll_vertical == 24,
 			"B restores the same Library tile and scroll offset"):
@@ -63,10 +64,38 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_B)
+	await tree.process_frame
 	var lower_restored := viewport.gui_get_focus_owner()
-	if not check(lower_restored != null and lower_restored.name == lower_tile and library.scroll_vertical == library_offset,
-			"B restores the same tile and scroll offset on a lower Library row"):
+	if not check(lower_restored != null and lower_restored.name == lower_tile and library.scroll_vertical == library_offset
+			and library.get_global_rect().intersects(lower_restored.get_global_rect()),
+			"B restores the same visible tile and scroll offset on a lower Library row"):
 		return
+	await tap(JOY_BUTTON_A)
+	var fixture := fixture_document(lower_tile)
+	var original := FileAccess.get_file_as_string(fixture)
+	var parts := original.split("\n", true, 1)
+	if not check(parts.size() == 2, "the smoke can simulate a catalog update while details are open"):
+		return
+	var renamed: Dictionary = JSON.parse_string(parts[1])
+	renamed["title"] = "0 Reordered Library Fixture"
+	var update := FileAccess.open(fixture, FileAccess.WRITE)
+	update.store_string(parts[0] + "\n" + JSON.stringify(renamed))
+	update.close()
+	await tap(JOY_BUTTON_B)
+	await tree.process_frame
+	await tree.process_frame
+	var moved := viewport.gui_get_focus_owner()
+	if not check(moved != null and moved.name == lower_tile and library.scroll_vertical < library_offset
+			and library.get_global_rect().intersects(moved.get_global_rect()),
+			"B reveals the same focused tile when its catalog title moves it above the old viewport"):
+		return
+	await tap(JOY_BUTTON_A)
+	update = FileAccess.open(fixture, FileAccess.WRITE)
+	update.store_string(original)
+	update.close()
+	await tap(JOY_BUTTON_B)
+	await tree.process_frame
+	await tree.process_frame
 	for _row in range(3):
 		await tap(JOY_BUTTON_DPAD_UP)
 
@@ -143,6 +172,15 @@ func tap(index: JoyButton) -> void:
 		event.pressed = pressed
 		Input.parse_input_event(event)
 		await get_tree().process_frame
+
+
+func fixture_document(tile: StringName) -> String:
+	var game_id := String(tile).trim_prefix("Game_Catalog_").hex_decode().get_string_from_utf8()
+	var url := "https://api.arcadary.org/v1/games/%s.json" % game_id
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--data="):
+			return argument.trim_prefix("--data=").path_join("cache/documents").path_join(url.sha256_text() + ".cache")
+	return ""
 
 
 func has_video_colors(viewport: Viewport, video: TextureRect) -> bool:

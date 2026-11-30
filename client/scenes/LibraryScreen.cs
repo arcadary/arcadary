@@ -776,7 +776,20 @@ public partial class LibraryScreen : Control
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
         (previous ?? first).GrabFocus();
         if (previous is not null && scrollVertical is { } offset)
-            _libraryScroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, offset);
+            RestoreLibraryScroll(previous, offset);
+    }
+
+    private async void RestoreLibraryScroll(Button tile, int offset)
+    {
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!GodotObject.IsInstanceValid(tile) || !tile.HasFocus())
+            return;
+        _libraryScroll.ScrollVertical = offset;
+
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (GodotObject.IsInstanceValid(tile) && tile.HasFocus() &&
+            !_libraryScroll.GetGlobalRect().Intersects(tile.GetGlobalRect()))
+            _libraryScroll.EnsureControlVisible(tile);
     }
 
     private void RefreshAfterCatalogLookup()
