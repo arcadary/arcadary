@@ -538,6 +538,7 @@ public partial class LibraryScreen : Control
         var tile = Action(game.Title, () => OpenGamePage(game), fontSize, width, height);
         tile.Name = $"Game_{game.FileSha1}";
         tile.TooltipText = game.Title;
+        tile.AccessibilityName = game.Title;
         tile.AccessibilityDescription = "Unverified";
         tile.ClipText = true;
         tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -550,8 +551,23 @@ public partial class LibraryScreen : Control
         foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
             tile.AddThemeColorOverride(state, new Color("#595959"));
 
+        if (game.CachedCoverPath is { } path)
+        {
+            using var image = Image.LoadFromFile(path);
+            if (image is not null && !image.IsEmpty())
+            {
+                tile.Icon = ImageTexture.CreateFromImage(image);
+                tile.ExpandIcon = true;
+                tile.IconAlignment = HorizontalAlignment.Center;
+                tile.TextureFilter = TextureFilterEnum.Nearest;
+                tile.Text = string.Empty;
+            }
+        }
+
         tile.Draw += () =>
         {
+            if (tile.Icon is not null)
+                return;
             var topLeft = new Vector2(0.5f, 0.5f);
             var topRight = new Vector2(tile.Size.X - 0.5f, 0.5f);
             var bottomLeft = new Vector2(0.5f, tile.Size.Y - 0.5f);
@@ -597,6 +613,7 @@ public partial class LibraryScreen : Control
     private void CloseGamePage()
     {
         _gamePage.Close();
+        RefreshLibrary();
         _library.Show();
         FocusLibrary();
     }
