@@ -42,6 +42,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private bool _bt709, _fullRange;
     private long _sequence;
     private int? _playing;
+    private Exception? _loggedError;
 
     internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, int horizontalInset)
     {
@@ -113,6 +114,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         StopAudio();
         _player?.Dispose();
         _player = null;
+        _loggedError = null;
         _sequence = 0;
         _video.Hide();
         MarkPlaying(null);
@@ -127,6 +129,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
         bool left = !toggle && input.IsActionPressed("ui_left");
         if (!toggle && !left && !input.IsActionPressed("ui_right"))
             return false;
+        if (!toggle && !Input.IsActionJustPressedByEvent(left ? "ui_left" : "ui_right", input))
+            return true;
 
         if (_player is not { } player)
             return true;
@@ -157,6 +161,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _player ??= OpenPlayer();
         if (_player is null)
             return;
+        _loggedError = null;
         _player.SeekToChapter(index);
         _player.Play();
     }
@@ -174,7 +179,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         else
         {
             try { return _core.OpenPlaythrough(path, _playthrough); }
-            catch (ArgumentException error) { GD.PushWarning(error.Message); }
+            catch (ArgumentException error) { GD.PushWarning(error.ToString()); }
         }
         ShowStatus(Unavailable);
         return null;
@@ -186,6 +191,10 @@ internal sealed partial class PlaythroughTab : MarginContainer
             return;
 
         var state = player.State;
+        if (state.ErrorDetail is { } error && !ReferenceEquals(error, _loggedError))
+            GD.PushWarning(error.ToString());
+        _loggedError = state.ErrorDetail;
+
         var frame = state.Frame;
         if (frame is not null && frame.Sequence != _sequence)
             Upload(frame);

@@ -11,23 +11,32 @@ internal sealed class NesCatalog : IDisposable
 {
     private const int MaxJsonBytes = 1024 * 1024;
     private const int MaxMediaBytes = 480 * 1024 * 1024;
+    private const long DefaultMediaCacheBytes = 500_000_000;
     private const string MediaHost = "media.arcadary.org";
+    private const string MediaDirectory = "media";
+    private const string VideoDirectory = "videos";
     private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
     private readonly string _cacheDirectory;
     private readonly HttpClient _http;
     private readonly TimeSpan _mediaHeadersTimeout;
     private readonly TimeSpan _mediaInactivityTimeout;
+    private readonly long _mediaCacheBytes;
+    private readonly object _mediaGate = new();
+    private readonly Dictionary<string, int> _protectedMedia = new(StringComparer.Ordinal);
 
     internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport,
-        TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null)
+        TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null,
+        long mediaCacheBytes = DefaultMediaCacheBytes)
     {
         if (!origin.IsAbsoluteUri || origin.Scheme != Uri.UriSchemeHttps || origin.UserInfo.Length != 0)
             throw new ArgumentException("The catalog requires an HTTPS service origin.", nameof(origin));
+        ArgumentOutOfRangeException.ThrowIfNegative(mediaCacheBytes);
         _origin = origin;
-        _cacheDirectory = cacheDirectory;
+        _cacheDirectory = Path.GetFullPath(cacheDirectory);
         _mediaHeadersTimeout = mediaHeadersTimeout ?? TimeSpan.FromSeconds(60);
         _mediaInactivityTimeout = mediaInactivityTimeout ?? TimeSpan.FromSeconds(30);
+        _mediaCacheBytes = mediaCacheBytes;
         _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
@@ -98,20 +107,28 @@ internal sealed class NesCatalog : IDisposable
         if (!TryGetScreenshotUri(url, out var uri))
             return null;
 
-        string path = MediaPath(uri, "media", ".png");
-        return File.Exists(path) ? path : null;
+        string path = MediaPath(uri, MediaDirectory, ".png");
+        using var media = ReserveMedia(path);
+        return TryTouchCachedMedia(path) ? path : null;
     }
 
-    internal Task<string?> GetScreenshotPathAsync(string url, CancellationToken cancellationToken)
+    internal async Task<string> GetScreenshotPathAsync(string url, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetScreenshotUri(url, out var uri))
             throw new ArgumentException("Expected a PNG screenshot URL on the Arcadary media origin.", nameof(url));
 
-        return DownloadMediaAsync(uri, MediaPath(uri, "media", ".png"), cancellationToken);
+        using var media = await AcquireMediaAsync(uri, MediaPath(uri, MediaDirectory, ".png"), cancellationToken).ConfigureAwait(false);
+        return media.Path;
     }
 
-    internal async Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken)
+    internal async Task<string> GetMediaPathAsync(string url, CancellationToken cancellationToken)
+    {
+        using var media = await AcquireMediaAsync(url, cancellationToken).ConfigureAwait(false);
+        return media.Path;
+    }
+
+    internal Task<MediaLease> AcquireMediaAsync(string url, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetMediaUri(url, out var uri))
@@ -119,9 +136,9 @@ internal sealed class NesCatalog : IDisposable
 
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
         string path = extension == ".webm"
-            ? MediaPath(uri, "videos", extension)
-            : MediaPath(uri, "media", extension == ".png" ? extension : "");
-        return await DownloadMediaAsync(uri, path, cancellationToken).ConfigureAwait(false);
+            ? MediaPath(uri, VideoDirectory, extension)
+            : MediaPath(uri, MediaDirectory, extension == ".png" ? extension : "");
+        return AcquireMediaAsync(uri, path, cancellationToken);
     }
 
     private static bool TryGetScreenshotUri(string url, [NotNullWhen(true)] out Uri? uri) =>
@@ -130,21 +147,110 @@ internal sealed class NesCatalog : IDisposable
     private string MediaPath(Uri uri, string directory, string extension) =>
         Path.Combine(_cacheDirectory, directory, CacheKey(uri) + extension);
 
-    private async Task<string?> DownloadMediaAsync(Uri uri, string path, CancellationToken cancellationToken)
+    private async Task<MediaLease> AcquireMediaAsync(Uri uri, string path, CancellationToken cancellationToken)
     {
-        if (File.Exists(path))
-            return path;
+        var lease = ReserveMedia(path);
+        try
+        {
+            if (TryTouchCachedMedia(path))
+                return lease;
 
-        using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        headersDeadline.CancelAfter(_mediaHeadersTimeout);
-        using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, headersDeadline.Token).ConfigureAwait(false);
-        headersDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
-        if (response.StatusCode != HttpStatusCode.OK)
-            throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
-        await AtomicFile.WriteNewAsync(path,
-            file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
-            cancellationToken).ConfigureAwait(false);
-        return path;
+            using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            headersDeadline.CancelAfter(_mediaHeadersTimeout);
+            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, headersDeadline.Token).ConfigureAwait(false);
+            headersDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
+            await AtomicFile.WriteNewAsync(path,
+                file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
+                cancellationToken).ConfigureAwait(false);
+            lock (_mediaGate)
+            {
+                TouchMedia(path);
+                TrimMediaCache();
+            }
+            return lease;
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    private MediaLease ReserveMedia(string path)
+    {
+        // Reserve the path before looking it up or publishing it. A trim can run during either step.
+        lock (_mediaGate)
+        {
+            _protectedMedia.TryGetValue(path, out int holders);
+            _protectedMedia[path] = holders + 1;
+            return new MediaLease(this, path);
+        }
+    }
+
+    private void ReleaseMedia(string path)
+    {
+        lock (_mediaGate)
+        {
+            int holders = _protectedMedia[path];
+            if (holders == 1)
+                _protectedMedia.Remove(path);
+            else
+                _protectedMedia[path] = holders - 1;
+        }
+    }
+
+    private static bool TryTouchCachedMedia(string path)
+    {
+        if (!File.Exists(path))
+            return false;
+        TouchMedia(path);
+        return true;
+    }
+
+    private static void TouchMedia(string path)
+    {
+        try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void TrimMediaCache()
+    {
+        long bytes = 0;
+        var entries = new List<(string Path, long Length, DateTime LastUsed)>();
+        foreach (var directory in new[] { MediaDirectory, VideoDirectory })
+        {
+            FileInfo[] files;
+            try { files = new DirectoryInfo(Path.Combine(_cacheDirectory, directory)).GetFiles(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+
+            foreach (var file in files)
+            {
+                // Other downloads can still be writing their temporary files.
+                if (file.Extension == ".tmp")
+                    continue;
+                try
+                {
+                    long length = file.Length;
+                    if (!_protectedMedia.ContainsKey(file.FullName))
+                        entries.Add((file.FullName, length, file.LastWriteTimeUtc));
+                    bytes += length;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        if (bytes <= _mediaCacheBytes)
+            return;
+        foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
+        {
+            try { File.Delete(entry.Path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            bytes -= entry.Length;
+            if (bytes <= _mediaCacheBytes)
+                break;
+        }
     }
 
     private async Task<(T? Value, bool IsCached, bool NotFound)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
@@ -265,12 +371,17 @@ internal sealed class NesCatalog : IDisposable
         var readTimeout = inactivityTimeout ?? Timeout.InfiniteTimeSpan;
         var readToken = inactivity?.Token ?? cancellationToken;
         inactivity?.CancelAfter(readTimeout);
-        using var source = await content.ReadAsStreamAsync(readToken).ConfigureAwait(false);
+        Stream responseStream;
+        try { responseStream = await content.ReadAsStreamAsync(readToken).ConfigureAwait(false); }
+        catch (IOException ex) { throw new HttpRequestException("Could not open the catalog response stream.", ex); }
+        using var source = responseStream;
         var buffer = new byte[64 * 1024];
         while (true)
         {
             inactivity?.CancelAfter(readTimeout);
-            int count = await source.ReadAsync(buffer, readToken).ConfigureAwait(false);
+            int count;
+            try { count = await source.ReadAsync(buffer, readToken).ConfigureAwait(false); }
+            catch (IOException ex) { throw new HttpRequestException("Could not read the catalog response stream.", ex); }
             inactivity?.CancelAfter(Timeout.InfiniteTimeSpan);
             readToken.ThrowIfCancellationRequested();
             if (count == 0)
@@ -283,4 +394,12 @@ internal sealed class NesCatalog : IDisposable
     }
 
     public void Dispose() => _http.Dispose();
+
+    internal sealed class MediaLease(NesCatalog catalog, string path) : IDisposable
+    {
+        private NesCatalog? _catalog = catalog;
+        internal string Path { get; } = path;
+
+        public void Dispose() => Interlocked.Exchange(ref _catalog, null)?.ReleaseMedia(Path);
+    }
 }

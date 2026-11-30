@@ -6,7 +6,10 @@ public sealed record PlaythroughFrame(int Width, int Height, long Sequence, doub
 public sealed class PlaythroughPlayer : IDisposable
 {
     public readonly record struct PlaybackState(PlaythroughFrame? Frame, string? Error, bool IsBuffering,
-        bool IsEnded, bool IsPlaying, int ChapterIndex, double Position, double? Duration);
+        bool IsEnded, bool IsPlaying, int ChapterIndex, double Position, double? Duration)
+    {
+        public Exception? ErrorDetail { get; init; }
+    }
 
     public const int SampleRate = WebmTime.SampleRate;
     private const int AudioTarget = SampleRate / 2;
@@ -15,8 +18,7 @@ public sealed class PlaythroughPlayer : IDisposable
     private const int VideoCapacity = 5;
     private const int FrameSlots = VideoCapacity + 2;
     private readonly string _dav1dPath;
-    private readonly Func<int, CancellationToken, Task<string>> _provider;
-    private readonly Task<string>?[] _files;
+    private readonly Func<int, CancellationToken, Task<(string Path, IDisposable? Lease)>> _provider;
     private readonly double[] _starts;
     private readonly Queue<BufferedFrame> _video = new(VideoCapacity);
     private readonly byte[]?[] _frameBuffers = new byte[FrameSlots][];
@@ -24,7 +26,6 @@ public sealed class PlaythroughPlayer : IDisposable
     private readonly Queue<int> _freeFrameSlots = new(Enumerable.Range(0, FrameSlots));
     private readonly object _gate = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
-    private readonly CancellationTokenSource _lifetime = new();
     private readonly Task _worker;
     private CancellationTokenSource? _work;
     private Dav1dDecoder? _dav1d;
@@ -34,11 +35,15 @@ public sealed class PlaythroughPlayer : IDisposable
     private long _position, _target, _sequence;
     private double? _duration;
     private int _chapterIndex;
-    private string? _error;
+    private Exception? _error;
     private bool _playing, _ended, _seeking, _hasRequest, _disposed;
 
     public PlaythroughPlayer(string dav1dPath, IReadOnlyList<NesCatalogChapter> chapters,
         Func<int, CancellationToken, Task<string>> chapterFileProvider)
+        : this(dav1dPath, chapters, WrapProvider(chapterFileProvider)) { }
+
+    internal PlaythroughPlayer(string dav1dPath, IReadOnlyList<NesCatalogChapter> chapters,
+        Func<int, CancellationToken, Task<(string Path, IDisposable? Lease)>> chapterFileProvider)
     {
         ArgumentException.ThrowIfNullOrEmpty(dav1dPath);
         ArgumentNullException.ThrowIfNull(chapters);
@@ -49,7 +54,6 @@ public sealed class PlaythroughPlayer : IDisposable
         _dav1dPath = dav1dPath;
         _provider = chapterFileProvider;
         Chapters = Array.AsReadOnly(chapters.ToArray());
-        _files = new Task<string>?[Chapters.Count];
         _starts = new double[Chapters.Count];
         double origin = Chapters[0].Start ?? (Chapters.Count == 1 ? 0 : double.NaN);
         if (!double.IsFinite(origin))
@@ -64,6 +68,14 @@ public sealed class PlaythroughPlayer : IDisposable
         _worker = Task.Run(DecodeAsync);
     }
 
+    private static Func<int, CancellationToken, Task<(string Path, IDisposable? Lease)>> WrapProvider(
+        Func<int, CancellationToken, Task<string>> chapterFileProvider)
+    {
+        ArgumentNullException.ThrowIfNull(chapterFileProvider);
+        return async (index, token) =>
+            (await chapterFileProvider(index, token).WaitAsync(token).ConfigureAwait(false), null);
+    }
+
     public IReadOnlyList<NesCatalogChapter> Chapters { get; }
     public double Position { get { lock (_gate) return WebmTime.SecondsFromFrames(_position); } }
     public double? Duration { get { lock (_gate) return _duration; } }
@@ -71,7 +83,7 @@ public sealed class PlaythroughPlayer : IDisposable
     public bool IsPlaying { get { lock (_gate) return _playing; } }
     public bool IsEnded { get { lock (_gate) return _ended; } }
     public bool IsBuffering { get { lock (_gate) return IsBufferingLocked(); } }
-    public string? Error { get { lock (_gate) return _error; } }
+    public string? Error { get { lock (_gate) return ErrorMessage(_error); } }
 
     // Upload the planes before the next call that advances or clears the current frame.
     public PlaybackState State
@@ -79,12 +91,19 @@ public sealed class PlaythroughPlayer : IDisposable
         get
         {
             lock (_gate)
-                return new PlaybackState(GetCurrentFrameLocked(), _error, IsBufferingLocked(), _ended, _playing,
-                    _chapterIndex, WebmTime.SecondsFromFrames(_position), _duration);
+                return new PlaybackState(GetCurrentFrameLocked(), ErrorMessage(_error), IsBufferingLocked(), _ended, _playing,
+                    _chapterIndex, WebmTime.SecondsFromFrames(_position), _duration) { ErrorDetail = _error };
         }
     }
 
     public PlaythroughFrame? CurrentFrame { get { lock (_gate) return GetCurrentFrameLocked(); } }
+
+    private static string? ErrorMessage(Exception? error) => error switch
+    {
+        null => null,
+        HttpRequestException { StatusCode: null } or HttpIOException or OperationCanceledException => "Not available offline",
+        _ => "Chapter unavailable",
+    };
 
     private bool IsBufferingLocked() =>
         !_disposed && !_ended && _error is null && (_seeking || (_playing && _active?.Audio.Count is null or 0));
@@ -247,22 +266,27 @@ public sealed class PlaythroughPlayer : IDisposable
                 {
                     if (!work.IsCancellationRequested)
                     {
-                        _error = ex is HttpRequestException { StatusCode: null } or OperationCanceledException
-                            ? "Not available offline"
-                            : "Chapter unavailable";
+                        _error = ex;
                         _playing = _seeking = false;
                     }
                 }
             }
             finally
             {
+                BufferedChapter? closed = null;
                 lock (_gate)
                 {
+                    if (_opened is { } opened && (_disposed || !_hasRequest || opened.Index != ChapterAt(_target)))
+                    {
+                        closed = opened;
+                        _opened = null;
+                    }
                     _work = null;
                     work.Dispose();
                     if (_disposed || _hasRequest)
                         Wake();
                 }
+                closed?.Dispose();
             }
         }
     }
@@ -280,9 +304,9 @@ public sealed class PlaythroughPlayer : IDisposable
         int index = ChapterAt(target);
         if (_opened?.Index != index)
         {
-            var chapter = await OpenChapterAsync(index, RequestFile(index), token).ConfigureAwait(false);
             _opened?.Dispose();
-            _opened = chapter;
+            _opened = null;
+            _opened = await OpenChapterAsync(index, token).ConfigureAwait(false);
         }
 
         var current = _opened;
@@ -335,9 +359,10 @@ public sealed class PlaythroughPlayer : IDisposable
                 }
                 if (moved)
                 {
-                    current.Dispose();
+                    var previous = current;
                     _opened = current = next!;
                     next = null;
+                    previous.Dispose();
                     prefetch = Prefetch(current.Index, prefetchCancellation.Token);
                     continue;
                 }
@@ -389,22 +414,32 @@ public sealed class PlaythroughPlayer : IDisposable
             {
                 _active = _next = null;
                 DiscardFrames();
-                if (next is not null && (next.Index == _chapterIndex || _hasRequest && next.Index == ChapterAt(_target)))
+                if (next is not null && _hasRequest && next.Index == ChapterAt(_target))
                     (_opened, next) = (next, current);
             }
             next?.Dispose();
         }
     }
 
-    private async Task<BufferedChapter> OpenChapterAsync(int index, Task<string> file, CancellationToken token)
+    private async Task<BufferedChapter> OpenChapterAsync(int index, CancellationToken token)
     {
-        string path = await file.WaitAsync(token).ConfigureAwait(false);
-        var decoder = new WebmChapter(path, token);
+        var (path, lease) = await _provider(index, token).ConfigureAwait(false);
+        WebmChapter decoder;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            decoder = new WebmChapter(path, token);
+        }
+        catch
+        {
+            lease?.Dispose();
+            throw;
+        }
         if (index == _starts.Length - 1 && decoder.Duration is { } duration)
         {
             lock (_gate) _duration = _starts[index] + duration;
         }
-        return new BufferedChapter(index, WebmTime.FramesFromSeconds(_starts[index]), decoder);
+        return new BufferedChapter(index, WebmTime.FramesFromSeconds(_starts[index]), decoder, lease);
     }
 
     private Task<BufferedChapter>? Prefetch(int current, CancellationToken token)
@@ -412,11 +447,9 @@ public sealed class PlaythroughPlayer : IDisposable
         if (current + 1 == Chapters.Count)
             return null;
 
-        // Start the provider on the worker so it remains the only owner of the path cache.
-        var file = RequestFile(current + 1);
         var task = Task.Run(async () =>
         {
-            var chapter = await OpenChapterAsync(current + 1, file, token).ConfigureAwait(false);
+            var chapter = await OpenChapterAsync(current + 1, token).ConfigureAwait(false);
             try
             {
                 chapter.StartAt(0);
@@ -436,19 +469,6 @@ public sealed class PlaythroughPlayer : IDisposable
                     Wake();
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         return task;
-    }
-
-    private Task<string> RequestFile(int index)
-    {
-        if (_files[index] is { } existing && (!existing.IsCompleted || existing.IsCompletedSuccessfully))
-            return existing;
-
-        CancellationToken token = _lifetime.Token;
-        var path = Task.Run(() => _provider(index, token), token);
-        _files[index] = path;
-        _ = path.ContinueWith(completed => { _ = completed.Exception; }, CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-        return path;
     }
 
     private bool Feed(BufferedChapter chapter, CancellationToken token)
@@ -534,18 +554,13 @@ public sealed class PlaythroughPlayer : IDisposable
             _work?.Cancel();
             Wake();
         }
-        try { _lifetime.Cancel(); }
-        finally
-        {
-            _worker.GetAwaiter().GetResult();
-            _opened?.Dispose();
-            _dav1d?.Dispose();
-            _lifetime.Dispose();
-            _wake.Dispose();
-        }
+        _worker.GetAwaiter().GetResult();
+        _opened?.Dispose();
+        _dav1d?.Dispose();
+        _wake.Dispose();
     }
 
-    private sealed class BufferedChapter(int index, long start, WebmChapter decoder) : IDisposable
+    private sealed class BufferedChapter(int index, long start, WebmChapter decoder, IDisposable? lease) : IDisposable
     {
         internal int Index { get; } = index;
         internal long Start { get; } = start;
@@ -560,7 +575,11 @@ public sealed class PlaythroughPlayer : IDisposable
             AudioDone = VideoStarted = VideoDone = false;
         }
 
-        public void Dispose() => Decoder.Dispose();
+        public void Dispose()
+        {
+            try { Decoder.Dispose(); }
+            finally { lease?.Dispose(); }
+        }
     }
 
     private readonly record struct BufferedFrame(int Chapter, int Slot, Dav1dDecoder.Frame Frame);

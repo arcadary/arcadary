@@ -372,10 +372,15 @@ public sealed class NesCore : IDisposable
 
     public PlaythroughPlayer OpenPlaythrough(string dav1dPath, NesPlaythrough playthrough) =>
         new(dav1dPath, playthrough.Chapters.Select(chapter => new NesCatalogChapter(chapter.Start, chapter.Title, chapter.Url)).ToArray(),
-            async (index, token) => await GetMediaPathAsync(playthrough.Chapters[index].Url, token).ConfigureAwait(false)
-                ?? throw new IOException("No local copy of the chapter is available."));
+            async (index, token) =>
+            {
+                var media = await WithCatalogConsentAsync(
+                    (request, _) => _catalog.AcquireMediaAsync(playthrough.Chapters[index].Url, request), token).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Catalog access is disabled.");
+                return (media.Path, media);
+            });
 
-    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T?>> operation,
+    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken) where T : class
     {
         using var request = BeginCatalogOperation(cancellationToken, out var consent);
@@ -387,8 +392,12 @@ public sealed class NesCore : IDisposable
         {
             consent.ThrowIfCancellationRequested();
             var result = await operation(token, consent).ConfigureAwait(false);
-            consent.ThrowIfCancellationRequested();
-            token.ThrowIfCancellationRequested();
+            if (consent.IsCancellationRequested || token.IsCancellationRequested)
+            {
+                (result as IDisposable)?.Dispose();
+                consent.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
+            }
             return result;
         }
         catch (OperationCanceledException) when (consent.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

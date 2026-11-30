@@ -234,18 +234,98 @@ public sealed class NesCatalogTests : IDisposable
         Assert.Equal(0, transport.Requests);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScreenshotCacheHitsRefreshRecencyAcrossBothFolders(bool cachedOnly)
+    {
+        const string nextChapter = "https://media.arcadary.org/videos/opening/chapter-002.webm";
+        var transport = new CatalogTransport(_ => MediaResponse());
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data, transport, mediaCacheBytes: 6);
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        string chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        Assert.Equal(Path.Combine(_data, "media"), Path.GetDirectoryName(cover));
+        Assert.Equal(Path.Combine(_data, "videos"), Path.GetDirectoryName(chapter));
+        var older = DateTime.UnixEpoch.AddDays(1);
+        var newer = older.AddDays(1);
+        File.SetLastWriteTimeUtc(cover, older);
+        File.SetLastWriteTimeUtc(chapter, newer);
+        var hit = cachedOnly
+            ? catalog.GetCachedScreenshotPath(CoverUrl)
+            : await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        Assert.Equal(cover, hit);
+        Assert.True(File.GetLastWriteTimeUtc(cover) > newer);
+        Assert.Equal(2, transport.Requests);
+
+        string written = await catalog.GetMediaPathAsync(nextChapter, Cancellation);
+        Assert.True(File.Exists(written));
+        Assert.True(File.Exists(cover));
+        Assert.False(File.Exists(chapter));
+    }
+
+    [Fact]
+    public async Task ScreenshotDownloadEvictsAnOlderChapterAcrossBothFolders()
+    {
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 6);
+        string chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        File.SetLastWriteTimeUtc(chapter, DateTime.UnixEpoch.AddDays(1));
+        File.SetLastWriteTimeUtc(cover, DateTime.UnixEpoch.AddDays(2));
+
+        string written = await catalog.GetScreenshotPathAsync(CoverUrl + "?version=2", Cancellation);
+
+        Assert.True(File.Exists(written));
+        Assert.True(File.Exists(cover));
+        Assert.False(File.Exists(chapter));
+    }
+
+    [Fact]
+    public async Task KeepsTheNewDownloadEvenWhenItAloneExceedsTheCacheCap()
+    {
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 2);
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        Assert.Equal(3, new FileInfo(cover).Length);
+
+        string chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        Assert.Equal(3, new FileInfo(chapter).Length);
+        Assert.False(File.Exists(cover));
+    }
+
+    [Fact]
+    public async Task MediaRemainsProtectedUntilItsLastLeaseIsReleased()
+    {
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 3);
+        using var first = await catalog.AcquireMediaAsync(ChapterUrl, Cancellation);
+        using var second = await catalog.AcquireMediaAsync(ChapterUrl, Cancellation);
+        Assert.Equal(first.Path, second.Path);
+
+        first.Dispose();
+        first.Dispose();
+        await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        Assert.True(File.Exists(second.Path));
+
+        second.Dispose();
+        await catalog.GetScreenshotPathAsync(CoverUrl + "?version=2", Cancellation);
+        Assert.False(File.Exists(second.Path));
+    }
+
     [Fact]
     public async Task FailedMediaTransferLeavesNoPartialFileAndCanBeRetried()
     {
+        var failure = new IOException("Media transfer interrupted.");
         var transport = new CatalogTransport(request =>
         {
             Assert.Equal(CoverUrl, request.RequestUri!.AbsoluteUri);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new InterruptedMediaStream()) };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new InterruptedMediaStream(failure)) };
         });
         using (var core = new NesCore(_data, transport: transport))
         {
             await core.SetCatalogConsentAsync(true, Cancellation);
-            await Assert.ThrowsAsync<IOException>(() => core.GetMediaPathAsync(CoverUrl, Cancellation));
+            var error = await Assert.ThrowsAsync<HttpRequestException>(() => core.GetMediaPathAsync(CoverUrl, Cancellation));
+            Assert.Same(failure, error.InnerException);
             Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "cache", "media")));
         }
 
@@ -256,6 +336,70 @@ public sealed class NesCatalogTests : IDisposable
         }));
         var path = Assert.IsType<string>(await reopened.GetMediaPathAsync(CoverUrl, Cancellation));
         Assert.Equal(bytes, File.ReadAllBytes(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpenPlaythroughReportsConsentOffOrOfflineBeforeLoadingDav1d(bool consent)
+    {
+        var failure = new HttpRequestException("Offline");
+        var transport = new CatalogTransport(_ => throw failure);
+        using var core = new NesCore(_data, transport: transport);
+        await core.SetCatalogConsentAsync(consent, Cancellation);
+        using var player = core.OpenPlaythrough("unused", Playthrough());
+
+        var state = await StartAndWaitForError(player);
+        if (consent)
+        {
+            Assert.Equal("Not available offline", state.Error);
+            Assert.Same(failure, state.ErrorDetail);
+            Assert.Equal(1, transport.Requests);
+        }
+        else
+        {
+            Assert.Equal("Chapter unavailable", state.Error);
+            Assert.Equal("Catalog access is disabled.", Assert.IsType<InvalidOperationException>(state.ErrorDetail).Message);
+            Assert.Equal(0, transport.Requests);
+        }
+    }
+
+    [Fact]
+    public async Task OpenPlaythroughReportsInterruptedResponseReadsAsOffline()
+    {
+        var failure = new HttpIOException(HttpRequestError.ResponseEnded, "Media transfer interrupted.");
+        using var core = new NesCore(_data, transport: new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new InterruptedMediaStream(failure)),
+        }));
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        using var player = core.OpenPlaythrough("unused", Playthrough());
+
+        var state = await StartAndWaitForError(player);
+        Assert.Equal("Not available offline", state.Error);
+        Assert.Same(failure, Assert.IsType<HttpRequestException>(state.ErrorDetail).InnerException);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpenPlaythroughReportsLocalFileAndFormatFailuresAsChapterUnavailable(bool blockCacheDirectory)
+    {
+        using var core = new NesCore(_data, transport: new CatalogTransport(_ => MediaResponse()));
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        if (blockCacheDirectory)
+        {
+            string cache = Directory.CreateDirectory(Path.Combine(_data, "cache")).FullName;
+            File.WriteAllText(Path.Combine(cache, "videos"), "Blocks directory creation");
+        }
+        using var player = core.OpenPlaythrough("unused", Playthrough());
+
+        var state = await StartAndWaitForError(player);
+        Assert.Equal("Chapter unavailable", state.Error);
+        if (blockCacheDirectory)
+            Assert.IsAssignableFrom<IOException>(state.ErrorDetail);
+        else
+            Assert.IsType<InvalidDataException>(state.ErrorDetail);
     }
 
     [Fact]
@@ -352,10 +496,26 @@ public sealed class NesCatalogTests : IDisposable
 
     public void Dispose() => Directory.Delete(_data, recursive: true);
 
-    private sealed class InterruptedMediaStream() : MemoryStream([1, 2, 3])
+    private static HttpResponseMessage MediaResponse() =>
+        new(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
+
+    private static NesPlaythrough Playthrough() =>
+        NesPlaythrough.Select([new(null, "nes", null, null, 0, null, [new(0, "Opening", ChapterUrl)])], "nes")!;
+
+    private static async Task<PlaythroughPlayer.PlaybackState> StartAndWaitForError(PlaythroughPlayer player)
+    {
+        player.Play();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        while (player.Error is null)
+            await Task.Delay(2, timeout.Token);
+        return player.State;
+    }
+
+    private sealed class InterruptedMediaStream(IOException failure) : MemoryStream([1, 2, 3])
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            Position == 0 ? base.ReadAsync(buffer, cancellationToken) : throw new IOException("Media transfer interrupted.");
+            Position == 0 ? base.ReadAsync(buffer, cancellationToken) : throw failure;
     }
 
     private sealed class PacedMediaStream(byte[] bytes, TimeSpan interval) : MemoryStream(bytes)

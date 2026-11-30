@@ -65,7 +65,12 @@ cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
-cat "$root/docs/licenses/dav1d.txt" "$root/docs/licenses/Concentus.txt" > "$stage/output/THIRD_PARTY_NOTICES"
+{
+  printf '%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
+  cat "$root/docs/licenses/dav1d.txt"
+  printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
+  cat "$root/docs/licenses/Concentus.txt"
+} > "$stage/output/THIRD_PARTY_NOTICES"
 
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash

@@ -186,6 +186,70 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    public async Task EvictionSparesPlayingAndPrefetchedChaptersUntilSeekOrDispose()
+    {
+        const string media = "https://media.arcadary.org";
+        string firstUrl = media + "/chapter-001.webm";
+        string nextUrl = media + "/chapter-002.webm";
+        string coverUrl = media + "/cover.png";
+        var directory = Directory.CreateTempSubdirectory("arcadary-evicted-chapter-");
+        try
+        {
+            int firstRequests = 0;
+            using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), directory.FullName,
+                new MediaTransport(uri =>
+                {
+                    if (uri.AbsoluteUri == firstUrl)
+                    {
+                        Interlocked.Increment(ref firstRequests);
+                        return File.ReadAllBytes(Fixture(0));
+                    }
+                    return uri.AbsoluteUri == nextUrl ? File.ReadAllBytes(Fixture(1)) : [1];
+                }), mediaCacheBytes: 1);
+            using var player = new PlaythroughPlayer(Dav1dPath, Chapters, async (index, token) =>
+            {
+                var lease = await catalog.AcquireMediaAsync(index == 0 ? firstUrl : nextUrl, token);
+                return (lease.Path, lease);
+            });
+
+            player.Play();
+            await Ready(player);
+            await Until(() => player.Duration is not null);
+            string first = Assert.IsType<string>(await catalog.GetMediaPathAsync(firstUrl, Cancellation));
+            string next = Assert.IsType<string>(await catalog.GetMediaPathAsync(nextUrl, Cancellation));
+
+            await catalog.GetScreenshotPathAsync(coverUrl, Cancellation);
+            Assert.True(player.IsPlaying);
+            Assert.Equal(0, player.ChapterIndex);
+            Assert.True(File.Exists(first));
+            Assert.True(File.Exists(next));
+
+            player.SeekToChapter(1);
+            await Ready(player);
+            await catalog.GetScreenshotPathAsync(coverUrl + "?version=2", Cancellation);
+            Assert.False(File.Exists(first));
+            Assert.True(File.Exists(next));
+
+            player.SeekToChapter(0);
+            await Ready(player);
+            Assert.Equal(2, firstRequests);
+            await Until(() => File.Exists(next));
+
+            player.Dispose();
+            await catalog.GetScreenshotPathAsync(coverUrl + "?version=3", Cancellation);
+            Assert.False(File.Exists(first));
+            Assert.False(File.Exists(next));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private sealed class MediaTransport(Func<Uri, byte[]> bytes) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes(request.RequestUri!)) });
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
     public async Task PlayRetriesAPrefetchFailureFromTheCurrentPosition()
     {
         var prefetched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
