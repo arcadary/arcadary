@@ -12,6 +12,7 @@ public partial class LibraryScreen : Control
     private const int GridColumns = 6;
     private const int CardGap = 16;
     private const int GridCardWidth = 184;
+    private const string TileRankName = "AllTimeRank";
 
     private readonly Color _ink = new("#151515");
     private readonly Color _quiet = new("#626262");
@@ -49,6 +50,7 @@ public partial class LibraryScreen : Control
     private Label _catalogError = null!;
     private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
+    private Task? _tileRankRefresh;
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
 
@@ -168,6 +170,12 @@ public partial class LibraryScreen : Control
         {
             GetTree().Quit();
             return;
+        }
+
+        if (_tileRankRefresh is { IsCompleted: true })
+        {
+            _tileRankRefresh = null;
+            AddNewTileRanks();
         }
 
         if (_session is not { } session)
@@ -495,7 +503,9 @@ public partial class LibraryScreen : Control
         }
         if (wasUnavailable)
             ShowPlayError(null);
-        _ = _core.RefreshLibraryCatalogAsync(library);
+        var catalogRefresh = _core.RefreshLibraryCatalogAsync(library);
+        _tileRankRefresh = _core.CatalogConsent is true && library.Any(game => game.AllTimeRank is null)
+            ? catalogRefresh : null;
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
         _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  OPEN GAME";
@@ -542,6 +552,9 @@ public partial class LibraryScreen : Control
         tile.AccessibilityDescription = "Unverified";
         tile.ClipText = true;
         tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        if (game.AllTimeRank is { } rank)
+            AddTileRank(tile, rank.Rank);
+
         var fill = Surface(new Color("#dddddd"), 0);
         fill.ContentMarginLeft = 8;
         fill.ContentMarginRight = 8;
@@ -696,6 +709,38 @@ public partial class LibraryScreen : Control
         var previous = _libraryFocus is { } path ? _owned.GetNodeOrNull<Button>(path) : null;
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
         (previous ?? first).GrabFocus();
+    }
+
+    private void AddNewTileRanks()
+    {
+        IReadOnlyList<NesLibraryGame> library;
+        try { library = _core.ListGames(); }
+        catch (LibraryPathRedirectedException) { return; }
+
+        foreach (var game in library)
+        {
+            if (game.AllTimeRank is not { } rank)
+                continue;
+            string tilePath = $"Game_{game.FileSha1}";
+            AddTileRank(_games.GetNodeOrNull<Button>(tilePath), rank.Rank);
+            AddTileRank(_recent.GetNodeOrNull<Button>(tilePath), rank.Rank);
+        }
+    }
+
+    private static void AddTileRank(Button? tile, int rank)
+    {
+        if (tile is null || tile.HasNode(TileRankName))
+            return;
+        var style = new StyleBoxFlat { BgColor = new Color("#f2f2f2"), BorderColor = new Color("#565656") };
+        style.SetBorderWidthAll(1);
+        style.SetCornerRadiusAll(3);
+        var label = Text($"#{rank}", 11, new Color("#333333"), bold: true);
+        label.AccessibilityName = $"All-time rank {rank}";
+        var badge = Panel(label, style, 5, 0);
+        badge.Name = TileRankName;
+        badge.Position = new Vector2(7, 7);
+        badge.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+        tile.AddChild(badge);
     }
 
     private void ResetResults()
