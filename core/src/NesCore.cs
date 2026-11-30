@@ -18,7 +18,7 @@ public sealed class NesCore : IDisposable
     public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
     {
         _data = Path.GetFullPath(appDataDirectory);
-        _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), transport);
+        _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), Path.Combine(_data, "cache"), transport);
     }
 
     public static NesIdentity Identify(ReadOnlySpan<byte> image)
@@ -155,30 +155,49 @@ public sealed class NesCore : IDisposable
             await stopped.ConfigureAwait(false);
     }
 
-    /// <summary>Return the last game document retrieved during this session, if catalog access is enabled.</summary>
-    public NesCatalogGame? GetCachedGame(string fileSha1)
+    /// <summary>Return stored catalog details without contacting the service, if the player opted in.</summary>
+    public NesCatalogLookup? GetCachedGame(NesIdentity identity)
     {
         lock (_consentLock)
-            return CatalogConsent is true ? _catalog.GetCached(ValidateSha1(fileSha1)) : null;
+            return CatalogConsent is true ? _catalog.GetCached(identity) : null;
     }
 
-    /// <summary>Revalidate catalog details for an imported game. Call on each Game Info open.</summary>
-    public async Task<NesCatalogGame?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default)
+    public NesCatalogLookup? GetCachedGame(string fileSha1)
     {
-        using var request = BeginLookup(cancellationToken, out var consent);
+        lock (_consentLock)
+            return CatalogConsent is true ? _catalog.GetCached(ReadCartridge(GamePath(fileSha1), fileSha1).Identity) : null;
+    }
+
+    public Task<NesCatalogLookup?> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync(token => LookupCatalogAsync(identity, token), cancellationToken);
+
+    public Task<NesCatalogLookup?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync(token => LookupCatalogAsync(ReadCartridge(GamePath(fileSha1), fileSha1).Identity, token), cancellationToken);
+
+    private async Task<NesCatalogLookup?> LookupCatalogAsync(NesIdentity identity, CancellationToken token)
+    {
+        await _catalogGate.WaitAsync(token).ConfigureAwait(false);
+        try { return await _catalog.FindAsync(identity, token).ConfigureAwait(false); }
+        finally { _catalogGate.Release(); }
+    }
+
+    /// <summary>Get a local copy of immutable catalog media once the player has opted in.</summary>
+    public Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync(token => _catalog.GetMediaPathAsync(url, token), cancellationToken);
+
+    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, Task<T?>> operation,
+        CancellationToken cancellationToken) where T : class
+    {
+        using var request = BeginCatalogOperation(cancellationToken, out var consent);
         if (request is null)
             return null;
 
         var token = request.Token;
         try
         {
-            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
-            try
-            {
-                var (_, identity) = ReadCartridge(GamePath(fileSha1), fileSha1);
-                return await _catalog.FindAsync(identity, token).ConfigureAwait(false);
-            }
-            finally { _catalogGate.Release(); }
+            var result = await operation(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return result;
         }
         catch (OperationCanceledException) when (consent.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -186,7 +205,7 @@ public sealed class NesCore : IDisposable
         }
     }
 
-    private CancellationTokenSource? BeginLookup(CancellationToken cancellationToken, out CancellationToken consent)
+    private CancellationTokenSource? BeginCatalogOperation(CancellationToken cancellationToken, out CancellationToken consent)
     {
         lock (_consentLock)
         {

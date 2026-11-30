@@ -6,8 +6,7 @@ internal static class AtomicFile
     {
         if (!overwrite && File.Exists(path))
             return;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = TemporaryPath(path);
         try
         {
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -15,9 +14,36 @@ internal static class AtomicFile
                 file.Write(bytes);
                 file.Flush(flushToDisk: true);
             }
-            try { File.Move(temporary, path, overwrite); }
-            catch (IOException) when (!overwrite && File.Exists(path)) { }
+            Publish(temporary, path, overwrite);
         }
         finally { File.Delete(temporary); }
+    }
+
+    internal static async Task WriteNewAsync(string path, Func<Stream, Task> write, CancellationToken cancellationToken)
+    {
+        var temporary = TemporaryPath(path);
+        try
+        {
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true))
+            {
+                await write(file).ConfigureAwait(false);
+                file.Flush(flushToDisk: true);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            Publish(temporary, path, overwrite: false);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    private static string TemporaryPath(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+    }
+
+    private static void Publish(string temporary, string path, bool overwrite)
+    {
+        try { File.Move(temporary, path, overwrite); }
+        catch (IOException) when (!overwrite && File.Exists(path)) { }
     }
 }

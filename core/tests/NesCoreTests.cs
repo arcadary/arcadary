@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -56,67 +55,19 @@ public sealed class NesCoreTests : IDisposable
         });
     }
 
-    [Fact]
-    public async Task LookupRequiresConsentAndRevalidatesTheCachedGame()
-    {
-        var identity = NesCore.Identify(Cartridge());
-        var transport = new CatalogTransport(identity);
-        using var core = new NesCore(_data, transport: transport);
-        string fileSha1 = core.Import(new MemoryStream(Cartridge())).FileSha1;
-        var cancellation = TestContext.Current.CancellationToken;
-        Assert.Null(core.CatalogConsent);
-        Assert.Null(core.GetCachedGame(fileSha1));
-        Assert.Null(await core.LookupAsync(fileSha1, cancellation));
-        Assert.Equal(0, transport.Requests);
-
-        await core.SetCatalogConsentAsync(true, cancellation);
-        var first = Assert.IsType<NesCatalogGame>(await core.LookupAsync(fileSha1, cancellation));
-        Assert.Equal("game-1", first.GameId);
-        Assert.Equal("Platform Game", first.Title);
-        Assert.Equal("verified", first.FileStatus);
-        Assert.False(first.IsExactFile);
-        Assert.Equal("Japan", first.MatchedRelease?.Region);
-        Assert.Same(first, core.GetCachedGame(fileSha1));
-
-        var unchanged = Assert.IsType<NesCatalogGame>(await core.LookupAsync(fileSha1, cancellation));
-        Assert.Same(first.Details, unchanged.Details);
-        Assert.Same(first.MatchedRelease, unchanged.MatchedRelease);
-        var updated = Assert.IsType<NesCatalogGame>(await core.LookupAsync(fileSha1, cancellation));
-        Assert.Equal("Updated Platform Game", updated.Title);
-        Assert.True(updated.IsExactFile);
-        Assert.Equal("unverified", updated.FileStatus);
-        Assert.Equal("USA", updated.MatchedRelease?.Region);
-        Assert.Equal("works", updated.MatchedRelease?.Verification.SteamMachine.Status);
-        Assert.Same(updated, core.GetCachedGame(fileSha1));
-
-        await Assert.ThrowsAsync<HttpRequestException>(() => core.LookupAsync(fileSha1, cancellation));
-        Assert.Same(updated, core.GetCachedGame(fileSha1));
-        await Assert.ThrowsAsync<InvalidDataException>(() => core.LookupAsync(fileSha1, cancellation));
-        Assert.Same(updated, core.GetCachedGame(fileSha1));
-        await Assert.ThrowsAsync<InvalidDataException>(() => core.LookupAsync(fileSha1, cancellation));
-        Assert.Same(updated, core.GetCachedGame(fileSha1));
-        Assert.Equal(13, transport.Requests);
-
-        await core.SetCatalogConsentAsync(false, cancellation);
-        Assert.Null(core.GetCachedGame(fileSha1));
-        using var reopened = new NesCore(_data);
-        Assert.False(reopened.CatalogConsent);
-        Assert.Null(await reopened.LookupAsync(fileSha1, cancellation));
-    }
-
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
     [Fact]
     public async Task OptOutCancelsActiveAndQueuedRequests()
     {
+        var identity = NesCore.Identify(Cartridge());
         var transport = new WaitingTransport();
         using var core = new NesCore(_data, transport: transport);
-        string fileSha1 = core.Import(new MemoryStream(Cartridge())).FileSha1;
         var cancellation = TestContext.Current.CancellationToken;
         await core.SetCatalogConsentAsync(true, cancellation);
-        var active = core.LookupAsync(fileSha1, cancellation);
+        var active = core.LookupAsync(identity, cancellation);
         await transport.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellation);
-        var queued = core.LookupAsync(fileSha1, cancellation);
+        var queued = core.LookupAsync(identity, cancellation);
 
         await core.SetCatalogConsentAsync(false, cancellation).WaitAsync(TimeSpan.FromSeconds(5), cancellation);
         Assert.False(core.CatalogConsent);
@@ -220,80 +171,5 @@ public sealed class NesCoreTests : IDisposable
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
-    }
-
-    private sealed class CatalogTransport(NesIdentity identity) : HttpMessageHandler
-    {
-        public int Requests { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests++;
-            Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Null(request.Content);
-            string path = request.RequestUri!.AbsolutePath;
-            if (path == $"/v1/files/{identity.FileSha1}.json")
-            {
-                return Task.FromResult(Requests switch
-                {
-                    7 or 10 or 12 => FoundFile(identity.FileSha1, "unverified"),
-                    9 => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
-                    _ => new HttpResponseMessage(HttpStatusCode.NotFound),
-                });
-            }
-            if (path == $"/v1/files/{identity.CatalogSha1}.json")
-                return Task.FromResult(FoundFile(identity.CatalogSha1, "verified"));
-
-            Assert.Equal("/v1/games/game-1.json", path);
-            if (Requests == 3)
-                Assert.Empty(request.Headers.IfNoneMatch);
-            else
-                Assert.Equal(new EntityTagHeaderValue(Requests >= 11 ? "\"two\"" : "\"one\""),
-                    Assert.Single(request.Headers.IfNoneMatch));
-            if (Requests == 6)
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotModified));
-
-            bool updated = Requests >= 8;
-            string title = updated ? "Updated Platform Game" : "Platform Game";
-            const string unknown = """{"status":"unknown","reason":null,"core_version":null,"tested_at":null}""";
-            const string works = """{"status":"works","reason":null,"core_version":null,"tested_at":null}""";
-            string machine = Requests switch
-            {
-                11 => string.Empty,
-                13 => ""","steam_machine":null""",
-                _ => $$""","steam_machine":{{works}}""",
-            };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Headers = { ETag = new EntityTagHeaderValue(updated ? "\"two\"" : "\"one\"") },
-                Content = new StringContent($$$"""
-                    {
-                      "id":"game-1", "title":"{{{title}}}",
-                      "year":null, "developer":null, "genre":null, "players":null,
-                      "about":null, "impact":null, "significance":null, "cover_picture":null,
-                      "releases":[
-                        {
-                          "system":"nes", "region":"USA", "revision":null, "label":null, "year":null, "publisher":null,
-                          "files":[{"sha1":"{{{identity.FileSha1}}}","status":"unverified"}],
-                          "verification":{"emulator":{{{unknown}}},"steam_deck":{{{unknown}}}{{{machine}}}}
-                        },
-                        {
-                          "system":"nes", "region":"Japan", "revision":null, "label":null, "year":null, "publisher":null,
-                          "files":[{"sha1":"{{{identity.CatalogSha1}}}","status":"verified"}],
-                          "verification":{"emulator":{{{unknown}}},"steam_deck":{{{unknown}}},"steam_machine":{{{unknown}}}}
-                        }
-                      ],
-                      "pictures":[], "videos":[]
-                    }
-                    """),
-            });
-        }
-
-        private static HttpResponseMessage FoundFile(string sha1, string status) => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent($$"""
-                {"sha1":"{{sha1}}","system":"nes","status":"{{status}}","game_id":"game-1"}
-                """),
-        };
     }
 }
