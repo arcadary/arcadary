@@ -1,3 +1,20 @@
+# Shown when a shell with `mise activate` enters this folder.
+[hooks]
+enter = '''
+cat <<'MISE_COMMANDS'
+
+Arcadary launcher
+  mise run run                Start the launcher on isolated development data
+  mise run check              Check scripts and run the core tests
+  mise run test               Run the headless core tests
+  mise run test:playthrough   Run the Playthrough smoke test
+  mise run package            Build the Linux x86-64 NES preview
+  mise run deploy             Package and deploy to deck@steammachine
+  mise tasks                  List all tasks
+
+MISE_COMMANDS
+'''
+
 [tools]
 dotnet = "10.0.400"
 
