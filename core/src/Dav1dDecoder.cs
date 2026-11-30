@@ -14,9 +14,10 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
     private readonly delegate* unmanaged[Cdecl]<Picture*, void> _unrefPicture;
     private readonly delegate* unmanaged[Cdecl]<nint, void> _flush;
     private readonly delegate* unmanaged[Cdecl]<nint*, void> _close;
-    private byte[] _rgba = [];
+    private Data _pending;
 
-    internal readonly record struct Frame(long Timestamp, int Width, int Height, ReadOnlyMemory<byte> Rgba);
+    internal readonly record struct Frame(long Timestamp, int Width, int Height, bool Bt709, bool FullRange,
+        ReadOnlyMemory<byte> Y, ReadOnlyMemory<byte> U, ReadOnlyMemory<byte> V);
 
     internal Dav1dDecoder(string path)
     {
@@ -40,7 +41,7 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
             Settings settings = default;
             defaults(&settings);
             settings.Threads = Math.Min(4, Environment.ProcessorCount);
-            settings.MaxFrameDelay = 1;
+            settings.MaxFrameDelay = 2;
             settings.FrameSizeLimit = MaxPixels;
             nint context = 0;
             int result = open(&context, &settings);
@@ -56,30 +57,31 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
 
     private nint Export(string name) => NativeLibrary.GetExport(_library, name);
 
-    internal bool TrySend(ReadOnlySpan<byte> bytes, long timestamp)
+    internal bool HasPendingPacket => _pending.Bytes != 0;
+
+    internal Span<byte> CreatePacket(int length, long timestamp)
     {
-        Data data = default;
-        byte* buffer = _create(&data, (nuint)bytes.Length);
-        if (buffer is null)
-            throw new InvalidDataException("dav1d could not allocate an AV1 packet.");
-        try
+        fixed (Data* data = &_pending)
         {
-            bytes.CopyTo(new Span<byte>(buffer, bytes.Length));
-            data.Properties.Timestamp = timestamp;
-            int result = _send(_context, &data);
-            if (result == Again)
-                return false;
-            Check(result, "decode packet");
-            return true;
-        }
-        finally
-        {
-            _unrefData(&data);
+            byte* buffer = _create(data, (nuint)length);
+            if (buffer is null)
+                throw new InvalidDataException("dav1d could not allocate an AV1 packet.");
+            data->Properties.Timestamp = timestamp;
+            return new Span<byte>(buffer, length);
         }
     }
 
-    // The returned RGBA span is reused by the next successful receive.
-    internal bool TryReceive(long minimumTimestamp, out Frame frame)
+    internal void SendPacket()
+    {
+        fixed (Data* data = &_pending)
+        {
+            int result = _send(_context, data);
+            if (result != Again)
+                Check(result, "decode packet");
+        }
+    }
+
+    internal bool TryReceive(long minimumTimestamp, ref byte[]? buffer, out Frame frame)
     {
         frame = default;
         while (true)
@@ -93,8 +95,7 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
             {
                 if (picture.Properties.Timestamp < minimumTimestamp)
                     continue;
-                Convert(picture);
-                frame = new Frame(picture.Properties.Timestamp, picture.Width, picture.Height, _rgba);
+                frame = CopyPlanes(picture, ref buffer);
                 return true;
             }
             finally
@@ -104,46 +105,46 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
         }
     }
 
-    internal void Flush() => _flush(_context);
+    internal void Flush()
+    {
+        ReleasePacket();
+        _flush(_context);
+    }
 
-    private void Convert(in Picture picture)
+    private void ReleasePacket()
+    {
+        if (HasPendingPacket)
+            fixed (Data* data = &_pending)
+                _unrefData(data);
+    }
+
+    private static Frame CopyPlanes(in Picture picture, ref byte[]? buffer)
     {
         int width = picture.Width, height = picture.Height;
         if (picture.BitsPerComponent != 8 || picture.Layout != 1 || width <= 0 || height <= 0 ||
             (long)width * height > MaxPixels || picture.Sequence is null)
             throw new InvalidDataException("Expected an 8-bit AV1 I420 picture.");
 
-        int size = width * height * 4;
-        if (_rgba.Length != size)
-            _rgba = new byte[size];
+        int chromaWidth = (width + 1) / 2, chromaHeight = (height + 1) / 2;
+        int ySize = width * height, chromaSize = chromaWidth * chromaHeight;
+        int size = ySize + 2 * chromaSize;
+        if (buffer?.Length != size)
+            buffer = new byte[size];
 
-        bool bt709 = picture.Sequence->Matrix == 1;
-        bool full = picture.Sequence->ColorRange != 0;
-        int yScale = full ? 256 : 298;
-        int yBias = full ? 0 : 16;
-        var (rv, gu, gv, bu) = (bt709, full) switch
-        {
-            (true, true) => (403, 48, 120, 475),
-            (true, false) => (459, 55, 136, 541),
-            (false, true) => (359, 88, 183, 454),
-            _ => (409, 100, 208, 516),
-        };
-        int output = 0;
+        var y = buffer.AsMemory(0, ySize);
+        var u = buffer.AsMemory(ySize, chromaSize);
+        var v = buffer.AsMemory(ySize + chromaSize, chromaSize);
+        CopyPlane(picture.Y, picture.YStride, width, height, y.Span);
+        CopyPlane(picture.U, picture.UvStride, chromaWidth, chromaHeight, u.Span);
+        CopyPlane(picture.V, picture.UvStride, chromaWidth, chromaHeight, v.Span);
+        return new Frame(picture.Properties.Timestamp, width, height,
+            picture.Sequence->Matrix == 1, picture.Sequence->ColorRange != 0, y, u, v);
+    }
+
+    private static void CopyPlane(byte* source, nint stride, int width, int height, Span<byte> destination)
+    {
         for (int row = 0; row < height; row++)
-        {
-            byte* y = picture.Y + row * picture.YStride;
-            byte* u = picture.U + (row / 2) * picture.UvStride;
-            byte* v = picture.V + (row / 2) * picture.UvStride;
-            for (int x = 0; x < width; x++)
-            {
-                int luma = (y[x] - yBias) * yScale + 128;
-                int cb = u[x / 2] - 128, cr = v[x / 2] - 128;
-                _rgba[output++] = (byte)Math.Clamp((luma + rv * cr) >> 8, 0, 255);
-                _rgba[output++] = (byte)Math.Clamp((luma - gu * cb - gv * cr) >> 8, 0, 255);
-                _rgba[output++] = (byte)Math.Clamp((luma + bu * cb) >> 8, 0, 255);
-                _rgba[output++] = 255;
-            }
-        }
+            new ReadOnlySpan<byte>(source + row * stride, width).CopyTo(destination.Slice(row * width, width));
     }
 
     private static void Check(int result, string operation)
@@ -156,6 +157,7 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
     {
         if (_context != 0)
         {
+            ReleasePacket();
             nint context = _context;
             _close(&context);
             _context = 0;

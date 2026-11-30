@@ -9,37 +9,33 @@ internal sealed class WebmReader
         Cues = 0x1C53BB6B, Cluster = 0x1F43B675;
     private const int MaxPacketBytes = 16 * 1024 * 1024;
     private readonly Stream _stream;
-    private readonly CancellationToken _cancellation;
     private readonly long _segmentStart, _segmentEnd;
-    private readonly List<(ulong Time, ulong Position)> _cues = [];
+    private readonly List<Cue> _cues = [];
     private long _firstCluster = -1;
     private ulong _timestampScale = 1_000_000;
     private double? _duration;
 
-    internal readonly record struct VideoTrack(ulong Number, int Width, int Height, byte[] CodecPrivate);
-    internal readonly record struct AudioTrack(ulong Number, int Channels, double SamplingFrequency,
-        byte[] CodecPrivate, long CodecDelay, long SeekPreRoll);
-    internal readonly record struct Packet(ulong Track, long Timestamp, bool Keyframe, byte[] Data, long DiscardPadding);
-    internal readonly record struct PacketHeader(ulong Track, long Timestamp, bool Keyframe, long DiscardPadding, long Offset, int Length);
+    internal readonly record struct VideoTrack(ulong Number, byte[] CodecPrivate);
+    internal readonly record struct AudioTrack(ulong Number, int Channels, byte[] CodecPrivate, long SeekPreRoll);
+    internal readonly record struct Packet(ulong Track, long Timestamp, bool Keyframe, long DiscardPadding,
+        long Offset, int Length);
     internal readonly record struct Cue(long Timestamp, long ClusterOffset);
-    private readonly record struct Element(uint Id, long Start, long Data, long End, bool UnknownSize);
+    private readonly record struct Element(uint Id, long Data, long End);
     private readonly record struct Block(ulong Track, short Time, byte Flags, long Data, int Length);
 
     internal VideoTrack Video { get; private set; }
     internal AudioTrack Audio { get; private set; }
-    internal double? Duration => _duration * _timestampScale / 1_000_000_000;
-    internal long FirstCluster => _firstCluster;
+    internal double? Duration => _duration is { } duration ? WebmTime.SecondsFromNanoseconds(duration * _timestampScale) : null;
 
-    // The caller owns the stream. Packet enumerators can be interleaved on one thread.
+    // The caller owns the stream. A single demux pass produces packet locations for both tracks.
     internal WebmReader(Stream stream, CancellationToken cancellationToken = default)
     {
         if (!stream.CanRead || !stream.CanSeek)
             throw new ArgumentException("WebM requires a readable, seekable stream.", nameof(stream));
         _stream = stream;
-        _cancellation = cancellationToken;
         stream.Position = 0;
         var header = ReadElement(stream.Length);
-        if (header.Id != 0x1A45DFA3 || header.UnknownSize)
+        if (header.Id != 0x1A45DFA3)
             throw Invalid("Missing EBML header.");
         string? docType = null;
         foreach (var child in Children(header))
@@ -50,120 +46,72 @@ internal sealed class WebmReader
 
         stream.Position = header.End;
         var segment = ReadElement(stream.Length);
-        while (segment.Id == 0xEC)
-        {
-            Skip(segment);
-            segment = ReadElement(stream.Length);
-        }
         if (segment.Id != Segment)
             throw Invalid("Missing WebM segment.");
         _segmentStart = segment.Data;
         _segmentEnd = segment.End;
 
         Element? cueTable = null;
-        bool hasInfo = false, hasTracks = false;
         while (stream.Position < _segmentEnd)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             long start = stream.Position;
             var item = ReadElement(_segmentEnd);
             switch (item.Id)
             {
-                case Info when !hasInfo:
-                    ReadInfo(item);
-                    hasInfo = true;
-                    break;
-                case Tracks when !hasTracks:
-                    ReadTracks(item);
-                    hasTracks = true;
-                    break;
-                case Cues when cueTable is null:
-                    cueTable = item;
-                    break;
-                case Cluster:
-                    if (_firstCluster < 0)
-                        _firstCluster = start;
-                    if (item.UnknownSize)
-                    {
-                        SkipUnknownCluster(item);
-                        continue;
-                    }
-                    break;
-                case Info or Tracks or Cues:
-                    throw Invalid("Duplicate WebM segment metadata.");
+                case Info: ReadInfo(item); break;
+                case Tracks: ReadTracks(item); break;
+                case Cues: cueTable = item; break;
+                case Cluster when _firstCluster < 0: _firstCluster = start; break;
             }
-            Skip(item);
+            stream.Position = item.End;
         }
 
         if (Video.Number == 0 || Audio.Number == 0 || Video.Number == Audio.Number || _firstCluster < 0)
             throw Invalid("Expected AV1 video, Opus audio and a WebM cluster.");
         if (cueTable is { } cues)
-        {
-            ReadCues(cues);
-            _cues.Sort(static (a, b) => a.Time.CompareTo(b.Time));
-        }
+            ReadCues(cues, cancellationToken);
     }
 
     internal Cue Seek(long timestamp)
     {
-        int low = 0, high = _cues.Count;
-        while (low < high)
-        {
-            int mid = low + (high - low) / 2;
-            if (ToTimestamp(_cues[mid].Time) <= timestamp)
-                low = mid + 1;
-            else
-                high = mid;
-        }
-
-        if (low == 0)
-            return new Cue(0, _firstCluster);
-
-        var cue = _cues[low - 1];
-        return new Cue(ToTimestamp(cue.Time), _segmentStart + (long)cue.Position);
+        for (int i = _cues.Count - 1; i >= 0; i--)
+            if (_cues[i].Timestamp <= timestamp)
+                return _cues[i];
+        return new Cue(0, _firstCluster);
     }
 
-    internal IEnumerable<Packet> ReadPackets(ulong? track = null, long? fromCluster = null, int payloadLimit = MaxPacketBytes)
+    internal bool StartsChapter(Cue cue) => cue.ClusterOffset == _firstCluster;
+
+    internal void ReadPayload(Packet packet, Span<byte> destination)
     {
-        foreach (var header in ReadPacketHeaders(track, fromCluster))
-            yield return ReadPacket(header, payloadLimit);
+        _stream.Position = packet.Offset;
+        ReadExactly(destination[..packet.Length]);
     }
 
-    internal Packet ReadPacket(PacketHeader header, int payloadLimit = MaxPacketBytes)
-    {
-        _stream.Position = header.Offset;
-        byte[] bytes = new byte[Math.Min(header.Length, payloadLimit)];
-        ReadExactly(bytes);
-        return new Packet(header.Track, header.Timestamp, header.Keyframe, bytes, header.DiscardPadding);
-    }
-
-    internal IEnumerable<PacketHeader> ReadPacketHeaders(ulong? track = null, long? fromCluster = null)
+    internal IEnumerable<Packet> ReadPackets(long? fromCluster = null)
     {
         long position = fromCluster ?? _firstCluster;
-        long end = _segmentEnd;
-        while (position < end)
+        while (position < _segmentEnd)
         {
             _stream.Position = position;
-            var cluster = ReadElement(end);
+            var cluster = ReadElement(_segmentEnd);
+            position = cluster.End;
             if (cluster.Id != Cluster)
-            {
-                Skip(cluster);
-                position = cluster.End;
                 continue;
-            }
 
-            long clusterTime = ReadClusterTimestamp(cluster);
-            position = cluster.Data;
-            while (position < cluster.End)
+            long clusterTime = -1;
+            foreach (var child in Children(cluster))
             {
-                _stream.Position = position;
-                var child = ReadElement(cluster.End);
-                if (cluster.UnknownSize && IsSegmentElement(child.Id))
-                    break;
-                if (child.UnknownSize)
-                    throw Invalid("Unexpected unknown size inside a WebM cluster.");
-                position = child.End;
+                if (child.Id == 0xE7)
+                {
+                    clusterTime = ToTimestamp(ReadUnsigned(child));
+                    continue;
+                }
                 if (child.Id is not (0xA3 or 0xA0))
                     continue;
+                if (clusterTime < 0)
+                    throw Invalid("WebM block precedes its cluster timestamp.");
 
                 long padding = 0;
                 bool keyframe;
@@ -181,9 +129,7 @@ internal sealed class WebmReader
                 long relative = block.Time * (long)_timestampScale;
                 if (relative > long.MaxValue - clusterTime)
                     throw Invalid("WebM block timestamp is out of range.");
-                if (track is not null && track != block.Track)
-                    continue;
-                yield return new PacketHeader(block.Track, clusterTime + relative, keyframe, padding, block.Data, block.Length);
+                yield return new Packet(block.Track, clusterTime + relative, keyframe, padding, block.Data, block.Length);
             }
         }
     }
@@ -212,8 +158,7 @@ internal sealed class WebmReader
             ulong number = 0, type = 0;
             string? codec = null;
             byte[]? codecPrivate = null;
-            long delay = 0, preRoll = 80_000_000;
-            int width = 0, height = 0, channels = 1;
+            ulong preRoll = 80_000_000, channels = 1;
             double frequency = 8000;
             foreach (var child in Children(entry))
             {
@@ -223,19 +168,11 @@ internal sealed class WebmReader
                     case 0x83: type = ReadUnsigned(child); break;
                     case 0x86: codec = ReadText(child); break;
                     case 0x63A2: codecPrivate = ReadBytes(child, 64 * 1024); break;
-                    case 0x56AA: delay = ReadNonnegative(child); break;
-                    case 0x56BB: preRoll = ReadNonnegative(child); break;
-                    case 0xE0:
-                        foreach (var video in Children(child))
-                        {
-                            if (video.Id == 0xB0) width = ReadInt(video);
-                            if (video.Id == 0xBA) height = ReadInt(video);
-                        }
-                        break;
+                    case 0x56BB: preRoll = ReadUnsigned(child); break;
                     case 0xE1:
                         foreach (var audio in Children(child))
                         {
-                            if (audio.Id == 0x9F) channels = ReadInt(audio);
+                            if (audio.Id == 0x9F) channels = ReadUnsigned(audio);
                             if (audio.Id == 0xB5) frequency = ReadFloat(audio);
                         }
                         break;
@@ -246,25 +183,26 @@ internal sealed class WebmReader
                 throw Invalid("Missing WebM track number.");
             if (type == 1)
             {
-                if (Video.Number != 0 || codec != "V_AV1" || width <= 0 || height <= 0 ||
+                if (Video.Number != 0 || codec != "V_AV1" ||
                     codecPrivate is not { Length: >= 4 } || codecPrivate[0] != 0x81)
                     throw Invalid("Invalid WebM AV1 track.");
-                Video = new VideoTrack(number, width, height, codecPrivate);
+                Video = new VideoTrack(number, codecPrivate);
             }
             else if (type == 2)
             {
-                if (Audio.Number != 0 || codec != "A_OPUS" || channels is not (1 or 2) || frequency != 48000 ||
+                if (Audio.Number != 0 || codec != "A_OPUS" || channels is not (1 or 2) || frequency != WebmTime.SampleRate || preRoll > long.MaxValue ||
                     codecPrivate is not { Length: >= 19 } || !codecPrivate.AsSpan(0, 8).SequenceEqual("OpusHead"u8))
                     throw Invalid("Invalid WebM Opus track.");
-                Audio = new AudioTrack(number, channels, frequency, codecPrivate, delay, preRoll);
+                Audio = new AudioTrack(number, (int)channels, codecPrivate, (long)preRoll);
             }
         }
     }
 
-    private void ReadCues(Element cues)
+    private void ReadCues(Element cues, CancellationToken cancellationToken)
     {
         foreach (var point in Children(cues))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (point.Id != 0xBB)
                 continue;
             ulong? time = null, videoPosition = null;
@@ -288,29 +226,10 @@ internal sealed class WebmReader
                 throw Invalid("Missing WebM cue time.");
             if (videoPosition is not { } offset)
                 continue;
-            if (offset >= (ulong)(_segmentEnd - _segmentStart) || _cues.Count >= 100_000)
-                throw Invalid("Invalid WebM cue table.");
-            _stream.Position = _segmentStart + (long)offset;
-            if (ReadElement(_segmentEnd).Id != Cluster)
-                throw Invalid("WebM cue does not point to a cluster.");
-            ToTimestamp(time.Value);
-            _cues.Add((time.Value, offset));
+            if (offset >= (ulong)(_segmentEnd - _segmentStart))
+                throw Invalid("Invalid WebM cue cluster position.");
+            _cues.Add(new Cue(ToTimestamp(time.Value), _segmentStart + (long)offset));
         }
-    }
-
-    private long ReadClusterTimestamp(Element cluster)
-    {
-        _stream.Position = cluster.Data;
-        while (_stream.Position < cluster.End)
-        {
-            var child = ReadElement(cluster.End);
-            if (cluster.UnknownSize && IsSegmentElement(child.Id))
-                break;
-            if (child.Id == 0xE7)
-                return ToTimestamp(ReadUnsigned(child));
-            Skip(child);
-        }
-        throw Invalid("Missing WebM cluster timestamp.");
     }
 
     private Block ReadBlock(Element element)
@@ -354,57 +273,28 @@ internal sealed class WebmReader
         return (long)(value * _timestampScale);
     }
 
-    private static bool IsSegmentElement(uint id) => id is Segment or Info or Tracks or Cues or Cluster
-        or 0x114D9B74 or 0x1941A469 or 0x1043A770 or 0x1254C367;
-
-    private void SkipUnknownCluster(Element cluster)
-    {
-        while (_stream.Position < cluster.End)
-        {
-            var child = ReadElement(cluster.End);
-            if (IsSegmentElement(child.Id))
-            {
-                _stream.Position = child.Start;
-                return;
-            }
-            Skip(child);
-        }
-    }
-
     private IEnumerable<Element> Children(Element parent)
     {
-        if (parent.UnknownSize)
-            throw Invalid("Unexpected unknown WebM element size.");
         long position = parent.Data;
         while (position < parent.End)
         {
             _stream.Position = position;
             var child = ReadElement(parent.End);
-            if (child.UnknownSize)
-                throw Invalid("Unexpected unknown WebM element size.");
             position = child.End;
             yield return child;
         }
     }
 
-    private void Skip(Element item)
-    {
-        if (item.UnknownSize)
-            throw Invalid("Unexpected unknown WebM element size.");
-        _stream.Position = item.End;
-    }
-
     private Element ReadElement(long parentEnd)
     {
-        _cancellation.ThrowIfCancellationRequested();
-        long start = _stream.Position;
         ulong id = ReadVint(parentEnd, out _, maxLength: 4, isId: true);
         ulong size = ReadVint(parentEnd, out int sizeLength, maxLength: 8);
         long data = _stream.Position;
-        bool unknown = size == (1UL << (7 * sizeLength)) - 1;
-        if (!unknown && size > (ulong)(parentEnd - data))
+        if (size == (1UL << (7 * sizeLength)) - 1)
+            throw Invalid("Unexpected unknown WebM element size.");
+        if (size > (ulong)(parentEnd - data))
             throw Invalid("WebM element extends beyond its parent.");
-        return new Element((uint)id, start, data, unknown ? parentEnd : data + (long)size, unknown);
+        return new Element((uint)id, data, data + (long)size);
     }
 
     private ulong ReadVint(long end, out int length, int maxLength, bool isId = false)
@@ -423,8 +313,6 @@ internal sealed class WebmReader
         ulong value = (uint)(isId ? first : first & (marker - 1));
         for (int i = 1; i < length; i++)
             value = (value << 8) | (uint)ReadByte(end);
-        if (isId && value == (1UL << (7 * length + 1)) - 1)
-            throw Invalid("Reserved EBML element ID.");
         return value;
     }
 
@@ -449,12 +337,6 @@ internal sealed class WebmReader
         int shift = (8 - IntegerLength(item)) * 8;
         return (long)(ReadUnsigned(item) << shift) >> shift;
     }
-
-    private int ReadInt(Element item) => ReadUnsigned(item) is var value && value <= int.MaxValue
-        ? (int)value : throw Invalid("WebM integer is out of range.");
-
-    private long ReadNonnegative(Element item) => ReadUnsigned(item) is var value && value <= long.MaxValue
-        ? (long)value : throw Invalid("WebM integer is out of range.");
 
     private static int IntegerLength(Element item) => item.End - item.Data is >= 0 and <= 8
         ? (int)(item.End - item.Data) : throw Invalid("Invalid WebM integer length.");

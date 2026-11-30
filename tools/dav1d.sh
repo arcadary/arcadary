@@ -54,9 +54,7 @@ build() {
     {
         echo "target $target"
         echo "options ${options[*]}"
-        "$CC" --version
-        echo "ninja $(ninja --version): $(hash_of "$(command -v ninja)")"
-        echo "python $(python3 --version): $(hash_of "$(command -v python3)")"
+        echo "compiler $("$CC" --version | sed -n '1p')"
         echo "$source_archive $(hash_of "$inputs/$source_archive")"
         echo "$meson_archive $(hash_of "$inputs/$meson_archive")"
         if [ "$target" = linux-x64 ]; then
@@ -75,11 +73,7 @@ fi
 target="${1:-}"
 case "$target" in
     macos-arm64) [ "$(uname -sm)" = "Darwin arm64" ] || die "macos-arm64 needs an Apple Silicon Mac" ;;
-    linux-x64)
-        command -v docker >/dev/null || die "Docker is required"
-        docker info --format '{{.ServerVersion}}' >/dev/null || die "Docker daemon is unavailable"
-        docker image inspect "$image" >/dev/null 2>&1 || die "pinned Steam Runtime SDK image is missing locally"
-        ;;
+    linux-x64) ;;
     *) die "usage: $0 macos-arm64|linux-x64" ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"

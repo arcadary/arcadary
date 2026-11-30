@@ -11,34 +11,44 @@ public sealed class PlaythroughPlayerTests
 {
     public static bool HasDav1d => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_DAV1D"));
     private static string Dav1dPath => Environment.GetEnvironmentVariable("ARCADARY_TEST_DAV1D")!;
-    private static readonly NesCatalogChapter[] Chapters = [new(0, "Opening", null), new(17, "Next", null)];
+    private static readonly NesCatalogChapter[] Chapters = [new(0, "Opening", null), new(1, "Next", null)];
     private static string Fixture(int index) => WebmReaderTests.Fixture($"chapter-{index + 1:000}");
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
-    [Theory(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
-    [InlineData(0, 250, 2, 0)]
-    [InlineData(1, 254, 0, 0)]
-    public void DecodesI420FramesAndUsesTheSequenceMatrix(int index, int red, int green, int blue)
+    [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    public void DecodesPackedI420PlanesAndDrainsTheFinalFrame()
     {
-        using var chapter = new WebmChapter(Fixture(index), Cancellation);
-        chapter.Start(Dav1dPath, 0);
-        long last = -1;
-        int frames = 0;
-        while (chapter.TryReadFrame(Cancellation, out var frame))
+        using var chapter = new WebmChapter(Fixture(0), Cancellation);
+        using var decoder = new Dav1dDecoder(Dav1dPath);
+        chapter.Start(0);
+        chapter.StartVideo(decoder);
+        var buffer = Array.Empty<byte>();
+        Assert.True(chapter.TryReadFrame(decoder, Cancellation, ref buffer, out var frame));
+        Assert.Equal((64, 48), (frame.Width, frame.Height));
+        Assert.Equal((3072, 768, 768), (frame.Y.Length, frame.U.Length, frame.V.Length));
+        Assert.False(frame.Bt709);
+        Assert.False(frame.FullRange);
+        AssertBar(frame, 4, 40, 81, 90, 240);   // Red.
+        AssertBar(frame, 20, 40, 145, 54, 34); // Green.
+        AssertBar(frame, 36, 40, 41, 240, 110); // Blue.
+
+        long last = frame.Timestamp;
+        int frames = 1;
+        while (chapter.TryReadFrame(decoder, Cancellation, ref buffer, out frame))
         {
-            Assert.Equal((64, 48), (frame.Width, frame.Height));
             Assert.True(frame.Timestamp > last);
             last = frame.Timestamp;
-            if (frames++ != 0)
-                continue;
-            // Lower red bar of testsrc2, away from a chroma edge.
-            var pixel = frame.Rgba.Span.Slice((40 * 64 + 4) * 4, 4);
-            Assert.InRange((int)pixel[0], red - 8, red + 8);
-            Assert.InRange((int)pixel[1], green - 8, green + 8);
-            Assert.InRange((int)pixel[2], blue - 8, blue + 8);
-            Assert.Equal(255, pixel[3]);
+            frames++;
         }
         Assert.Equal(12, frames);
+    }
+
+    private static void AssertBar(Dav1dDecoder.Frame frame, int x, int y, int luma, int u, int v)
+    {
+        int chroma = (y / 2) * 32 + x / 2;
+        Assert.InRange((int)frame.Y.Span[y * 64 + x], luma - 8, luma + 8);
+        Assert.InRange((int)frame.U.Span[chroma], u - 8, u + 8);
+        Assert.InRange((int)frame.V.Span[chroma], v - 8, v + 8);
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
@@ -53,6 +63,7 @@ public sealed class PlaythroughPlayerTests
                 prefetched.SetResult();
             return Task.FromResult(Fixture(index));
         });
+        Assert.Null(player.Duration);
         player.Play();
         await prefetched.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
         await Ready(player);
@@ -82,6 +93,7 @@ public sealed class PlaythroughPlayerTests
             var frame = Assert.IsType<PlaythroughFrame>(player.CurrentFrame);
             Assert.InRange(frame.Timestamp, frameTime, player.Position);
             Assert.True(frame.Sequence >= sequence);
+            Assert.Equal(frame.Timestamp >= 1, frame.Bt709);
             sequence = frame.Sequence;
             frameTime = frame.Timestamp;
             await Task.Delay(2, Cancellation);
@@ -89,7 +101,7 @@ public sealed class PlaythroughPlayerTests
         Assert.True(crossedInOneRead);
         Assert.Equal(1, player.ChapterIndex);
         Assert.InRange(frameTime, 1.5, 2);
-        Assert.Equal(2, player.Duration);
+        Assert.Equal(2.008, player.Duration);
         await Until(() =>
         {
             player.ReadAudio(samples);
@@ -100,29 +112,41 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
-    public async Task SeekUsesDecodedLengthsAndPauseStopsTheClock()
+    public async Task SeekUsesTheCatalogAndLaterCueAndPauseStopsTheClock()
     {
-        using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) => Task.FromResult(Fixture(index)));
-        player.Seek(1.25);
+        int openingRequests = 0;
+        using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) =>
+        {
+            if (index == 0)
+                Interlocked.Increment(ref openingRequests);
+            return Task.FromResult(Fixture(index));
+        });
+        player.SeekBy(1.75);
         await Ready(player);
         Assert.Equal(1, player.ChapterIndex);
-        Assert.Equal(1.25, player.Position);
+        Assert.Equal(1.75, player.Position);
+        Assert.Equal(0, openingRequests);
+        Assert.Equal(1.75, Assert.IsType<PlaythroughFrame>(player.CurrentFrame).Timestamp);
 
         var samples = new short[960];
         Assert.Equal(0, player.ReadAudio(samples));
-        Assert.All(samples, sample => Assert.Equal(0, sample));
-        Assert.Equal(1.25, player.Position);
         player.Play();
         Assert.Equal(480, player.ReadAudio(samples));
         var second = OpusChapterDecoderTests.Decode("chapter-002");
-        double meanError = samples.Select((sample, i) => Math.Abs(sample - second[2 * 12_000 + i])).Average();
+        double meanError = samples.Select((sample, i) => Math.Abs(sample - second[2 * 36_000 + i])).Average();
         Assert.InRange(meanError, 0, 200);
-        Assert.True(player.Position > 1.25);
+        Assert.True(player.Position > 1.75);
         player.Pause();
         double paused = player.Position;
         Assert.Equal(0, player.ReadAudio(samples));
         Assert.All(samples, sample => Assert.Equal(0, sample));
         Assert.Equal(paused, player.Position);
+
+        player.SeekBy(1.25 - paused);
+        await Ready(player);
+        Assert.Equal(1, player.ChapterIndex);
+        Assert.Equal(1.25, player.Position);
+        Assert.Equal(1.25, Assert.IsType<PlaythroughFrame>(player.CurrentFrame).Timestamp);
 
         player.SeekBy(-10);
         await Ready(player);
@@ -130,9 +154,33 @@ public sealed class PlaythroughPlayerTests
         Assert.Equal(0, player.ChapterIndex);
         player.SeekBy(10);
         await Ready(player);
-        Assert.Equal(2, player.Position);
+        Assert.Equal(2.008, player.Position);
         Assert.Equal(1, player.ChapterIndex);
         Assert.True(player.IsEnded);
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    public async Task ReportsPrefetchFailureAfterTheCurrentAudioPlays()
+    {
+        var prefetched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var player = new PlaythroughPlayer(Dav1dPath, Chapters,
+            (index, _) => index == 0 ? Task.FromResult(Fixture(0)) : prefetched.Task);
+        player.Play();
+        await Ready(player);
+        Assert.Null(player.Duration);
+        var output = new short[1920];
+        int played = player.ReadAudio(output);
+        Assert.Equal(960, played);
+        prefetched.SetException(new IOException("next chapter unavailable"));
+
+        while (played < 48_000)
+        {
+            await Ready(player);
+            played += player.ReadAudio(output);
+        }
+        await Until(() => player.Error is not null);
+        Assert.Equal("next chapter unavailable", player.Error);
+        Assert.Equal(1, player.Position);
     }
 
     [Fact]

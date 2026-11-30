@@ -16,7 +16,7 @@ encode() {
 
 # Consecutive seconds from one periodic tone test sample counts and the audio join.
 encode chapter-001.webm 2 0
-# Use a BT.709 sequence header to exercise the second colour conversion matrix.
-encode chapter-002.webm 2 1 -colorspace bt709
+# Tag BT.709 and add a later cue for the seek test.
+encode chapter-002.webm 2 1 -colorspace bt709 -force_key_frames 0.5
 # Exercise mono-to-stereo output with a single channel in OpusHead.
 encode mono.webm 1 0

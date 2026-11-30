@@ -6,56 +6,43 @@ namespace Arcadary.Core;
 
 internal sealed class OpusChapterDecoder
 {
-    internal const int SampleRate = 48000;
-    internal const int MaxPacketFrames = SampleRate * 120 / 1000;
+    internal const int MaxPacketFrames = WebmTime.SampleRate * 120 / 1000;
     private readonly OpusDecoder _decoder;
     private readonly short[] _pcm = new short[MaxPacketFrames * 2];
     private int _skip;
 
-    internal OpusChapterDecoder(WebmReader.AudioTrack track, int? remainingPreSkip = null)
-    {
-        _skip = remainingPreSkip ?? PreSkip(track);
-        // The factory can load native Opus. Construct the managed decoder directly.
-#pragma warning disable CS0618
-        _decoder = new OpusDecoder(SampleRate, track.Channels)
-        {
-            Gain = BinaryPrimitives.ReadInt16LittleEndian(track.CodecPrivate.AsSpan(16)),
-        };
-#pragma warning restore CS0618
-    }
-
-    internal static int PreSkip(WebmReader.AudioTrack track)
+    internal OpusChapterDecoder(WebmReader.AudioTrack track, bool startsChapter)
     {
         var header = track.CodecPrivate.AsSpan();
         if (header.Length != 19 || header[8] is 0 or > 15 || header[9] != track.Channels || header[18] != 0)
             throw new InvalidDataException("Unsupported OpusHead for mono or stereo.");
-        int headerSkip = BinaryPrimitives.ReadUInt16LittleEndian(header[10..]);
-        long delay = ToFrames(track.CodecDelay);
-        if (delay > ushort.MaxValue || headerSkip != 0 && delay != 0 && headerSkip != delay)
-            throw new InvalidDataException("Opus pre-skip and WebM codec delay disagree.");
-        return headerSkip != 0 ? headerSkip : (int)delay;
+        PreSkip = BinaryPrimitives.ReadUInt16LittleEndian(header[10..]);
+        _skip = startsChapter ? PreSkip : 0;
+        // The factory can load native Opus. Construct the managed decoder directly.
+#pragma warning disable CS0618
+        _decoder = new OpusDecoder(WebmTime.SampleRate, track.Channels);
+#pragma warning restore CS0618
     }
 
-    internal static long ToFrames(long nanoseconds) =>
-        (long)Math.Round(nanoseconds * (SampleRate / 1_000_000_000.0));
+    private int PreSkip { get; }
 
-    internal static int CountFrames(WebmReader.Packet packet, ref int skip)
+    internal long PacketPosition(long timestamp)
     {
-        int frames = OpusPacketInfo.GetNumSamples(packet.Data, SampleRate);
-        if (frames is <= 0 or > MaxPacketFrames)
-            throw new InvalidDataException("Invalid Opus packet duration.");
-        return Trim(frames, packet.DiscardPadding, ref skip).Count;
+        // ffmpeg's WebM timestamps round to milliseconds. Opus packet starts are on a 2.5 ms grid.
+        const int quantum = WebmTime.SampleRate / 400;
+        long frames = WebmTime.FramesFromNanoseconds(timestamp);
+        return (long)Math.Round(frames / (double)quantum) * quantum - PreSkip;
     }
 
-    internal ReadOnlySpan<short> Decode(WebmReader.Packet packet)
+    internal ReadOnlySpan<short> Decode(ReadOnlySpan<byte> packet, long discardPadding)
     {
         int frames;
-        try { frames = _decoder.Decode(packet.Data, _pcm, MaxPacketFrames, false); }
+        try { frames = _decoder.Decode(packet, _pcm, MaxPacketFrames, false); }
         catch (OpusException ex) { throw new InvalidDataException("Invalid Opus packet.", ex); }
         if (frames is <= 0 or > MaxPacketFrames)
             throw new InvalidDataException("Invalid decoded Opus duration.");
 
-        var (start, count) = Trim(frames, packet.DiscardPadding, ref _skip);
+        var (start, count) = Trim(frames, discardPadding);
         if (_decoder.NumChannels == 1)
         {
             for (int i = start + count - 1; i >= start; i--)
@@ -64,15 +51,15 @@ internal sealed class OpusChapterDecoder
         return _pcm.AsSpan(2 * start, 2 * count);
     }
 
-    private static (int Start, int Count) Trim(int frames, long padding, ref int skip)
+    private (int Start, int Count) Trim(int frames, long padding)
     {
-        long paddingFrames = ToFrames(padding);
+        long paddingFrames = WebmTime.FramesFromNanoseconds(padding);
         if (paddingFrames < -frames || paddingFrames > frames)
             throw new InvalidDataException("WebM discard padding exceeds the Opus packet.");
         int start = (int)Math.Max(0, -paddingFrames);
         int end = frames - (int)Math.Max(0, paddingFrames);
-        int skipNow = Math.Min(skip, frames);
-        skip -= skipNow;
+        int skipNow = Math.Min(_skip, frames);
+        _skip -= skipNow;
         start = Math.Min(end, Math.Max(start, skipNow));
         return (start, end - start);
     }
