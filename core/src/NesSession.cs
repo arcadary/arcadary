@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
@@ -20,11 +21,15 @@ public enum NesButtons : ushort
 /// <summary>Video and audio buffers are valid until the next session call.</summary>
 public readonly record struct NesFrame(ReadOnlyMemory<byte> Rgba, int Width, int Height, ReadOnlyMemory<short> StereoPcm);
 
+public readonly record struct NesResumePicture(ReadOnlyMemory<byte> Rgba, int Width, int Height);
+
 /// <summary>A single game running in-process. Use and dispose on the thread that starts it.</summary>
 public sealed unsafe class NesSession : IDisposable
 {
     private const int MaxSaveBytes = 16 * 1024 * 1024;
     private const int StateHeaderBytes = 4 + 32 + 32 + 32;
+    private const int PictureHeaderBytes = 32 + 4 + 4;
+    private const int MaxFrameDimension = 1024;
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
     private readonly string _batteryPath, _resumePath;
@@ -92,6 +97,7 @@ public sealed unsafe class NesSession : IDisposable
     public void Reset()
     {
         EnsureUsable();
+        FlushBattery();
         _core.Reset();
     }
 
@@ -100,13 +106,19 @@ public sealed unsafe class NesSession : IDisposable
     public bool HasResume(out bool batteryChanged)
     {
         EnsureUsable();
-        return ReadResume(out batteryChanged) is not null;
+        return ReadResume(out batteryChanged, out _, includePicture: false) is not null;
+    }
+
+    public bool HasResume(out bool batteryChanged, out NesResumePicture? picture)
+    {
+        EnsureUsable();
+        return ReadResume(out batteryChanged, out picture, includePicture: true) is not null;
     }
 
     public bool TryResume()
     {
         EnsureUsable();
-        if (ReadResume(out _) is not { } bytes)
+        if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
         fixed (byte* state = bytes.AsSpan(StateHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
@@ -115,12 +127,16 @@ public sealed unsafe class NesSession : IDisposable
     public void SaveResume()
     {
         EnsureUsable();
+        FlushBattery();
         int size = StateSize();
         if (size == 0)
             throw new InvalidOperationException("Mesen did not provide a resume state.");
+        if (_rgba.Length == 0)
+            throw new InvalidOperationException("Mesen did not provide a picture for the resume state.");
 
-        byte[] bytes = new byte[StateHeaderBytes + size];
-        var payload = bytes.AsSpan(StateHeaderBytes);
+        // Keep the AN01 snapshot prefix and publish its picture in the same rename.
+        byte[] bytes = new byte[StateHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
+        var payload = bytes.AsSpan(StateHeaderBytes, size);
         fixed (byte* state = payload)
         {
             if (_core.Serialize(state, (nuint)size) == 0)
@@ -129,31 +145,66 @@ public sealed unsafe class NesSession : IDisposable
 
         "AN01"u8.CopyTo(bytes);
         _coreHash.CopyTo(bytes.AsSpan(4));
-        FlushBattery();
         SHA256.HashData(SaveRam(), bytes.AsSpan(36, 32));
         SHA256.HashData(payload, bytes.AsSpan(68, 32));
+
+        var picture = bytes.AsSpan(StateHeaderBytes + size);
+        BinaryPrimitives.WriteInt32LittleEndian(picture[32..], _width);
+        BinaryPrimitives.WriteInt32LittleEndian(picture[36..], _height);
+        _rgba.CopyTo(picture[PictureHeaderBytes..]);
+        SHA256.HashData(picture[32..], picture[..32]);
         AtomicFile.Write(_resumePath, bytes);
     }
 
-    private byte[]? ReadResume(out bool batteryChanged)
+    private byte[]? ReadResume(out bool batteryChanged, out NesResumePicture? picture, bool includePicture)
     {
         batteryChanged = false;
+        picture = null;
         int size = StateSize();
         if (size == 0)
             return null;
-        byte[]? bytes;
-        try { bytes = ReadSave(_resumePath, StateHeaderBytes + size); }
-        catch (InvalidDataException) { return null; }
+
+        try
+        {
+            using var file = File.OpenRead(_resumePath);
+            int stateLength = StateHeaderBytes + size;
+            if (file.Length < stateLength)
+                return null;
+            var bytes = new byte[stateLength];
+            file.ReadExactly(bytes);
+            if (!bytes.AsSpan(0, 4).SequenceEqual("AN01"u8) ||
+                !bytes.AsSpan(4, 32).SequenceEqual(_coreHash) ||
+                !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))))
+                return null;
+
+            batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(SaveRam()));
+            if (batteryChanged)
+                return null;
+            if (includePicture)
+                picture = ReadPicture(file);
+            return bytes;
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
         catch (EndOfStreamException) { return null; }
-        if (bytes is null)
-            return null;
-        if (!bytes.AsSpan(0, 4).SequenceEqual("AN01"u8) ||
-            !bytes.AsSpan(4, 32).SequenceEqual(_coreHash) ||
-            !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))))
+    }
+
+    private static NesResumePicture? ReadPicture(FileStream file)
+    {
+        long length = file.Length - file.Position;
+        if (length < PictureHeaderBytes || length > PictureHeaderBytes + MaxFrameDimension * MaxFrameDimension * 4)
             return null;
 
-        batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(SaveRam()));
-        return batteryChanged ? null : bytes;
+        var bytes = new byte[(int)length];
+        if (file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length)
+            return null;
+        int width = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(32));
+        int height = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(36));
+        if (width is < 1 or > MaxFrameDimension || height is < 1 or > MaxFrameDimension ||
+            length != PictureHeaderBytes + width * height * 4 ||
+            !bytes.AsSpan(0, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(32))))
+            return null;
+        return new NesResumePicture(bytes.AsMemory(PictureHeaderBytes), width, height);
     }
 
     private static byte[]? ReadSave(string path, int expectedSize)
@@ -216,7 +267,8 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (data is null) return; // Duplicate the previous frame.
         int bytesPerPixel = PixelFormat == 1 ? 4 : 2;
-        if (width is 0 or > 1024 || height is 0 or > 1024 || pitch < (nuint)width * (nuint)bytesPerPixel || pitch > 64 * 1024)
+        if (width is 0 or > MaxFrameDimension || height is 0 or > MaxFrameDimension ||
+            pitch < (nuint)width * (nuint)bytesPerPixel || pitch > 64 * 1024)
         {
             _badFrame = true;
             return;

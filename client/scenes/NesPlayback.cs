@@ -19,6 +19,15 @@ public sealed partial class NesPlayback : Control
     private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ColorRect _menu = new() { Color = new Color(0, 0, 0, 0.58f) };
     private readonly Label _menuTitle = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextureRect _menuPicture = new()
+    {
+        CustomMinimumSize = new Vector2(0, 176),
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        TextureFilter = TextureFilterEnum.Nearest,
+        MouseFilter = MouseFilterEnum.Ignore,
+        Visible = false,
+    };
     private readonly VBoxContainer _menuButtons = new();
     private readonly Label _menuStatus = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Label _menuHelp = new() { HorizontalAlignment = HorizontalAlignment.Center };
@@ -71,7 +80,8 @@ public sealed partial class NesPlayback : Control
         };
         Show();
         bool hasResume;
-        try { hasResume = game.HasResume(); }
+        NesResumePicture? picture;
+        try { hasResume = game.HasResume(out _, out picture); }
         catch (Exception error) when (IsSessionError(error))
         {
             GD.PushWarning(error.ToString());
@@ -82,7 +92,7 @@ public sealed partial class NesPlayback : Control
         }
 
         if (hasResume)
-            ShowStartMenu();
+            ShowStartMenu(picture);
         else
             StartGame();
     }
@@ -163,10 +173,16 @@ public sealed partial class NesPlayback : Control
         Started?.Invoke(_fileSha1);
     }
 
-    private void ShowStartMenu()
+    private void ShowStartMenu(NesResumePicture? picture = null)
     {
         _pickingStart = true;
-        ShowMenu("Ⓐ  Choose     Ⓑ  Back", ("Continue", ContinueSavedGame), ("Start over", StartOver));
+        if (picture is { } saved)
+        {
+            using var image = Image.CreateFromData(saved.Width, saved.Height, false, Image.Format.Rgba8, saved.Rgba.ToArray());
+            _menuPicture.Texture = ImageTexture.CreateFromImage(image);
+            _menuPicture.Show();
+        }
+        ShowMenu("Ⓐ  Choose     Ⓑ  Back", ("Continue", ContinueSavedGame), ("Start over", RestartGame));
     }
 
     private void ContinueSavedGame()
@@ -185,12 +201,6 @@ public sealed partial class NesPlayback : Control
         }
         ShowStatus("Could not load the saved state.");
         _menuButtons.GetChild<Button>(1).GrabFocus();
-    }
-
-    private void StartOver()
-    {
-        _game!.Reset();
-        StartGame();
     }
 
     private void Pause()
@@ -227,6 +237,7 @@ public sealed partial class NesPlayback : Control
     private void ResumeGame()
     {
         _menu.Hide();
+        ClearMenuPicture();
         _pendingTime = 0;
         var controllers = Input.GetConnectedJoypads();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true);
@@ -251,8 +262,18 @@ public sealed partial class NesPlayback : Control
 
     private void RestartGame()
     {
-        _game!.Reset();
-        ResumeGame();
+        try { _game!.Reset(); }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+            ShowStatus("Could not restart the game.");
+            return;
+        }
+
+        if (_pickingStart)
+            StartGame();
+        else
+            ResumeGame();
     }
 
     private void BuildMenu()
@@ -277,6 +298,7 @@ public sealed partial class NesPlayback : Control
         _menuTitle.AddThemeFontOverride("font", GetThemeFont("font", "Button"));
         _menuTitle.AddThemeFontSizeOverride("font_size", 27);
         content.AddChild(_menuTitle);
+        content.AddChild(_menuPicture);
         _menuButtons.AddThemeConstantOverride("separation", 13);
         content.AddChild(_menuButtons);
         _menuStatus.CustomMinimumSize = new Vector2(0, 20);
@@ -423,6 +445,12 @@ public sealed partial class NesPlayback : Control
         Closed?.Invoke(error);
     }
 
+    private void ClearMenuPicture()
+    {
+        _menuPicture.Hide();
+        _menuPicture.Texture = null;
+    }
+
     private bool Stop()
     {
         var game = _game;
@@ -433,6 +461,7 @@ public sealed partial class NesPlayback : Control
         _audio = null;
         _video.Texture = null;
         _texture = null;
+        ClearMenuPicture();
         try
         {
             game?.Dispose();
@@ -448,12 +477,6 @@ public sealed partial class NesPlayback : Control
     public override void _ExitTree()
     {
         Input.JoyConnectionChanged -= OnJoyConnectionChanged;
-        // Exiting the launcher during play saves progress. The menu's Quit only closes the game.
-        if (_game is { } game && !_pickingStart)
-        {
-            try { game.SaveResume(); }
-            catch (Exception error) when (IsSessionError(error)) { GD.PushWarning(error.ToString()); }
-        }
         Stop();
     }
 }
