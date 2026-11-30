@@ -87,7 +87,7 @@ internal sealed class WebmChapter : IDisposable
             if (video.TryReceive(_targetTimestamp, ref buffer, out frame))
                 return true;
             if (_drainingVideo)
-                return false;
+                return video.TryTakeRetainedPicture(ref buffer, out frame);
 
             if (!video.HasPendingPacket)
             {

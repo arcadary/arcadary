@@ -15,6 +15,7 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
     private readonly delegate* unmanaged[Cdecl]<nint, void> _flush;
     private readonly delegate* unmanaged[Cdecl]<nint*, void> _close;
     private Data _pending;
+    private Picture _retainedPicture;
 
     internal readonly record struct Frame(long Timestamp, int Width, int Height, bool Bt709, bool FullRange,
         ReadOnlyMemory<byte> Y, ReadOnlyMemory<byte> U, ReadOnlyMemory<byte> V);
@@ -81,8 +82,11 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
         }
     }
 
-    internal bool TryReceive(long minimumTimestamp, ref byte[]? buffer, out Frame frame)
+    internal bool TryReceive(long targetTimestamp, ref byte[]? buffer, out Frame frame)
     {
+        if (_retainedPicture.Ref != 0 && _retainedPicture.Properties.Timestamp > targetTimestamp)
+            return TryTakeRetainedPicture(ref buffer, out frame);
+
         frame = default;
         while (true)
         {
@@ -91,23 +95,54 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
             if (result == Again)
                 return false;
             Check(result, "get picture");
-            try
+            long timestamp = picture.Properties.Timestamp;
+            if (timestamp < targetTimestamp)
             {
-                if (picture.Properties.Timestamp < minimumTimestamp)
-                    continue;
-                frame = CopyPlanes(picture, ref buffer);
-                return true;
+                ReleaseRetainedPicture();
+                _retainedPicture = picture;
+                continue;
             }
-            finally
-            {
-                _unrefPicture(&picture);
-            }
+
+            // Present the picture that covers the seek target, then return its successor on the next read.
+            if (timestamp > targetTimestamp && _retainedPicture.Ref != 0)
+                (picture, _retainedPicture) = (_retainedPicture, picture);
+            else
+                ReleaseRetainedPicture();
+            frame = CopyAndReleasePicture(ref picture, ref buffer);
+            return true;
         }
+    }
+
+    internal bool TryTakeRetainedPicture(ref byte[]? buffer, out Frame frame)
+    {
+        frame = default;
+        if (_retainedPicture.Ref == 0)
+            return false;
+        frame = CopyAndReleasePicture(ref _retainedPicture, ref buffer);
+        return true;
+    }
+
+    private Frame CopyAndReleasePicture(ref Picture picture, ref byte[]? buffer)
+    {
+        try { return CopyPlanes(picture, ref buffer); }
+        finally
+        {
+            fixed (Picture* native = &picture)
+                _unrefPicture(native);
+        }
+    }
+
+    private void ReleaseRetainedPicture()
+    {
+        if (_retainedPicture.Ref != 0)
+            fixed (Picture* picture = &_retainedPicture)
+                _unrefPicture(picture);
     }
 
     internal void Flush()
     {
         ReleasePacket();
+        ReleaseRetainedPicture();
         _flush(_context);
     }
 
@@ -158,6 +193,7 @@ internal sealed unsafe class Dav1dDecoder : IDisposable
         if (_context != 0)
         {
             ReleasePacket();
+            ReleaseRetainedPicture();
             nint context = _context;
             _close(&context);
             _context = 0;

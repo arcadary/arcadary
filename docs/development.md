@@ -29,7 +29,9 @@ mise run dav1d -- macos-arm64
 ARCADARY_TEST_DAV1D="$PWD/build/dav1d/macos-arm64/libdav1d.dylib" mise run test
 ```
 
-The build reads checksum-pinned archives under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads/`. Apple Silicon uses system clang and Ninja on PATH. Linux uses the locally installed Steam Runtime 3 sniper SDK Docker image with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
+`tools/dav1d.sh` reads checksum-pinned archives from the Arcadary cache at `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. It reads the dav1d source from `build/downloads/dav1d/` and Meson from `build/downloads/libmpv-linux/`. The Linux build also reads NASM from `build/downloads/libmpv-linux/`.
+
+Apple Silicon uses system clang and Ninja on PATH. Linux uses the locally installed Steam Runtime 3 sniper SDK Docker image with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
 
 Packaging uses the cached Godot 4.7.1 .NET export templates and the pinned Linux x86-64 Mesen library. The archive includes the executable, resource pack, .NET runtime and Mesen. Set `GODOT_EXPORT_TEMPLATES` or `ARCADARY_LINUX_MESEN` if either build input is stored outside the Arcadary cache.
 

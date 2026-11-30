@@ -160,11 +160,12 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
-    public async Task ReportsPrefetchFailureAfterTheCurrentAudioPlays()
+    public async Task PlayRetriesAPrefetchFailureFromTheCurrentPosition()
     {
         var prefetched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var player = new PlaythroughPlayer(Dav1dPath, Chapters,
-            (index, _) => index == 0 ? Task.FromResult(Fixture(0)) : prefetched.Task);
+        int nextRequests = 0;
+        using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) =>
+            index == 1 && Interlocked.Increment(ref nextRequests) == 1 ? prefetched.Task : Task.FromResult(Fixture(index)));
         player.Play();
         await Ready(player);
         Assert.Null(player.Duration);
@@ -181,6 +182,32 @@ public sealed class PlaythroughPlayerTests
         await Until(() => player.Error is not null);
         Assert.Equal("next chapter unavailable", player.Error);
         Assert.Equal(1, player.Position);
+        Assert.False(player.IsPlaying);
+
+        player.Play();
+        await Ready(player);
+        Assert.True(player.IsPlaying);
+        Assert.Equal(1, player.Position);
+        Assert.Equal(1, player.ChapterIndex);
+        Assert.Equal(960, player.ReadAudio(output));
+        Assert.Equal(1.02, player.Position);
+        Assert.Equal(2, nextRequests);
+    }
+
+    [Theory(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    [InlineData(1.76, 1.75)]
+    [InlineData(1.98, 1.917)]
+    [InlineData(2.004, 1.917)]
+    public async Task PausedSeekShowsTheLastFrameAtOrBeforeTheTarget(double target, double expectedTimestamp)
+    {
+        using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) => Task.FromResult(Fixture(index)));
+
+        player.SeekBy(target);
+        await Ready(player);
+
+        Assert.False(player.IsPlaying);
+        Assert.Equal(target, player.Position);
+        Assert.Equal(expectedTimestamp, Assert.IsType<PlaythroughFrame>(player.CurrentFrame).Timestamp, 3);
     }
 
     [Fact]
