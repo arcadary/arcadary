@@ -277,7 +277,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             else if (_core.GetCachedScreenshotPath(url) is { } path)
             {
                 using var image = Image.LoadFromFile(path);
-                ShowPicture(url, image is not null && !image.IsEmpty() ? ImageTexture.CreateFromImage(image) : null);
+                ShowPicture(url, ArtworkTexture(image));
             }
             else if (_pictureLoads.Add(url))
                 _ = LoadPictureAsync(url, token);
@@ -293,8 +293,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
             if (path is not null && !token.IsCancellationRequested)
             {
                 using var picture = await Task.Run(() => Image.LoadFromFile(path), token);
-                if (!token.IsCancellationRequested && picture is not null && !picture.IsEmpty())
-                    texture = ImageTexture.CreateFromImage(picture);
+                if (!token.IsCancellationRequested)
+                    texture = ArtworkTexture(picture);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -667,13 +667,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         placeholder.VerticalAlignment = VerticalAlignment.Center;
         placeholder.MouseFilter = MouseFilterEnum.Ignore;
         panel.AddChild(placeholder);
-        texture = new TextureRect
-        {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            MouseFilter = MouseFilterEnum.Ignore,
-            TextureFilter = TextureFilterEnum.Nearest,
-        };
+        texture = Artwork();
         panel.AddChild(texture);
         if (available)
             _pictures.Add((url!, texture, placeholder, fallback));
