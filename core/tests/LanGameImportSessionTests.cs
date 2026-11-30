@@ -284,7 +284,7 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
-    public async Task ExistingLibraryCatalogRefreshesToSelectedCoverAndKeepsTitleInDetails()
+    public async Task LibraryRefreshesChangedAndMissingCoversInTheSameSession()
     {
         const string titleUrl = "https://media.arcadary.org/title.png";
         const string portraitUrl = "https://media.arcadary.org/portrait.png";
@@ -296,17 +296,25 @@ public sealed class LanGameImportSessionTests
         catalog.Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null,
             null, title, [CatalogRelease("USA", file)], [title], null);
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
-        await browser.Core.LookupAsync(file, Cancellation);
+        var files = browser.Core.ListGames();
+        await browser.Core.RefreshLibraryCatalogAsync(files);
         Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(titleUrl)));
         Assert.Null(browser.Core.GetCachedScreenshotPath(portraitUrl));
 
         catalog.Game = catalog.Game with { CoverPicture = portrait, Pictures = [title, portrait] };
-        await browser.Core.RefreshLibraryCatalogAsync(browser.Core.ListGames());
+        await browser.Core.RefreshLibraryCatalogAsync(files);
 
         var refreshed = Assert.Single(browser.Core.ListLibraryGames(true)).Catalog!;
         Assert.Equal(portrait, refreshed.LibraryPicture);
         Assert.Equal(title, refreshed.DetailsPicture);
-        Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(portraitUrl)));
+        var portraitPath = browser.Core.GetCachedScreenshotPath(portraitUrl);
+        Assert.NotNull(portraitPath);
+        Assert.True(File.Exists(portraitPath));
+
+        File.Delete(portraitPath);
+        await browser.Core.RefreshLibraryCatalogAsync(files);
+        Assert.True(File.Exists(portraitPath));
 
         using var offline = new NesCore(browser.Data, transport: new Catalog { Failure = new HttpRequestException("Offline") });
         await offline.RefreshLibraryCatalogAsync(offline.ListGames());

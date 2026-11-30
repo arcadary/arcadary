@@ -17,11 +17,10 @@ public sealed partial class NesCore
     private (NesSession Session, string File)? _playing;
     private Task _catalogRefresh = Task.CompletedTask;
     private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _libraryCatalogChecked = new(StringComparer.Ordinal);
 
     public static string DeviceName(bool steamDeck) => steamDeck ? "Steam Deck" : "Steam Machine";
 
-    /// <summary>Refresh catalog data and library artwork in the background once per game per session.</summary>
+    /// <summary>Refresh catalog data and library artwork in the background.</summary>
     public Task RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
     {
         lock (_libraryLock)
@@ -37,6 +36,7 @@ public sealed partial class NesCore
         using var refresh = BeginCatalogOperation(CancellationToken.None, out _);
         if (refresh is null)
             return;
+        var checkedGames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
             if (refresh.IsCancellationRequested)
@@ -53,7 +53,7 @@ public sealed partial class NesCore
                 NesGamePage? game;
                 if (cached?.Id is { } gameId)
                 {
-                    if (_libraryCatalogChecked.Contains(gameId))
+                    if (checkedGames.Contains(gameId))
                         continue;
                     await _catalogGate.WaitAsync(refresh.Token).ConfigureAwait(false);
                     try
@@ -74,7 +74,7 @@ public sealed partial class NesCore
                     continue;
                 if (game.LibraryPicture?.Url is { } picture)
                     await _catalog.GetScreenshotPathAsync(picture, refresh.Token).ConfigureAwait(false);
-                _libraryCatalogChecked.Add(checkedId);
+                checkedGames.Add(checkedId);
             }
             catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
             catch (Exception)
