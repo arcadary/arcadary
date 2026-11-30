@@ -273,19 +273,25 @@ public sealed class NesCore : IDisposable
             .ConfigureAwait(false))?.Lookup;
 
     private Task<NesCatalog.LookupResult?> LookupCatalogAsync(Func<NesIdentity> readIdentity, CancellationToken cancellationToken) =>
-        WithCatalogConsentAsync<NesCatalog.LookupResult>(async token =>
+        WithCatalogConsentAsync<NesCatalog.LookupResult>(async (token, consent) =>
         {
             var identity = readIdentity();
             await _catalogGate.WaitAsync(token).ConfigureAwait(false);
-            try { return await _catalog.FindAsync(identity, token).ConfigureAwait(false); }
+            try
+            {
+                // The gate can release before cancellation reaches the queued request's linked token.
+                consent.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
+                return await _catalog.FindAsync(identity, token).ConfigureAwait(false);
+            }
             finally { _catalogGate.Release(); }
         }, cancellationToken);
 
     /// <summary>Get a local copy of immutable catalog media once the player has opted in.</summary>
     public Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken = default) =>
-        WithCatalogConsentAsync(token => _catalog.GetMediaPathAsync(url, token), cancellationToken);
+        WithCatalogConsentAsync((token, _) => _catalog.GetMediaPathAsync(url, token), cancellationToken);
 
-    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, Task<T?>> operation,
+    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T?>> operation,
         CancellationToken cancellationToken) where T : class
     {
         using var request = BeginCatalogOperation(cancellationToken, out var consent);
@@ -295,7 +301,9 @@ public sealed class NesCore : IDisposable
         var token = request.Token;
         try
         {
-            var result = await operation(token).ConfigureAwait(false);
+            consent.ThrowIfCancellationRequested();
+            var result = await operation(token, consent).ConfigureAwait(false);
+            consent.ThrowIfCancellationRequested();
             token.ThrowIfCancellationRequested();
             return result;
         }

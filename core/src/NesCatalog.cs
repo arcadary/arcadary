@@ -123,6 +123,7 @@ internal sealed class NesCatalog : IDisposable
         byte[]? body = null;
         try
         {
+            deadline.Token.ThrowIfCancellationRequested();
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
             status = response.StatusCode;
             tag = response.Headers.ETag;
