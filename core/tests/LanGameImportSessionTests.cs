@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Threading.Tasks;
 using Xunit;
@@ -8,6 +9,28 @@ namespace Arcadary.Core.Tests;
 
 public sealed class LanGameImportSessionTests
 {
+    [Fact]
+    public async Task AddGamesAutoStartIsOptInAndPersistsAlongsideCatalogConsent()
+    {
+        var data = Directory.CreateTempSubdirectory("arcadary-add-games-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            Assert.False(core.StartAddGamesAutomatically);
+
+            var cancellation = TestContext.Current.CancellationToken;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            core.StartAddGamesAutomatically = true;
+
+            using var reopened = new NesCore(data.FullName);
+            Assert.True(reopened.StartAddGamesAutomatically);
+            Assert.True(reopened.CatalogConsent);
+            await reopened.SetCatalogConsentAsync(false, cancellation);
+            Assert.True(reopened.StartAddGamesAutomatically);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
     [Fact]
     public void ReadsEveryIpv4AnswerFromTheNetworkResolver()
     {

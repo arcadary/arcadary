@@ -104,23 +104,6 @@ public sealed class NesCoreTests : IDisposable
         Assert.Null(await reopened.LookupAsync(fileSha1, cancellation));
     }
 
-    [Fact]
-    public async Task AddGamesAutoStartIsOptInAndPersistsAlongsideCatalogConsent()
-    {
-        using var core = new NesCore(_data);
-        Assert.False(core.StartAddGamesAutomatically);
-
-        var cancellation = TestContext.Current.CancellationToken;
-        await core.SetCatalogConsentAsync(true, cancellation);
-        core.StartAddGamesAutomatically = true;
-
-        using var reopened = new NesCore(_data);
-        Assert.True(reopened.StartAddGamesAutomatically);
-        Assert.True(reopened.CatalogConsent);
-        await reopened.SetCatalogConsentAsync(false, cancellation);
-        Assert.True(reopened.StartAddGamesAutomatically);
-    }
-
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
     [Fact]
