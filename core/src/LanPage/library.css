@@ -139,7 +139,7 @@ td.title-cell { width: 100%; overflow-wrap: anywhere; }
 dialog { color: inherit; }
 dialog::backdrop { background: #18181b80; }
 .sheet {
-  position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 560px); height: 100dvh;
+  position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 880px); height: 100dvh;
   max-width: none; max-height: none; border: 0; border-left: 1px solid var(--border); padding: 0;
 }
 .sheet-bar {
@@ -148,16 +148,17 @@ dialog::backdrop { background: #18181b80; }
 }
 .sheet > .alert { margin: 12px 20px 0; }
 .sheet-body { padding: 18px 20px; display: grid; gap: 16px; overflow-wrap: anywhere; }
-.sheet-hero { display: grid; grid-template-columns: 114px 1fr; align-items: start; gap: 14px; }
+.sheet-hero { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: start; gap: 14px; }
 .sheet-hero .picture { aspect-ratio: 4 / 3; }
 .sheet-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
 .sheet-tabs { display: flex; flex-wrap: wrap; gap: 5px; background: var(--surface); padding: 4px; border-radius: var(--radius); }
 .sheet-tabs button[aria-selected="true"] { background: white; border-color: var(--border); }
 .sheet-section { display: grid; gap: 7px; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 13px; margin: 0; }
+.game-facts { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
-.pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .pictures .picture { aspect-ratio: 4 / 3; }
 .editorial { background: var(--surface); padding: 10px; border-left: 3px solid #a1a1aa; }
 .release { padding: 10px; display: grid; gap: 6px; }
@@ -222,4 +223,7 @@ dialog::backdrop { background: #18181b80; }
   .phone-rank { display: inline; }
   .title-link { min-height: 30px; }
   .sheet { border: 0; }
+  .sheet-hero { grid-template-columns: 114px minmax(0, 1fr); }
+  .game-facts { grid-template-columns: max-content minmax(0, 1fr); }
+  .pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
