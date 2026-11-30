@@ -154,7 +154,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         }
 
         if (_activeTab == PageTab.Playthrough)
-            return _playthrough!.HandleInput(input);
+            return PlaythroughTab.HandleInput(input);
         if (_activeTab == PageTab.Releases && IsShortcut(input, JoyButton.X, Key.X))
         {
             var focus = GetViewport().GuiGetFocusOwner();
@@ -337,6 +337,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (_details.Playthrough is { } playthrough)
         {
             _playthrough = new PlaythroughTab(_core, playthrough);
+            _playthrough.HintChanged += hint =>
+            {
+                if (_activeTab == PageTab.Playthrough)
+                    _hint.Text = hint;
+            };
             _playthrough.Hide();
             _body.AddChild(_playthrough);
         }
@@ -383,7 +388,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 FocusReleaseStart();
                 break;
             case PageTab.Playthrough:
-                _hint.Text = "Ⓧ   Pause / resume     ← / →   Seek 10 s     Ⓑ   Back     Ⓐ   Go to chapter";
+                _hint.Text = _playthrough!.Hint;
                 break;
         }
         if (tab != PageTab.Playthrough && !IsGalleryOpen)

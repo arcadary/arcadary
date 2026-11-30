@@ -138,8 +138,71 @@ func run() -> void:
 		if not check(has_video_colors(viewport, video), "the decoded fixture paints colored viewport pixels"):
 			return
 
+	await tap(JOY_BUTTON_DPAD_LEFT)
+	var video_focus := viewport.gui_get_focus_owner()
+	if not check(is_instance_valid(video_focus) and video_focus.name == "PlaythroughVideo", "D-pad left focuses the video"):
+		return
+	var paused := launcher.find_child("PausedIcon", true, false) as Control
+	await tap(JOY_BUTTON_A)
+	await tree.process_frame
+	if not check(paused.is_visible_in_tree(), "A on the video pauses and shows the pause icon"):
+		return
+	await tap(JOY_BUTTON_A)
+	await tree.process_frame
+	if not check(not paused.is_visible_in_tree(), "A on the paused video plays again"):
+		return
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	if not check(viewport.gui_get_focus_owner() == second, "D-pad right returns to the chapter list"):
+		return
+	await hold_key(KEY_PERIOD, true)
+	var scan := launcher.find_child("ScanOverlay", true, false) as Control
+	if not check(scan.is_visible_in_tree() and (scan.get_child(0) as Label).text.contains("4× ▶▶  ·  muted"),
+			"holding fast-forward shows the muted 4× overlay"):
+		return
+	await hold_key(KEY_PERIOD, false)
+	if not check(not scan.is_visible_in_tree(), "releasing fast-forward hides the overlay"):
+		return
+
+	var later := button_named(launcher, "Chapter 12")
+	later.grab_focus()
+	tap(JOY_BUTTON_A)
+	await hold_key(KEY_COMMA, true)
+	deadline = Time.get_ticks_msec() + 4000
+	var scan_text := scan.get_child(0) as Label
+	while Time.get_ticks_msec() < deadline and not scan_text.text.begins_with("Chapter 11"):
+		await tree.process_frame
+	if not check(scan.is_visible_in_tree() and scan_text.text.begins_with("Chapter 11"),
+			"holding rewind immediately after choosing a chapter scans back from that chapter"):
+		return
+	await hold_key(KEY_COMMA, false)
+
+	button_named(launcher, "Chapter 17").grab_focus()
+	await tap(JOY_BUTTON_A)
+	await hold_key(KEY_PERIOD, true)
+	deadline = Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < deadline and not scan_failed(launcher):
+		await tree.process_frame
+	if not check(scan_failed(launcher), "fast-forward across a missing chapter shows the playback error"):
+		return
+	for _frame in 12:
+		await tree.process_frame
+		if not scan_failed(launcher) or scan.is_visible_in_tree():
+			check(false, "holding fast-forward does not retry the failed scan")
+			return
+	await hold_key(KEY_PERIOD, false)
+	if not check(scan_failed(launcher), "holding fast-forward does not retry the failed scan"):
+		return
+
 	print("Playthrough launcher smoke passed.")
 	tree.quit()
+
+
+func scan_failed(launcher: Node) -> bool:
+	for node in launcher.find_children("*", "Label", true, false):
+		var label := node as Label
+		if label.is_visible_in_tree() and label.text in ["Not available offline", "Chapter unavailable"]:
+			return true
+	return false
 
 
 func button_named(launcher: Node, title: String) -> Button:
@@ -181,6 +244,16 @@ func fixture_document(tile: StringName) -> String:
 		if argument.begins_with("--data="):
 			return argument.trim_prefix("--data=").path_join("cache/documents").path_join(url.sha256_text() + ".cache")
 	return ""
+
+
+func hold_key(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	for frame in 3:
+		await get_tree().process_frame
 
 
 func has_video_colors(viewport: Viewport, video: TextureRect) -> bool:
