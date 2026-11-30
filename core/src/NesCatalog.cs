@@ -13,6 +13,8 @@ internal sealed class NesCatalog : IDisposable
     private const int MaxMediaBytes = 480 * 1024 * 1024;
     private const long DefaultMediaCacheBytes = 500_000_000;
     private const string MediaHost = "media.arcadary.org";
+    private const string MediaDirectory = "media";
+    private const string VideoDirectory = "videos";
     private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
     private readonly string _cacheDirectory;
@@ -67,9 +69,7 @@ internal sealed class NesCatalog : IDisposable
 
     internal NesCatalogLookup? GetCached(NesIdentity identity)
     {
-        var match = GetCachedFile(identity.FileSha1);
-        if (match is null && identity.FileSha1 != identity.CatalogSha1)
-            match = GetCachedFile(identity.CatalogSha1);
+        var match = GetCachedMatch(identity);
         if (match is null)
             return null;
 
@@ -77,6 +77,9 @@ internal sealed class NesCatalog : IDisposable
         return new NesCatalogLookup(match, game?.Id == match.GameId ? game : null,
             IsCached: true, IsExactFile: match.Sha1 == identity.FileSha1);
     }
+
+    internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1) ??
+        (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1) : null);
 
     private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, CancellationToken cancellationToken)
     {
@@ -99,38 +102,58 @@ internal sealed class NesCatalog : IDisposable
         uri.Host == MediaHost && uri.IsDefaultPort &&
         uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length == 0;
 
+    internal string? GetCachedScreenshotPath(string url)
+    {
+        if (!TryGetScreenshotUri(url, out var uri))
+            return null;
+
+        string path = MediaPath(uri, MediaDirectory, ".png");
+        using var media = ReserveMedia(path);
+        return TryTouchCachedMedia(path) ? path : null;
+    }
+
+    internal async Task<string> GetScreenshotPathAsync(string url, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetScreenshotUri(url, out var uri))
+            throw new ArgumentException("Expected a PNG screenshot URL on the Arcadary media origin.", nameof(url));
+
+        using var media = await AcquireMediaAsync(uri, MediaPath(uri, MediaDirectory, ".png"), cancellationToken).ConfigureAwait(false);
+        return media.Path;
+    }
+
     internal async Task<string> GetMediaPathAsync(string url, CancellationToken cancellationToken)
     {
         using var media = await AcquireMediaAsync(url, cancellationToken).ConfigureAwait(false);
         return media.Path;
     }
 
-    internal async Task<MediaLease> AcquireMediaAsync(string url, CancellationToken cancellationToken)
+    internal Task<MediaLease> AcquireMediaAsync(string url, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetMediaUri(url, out var uri))
             throw new ArgumentException("Expected an HTTPS URL on the Arcadary media origin without credentials.", nameof(url));
 
-        // Keep the formats used by the launcher recognizable to its local media loaders.
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-        string directory = Path.Combine(_cacheDirectory, "media");
-        string path = Path.Combine(directory, CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
-        // Reserve the path before looking it up or publishing it. A trim can run during either step.
-        MediaLease lease;
-        lock (_mediaGate)
-        {
-            _protectedMedia.TryGetValue(path, out int holders);
-            _protectedMedia[path] = holders + 1;
-            lease = new MediaLease(this, path);
-        }
+        string path = extension == ".webm"
+            ? MediaPath(uri, VideoDirectory, extension)
+            : MediaPath(uri, MediaDirectory, extension == ".png" ? extension : "");
+        return AcquireMediaAsync(uri, path, cancellationToken);
+    }
 
+    private static bool TryGetScreenshotUri(string url, [NotNullWhen(true)] out Uri? uri) =>
+        TryGetMediaUri(url, out uri) && Path.GetExtension(uri.AbsolutePath).Equals(".png", StringComparison.OrdinalIgnoreCase);
+
+    private string MediaPath(Uri uri, string directory, string extension) =>
+        Path.Combine(_cacheDirectory, directory, CacheKey(uri) + extension);
+
+    private async Task<MediaLease> AcquireMediaAsync(Uri uri, string path, CancellationToken cancellationToken)
+    {
+        var lease = ReserveMedia(path);
         try
         {
-            if (File.Exists(path))
-            {
-                TouchMedia(path);
+            if (TryTouchCachedMedia(path))
                 return lease;
-            }
 
             using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             headersDeadline.CancelAfter(_mediaHeadersTimeout);
@@ -144,7 +167,7 @@ internal sealed class NesCatalog : IDisposable
             lock (_mediaGate)
             {
                 TouchMedia(path);
-                TrimMediaCache(directory);
+                TrimMediaCache();
             }
             return lease;
         }
@@ -152,6 +175,17 @@ internal sealed class NesCatalog : IDisposable
         {
             lease.Dispose();
             throw;
+        }
+    }
+
+    private MediaLease ReserveMedia(string path)
+    {
+        // Reserve the path before looking it up or publishing it. A trim can run during either step.
+        lock (_mediaGate)
+        {
+            _protectedMedia.TryGetValue(path, out int holders);
+            _protectedMedia[path] = holders + 1;
+            return new MediaLease(this, path);
         }
     }
 
@@ -167,29 +201,44 @@ internal sealed class NesCatalog : IDisposable
         }
     }
 
+    private static bool TryTouchCachedMedia(string path)
+    {
+        if (!File.Exists(path))
+            return false;
+        TouchMedia(path);
+        return true;
+    }
+
     private static void TouchMedia(string path)
     {
         try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void TrimMediaCache(string directory)
+    private void TrimMediaCache()
     {
         long bytes = 0;
         var entries = new List<(string Path, long Length, DateTime LastUsed)>();
-        foreach (var file in new DirectoryInfo(directory).EnumerateFiles())
+        foreach (var directory in new[] { MediaDirectory, VideoDirectory })
         {
-            // Other downloads can still be writing their temporary files.
-            if (file.Extension == ".tmp")
-                continue;
-            try
+            FileInfo[] files;
+            try { files = new DirectoryInfo(Path.Combine(_cacheDirectory, directory)).GetFiles(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+
+            foreach (var file in files)
             {
-                long length = file.Length;
-                if (!_protectedMedia.ContainsKey(file.FullName))
-                    entries.Add((file.FullName, length, file.LastWriteTimeUtc));
-                bytes += length;
+                // Other downloads can still be writing their temporary files.
+                if (file.Extension == ".tmp")
+                    continue;
+                try
+                {
+                    long length = file.Length;
+                    if (!_protectedMedia.ContainsKey(file.FullName))
+                        entries.Add((file.FullName, length, file.LastWriteTimeUtc));
+                    bytes += length;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         if (bytes <= _mediaCacheBytes)
@@ -281,7 +330,7 @@ internal sealed class NesCatalog : IDisposable
         {
             return new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
         }
-        catch (IOException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static EntityTagHeaderValue? ReadCachedTag(StreamReader? cache)

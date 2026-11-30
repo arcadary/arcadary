@@ -160,9 +160,9 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Theory]
-    [InlineData(CoverUrl, ".png")]
-    [InlineData(ChapterUrl, ".webm")]
-    public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension)
+    [InlineData(CoverUrl, ".png", "media")]
+    [InlineData(ChapterUrl, ".webm", "videos")]
+    public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension, string cache)
     {
         byte[] bytes = [1, 2, 3];
         var releaseResponses = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -175,25 +175,44 @@ public sealed class NesCatalogTests : IDisposable
         string path;
         using (var core = new NesCore(_data, transport: transport))
         {
+            Assert.Null(core.GetCachedScreenshotPath(url));
             Assert.Null(await core.GetMediaPathAsync(url, Cancellation));
             Assert.Equal(0, transport.Requests);
             await core.SetCatalogConsentAsync(true, Cancellation);
 
-            var first = core.GetMediaPathAsync(url, Cancellation);
+            Assert.Null(core.GetCachedScreenshotPath(url));
+            var first = extension == ".png"
+                ? core.GetScreenshotPathAsync(url, Cancellation)
+                : core.GetMediaPathAsync(url, Cancellation);
             var second = core.GetMediaPathAsync(url, Cancellation);
             releaseResponses.SetResult();
             var paths = await Task.WhenAll(first, second);
             path = Assert.IsType<string>(paths[0]);
             Assert.Equal(path, paths[1]);
             Assert.Equal(extension, Path.GetExtension(path));
-            Assert.Equal(Path.Combine(_data, "cache", "media"), Path.GetDirectoryName(path));
+            Assert.Equal(Path.Combine(_data, "cache", cache), Path.GetDirectoryName(path));
             Assert.Equal(bytes, File.ReadAllBytes(path));
         }
 
         using var reopened = new NesCore(_data, transport: new CatalogTransport(_ => throw new InvalidOperationException("Unexpected media request.")));
+        Assert.Equal(extension == ".png" ? path : null, reopened.GetCachedScreenshotPath(url));
         Assert.Equal(path, await reopened.GetMediaPathAsync(url, Cancellation));
         await reopened.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Null(reopened.GetCachedScreenshotPath(url));
+        Assert.Null(await reopened.GetScreenshotPathAsync(url, Cancellation));
         Assert.Null(await reopened.GetMediaPathAsync(url, Cancellation));
+    }
+
+    [Fact]
+    public async Task ScreenshotRequestsRejectWebm()
+    {
+        var transport = new CatalogTransport(_ => throw new InvalidOperationException("Unexpected media request."));
+        using var core = new NesCore(_data, transport: transport);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+
+        Assert.Null(core.GetCachedScreenshotPath(ChapterUrl));
+        await Assert.ThrowsAsync<ArgumentException>(() => core.GetScreenshotPathAsync(ChapterUrl, Cancellation));
+        Assert.Equal(0, transport.Requests);
     }
 
     [Theory]
@@ -209,6 +228,8 @@ public sealed class NesCatalogTests : IDisposable
         using var core = new NesCore(_data, transport: transport);
         await core.SetCatalogConsentAsync(true, Cancellation);
 
+        Assert.Null(core.GetCachedScreenshotPath(url));
+        await Assert.ThrowsAsync<ArgumentException>(() => core.GetScreenshotPathAsync(url, Cancellation));
         await Assert.ThrowsAsync<ArgumentException>(() => core.GetMediaPathAsync(url, Cancellation));
         Assert.Equal(0, transport.Requests);
     }
@@ -216,28 +237,47 @@ public sealed class NesCatalogTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task EvictsLeastRecentlyUsedMediaAndRefreshesCacheHits(bool refreshCover)
+    public async Task ScreenshotCacheHitsRefreshRecencyAcrossBothFolders(bool cachedOnly)
     {
         const string nextChapter = "https://media.arcadary.org/videos/opening/chapter-002.webm";
         var transport = new CatalogTransport(_ => MediaResponse());
         using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data, transport, mediaCacheBytes: 6);
-        string cover = Assert.IsType<string>(await catalog.GetMediaPathAsync(CoverUrl, Cancellation));
-        string chapter = Assert.IsType<string>(await catalog.GetMediaPathAsync(ChapterUrl, Cancellation));
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        string chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        Assert.Equal(Path.Combine(_data, "media"), Path.GetDirectoryName(cover));
+        Assert.Equal(Path.Combine(_data, "videos"), Path.GetDirectoryName(chapter));
         var older = DateTime.UnixEpoch.AddDays(1);
         var newer = older.AddDays(1);
         File.SetLastWriteTimeUtc(cover, older);
         File.SetLastWriteTimeUtc(chapter, newer);
-        if (refreshCover)
-        {
-            Assert.Equal(cover, await catalog.GetMediaPathAsync(CoverUrl, Cancellation));
-            Assert.True(File.GetLastWriteTimeUtc(cover) > newer);
-            Assert.Equal(2, transport.Requests);
-        }
+        var hit = cachedOnly
+            ? catalog.GetCachedScreenshotPath(CoverUrl)
+            : await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        Assert.Equal(cover, hit);
+        Assert.True(File.GetLastWriteTimeUtc(cover) > newer);
+        Assert.Equal(2, transport.Requests);
 
-        string written = Assert.IsType<string>(await catalog.GetMediaPathAsync(nextChapter, Cancellation));
+        string written = await catalog.GetMediaPathAsync(nextChapter, Cancellation);
         Assert.True(File.Exists(written));
-        Assert.Equal(refreshCover, File.Exists(cover));
-        Assert.Equal(!refreshCover, File.Exists(chapter));
+        Assert.True(File.Exists(cover));
+        Assert.False(File.Exists(chapter));
+    }
+
+    [Fact]
+    public async Task ScreenshotDownloadEvictsAnOlderChapterAcrossBothFolders()
+    {
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 6);
+        string chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        File.SetLastWriteTimeUtc(chapter, DateTime.UnixEpoch.AddDays(1));
+        File.SetLastWriteTimeUtc(cover, DateTime.UnixEpoch.AddDays(2));
+
+        string written = await catalog.GetScreenshotPathAsync(CoverUrl + "?version=2", Cancellation);
+
+        Assert.True(File.Exists(written));
+        Assert.True(File.Exists(cover));
+        Assert.False(File.Exists(chapter));
     }
 
     [Fact]
@@ -245,10 +285,10 @@ public sealed class NesCatalogTests : IDisposable
     {
         using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
             new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 2);
-        string cover = Assert.IsType<string>(await catalog.GetMediaPathAsync(CoverUrl, Cancellation));
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
         Assert.Equal(3, new FileInfo(cover).Length);
 
-        string chapter = Assert.IsType<string>(await catalog.GetMediaPathAsync(ChapterUrl, Cancellation));
+        string chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
         Assert.Equal(3, new FileInfo(chapter).Length);
         Assert.False(File.Exists(cover));
     }
@@ -264,11 +304,11 @@ public sealed class NesCatalogTests : IDisposable
 
         first.Dispose();
         first.Dispose();
-        await catalog.GetMediaPathAsync(CoverUrl, Cancellation);
+        await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
         Assert.True(File.Exists(second.Path));
 
         second.Dispose();
-        await catalog.GetMediaPathAsync(CoverUrl + "?version=2", Cancellation);
+        await catalog.GetScreenshotPathAsync(CoverUrl + "?version=2", Cancellation);
         Assert.False(File.Exists(second.Path));
     }
 
@@ -350,7 +390,7 @@ public sealed class NesCatalogTests : IDisposable
         if (blockCacheDirectory)
         {
             string cache = Directory.CreateDirectory(Path.Combine(_data, "cache")).FullName;
-            File.WriteAllText(Path.Combine(cache, "media"), "Blocks directory creation");
+            File.WriteAllText(Path.Combine(cache, "videos"), "Blocks directory creation");
         }
         using var player = core.OpenPlaythrough("unused", Playthrough());
 
@@ -387,7 +427,7 @@ public sealed class NesCatalogTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             catalog.GetMediaPathAsync(ChapterUrl, Cancellation).WaitAsync(TimeSpan.FromSeconds(5), Cancellation));
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "media")));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "videos")));
     }
 
     [Fact]

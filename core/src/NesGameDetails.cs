@@ -10,6 +10,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
 {
     public bool ShowVerifiedChip => Default.DeviceResult?.Status == "works";
     public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
+    public AllTimeRank? AllTimeRank => AllTimeRanking.Find(GameId);
 
     public static NesGameDetails Local(NesLibraryGame game, NesCatalogState state = NesCatalogState.NotLookedUp,
         NesCatalogMatch? match = null)

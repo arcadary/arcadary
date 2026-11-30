@@ -5,7 +5,10 @@ using System.Text.Json;
 namespace Arcadary.Core;
 
 public sealed record NesIdentity(string FileSha1, string CatalogSha1);
-public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffset? LastPlayed = null);
+public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffset? LastPlayed = null)
+{
+    public AllTimeRank? AllTimeRank { get; internal init; }
+}
 
 public sealed class NesCore : IDisposable
 {
@@ -78,6 +81,28 @@ public sealed class NesCore : IDisposable
 
     public IReadOnlyList<NesLibraryGame> ListGames()
     {
+        var games = ListLocalGames();
+        if (games.Length == 0)
+            return games;
+
+        lock (_settingsLock)
+        {
+            if (CatalogConsent is not true)
+                return games;
+
+            for (int i = 0; i < games.Length; i++)
+            {
+                var game = games[i];
+                if (ReadLibraryIdentity(game.FileSha1) is { } identity &&
+                    AllTimeRanking.Find(_catalog.GetCachedMatch(identity)?.GameId) is { } rank)
+                    games[i] = game with { AllTimeRank = rank };
+            }
+            return games;
+        }
+    }
+
+    private NesLibraryGame[] ListLocalGames()
+    {
         if (!Directory.Exists(LibraryDirectory))
             return [];
 
@@ -127,6 +152,24 @@ public sealed class NesCore : IDisposable
         return (image, identity);
     }
 
+    /// <summary>Resolve stored game info without contacting the catalog.</summary>
+    public NesGameDetails? GetCachedGameDetails(NesLibraryGame opened, bool steamDeck)
+    {
+        lock (_settingsLock)
+        {
+            try
+            {
+                if (CatalogConsent is not true || ReadLibraryIdentity(opened.FileSha1) is not { } identity)
+                    return null;
+                return ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
     public async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
         CancellationToken cancellationToken = default)
     {
@@ -145,16 +188,26 @@ public sealed class NesCore : IDisposable
             InvalidDataException or JsonException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return NesGameDetails.Local(opened, NesCatalogState.Unavailable);
+            lock (_settingsLock)
+                return CatalogConsent is true
+                    ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, _catalog.GetCachedMatch(identity))
+                    : NesGameDetails.Local(opened);
         }
         if (result is null)
             return NesGameDetails.Local(opened);
         if (result.FileNotFound)
             return NesGameDetails.Local(opened, NesCatalogState.NotFound);
-        if (result.Lookup is not { Game: { } catalog, File.GameId: { } gameId } lookup)
-            return NesGameDetails.Local(opened, NesCatalogState.Unavailable, result.Lookup?.File);
+        return ResolveGameDetails(opened, identity, result.Lookup, steamDeck, cancellationToken)
+            ?? NesGameDetails.Local(opened, NesCatalogState.Unavailable, result.Lookup?.File);
+    }
 
-        var copies = ListGames().Select(game =>
+    private NesGameDetails? ResolveGameDetails(NesLibraryGame opened, NesIdentity identity, NesCatalogLookup? lookup,
+        bool steamDeck, CancellationToken cancellationToken)
+    {
+        if (lookup is not { Game: { } catalog, File.GameId: { } gameId })
+            return null;
+
+        var copies = ListLocalGames().Select(game =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             return (Game: game, Identity: game.FileSha1 == identity.FileSha1 ? identity : ReadLibraryIdentity(game.FileSha1));
@@ -301,6 +354,17 @@ public sealed class NesCore : IDisposable
             }
             finally { _catalogGate.Release(); }
         }, cancellationToken);
+
+    /// <summary>Return an already stored screenshot without contacting the catalog.</summary>
+    public string? GetCachedScreenshotPath(string url)
+    {
+        lock (_settingsLock)
+            return CatalogConsent is true ? _catalog.GetCachedScreenshotPath(url) : null;
+    }
+
+    /// <summary>Get a local copy of a PNG screenshot once the player has opted in.</summary>
+    public Task<string?> GetScreenshotPathAsync(string url, CancellationToken cancellationToken = default) =>
+        WithCatalogConsentAsync((token, _) => _catalog.GetScreenshotPathAsync(url, token), cancellationToken);
 
     /// <summary>Get a local copy of immutable catalog media once the player has opted in.</summary>
     public Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken = default) =>
