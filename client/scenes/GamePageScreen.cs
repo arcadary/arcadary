@@ -55,7 +55,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var tabs = Row(8);
         tabs.AddChild(Text("L1", 14, Quiet));
         _infoTab = Tab("Game info", PageTab.Info);
-        _releasesTab = Tab("Releases (1)", PageTab.Releases);
+        _releasesTab = Tab("Releases", PageTab.Releases);
         _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
         tabs.AddChild(_infoTab);
         tabs.AddChild(_releasesTab);
@@ -312,7 +312,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private void Render()
     {
         ResetBody();
-        _releasesTab.Text = $"Releases ({_details.Releases.Count})";
         _info = Scrolling(BuildInfo());
         _info.FollowFocus = true;
         _releases = Scrolling(BuildReleases());
