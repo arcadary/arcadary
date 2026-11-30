@@ -77,15 +77,16 @@ case "$target" in
     *) die "usage: $0 macos-arm64|linux-x64" ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
-cache="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads"
 destination="$root/build/dav1d/$target"
 mkdir -p "$root/build/dav1d"
 tmp="$(mktemp -d "$root/build/dav1d/.build.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/inputs" "$tmp/work"
-cp "$cache/dav1d/$source_archive" "$cache/libmpv-linux/$meson_archive" "$tmp/inputs/"
+inputs=("build/downloads/dav1d/$source_archive" "build/downloads/libmpv-linux/$meson_archive")
+[ "$target" = macos-arm64 ] || inputs+=("build/downloads/libmpv-linux/$nasm_archive")
+bash "$root/tools/fetch.sh" "${inputs[@]}" | while read -r input; do cp "$input" "$tmp/inputs/"; done
 if [ "$target" = linux-x64 ]; then
-    cp "$cache/libmpv-linux/$nasm_archive" "$tmp/inputs/"
+    docker image inspect "$image" > /dev/null 2>&1 || docker pull --platform linux/amd64 "$image"
     docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
         -v "$tmp/inputs:/inputs:ro" -v "$tmp/work:/work" -v "$root/tools/dav1d.sh:/dav1d.sh:ro" \
         "$image" bash /dav1d.sh --container

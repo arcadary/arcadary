@@ -17,9 +17,9 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | --- | --- |
 | `mise run check` | Checks the shell scripts and runs the headless core tests. |
 | `mise run test` | Runs the headless C# core tests with `dotnet test`. |
-| `mise run dav1d -- macos-arm64\|linux-x64` | Builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
+| `mise run dav1d -- macos-arm64\|linux-x64` | Fetches the pinned sources and builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
-| `mise run package` | Exports a Linux x86-64 NES preview to `build/arcadary-linux-x64.tar.gz`. |
+| `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 NES preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run deploy` | Packages and deploys to `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
 Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
@@ -29,11 +29,11 @@ mise run dav1d -- macos-arm64
 ARCADARY_TEST_DAV1D="$PWD/build/dav1d/macos-arm64/libdav1d.dylib" mise run test
 ```
 
-`tools/dav1d.sh` reads checksum-pinned archives from the Arcadary cache at `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. It reads the dav1d source from `build/downloads/dav1d/` and Meson from `build/downloads/libmpv-linux/`. The Linux build also reads NASM from `build/downloads/libmpv-linux/`.
+`tools/fetch.sh` keeps the pinned inputs listed in `tools/downloads.tsv` in the Arcadary cache at `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. It downloads a missing or changed file and refuses any download whose SHA-256 differs from its row. `tools/dav1d.sh` and `tools/package-linux.sh` call it for their inputs.
 
-Apple Silicon uses system clang and Ninja on PATH. Linux uses the locally installed Steam Runtime 3 sniper SDK Docker image with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
+`tools/dav1d.sh` builds from the dav1d 1.5.5 source and Meson. Apple Silicon uses system clang and Ninja on PATH. The Linux build also uses NASM and pulls the digest-pinned Steam Runtime 3 sniper SDK Docker image if it is not installed. The build itself runs with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
 
-Packaging uses the cached Godot 4.7.1 .NET export templates and pinned Linux x86-64 builds of Mesen and dav1d. Before running `mise run package`, run `mise run dav1d -- linux-x64` or point `ARCADARY_LINUX_DAV1D` to the pinned library. Set `GODOT_EXPORT_TEMPLATES` or `ARCADARY_LINUX_MESEN` if either input is stored outside the Arcadary cache. The archive includes the executable, resource pack, .NET runtime, both native libraries and the decoder notices.
+Packaging uses the Godot 4.7.1 .NET export templates and pinned Linux x86-64 builds of Mesen and dav1d. `mise run package` fetches what is missing and builds dav1d when `build/dav1d/linux-x64/` lacks the pinned library. Set `GODOT_EXPORT_TEMPLATES`, `ARCADARY_LINUX_MESEN` or `ARCADARY_LINUX_DAV1D` to use a local copy instead. The Mesen row points at the libretro nightly build, so a fresh fetch fails once that nightly no longer matches the pin. The archive includes the executable, resource pack, .NET runtime, both native libraries and the decoder notices.
 
 Deployment verifies the archive and checks both native libraries against `SHA256SUMS`. It checks their dependencies and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network. Turn on **Start automatically** there to start the listener on future launches. Opening the upload page can then bring up a pairing code while the Library is visible. **End session** stops the current listener until Add Games opens again or the launcher restarts with automatic start enabled.
 
