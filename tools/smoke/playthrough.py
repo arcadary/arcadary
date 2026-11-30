@@ -1,0 +1,123 @@
+"""Run the real launcher with isolated, offline catalog and media fixtures."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG = "https://api.arcadary.org/v1"
+MEDIA = "https://media.arcadary.org/playthrough/fixture"
+
+
+def key(url):
+    return hashlib.sha256(url.encode()).hexdigest()
+
+
+def write_document(cache, route, document):
+    (cache / f"{key(f'{CATALOG}/{route}.json')}.cache").write_text(
+        '"smoke-fixture"\n' + json.dumps(document), encoding="utf-8"
+    )
+
+
+def seed(data):
+    library = data / "library"
+    docs = data / "cache" / "documents"
+    videos = data / "cache" / "videos"
+    for directory in (library, docs, videos):
+        directory.mkdir(parents=True)
+    (data / "settings.json").write_text('{"CatalogConsent":true}', encoding="utf-8")
+
+    chapters = []
+    for index, title in enumerate(("Opening", "Second chapter"), start=1):
+        name = f"chapter-{index:03d}.webm"
+        url = f"{MEDIA}/{name}"
+        shutil.copyfile(ROOT / "core" / "tests" / "fixtures" / name, videos / f"{key(url)}.webm")
+        chapters.append({"start": index - 1, "title": title, "url": url})
+
+    for pattern, title, video_system in ((0, "A Incompatible Fixture", "snes"),
+                                         (1, "B Compatible Fixture", "nes")):
+        game_id = f"playthrough-smoke-{pattern}"
+        # One iNES PRG bank. These images identify different titles and are never executed.
+        program = bytes([pattern]) * (16 * 1024)
+        cartridge = b"NES\x1a\x01" + bytes(11) + program
+        checksum = hashlib.sha1(cartridge).hexdigest()
+        rom = library / f"{checksum}.nes"
+        rom.write_bytes(cartridge)
+        rom.with_suffix(".nes.title").write_text(title, encoding="utf-8")
+
+        write_document(docs, f"files/{checksum}", {
+            "sha1": checksum, "status": "verified", "system": "nes", "game_id": game_id,
+        })
+        write_document(docs, f"games/{game_id}", {
+            "id": game_id,
+            "title": title,
+            "releases": [{"system": "nes", "region": "USA",
+                          "files": [{"sha1": checksum, "status": "verified"}]}],
+            "videos": [{"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
+                        "position": 1, "duration": 2, "chapters": chapters}],
+        })
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--headless", action="store_true", help="Skip only framebuffer readback")
+    headless = parser.parse_args().headless
+    godot = os.environ.get("GODOT_BIN")
+    executable = shutil.which(godot) if godot else shutil.which("Godot") or shutil.which("godot")
+    library = os.environ.get("ARCADARY_DAV1D")
+    if not executable or not library or not Path(library).is_file():
+        parser.error("Godot .NET and ARCADARY_DAV1D pointing to dav1d 1.5.5 are required")
+
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="playthrough-smoke-", dir=build) as directory:
+        stage = Path(directory)
+        project = stage / "client"
+        data = stage / "data"
+        for folder in ("client", "core/src", "docs/licenses"):
+            shutil.copytree(ROOT / folder, stage / folder, ignore=shutil.ignore_patterns(".godot", "obj", "bin"))
+        shutil.copyfile(ROOT / "LICENSE", stage / "LICENSE")
+        seed(data)
+        shutil.copyfile(Path(__file__).with_suffix(".gd"), project / "playthrough_smoke.gd")
+        with (project / "project.godot").open("a", encoding="utf-8") as project_file:
+            project_file.write('\n[autoload]\nPlaythroughSmoke="*res://playthrough_smoke.gd"\n')
+
+        # The Linux launcher loads the library beside the executable. Mirror that layout
+        # in the staging directory so the installed Godot toolchain is never modified.
+        if sys.platform == "linux":
+            source = Path(executable).resolve()
+            executable = stage / "Godot"
+            shutil.copy2(source, executable)
+            (stage / "GodotSharp").symlink_to(source.parent / "GodotSharp", target_is_directory=True)
+            (stage / "libdav1d.so.7").symlink_to(Path(library).resolve())
+
+        subprocess.run(["dotnet", "build", str(project / "Arcadary.Client.csproj"), "--nologo"], check=True)
+        env = {
+            **os.environ,
+            "ARCADARY_DAV1D": str(Path(library).resolve()),
+            "XDG_DATA_HOME": str(stage / "xdg-data"),
+            "XDG_CONFIG_HOME": str(stage / "xdg-config"),
+            "XDG_CACHE_HOME": str(stage / "xdg-cache"),
+            # Catalog revalidation should immediately take the normal offline cache path.
+            "https_proxy": "http://127.0.0.1:1",
+            "HTTPS_PROXY": "http://127.0.0.1:1",
+            "no_proxy": "",
+            "NO_PROXY": "",
+        }
+        command = [str(executable), "--path", str(project), "--audio-driver", "Dummy",
+                   "--log-file", str(stage / "godot.log")]
+        user_args = [f"--data={data}"]
+        if headless:
+            command.append("--headless")
+            user_args.append("--smoke-headless")
+        subprocess.run([*command, "--", *user_args], env=env, check=True, timeout=45)
+
+
+if __name__ == "__main__":
+    main()

@@ -17,6 +17,10 @@ run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/
 description = "Run headless core tests"
 run = "dotnet test core/tests/Arcadary.Core.Tests.csproj"
 
+[tasks."test:playthrough"]
+description = "Run the launcher Playthrough smoke test on isolated data"
+run = "python3 tools/smoke/playthrough.py"
+
 [tasks.dav1d]
 description = "Build dav1d from pinned sources for macos-arm64 or linux-x64"
 run = "bash tools/dav1d.sh"

@@ -11,10 +11,24 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       - run: mise run check
+      - name: Build the pinned AV1 decoder for the launcher smoke test
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/arcadary-dav1d.XXXXXXXX")
+          tar -xf "$(bash tools/fetch.sh build/downloads/dav1d/dav1d-1.5.5.tar.xz)" -C "$work"
+          tar -xf "$(bash tools/fetch.sh build/downloads/libmpv-linux/meson-1.11.2.tar.gz)" -C "$work"
+          python3 "$work/meson-1.11.2/meson.py" setup "$work/build" "$work/dav1d-1.5.5" \
+            --buildtype=release --wrap-mode=nodownload -Ddefault_library=shared -Dbitdepths=8 -Denable_asm=false \
+            -Denable_tools=false -Denable_tests=false -Denable_examples=false
+          ninja -C "$work/build"
+          echo "ARCADARY_DAV1D=$work/build/src/libdav1d.so.7" >> "$GITHUB_ENV"
+      - name: Play a chapter through the launcher
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1440x900x24" mise run test:playthrough
