@@ -642,25 +642,13 @@ public partial class LibraryScreen : Control
         FocusLibrary();
     }
 
-    private void Play(NesLibraryGame game, string? defaultForGame)
+    private void Play(NesLibraryGame game)
     {
         _gamePage.ShowError(null);
         var mesen = NativeLibraryPath.BesideExecutable("mesen_libretro.so");
         try
         {
             var session = _core.Start(mesen, game.FileSha1);
-            if (defaultForGame is not null)
-            {
-                try { _core.SetDefaultRelease(defaultForGame, game.FileSha1); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    session.Dispose();
-                    GD.PushWarning(error.ToString());
-                    _gamePage.ShowError("Could not save the default release.");
-                    return;
-                }
-            }
-
             _gamePage.Close();
             _playback.Open(session, game.Title, game.FileSha1);
         }
