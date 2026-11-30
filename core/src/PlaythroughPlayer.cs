@@ -5,6 +5,9 @@ public sealed record PlaythroughFrame(int Width, int Height, long Sequence, doub
 
 public sealed class PlaythroughPlayer : IDisposable
 {
+    public readonly record struct PlaybackState(PlaythroughFrame? Frame, string? Error, bool IsBuffering,
+        bool IsEnded, bool IsPlaying, int ChapterIndex, double Position, double? Duration);
+
     public const int SampleRate = WebmTime.SampleRate;
     private const int AudioTarget = SampleRate / 2;
     private const int AudioLowWater = AudioTarget / 2;
@@ -17,7 +20,7 @@ public sealed class PlaythroughPlayer : IDisposable
     private readonly double[] _starts;
     private readonly Queue<BufferedFrame> _video = new(VideoCapacity);
     private readonly byte[]?[] _frameBuffers = new byte[FrameSlots][];
-    // Each slot is free, being decoded, queued, or held by CurrentFrame.
+    // Each slot is free, being decoded, queued, or held by the current frame.
     private readonly Queue<int> _freeFrameSlots = new(Enumerable.Range(0, FrameSlots));
     private readonly object _gate = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
@@ -67,28 +70,30 @@ public sealed class PlaythroughPlayer : IDisposable
     public int ChapterIndex { get { lock (_gate) return _chapterIndex; } }
     public bool IsPlaying { get { lock (_gate) return _playing; } }
     public bool IsEnded { get { lock (_gate) return _ended; } }
-    public bool IsBuffering
-    {
-        get
-        {
-            lock (_gate)
-                return !_disposed && !_ended && _error is null && (_seeking || (_playing && _active?.Audio.Count is null or 0));
-        }
-    }
+    public bool IsBuffering { get { lock (_gate) return IsBufferingLocked(); } }
     public string? Error { get { lock (_gate) return _error; } }
 
-    // Upload the planes before the next call that advances or clears CurrentFrame.
-    public PlaythroughFrame? CurrentFrame
+    // Upload the planes before the next call that advances or clears the current frame.
+    public PlaybackState State
     {
         get
         {
             lock (_gate)
-            {
-                if (_active is { } chapter && PresentFrames(chapter))
-                    Wake();
-                return _frame;
-            }
+                return new PlaybackState(GetCurrentFrameLocked(), _error, IsBufferingLocked(), _ended, _playing,
+                    _chapterIndex, WebmTime.SecondsFromFrames(_position), _duration);
         }
+    }
+
+    public PlaythroughFrame? CurrentFrame { get { lock (_gate) return GetCurrentFrameLocked(); } }
+
+    private bool IsBufferingLocked() =>
+        !_disposed && !_ended && _error is null && (_seeking || (_playing && _active?.Audio.Count is null or 0));
+
+    private PlaythroughFrame? GetCurrentFrameLocked()
+    {
+        if (_active is { } chapter && PresentFrames(chapter))
+            Wake();
+        return _frame;
     }
 
     public void Play()

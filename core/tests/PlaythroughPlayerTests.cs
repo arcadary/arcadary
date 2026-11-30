@@ -69,8 +69,14 @@ public sealed class PlaythroughPlayerTests
         player.Play();
         await prefetched.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
         await Ready(player);
-        Assert.Equal(0, player.Position);
-        var first = Assert.IsType<PlaythroughFrame>(player.CurrentFrame);
+        var initial = player.State;
+        Assert.Equal(0, initial.Position);
+        Assert.Equal(0, initial.ChapterIndex);
+        Assert.True(initial.IsPlaying);
+        Assert.False(initial.IsBuffering);
+        Assert.False(initial.IsEnded);
+        Assert.Null(initial.Error);
+        var first = Assert.IsType<PlaythroughFrame>(initial.Frame);
         Assert.Equal(0, first.Timestamp);
         Assert.Same(first, player.CurrentFrame);
 
@@ -103,7 +109,7 @@ public sealed class PlaythroughPlayerTests
         Assert.True(crossedInOneRead);
         Assert.Equal(1, player.ChapterIndex);
         Assert.InRange(frameTime, 1.5, 2);
-        Assert.Equal(2.008, player.Duration);
+        Assert.Equal(2.008, player.State.Duration);
         await Until(() =>
         {
             player.ReadAudio(samples);

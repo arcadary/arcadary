@@ -602,8 +602,7 @@ public partial class LibraryScreen : Control
     private void Play(NesLibraryGame game, string? defaultForGame)
     {
         _gamePage.ShowError(null);
-        var directory = Path.GetDirectoryName(OS.GetExecutablePath())!;
-        var mesen = Path.Combine(directory, "mesen_libretro.so");
+        var mesen = NativeLibraryPath.BesideExecutable("mesen_libretro.so");
         try
         {
             var session = _core.Start(mesen, game.FileSha1);

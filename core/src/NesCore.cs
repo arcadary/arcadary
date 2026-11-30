@@ -292,8 +292,8 @@ public sealed class NesCore : IDisposable
         WithCatalogConsentAsync((token, _) => _catalog.GetMediaPathAsync(url, token), cancellationToken);
 
     public PlaythroughPlayer OpenPlaythrough(string dav1dPath, NesPlaythrough playthrough) =>
-        new(dav1dPath, playthrough.Chapters, async (index, token) =>
-            await GetMediaPathAsync(playthrough.Chapters[index].Url!, token).ConfigureAwait(false)
+        new(dav1dPath, playthrough.Chapters.Select(chapter => new NesCatalogChapter(chapter.Start, chapter.Title, chapter.Url)).ToArray(),
+            async (index, token) => await GetMediaPathAsync(playthrough.Chapters[index].Url, token).ConfigureAwait(false)
                 ?? throw new IOException("No local copy of the chapter is available."));
 
     private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T?>> operation,

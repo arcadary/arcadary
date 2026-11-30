@@ -32,15 +32,16 @@ public sealed class NesPlaythroughTests
     public void SelectsOnlyUsableWebmChaptersInTimelineOrder()
     {
         var video = Video("nes", 0,
-            new(60, "End", Media + "end.webm"),
+            new(60, null, Media + "end.webm"),
             new(10, "Legacy chapter", null),
             new(15, "Wrong format", Media + "clip.ogv"),
             new(20, "Wrong host", "https://example.org/clip.webm"),
             new(0, "Start", Media + "start.WEBM?version=2"));
 
-        var playthrough = NesPlaythrough.Select([video], "nes")!;
+        var playthrough = Assert.IsType<NesPlaythrough>(NesPlaythrough.Select([video], "nes"));
         Assert.Equal(new[] { Media + "start.WEBM?version=2", Media + "end.webm" }, playthrough.Chapters.Select(chapter => chapter.Url));
-        Assert.Equal(new double?[] { 0, 60 }, playthrough.Chapters.Select(chapter => chapter.Start));
+        Assert.Equal(new double[] { 0, 60 }, playthrough.Chapters.Select(chapter => chapter.Start));
+        Assert.Equal(new[] { "Start", string.Empty }, playthrough.Chapters.Select(chapter => chapter.Title));
     }
 
     [Fact]

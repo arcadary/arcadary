@@ -39,6 +39,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private PlaythroughPlayer? _player;
     private AudioStreamGeneratorPlayback? _audio;
     private ImageTexture? _y, _u, _v;
+    private bool _bt709, _fullRange;
     private long _sequence;
     private int? _playing;
 
@@ -84,7 +85,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         foreach (var chapter in playthrough.Chapters)
         {
             int index = _chapters.Count;
-            long seconds = (long)chapter.Start!.Value;
+            long seconds = (long)chapter.Start;
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {index + 1}" : chapter.Title;
             string caption = $"{title}  ·  {seconds / 60}:{seconds % 60:00}";
             var button = new Button
@@ -122,27 +123,30 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     internal bool HandleInput(InputEvent input)
     {
-        if (IsShortcut(input, JoyButton.X, Key.X))
-        {
-            if (_player is { Error: null, IsEnded: false } player)
-            {
-                if (player.IsPlaying)
-                    player.Pause();
-                else
-                    player.Play();
-                _speaker.StreamPaused = !player.IsPlaying;
-            }
-            return true;
-        }
-
-        bool left = input.IsActionPressed("ui_left");
-        if (!left && !input.IsActionPressed("ui_right"))
+        bool toggle = IsShortcut(input, JoyButton.X, Key.X);
+        bool left = !toggle && input.IsActionPressed("ui_left");
+        if (!toggle && !left && !input.IsActionPressed("ui_right"))
             return false;
 
-        if (_player is { Error: null, IsEnded: false } seekable)
+        if (_player is not { } player)
+            return true;
+
+        var state = player.State;
+        if (state.Error is not null || state.IsEnded)
+            return true;
+
+        if (toggle)
+        {
+            if (state.IsPlaying)
+                player.Pause();
+            else
+                player.Play();
+            _speaker.StreamPaused = state.IsPlaying;
+        }
+        else
         {
             StopAudio();
-            seekable.SeekBy(left ? -10 : 10);
+            player.SeekBy(left ? -10 : 10);
         }
         return true;
     }
@@ -150,35 +154,30 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private void PlayChapter(int index)
     {
         StopAudio();
-        _video.Hide();
-        MarkPlaying(null);
+        _player ??= OpenPlayer();
         if (_player is null)
-        {
-            string? path = OS.GetName() switch
-            {
-                "Linux" => Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "libdav1d.so.7"),
-                "macOS" => System.Environment.GetEnvironmentVariable("ARCADARY_DAV1D"),
-                _ => null,
-            };
-            if (!File.Exists(path))
-            {
-                GD.PushWarning(path is null ? "No dav1d library path configured." : $"Missing dav1d library at {path}.");
-                ShowStatus(Unavailable);
-                return;
-            }
-
-            try { _player = _core.OpenPlaythrough(path, _playthrough); }
-            catch (ArgumentException error)
-            {
-                GD.PushWarning(error.Message);
-                ShowStatus(Unavailable);
-                return;
-            }
-        }
-
+            return;
         _player.SeekToChapter(index);
         _player.Play();
-        ShowStatus(Loading);
+    }
+
+    private PlaythroughPlayer? OpenPlayer()
+    {
+        string? path = OS.GetName() switch
+        {
+            "Linux" => NativeLibraryPath.BesideExecutable("libdav1d.so.7"),
+            "macOS" => System.Environment.GetEnvironmentVariable("ARCADARY_DAV1D"),
+            _ => null,
+        };
+        if (!File.Exists(path))
+            GD.PushWarning(path is null ? "No dav1d library path configured." : $"Missing dav1d library at {path}.");
+        else
+        {
+            try { return _core.OpenPlaythrough(path, _playthrough); }
+            catch (ArgumentException error) { GD.PushWarning(error.Message); }
+        }
+        ShowStatus(Unavailable);
+        return null;
     }
 
     public override void _Process(double delta)
@@ -186,29 +185,36 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (_player is not { } player)
             return;
 
-        var frame = player.CurrentFrame;
+        var state = player.State;
+        var frame = state.Frame;
         if (frame is not null && frame.Sequence != _sequence)
             Upload(frame);
         _video.Visible = frame is not null;
 
-        string? error = player.Error;
-        ShowStatus(error ?? (player.IsBuffering ? Loading : null));
-        MarkPlaying(frame is not null && error is null && !player.IsEnded ? player.ChapterIndex : null);
-        if (player.IsPlaying)
+        ShowStatus(state.Error ?? (state.IsBuffering ? Loading : null));
+        MarkPlaying(frame is not null && state.Error is null && !state.IsEnded ? state.ChapterIndex : null);
+        if (state.IsPlaying)
             PlayAudio(player);
     }
 
     private void Upload(PlaythroughFrame frame)
     {
         int chromaWidth = (frame.Width + 1) / 2, chromaHeight = (frame.Height + 1) / 2;
-        if (UploadPlane(ref _y, frame.Width, frame.Height, frame.Y.Span))
+        bool recreatedY = UploadPlane(ref _y, frame.Width, frame.Height, frame.Y.Span);
+        bool recreatedU = UploadPlane(ref _u, chromaWidth, chromaHeight, frame.U.Span);
+        bool recreatedV = UploadPlane(ref _v, chromaWidth, chromaHeight, frame.V.Span);
+        if (recreatedY)
             _video.Texture = _y;
-        if (UploadPlane(ref _u, chromaWidth, chromaHeight, frame.U.Span))
+        if (recreatedU)
             _conversion.SetShaderParameter("plane_u", _u);
-        if (UploadPlane(ref _v, chromaWidth, chromaHeight, frame.V.Span))
+        if (recreatedV)
             _conversion.SetShaderParameter("plane_v", _v);
-        _conversion.SetShaderParameter("bt709", frame.Bt709);
-        _conversion.SetShaderParameter("full_range", frame.FullRange);
+
+        bool recreated = recreatedY || recreatedU || recreatedV;
+        if (recreated || _bt709 != frame.Bt709)
+            _conversion.SetShaderParameter("bt709", _bt709 = frame.Bt709);
+        if (recreated || _fullRange != frame.FullRange)
+            _conversion.SetShaderParameter("full_range", _fullRange = frame.FullRange);
         _sequence = frame.Sequence;
     }
 
@@ -237,8 +243,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
         int available = Math.Min(audio.GetFramesAvailable(), _samples.Length / 2);
         int frames = player.ReadAudio(_samples.AsSpan(0, 2 * available));
-        for (int index = 0; index < frames; index++)
-            audio.PushFrame(new Vector2(_samples[2 * index] / 32768f, _samples[2 * index + 1] / 32768f));
+        StereoAudio.PushFrames(audio, _samples.AsSpan(0, 2 * frames));
     }
 
     private void StopAudio()
