@@ -15,48 +15,81 @@ public sealed partial class NesCore
     // When both locks are needed, acquire the library lock before the settings lock.
     private readonly object _libraryLock = new();
     private (NesSession Session, string File)? _playing;
-    private Task _catalogRefresh = Task.CompletedTask;
+    private Task<bool> _catalogRefresh = Task.FromResult(false);
     private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
 
     public static string DeviceName(bool steamDeck) => steamDeck ? "Steam Deck" : "Steam Machine";
 
-    /// <summary>Fill missing catalog data in the background. Later refreshes retry unavailable lookups.</summary>
-    public Task RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
+    /// <summary>Refresh catalog data and library artwork in the background.</summary>
+    public Task<bool> RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
     {
         lock (_libraryLock)
         {
             if (files.Count != 0 && _catalogRefresh.IsCompleted && CatalogConsent is true)
-                _catalogRefresh = Task.Run(() => RefreshMissingCatalogAsync(files));
+                _catalogRefresh = Task.Run(() => RefreshCatalogForLibraryAsync(files));
             return _catalogRefresh;
         }
     }
 
-    private async Task RefreshMissingCatalogAsync(IReadOnlyList<NesLibraryGame> files)
+    private async Task<bool> RefreshCatalogForLibraryAsync(IReadOnlyList<NesLibraryGame> files)
     {
         using var refresh = BeginCatalogOperation(CancellationToken.None, out _);
         if (refresh is null)
-            return;
+            return false;
+        bool changed = false;
+        var checkedGames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
             if (refresh.IsCancellationRequested)
-                return;
+                return changed;
             if (_catalogMisses.Contains(file.FileSha1))
                 continue;
             try
             {
                 var identity = ReadLibraryIdentity(file.FileSha1);
-                if (identity is null || GetCachedGame(identity)?.Game is not null)
+                if (identity is null)
                     continue;
-                var result = await LookupCatalogAsync(() => identity, refresh.Token).ConfigureAwait(false);
-                if (result?.FileNotFound == true)
-                    _catalogMisses.Add(file.FileSha1);
+
+                var cached = GetCachedGame(identity)?.Game;
+                NesGamePage? game;
+                if (cached?.Id is { } gameId)
+                {
+                    if (checkedGames.Contains(gameId))
+                        continue;
+                    await _catalogGate.WaitAsync(refresh.Token).ConfigureAwait(false);
+                    try
+                    {
+                        var result = await _catalog.RefreshGameAsync(gameId, refresh.Token).ConfigureAwait(false);
+                        game = result.Game;
+                        changed |= result.Changed;
+                    }
+                    finally { _catalogGate.Release(); }
+                }
+                else
+                {
+                    var result = await LookupCatalogAsync(() => identity, refresh.Token).ConfigureAwait(false);
+                    if (result?.FileNotFound == true)
+                        _catalogMisses.Add(file.FileSha1);
+                    game = result?.Lookup?.Game;
+                    changed |= result?.Lookup is not null;
+                }
+
+                if (game?.Id is not { } checkedId)
+                    continue;
+                if (game.LibraryPicture?.Url is { } picture && _catalog.GetCachedScreenshotPath(picture) is null)
+                {
+                    await _catalog.GetScreenshotPathAsync(picture, refresh.Token).ConfigureAwait(false);
+                    changed = true;
+                }
+                checkedGames.Add(checkedId);
             }
-            catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return; }
+            catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return changed; }
             catch (Exception)
             {
                 Trace.TraceWarning("The launcher could not refresh a catalog entry.");
             }
         }
+        return changed;
     }
 
     internal GameImportResult ImportForBrowser(Stream content, string fileName)
