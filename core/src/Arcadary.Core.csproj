@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.3" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Arcadary.Core.Tests" />
   </ItemGroup>
 </Project>

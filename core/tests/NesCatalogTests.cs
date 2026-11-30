@@ -17,7 +17,7 @@ public sealed class NesCatalogTests : IDisposable
     private const string FileRoute = "/v1/files/" + CatalogSha1 + ".json";
     private const string GameRoute = "/v1/games/game-1.json";
     private const string CoverUrl = "https://media.arcadary.org/catalog/cover.png";
-    private const string ChapterUrl = "https://media.arcadary.org/catalog/opening.ogv";
+    private const string ChapterUrl = "https://media.arcadary.org/videos/opening/chapter-001.webm";
     private static readonly NesIdentity Identity = new(ExactSha1, CatalogSha1);
     private readonly string _data = Directory.CreateTempSubdirectory("arcadary-catalog-tests-").FullName;
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -161,7 +161,7 @@ public sealed class NesCatalogTests : IDisposable
 
     [Theory]
     [InlineData(CoverUrl, ".png")]
-    [InlineData(ChapterUrl, ".ogv")]
+    [InlineData(ChapterUrl, ".webm")]
     public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension)
     {
         byte[] bytes = [1, 2, 3];
@@ -238,11 +238,39 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task SteadyMediaTransferCanOutlastTheRequestDeadline()
+    {
+        byte[] bytes = [1, 2, 3, 4, 5, 6, 7, 8];
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new PacedMediaStream(bytes, TimeSpan.FromMilliseconds(75))),
+            }), mediaHeadersTimeout: TimeSpan.FromMilliseconds(250), mediaInactivityTimeout: TimeSpan.FromMilliseconds(350));
+
+        var path = Assert.IsType<string>(await catalog.GetMediaPathAsync(ChapterUrl, Cancellation));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task StalledMediaTransferTimesOutAndLeavesNoPartialFile()
+    {
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new PacedMediaStream([1, 2], Timeout.InfiniteTimeSpan)),
+            }), mediaInactivityTimeout: TimeSpan.FromMilliseconds(250));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            catalog.GetMediaPathAsync(ChapterUrl, Cancellation).WaitAsync(TimeSpan.FromSeconds(5), Cancellation));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "media")));
+    }
+
+    [Fact]
     public async Task OversizedMediaIsRejectedBeforePublishing()
     {
         using var core = new NesCore(_data, transport: new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([]) { Headers = { ContentLength = 64 * 1024 * 1024 + 1 } },
+            Content = new ByteArrayContent([]) { Headers = { ContentLength = 480 * 1024 * 1024 + 1 } },
         }));
         await core.SetCatalogConsentAsync(true, Cancellation);
 
@@ -307,6 +335,16 @@ public sealed class NesCatalogTests : IDisposable
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             Position == 0 ? base.ReadAsync(buffer, cancellationToken) : throw new IOException("Media transfer interrupted.");
+    }
+
+    private sealed class PacedMediaStream(byte[] bytes, TimeSpan interval) : MemoryStream(bytes)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position > 0)
+                await Task.Delay(interval, cancellationToken);
+            return await base.ReadAsync(buffer[..1], cancellationToken);
+        }
     }
 
     private sealed class CatalogTransport(Func<HttpRequestMessage, HttpResponseMessage> respond, Task releaseResponses = null,

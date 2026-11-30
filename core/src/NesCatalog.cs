@@ -9,19 +9,24 @@ namespace Arcadary.Core;
 internal sealed class NesCatalog : IDisposable
 {
     private const int MaxJsonBytes = 1024 * 1024;
-    private const int MaxMediaBytes = 64 * 1024 * 1024;
+    private const int MaxMediaBytes = 480 * 1024 * 1024;
     private const string MediaHost = "media.arcadary.org";
     private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
     private readonly string _cacheDirectory;
     private readonly HttpClient _http;
+    private readonly TimeSpan _mediaHeadersTimeout;
+    private readonly TimeSpan _mediaInactivityTimeout;
 
-    internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport)
+    internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport,
+        TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null)
     {
         if (!origin.IsAbsoluteUri || origin.Scheme != Uri.UriSchemeHttps || origin.UserInfo.Length != 0)
             throw new ArgumentException("The catalog requires an HTTPS service origin.", nameof(origin));
         _origin = origin;
         _cacheDirectory = cacheDirectory;
+        _mediaHeadersTimeout = mediaHeadersTimeout ?? TimeSpan.FromSeconds(60);
+        _mediaInactivityTimeout = mediaInactivityTimeout ?? TimeSpan.FromSeconds(30);
         _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
@@ -91,17 +96,19 @@ internal sealed class NesCatalog : IDisposable
 
         // Keep the formats used by the launcher recognizable to its local media loaders.
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".ogv" ? extension : ""));
+        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
         if (File.Exists(path))
             return path;
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(60));
-        using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+        using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        headersDeadline.CancelAfter(_mediaHeadersTimeout);
+        using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, headersDeadline.Token).ConfigureAwait(false);
+        headersDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
         if (response.StatusCode != HttpStatusCode.OK)
             throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
-        await AtomicFile.WriteNewAsync(path, file => CopyResponseAsync(response.Content, file, MaxMediaBytes, deadline.Token), deadline.Token)
-            .ConfigureAwait(false);
+        await AtomicFile.WriteNewAsync(path,
+            file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
+            cancellationToken).ConfigureAwait(false);
         return path;
     }
 
@@ -213,16 +220,26 @@ internal sealed class NesCatalog : IDisposable
 
     private static string CacheKey(Uri uri) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
 
-    private static async Task CopyResponseAsync(HttpContent content, Stream destination, int maxBytes, CancellationToken cancellationToken)
+    private static async Task CopyResponseAsync(HttpContent content, Stream destination, int maxBytes,
+        CancellationToken cancellationToken, TimeSpan? inactivityTimeout = null)
     {
         if (content.Headers.ContentLength > maxBytes)
             throw new InvalidDataException("Catalog response exceeds the size limit.");
 
-        using var source = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var inactivity = inactivityTimeout.HasValue ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        var readTimeout = inactivityTimeout ?? Timeout.InfiniteTimeSpan;
+        var readToken = inactivity?.Token ?? cancellationToken;
+        inactivity?.CancelAfter(readTimeout);
+        using var source = await content.ReadAsStreamAsync(readToken).ConfigureAwait(false);
         var buffer = new byte[64 * 1024];
-        int count;
-        while ((count = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+        while (true)
         {
+            inactivity?.CancelAfter(readTimeout);
+            int count = await source.ReadAsync(buffer, readToken).ConfigureAwait(false);
+            inactivity?.CancelAfter(Timeout.InfiniteTimeSpan);
+            readToken.ThrowIfCancellationRequested();
+            if (count == 0)
+                break;
             maxBytes -= count;
             if (maxBytes < 0)
                 throw new InvalidDataException("Catalog response exceeds the size limit.");
