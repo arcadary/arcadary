@@ -19,8 +19,7 @@ internal static class AtomicFile
         finally { File.Delete(temporary); }
     }
 
-    internal static async Task WriteNewAsync(string path, Func<Stream, Task> write,
-        object publishGate, Action afterPublish, CancellationToken cancellationToken)
+    internal static async Task WriteNewAsync(string path, Func<Stream, Task> write, CancellationToken cancellationToken)
     {
         var temporary = TemporaryPath(path);
         try
@@ -30,12 +29,8 @@ internal static class AtomicFile
                 await write(file).ConfigureAwait(false);
                 file.Flush(flushToDisk: true);
             }
-            lock (publishGate)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                Publish(temporary, path, overwrite: false);
-                afterPublish();
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            Publish(temporary, path, overwrite: false);
         }
         finally { File.Delete(temporary); }
     }

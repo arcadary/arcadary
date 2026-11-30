@@ -21,6 +21,7 @@ internal sealed class NesCatalog : IDisposable
     private readonly TimeSpan _mediaInactivityTimeout;
     private readonly long _mediaCacheBytes;
     private readonly object _mediaGate = new();
+    private readonly Dictionary<string, int> _protectedMedia = new(StringComparer.Ordinal);
 
     internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport,
         TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null,
@@ -30,7 +31,7 @@ internal sealed class NesCatalog : IDisposable
             throw new ArgumentException("The catalog requires an HTTPS service origin.", nameof(origin));
         ArgumentOutOfRangeException.ThrowIfNegative(mediaCacheBytes);
         _origin = origin;
-        _cacheDirectory = cacheDirectory;
+        _cacheDirectory = Path.GetFullPath(cacheDirectory);
         _mediaHeadersTimeout = mediaHeadersTimeout ?? TimeSpan.FromSeconds(60);
         _mediaInactivityTimeout = mediaInactivityTimeout ?? TimeSpan.FromSeconds(30);
         _mediaCacheBytes = mediaCacheBytes;
@@ -98,7 +99,13 @@ internal sealed class NesCatalog : IDisposable
         uri.Host == MediaHost && uri.IsDefaultPort &&
         uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length == 0;
 
-    internal async Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken)
+    internal async Task<string> GetMediaPathAsync(string url, CancellationToken cancellationToken)
+    {
+        using var media = await AcquireMediaAsync(url, cancellationToken).ConfigureAwait(false);
+        return media.Path;
+    }
+
+    internal async Task<MediaLease> AcquireMediaAsync(string url, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetMediaUri(url, out var uri))
@@ -108,29 +115,56 @@ internal sealed class NesCatalog : IDisposable
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
         string directory = Path.Combine(_cacheDirectory, "media");
         string path = Path.Combine(directory, CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
+        // Reserve the path before looking it up or publishing it. A trim can run during either step.
+        MediaLease lease;
         lock (_mediaGate)
+        {
+            _protectedMedia.TryGetValue(path, out int holders);
+            _protectedMedia[path] = holders + 1;
+            lease = new MediaLease(this, path);
+        }
+
+        try
         {
             if (File.Exists(path))
             {
                 TouchMedia(path);
-                return path;
+                return lease;
             }
-        }
 
-        using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        headersDeadline.CancelAfter(_mediaHeadersTimeout);
-        using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, headersDeadline.Token).ConfigureAwait(false);
-        headersDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
-        if (response.StatusCode != HttpStatusCode.OK)
-            throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
-        await AtomicFile.WriteNewAsync(path,
-            file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
-            _mediaGate, () =>
+            using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            headersDeadline.CancelAfter(_mediaHeadersTimeout);
+            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, headersDeadline.Token).ConfigureAwait(false);
+            headersDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
+            await AtomicFile.WriteNewAsync(path,
+                file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
+                cancellationToken).ConfigureAwait(false);
+            lock (_mediaGate)
             {
                 TouchMedia(path);
-                TrimMediaCache(directory, path);
-            }, cancellationToken).ConfigureAwait(false);
-        return path;
+                TrimMediaCache(directory);
+            }
+            return lease;
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    private void ReleaseMedia(string path)
+    {
+        lock (_mediaGate)
+        {
+            int holders = _protectedMedia[path];
+            if (holders == 1)
+                _protectedMedia.Remove(path);
+            else
+                _protectedMedia[path] = holders - 1;
+        }
     }
 
     private static void TouchMedia(string path)
@@ -139,7 +173,7 @@ internal sealed class NesCatalog : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void TrimMediaCache(string directory, string keepPath)
+    private void TrimMediaCache(string directory)
     {
         long bytes = 0;
         var entries = new List<(string Path, long Length, DateTime LastUsed)>();
@@ -151,7 +185,7 @@ internal sealed class NesCatalog : IDisposable
             try
             {
                 long length = file.Length;
-                if (file.FullName != keepPath)
+                if (!_protectedMedia.ContainsKey(file.FullName))
                     entries.Add((file.FullName, length, file.LastWriteTimeUtc));
                 bytes += length;
             }
@@ -311,4 +345,12 @@ internal sealed class NesCatalog : IDisposable
     }
 
     public void Dispose() => _http.Dispose();
+
+    internal sealed class MediaLease(NesCatalog catalog, string path) : IDisposable
+    {
+        private NesCatalog? _catalog = catalog;
+        internal string Path { get; } = path;
+
+        public void Dispose() => Interlocked.Exchange(ref _catalog, null)?.ReleaseMedia(Path);
+    }
 }

@@ -186,34 +186,67 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
-    public async Task RequestsAnEvictedChapterAgainWhenSeekingBack()
+    public async Task EvictionSparesPlayingAndPrefetchedChaptersUntilSeekOrDispose()
     {
+        const string media = "https://media.arcadary.org";
+        string firstUrl = media + "/chapter-001.webm";
+        string nextUrl = media + "/chapter-002.webm";
+        string coverUrl = media + "/cover.png";
         var directory = Directory.CreateTempSubdirectory("arcadary-evicted-chapter-");
-        string firstPath = Path.Combine(directory.FullName, "first.webm");
-        int firstRequests = 0;
         try
         {
-            using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) =>
+            int firstRequests = 0;
+            using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), directory.FullName,
+                new MediaTransport(uri =>
+                {
+                    if (uri.AbsoluteUri == firstUrl)
+                    {
+                        Interlocked.Increment(ref firstRequests);
+                        return File.ReadAllBytes(Fixture(0));
+                    }
+                    return uri.AbsoluteUri == nextUrl ? File.ReadAllBytes(Fixture(1)) : [1];
+                }), mediaCacheBytes: 1);
+            using var player = new PlaythroughPlayer(Dav1dPath, Chapters, async (index, token) =>
             {
-                if (index != 0)
-                    return Task.FromResult(Fixture(index));
-                Interlocked.Increment(ref firstRequests);
-                File.Copy(Fixture(index), firstPath);
-                return Task.FromResult(firstPath);
+                var lease = await catalog.AcquireMediaAsync(index == 0 ? firstUrl : nextUrl, token);
+                return (lease.Path, lease);
             });
 
-            player.SeekToChapter(0);
+            player.Play();
             await Ready(player);
+            await Until(() => player.Duration is not null);
+            string first = Assert.IsType<string>(await catalog.GetMediaPathAsync(firstUrl, Cancellation));
+            string next = Assert.IsType<string>(await catalog.GetMediaPathAsync(nextUrl, Cancellation));
+
+            await catalog.GetMediaPathAsync(coverUrl, Cancellation);
+            Assert.True(player.IsPlaying);
+            Assert.Equal(0, player.ChapterIndex);
+            Assert.True(File.Exists(first));
+            Assert.True(File.Exists(next));
+
             player.SeekToChapter(1);
             await Ready(player);
-            File.Delete(firstPath);
+            await catalog.GetMediaPathAsync(coverUrl + "?version=2", Cancellation);
+            Assert.False(File.Exists(first));
+            Assert.True(File.Exists(next));
 
             player.SeekToChapter(0);
             await Ready(player);
-            Assert.Equal(0, player.ChapterIndex);
             Assert.Equal(2, firstRequests);
+            await Until(() => File.Exists(next));
+
+            player.Dispose();
+            await catalog.GetMediaPathAsync(coverUrl + "?version=3", Cancellation);
+            Assert.False(File.Exists(first));
+            Assert.False(File.Exists(next));
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    private sealed class MediaTransport(Func<Uri, byte[]> bytes) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes(request.RequestUri!)) });
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]

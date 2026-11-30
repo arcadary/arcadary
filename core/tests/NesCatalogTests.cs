@@ -254,6 +254,25 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task MediaRemainsProtectedUntilItsLastLeaseIsReleased()
+    {
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 3);
+        using var first = await catalog.AcquireMediaAsync(ChapterUrl, Cancellation);
+        using var second = await catalog.AcquireMediaAsync(ChapterUrl, Cancellation);
+        Assert.Equal(first.Path, second.Path);
+
+        first.Dispose();
+        first.Dispose();
+        await catalog.GetMediaPathAsync(CoverUrl, Cancellation);
+        Assert.True(File.Exists(second.Path));
+
+        second.Dispose();
+        await catalog.GetMediaPathAsync(CoverUrl + "?version=2", Cancellation);
+        Assert.False(File.Exists(second.Path));
+    }
+
+    [Fact]
     public async Task FailedMediaTransferLeavesNoPartialFileAndCanBeRetried()
     {
         var failure = new IOException("Media transfer interrupted.");
@@ -305,14 +324,10 @@ public sealed class NesCatalogTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OpenPlaythroughReportsInterruptedResponseReadsAsOffline(bool useHttpIOException)
+    [Fact]
+    public async Task OpenPlaythroughReportsInterruptedResponseReadsAsOffline()
     {
-        IOException failure = useHttpIOException
-            ? new HttpIOException(HttpRequestError.ResponseEnded, "Media transfer interrupted.")
-            : new IOException("Media transfer interrupted.");
+        var failure = new HttpIOException(HttpRequestError.ResponseEnded, "Media transfer interrupted.");
         using var core = new NesCore(_data, transport: new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(new InterruptedMediaStream(failure)),

@@ -37,7 +37,7 @@ Packaging uses the cached Godot 4.7.1 .NET export templates and pinned Linux x86
 
 Deployment verifies the archive and checks both native libraries against `SHA256SUMS`. It checks their dependencies and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network. Turn on **Start automatically** there to start the listener on future launches. Opening the upload page can then bring up a pairing code while the Library is visible. **End session** stops the current listener until Add Games opens again or the launcher restarts with automatic start enabled.
 
-The launcher shares a 500 MB (500,000,000-byte) `cache/media/` budget per app data directory for downloaded screenshots and playthrough chapters. A cache hit refreshes the file's last-write time. After a download, the launcher evicts the least recently used files first and keeps the file it just downloaded.
+The launcher shares a 500 MB (500,000,000-byte) `cache/media/` budget per app data directory for downloaded screenshots and playthrough chapters. A cache hit refreshes the file's last-write time. After a download, the launcher evicts the least recently used files first, keeping the new file and any open or prefetched chapters. Protected files can temporarily put the cache over budget.
 
 Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
 
