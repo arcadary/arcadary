@@ -27,6 +27,7 @@ public partial class LibraryScreen : Control
     private VBoxContainer _results = null!;
     private CenterContainer _empty = null!;
     private MarginContainer _owned = null!;
+    private ScrollContainer _libraryScroll = null!;
     private VBoxContainer _recentSection = null!;
     private HBoxContainer _recent = null!;
     private Label _recentTitle = null!;
@@ -228,14 +229,14 @@ public partial class LibraryScreen : Control
         _owned = Inset(43, 0);
         _owned.SizeFlagsVertical = SizeFlags.ExpandFill;
         _library.AddChild(_owned);
-        var scroll = Scroll();
-        scroll.FollowFocus = true;
-        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
-        _owned.AddChild(scroll);
+        _libraryScroll = Scroll();
+        _libraryScroll.FollowFocus = true;
+        _libraryScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
+        _owned.AddChild(_libraryScroll);
         // Give the scroll area enough padding to show the focus border on its edges.
         var inset = Inset(5, 16);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.AddChild(inset);
+        _libraryScroll.AddChild(inset);
         var content = Stack(22);
         inset.AddChild(content);
 
@@ -562,7 +563,13 @@ public partial class LibraryScreen : Control
         };
 
         parent.AddChild(tile);
-        tile.FocusEntered += () => _libraryFocus = _owned.GetPathTo(tile);
+        tile.FocusEntered += () =>
+        {
+            _libraryFocus = _owned.GetPathTo(tile);
+            // FollowFocus reveals the tile but can leave its heading above the viewport.
+            if (parent == _recent || (parent == _games && !_recentSection.Visible && tile.GetIndex() < GridColumns))
+                _libraryScroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
+        };
         return tile;
     }
 

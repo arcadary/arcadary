@@ -201,7 +201,7 @@ internal sealed partial class GamePageScreen
             return false;
         if (up && index < GalleryColumns)
         {
-            _play.GrabFocus();
+            FocusGameInfoStart();
             return true;
         }
 
