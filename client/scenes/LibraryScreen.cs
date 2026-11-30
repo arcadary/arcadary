@@ -35,6 +35,7 @@ public partial class LibraryScreen : Control
     private Label _recentTime = null!;
     private Label _gameCount = null!;
     private Label _acceptHint = null!;
+    private Control _acceptHintGroup = null!;
     private NodePath? _libraryFocus;
     private GridContainer _games = null!;
     private Button _emptyAdd = null!;
@@ -284,25 +285,60 @@ public partial class LibraryScreen : Control
         all.AddChild(_games);
         content.AddChild(all);
 
-        var footer = new HBoxContainer();
-        footer.AddThemeConstantOverride("separation", 24);
+        _library.AddChild(BuildLibraryFooter());
+    }
+
+    private Control BuildLibraryFooter()
+    {
+        var footer = Row(24);
+        footer.AddChild(FooterHint("MENU", Text("SETTINGS", 12), round: false, OpenSettings));
         _receiving = Text(string.Empty, 12, _quiet);
         _receiving.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _receiving.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
-        var settings = Action("MENU  SETTINGS", OpenSettings, 12, 0, 24);
-        settings.Flat = true;
-        settings.FocusMode = FocusModeEnum.None;
-        footer.AddChild(settings);
-        var add = Action("Ⓨ  ADD GAMES", OpenAddGames, 12, 0, 24);
-        add.Flat = true;
-        add.FocusMode = FocusModeEnum.None;
-        footer.AddChild(add);
-        _acceptHint = Text(string.Empty, 12, _quiet);
-        _acceptHint.VerticalAlignment = VerticalAlignment.Center;
-        footer.AddChild(_acceptHint);
-        _library.AddChild(Bar(footer, footer: true, verticalPadding: 8));
+        footer.AddChild(FooterHint("Y", Text("ADD GAMES", 12), round: true, OpenAddGames));
+        _acceptHint = Text(string.Empty, 12);
+        _acceptHintGroup = FooterHint("A", _acceptHint, round: true);
+        footer.AddChild(_acceptHintGroup);
+        return Bar(footer, footer: true, verticalPadding: 8);
+    }
+
+    private Control FooterHint(string mark, Label action, bool round, System.Action? pressed = null)
+    {
+        var row = Row(round ? 8 : 24);
+        row.MouseFilter = MouseFilterEnum.Ignore;
+        row.CustomMinimumSize = new Vector2(0, 24);
+
+        var glyph = Text(mark, 11, bold: true);
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
+        glyph.VerticalAlignment = VerticalAlignment.Center;
+        var badgeStyle = Surface(new Color("#f2f2f2"));
+        badgeStyle.BorderColor = new Color("#565656");
+        badgeStyle.SetCornerRadiusAll(round ? 11 : 3);
+        var badge = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(round ? 21 : 44, 21),
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        badge.AddThemeStyleboxOverride("panel", badgeStyle);
+        badge.AddChild(glyph);
+        row.AddChild(badge);
+        action.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(action);
+
+        if (pressed is null)
+            return row;
+
+        // The whole hint responds to pointer input without entering controller focus.
+        var hitArea = new Button { Flat = true, FocusMode = FocusModeEnum.None, AccessibilityName = action.Text };
+        hitArea.Pressed += pressed;
+        var wrapper = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        wrapper.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        wrapper.AddChild(hitArea);
+        wrapper.AddChild(row);
+        return wrapper;
     }
 
     private void OpenSettings()
@@ -508,7 +544,7 @@ public partial class LibraryScreen : Control
         {
             _empty.Hide();
             _owned.Hide();
-            _acceptHint.Text = string.Empty;
+            _acceptHintGroup.Hide();
             ShowPlayError(refusal.Message);
             return false;
         }
@@ -519,7 +555,8 @@ public partial class LibraryScreen : Control
             ? catalogRefresh : null;
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
-        _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  OPEN GAME";
+        _acceptHint.Text = _empty.Visible ? "ADD GAMES" : "OPEN GAME";
+        _acceptHintGroup.Show();
         _gameCount.Text = $"ALL GAMES ({library.Count})";
         Clear(_games);
         foreach (var game in library)
