@@ -73,6 +73,7 @@ public partial class LibraryScreen : Control
         AddChild(background);
         background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _library = Screen();
+        _library.VisibilityChanged += () => _heldLibraryDirection = null;
         _add = Screen();
         BuildLibrary();
         BuildAddGames();
@@ -93,6 +94,8 @@ public partial class LibraryScreen : Control
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
         BuildPairingPrompt();
+        _pairingPrompt.VisibilityChanged += () => _heldLibraryDirection = null;
+        Input.JoyConnectionChanged += OnLibraryJoyConnectionChanged;
         if (!RefreshLibrary())
             return;
         try
@@ -112,6 +115,12 @@ public partial class LibraryScreen : Control
 
     public override void _Input(InputEvent input)
     {
+        if (HandleLibraryDirection(input))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (_playback.Visible)
         {
             _playback.HandleInput(input);
@@ -164,6 +173,7 @@ public partial class LibraryScreen : Control
 
     public override void _Process(double delta)
     {
+        RepeatLibraryDirection(delta);
         if (_quitRequested)
         {
             GetTree().Quit();
@@ -193,6 +203,7 @@ public partial class LibraryScreen : Control
 
     public override void _ExitTree()
     {
+        Input.JoyConnectionChanged -= OnLibraryJoyConnectionChanged;
         _terminationSignal?.Dispose();
         _session?.Dispose();
         _core?.Dispose();
