@@ -229,8 +229,10 @@ public partial class LibraryScreen : Control
         heading.AddChild(new ColorRect { Color = _ink, CustomMinimumSize = new Vector2(0, 2) });
         _library.AddChild(Bar(heading, footer: false, verticalPadding: 16));
 
+        var body = PageViewport();
+        _library.AddChild(body);
         _empty = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        _library.AddChild(_empty);
+        body.AddChild(_empty);
         var empty = Stack(16);
         _empty.AddChild(empty);
         var title = Text("No games yet", 37, bold: true);
@@ -244,20 +246,21 @@ public partial class LibraryScreen : Control
         empty.AddChild(_emptyAdd);
 
         _playError = Text(string.Empty, 16);
-        var errorBanner = Inset(48, 8);
+        var errorBanner = Inset(PageSideInset, 8);
         errorBanner.AddChild(_playError);
         errorBanner.Hide();
-        _library.AddChild(errorBanner);
+        body.AddChild(errorBanner);
 
-        _owned = Inset(43, 0);
+        const int focusGutter = 5;
+        _owned = Inset(PageSideInset - focusGutter, 0);
         _owned.SizeFlagsVertical = SizeFlags.ExpandFill;
-        _library.AddChild(_owned);
+        body.AddChild(_owned);
         _libraryScroll = Scroll();
         _libraryScroll.FollowFocus = true;
         _libraryScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _owned.AddChild(_libraryScroll);
         // Give the scroll area enough padding to show the focus border on its edges.
-        var inset = Inset(5, 16);
+        var inset = Inset(focusGutter, 16);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _libraryScroll.AddChild(inset);
         var content = Stack(22);
@@ -661,7 +664,7 @@ public partial class LibraryScreen : Control
             _libraryFocusCopy = (parent, file.FileSha1);
             // FollowFocus reveals the tile but can leave its heading above the viewport.
             if (parent == _recent || (parent == _games && !_recentSection.Visible && tile.GetIndex() < GridColumns))
-                _libraryScroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
+                RevealScrollStart(_libraryScroll);
         };
         return tile;
     }

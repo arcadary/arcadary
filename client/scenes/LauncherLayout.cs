@@ -4,6 +4,8 @@ namespace Arcadary.Client;
 
 internal static class LauncherLayout
 {
+    internal const int PageSideInset = 48;
+    internal const int PageVerticalInset = 22;
     internal static readonly Color SurfaceColor = new("#e7e7e7");
     internal static readonly Color QuietColor = new("#626262");
     internal static readonly Color LineColor = new("#b7b7b7");
@@ -47,7 +49,7 @@ internal static class LauncherLayout
             BorderWidthTop = footer ? 1 : 0,
             BorderWidthBottom = footer ? 0 : 1,
         };
-        return Panel(child, style, 48, verticalPadding ?? (footer ? 12 : 20));
+        return Panel(child, style, PageSideInset, verticalPadding ?? (footer ? 12 : 20));
     }
 
     /// <summary>Footer with a right-aligned controller hint and, optionally, an error on the left.</summary>
@@ -72,14 +74,34 @@ internal static class LauncherLayout
         return stack;
     }
 
+    // The header and footer stay outside the clipped, expanding content area.
+    internal static VBoxContainer PageViewport()
+    {
+        var body = Stack(0);
+        body.ClipContents = true;
+        body.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        return body;
+    }
+
+    internal static void RevealScrollStart(ScrollContainer scroll)
+    {
+        // Focus can scroll during container layout. Restore the full inset afterwards.
+        scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
+    }
+
     internal static MarginContainer Inset(int horizontal, int vertical)
     {
         var margin = new MarginContainer();
+        SetInsets(margin, horizontal, vertical);
+        return margin;
+    }
+
+    internal static void SetInsets(MarginContainer margin, int horizontal, int vertical)
+    {
         margin.AddThemeConstantOverride("margin_left", horizontal);
         margin.AddThemeConstantOverride("margin_right", horizontal);
         margin.AddThemeConstantOverride("margin_top", vertical);
         margin.AddThemeConstantOverride("margin_bottom", vertical);
-        return margin;
     }
 
     internal static void Clear(Container parent)

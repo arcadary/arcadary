@@ -39,28 +39,36 @@ def seed(data):
         url = f"{MEDIA}/{name}"
         shutil.copyfile(ROOT / "core" / "tests" / "fixtures" / name, videos / f"{key(url)}.webm")
         chapters.append({"start": index - 1, "title": title, "url": url})
+    # A full list exposes accidental focus scrolling on first entry.
+    for index in range(2, 18):
+        chapters.append({"start": index, "title": f"Chapter {index + 1}", "url": chapters[-1]["url"]})
 
-    for pattern, title, video_system in ((0, "A Incompatible Fixture", "snes"),
-                                         (1, "B Compatible Fixture", "nes")):
-        game_id = f"playthrough-smoke-{pattern}"
-        # One iNES PRG bank. These images identify different titles and are never executed.
+    def owned_release(pattern, title, game_id, region):
+        # One iNES PRG bank. These images identify different files and are never executed.
         program = bytes([pattern]) * (16 * 1024)
         cartridge = b"NES\x1a\x01" + bytes(11) + program
         checksum = hashlib.sha1(cartridge).hexdigest()
         rom = library / f"{checksum}.nes"
         rom.write_bytes(cartridge)
         rom.with_suffix(".nes.title").write_text(title, encoding="utf-8")
-
         write_document(docs, f"files/{checksum}", {
             "sha1": checksum, "status": "verified", "system": "nes", "game_id": game_id,
         })
+        return {"system": "nes", "region": region, "files": [{"sha1": checksum, "status": "verified"}]}
+
+    for pattern, title, video_system in ((0, "A Incompatible Fixture", "snes"),
+                                         (1, "B Compatible Fixture", "nes")):
+        game_id = f"playthrough-smoke-{pattern}"
+        releases = [owned_release(pattern, title, game_id, "USA")]
+        if pattern == 0:
+            releases.append(owned_release(2, "Z Alternate Fixture", game_id, "Europe"))
+            releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))
         write_document(docs, f"games/{game_id}", {
             "id": game_id,
             "title": title,
-            "releases": [{"system": "nes", "region": "USA",
-                          "files": [{"sha1": checksum, "status": "verified"}]}],
+            "releases": releases,
             "videos": [{"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
-                        "position": 1, "duration": 2, "chapters": chapters}],
+                        "position": 1, "duration": len(chapters), "chapters": chapters}],
         })
 
 
