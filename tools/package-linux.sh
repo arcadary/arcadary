@@ -2,23 +2,27 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --status; }
 
-archive=${GODOT_EXPORT_TEMPLATES:-"$HOME/.cache/arcadary/build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz"}
+archive=${GODOT_EXPORT_TEMPLATES:-$(bash "$root/tools/fetch.sh" build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz)}
 if [[ ! -f $archive ]]; then
-  echo "Missing Godot 4.7.1 .NET export templates. Set GODOT_EXPORT_TEMPLATES to the cached .tpz." >&2
+  echo "Missing Godot 4.7.1 .NET export templates at $archive." >&2
   exit 1
 fi
 
-mesen=${ARCADARY_LINUX_MESEN:-"$HOME/.cache/arcadary/cores/linux-x64/mesen_libretro.so"}
+mesen=${ARCADARY_LINUX_MESEN:-$(bash "$root/tools/fetch.sh" cores/linux-x64/mesen_libretro.so)}
 mesen_sha256=552f8ab6ac1fd08bd555f589eb999be73a469c79ccfa929f884adb2cf3366b43
-if [[ ! -r $mesen ]] || ! printf '%s  %s\n' "$mesen_sha256" "$mesen" | shasum -a 256 -c --status; then
+if ! pinned "$mesen" "$mesen_sha256"; then
   echo 'Missing or unexpected Linux x86-64 Mesen core. Set ARCADARY_LINUX_MESEN to the pinned local build.' >&2
   exit 1
 fi
 
 dav1d=${ARCADARY_LINUX_DAV1D:-"$root/build/dav1d/linux-x64/libdav1d.so.7"}
 dav1d_sha256=b68530b70456699e09a1339039dff874bd77d123a4ad2106ed491c676dee1153
-if [[ ! -r $dav1d ]] || ! printf '%s  %s\n' "$dav1d_sha256" "$dav1d" | shasum -a 256 -c --status; then
+if [[ -z ${ARCADARY_LINUX_DAV1D:-} ]] && ! pinned "$dav1d" "$dav1d_sha256"; then
+  bash "$root/tools/dav1d.sh" linux-x64
+fi
+if ! pinned "$dav1d" "$dav1d_sha256"; then
   echo 'Missing or unexpected Linux x86-64 dav1d library. Set ARCADARY_LINUX_DAV1D to the pinned local build.' >&2
   exit 1
 fi
