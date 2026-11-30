@@ -80,34 +80,61 @@ public sealed partial class NesCore
             if (CatalogConsent is not true)
                 return files.Select(game => NesGameDetails.Local(game)).ToArray();
 
-            var copies = files.Select(game => (Game: game, Identity: ReadIdentity(game.FileSha1))).ToArray();
+            var copies = files.Select(game =>
+            {
+                var identity = ReadIdentity(game.FileSha1);
+                var lookup = identity is null ? null : _catalog.GetCached(identity);
+                return new LibraryCopy(game, identity, lookup?.File, lookup?.Game);
+            }).ToArray();
             var claimed = new HashSet<string>(StringComparer.Ordinal);
             var games = new List<NesGameDetails>();
-            var localGames = new List<NesGameDetails>();
-            foreach (var copy in copies)
+            foreach (var group in copies.Where(copy => copy.GameId is not null)
+                .GroupBy(copy => copy.GameId!, StringComparer.Ordinal))
             {
-                if (claimed.Contains(copy.Game.FileSha1))
-                    continue;
-                var match = copy.Identity is { } identity ? _catalog.GetCached(identity) : null;
-                if (match is not { Game: { } catalog, File.GameId: { } gameId })
-                {
-                    localGames.Add(NesGameDetails.Local(copy.Game, match: match?.File));
-                    continue;
-                }
-
-                var details = ResolveDetails(copy.Game, catalog, gameId,
-                    copies.Where(candidate => !claimed.Contains(candidate.Game.FileSha1)),
-                    steamDeck, match.File.Status == "verified");
+                var opened = group.MaxBy(copy => copy.File.LastPlayed)!;
+                var catalog = group.Select(copy => copy.Catalog).FirstOrDefault(page => page is not null);
+                var details = ResolveOwnedGame(opened.File, opened.Match!, catalog,
+                    copies.Where(copy => !claimed.Contains(copy.File.FileSha1)), steamDeck);
                 foreach (var file in OwnedFiles(details))
                     claimed.Add(file.FileSha1);
                 games.Add(details);
             }
-            games.AddRange(localGames.Where(game => !claimed.Contains(game.Default.LocalGame!.FileSha1)));
+            games.AddRange(copies.Where(copy => !claimed.Contains(copy.File.FileSha1))
+                .Select(copy => NesGameDetails.Local(copy.File, match: copy.Match)));
             return games;
         }
     }
 
-    internal static IEnumerable<NesLibraryGame> OwnedFiles(NesGameDetails game) =>
+    private sealed record LibraryCopy(NesLibraryGame File, NesIdentity? Identity, NesCatalogMatch? Match, NesGamePage? Catalog = null)
+    {
+        public string? GameId => CatalogGameId(Match);
+    }
+
+    private static string? CatalogGameId(NesCatalogMatch? match) =>
+        string.IsNullOrWhiteSpace(match?.GameId) ? null : match.GameId;
+
+    private NesGameDetails ResolveOwnedGame(NesLibraryGame opened, NesCatalogMatch match, NesGamePage? catalog,
+        IEnumerable<LibraryCopy> copies, bool steamDeck)
+    {
+        string gameId = match.GameId!;
+        string? savedDefault = ReadDefaultRelease(gameId);
+        var candidates = copies.Where(copy => copy.GameId is null || copy.GameId == gameId).ToArray();
+        var details = catalog is null
+            ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
+            : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
+                savedDefault, steamDeck, match.Status == "verified");
+        var listed = OwnedFiles(details).Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
+        // File matches can survive a missing or older game page. Keep their exact copies accessible.
+        var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !listed.Contains(copy.File.FileSha1))
+            .Select(copy => NesGameDetails.Local(copy.File, match: copy.Match).Default).ToArray();
+        return extra.Length == 0 ? details : details with
+        {
+            Releases = details.Releases.Concat(extra).OrderByDescending(release => release.LocalGame is not null).ToArray(),
+            Default = extra.FirstOrDefault(release => release.LocalGame?.FileSha1 == savedDefault) ?? details.Default,
+        };
+    }
+
+    public static IEnumerable<NesLibraryGame> OwnedFiles(NesGameDetails game) =>
         game.Releases.SelectMany(release => release.OwnedFiles).DistinctBy(file => file.FileSha1);
 
     public bool IsFavorite(NesGameDetails game) => IsFavorite(game, ReadSettings().FavoriteGames);

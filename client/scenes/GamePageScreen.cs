@@ -80,7 +80,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         var cached = catalogEnabled ? _core.GetCachedGameDetails(game, SteamDeck) : null;
         _details = cached ?? NesGameDetails.Local(game);
-        _lookingUp = catalogEnabled && cached is null;
+        _lookingUp = catalogEnabled && _details.Catalog is null;
         _activeTab = PageTab.Info;
         _visit = new CancellationTokenSource();
         ShowError(null);
@@ -425,7 +425,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         AddFact(facts, "Publisher", _details.Default.Catalog?.Publisher);
         AddFact(facts, "Genre", catalog?.Genre);
         AddFact(facts, "Players", catalog?.Players?.ToString());
-        AddFact(facts, "Last played", Played(_details.Releases.Max(release => release.LastPlayed)));
+        AddFact(facts, "Last played", Played(_details.LastPlayed));
 
         if (!string.IsNullOrWhiteSpace(catalog?.About))
         {

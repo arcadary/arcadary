@@ -18,11 +18,15 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
     public bool ShowVerifiedChip => Default.DeviceResult?.Status == "works";
     public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
     public AllTimeRank? AllTimeRank => AllTimeRanking.Find(GameId);
+    public DateTimeOffset? LastPlayed => Releases.Max(release => release.LastPlayed);
 
     public static NesGameDetails Local(NesLibraryGame game, NesCatalogState state = NesCatalogState.NotLookedUp,
         NesCatalogMatch? match = null)
     {
-        var row = new NesReleaseDetails(null, game, match?.Status == "verified", null, game.LastPlayed);
+        var release = match is null ? null : new NesCatalogRelease(match.System, match.Region, match.Revision,
+            string.IsNullOrWhiteSpace(match.Region) && string.IsNullOrWhiteSpace(match.Revision) ? game.Title : null,
+            null, null, null, null);
+        var row = new NesReleaseDetails(release, game, match?.Status == "verified", null, game.LastPlayed);
         string? gameId = string.IsNullOrWhiteSpace(match?.GameId) ? null : match.GameId;
         return new NesGameDetails(null, gameId, [row], row, state);
     }
