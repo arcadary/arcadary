@@ -17,4 +17,4 @@ The all-time rank (for example "#4 of the all-time best") is part of the launche
 - **Use.**
   - The TV game page and the web library show the rank: as a chip ("#4 of the all-time best") and as the sortable "All-time" column. Unranked games show "—".
   - Filtering by system keeps the global rank numbers. Ranks are not renumbered per system.
-  - An all-time best browse view stays deferred.
+  - The All-time best tab shows the shipped ranks in order with ownership progress. It reads titles and facts from the catalog after opt-in and can filter to games in the library without renumbering ranks.

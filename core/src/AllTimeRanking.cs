@@ -9,6 +9,8 @@ public static class AllTimeRanking
 {
     internal static FrozenDictionary<string, AllTimeRank> Bundled { get; } = LoadBundled();
 
+    public static IEnumerable<KeyValuePair<string, AllTimeRank>> Entries => Bundled;
+
     public static AllTimeRank? Find(string? catalogGameId) =>
         catalogGameId is not null ? Bundled.GetValueOrDefault(catalogGameId) : null;
 

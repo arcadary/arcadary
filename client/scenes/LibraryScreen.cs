@@ -37,6 +37,7 @@ public partial class LibraryScreen : Control
     private Label _gameCount = null!;
     private Label _acceptHint = null!;
     private Control _acceptHintGroup = null!;
+    private Control _libraryFooter = null!;
     private NodePath? _libraryFocus;
     private int _libraryScrollBeforeDetails;
     private GridContainer _games = null!;
@@ -57,6 +58,7 @@ public partial class LibraryScreen : Control
     private Task _libraryScrollRestore = Task.CompletedTask;
     private (Container Shelf, string FileSha1)? _libraryFocusCopy;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
+    private bool _libraryUnavailable;
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
 
@@ -81,7 +83,7 @@ public partial class LibraryScreen : Control
         AddChild(background);
         background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _library = Screen();
-        _library.VisibilityChanged += () => _heldLibraryDirection = null;
+        _library.VisibilityChanged += OnLibraryVisibilityChanged;
         _add = Screen();
         BuildLibrary();
         BuildAddGames();
@@ -150,6 +152,12 @@ public partial class LibraryScreen : Control
             return;
         }
 
+        if (_library.Visible && HandleBestTabInput(input))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // Godot's built-in accept action is not used for gamepad A on this screen.
         if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } &&
             GetViewport().GuiGetFocusOwner() is Button { Disabled: false } focused)
@@ -157,7 +165,7 @@ public partial class LibraryScreen : Control
             GetViewport().SetInputAsHandled();
             focused.EmitSignal(Button.SignalName.Pressed);
         }
-        else if (_library.Visible && IsShortcut(input, JoyButton.Y, Key.Y))
+        else if (_library.Visible && !_bestSelected && IsShortcut(input, JoyButton.Y, Key.Y))
         {
             GetViewport().SetInputAsHandled();
             OpenAddGames();
@@ -221,16 +229,13 @@ public partial class LibraryScreen : Control
         Input.JoyConnectionChanged -= OnLibraryJoyConnectionChanged;
         _terminationSignal?.Dispose();
         _session?.Dispose();
+        StopBestRefresh();
         _core?.Dispose();
     }
 
     private void BuildLibrary()
     {
-        var heading = Stack(5);
-        heading.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        heading.AddChild(Text("LIBRARY", 13, bold: true));
-        heading.AddChild(new ColorRect { Color = _ink, CustomMinimumSize = new Vector2(0, 2) });
-        _library.AddChild(Bar(heading, footer: false, verticalPadding: 16));
+        _library.AddChild(BuildLibraryTabs());
 
         var body = PageViewport();
         _library.AddChild(body);
@@ -294,7 +299,9 @@ public partial class LibraryScreen : Control
         all.AddChild(_games);
         content.AddChild(all);
 
-        _library.AddChild(BuildLibraryFooter());
+        _libraryFooter = BuildLibraryFooter();
+        _library.AddChild(_libraryFooter);
+        BuildBestTab(body, focusGutter);
     }
 
     private Control BuildLibraryFooter()
@@ -546,27 +553,26 @@ public partial class LibraryScreen : Control
 
     private bool RefreshLibrary(bool refreshCatalog = true)
     {
-        bool wasUnavailable = !_empty.Visible && !_owned.Visible;
         IReadOnlyList<NesGameDetails> library;
         try { library = _core.ListLibraryGames(GamePageScreen.SteamDeck); }
         catch (LibraryPathRedirectedException refusal)
         {
-            _empty.Hide();
-            _owned.Hide();
+            _libraryUnavailable = true;
+            _listedGames = [];
+            ShowLibraryTabContent();
             _acceptHintGroup.Hide();
             ShowPlayError(refusal.Message);
             return false;
         }
-        if (wasUnavailable)
+        if (_libraryUnavailable)
             ShowPlayError(null);
+        _libraryUnavailable = false;
         if (refreshCatalog)
         {
             var catalogRefresh = _core.RefreshLibraryCatalogAsync(library.SelectMany(NesCore.OwnedFiles).ToArray());
             _libraryCatalogRefresh = _core.CatalogConsent is true && library.Count > 0 ? catalogRefresh : null;
         }
-        _empty.Visible = library.Count == 0;
-        _owned.Visible = library.Count != 0;
-        _acceptHint.Text = _empty.Visible ? "ADD GAMES" : "OPEN GAME";
+        _acceptHint.Text = library.Count == 0 ? "ADD GAMES" : "OPEN GAME";
         _acceptHintGroup.Show();
         _gameCount.Text = $"ALL GAMES ({library.Count})";
         _listedGames = library;
@@ -602,6 +608,7 @@ public partial class LibraryScreen : Control
         }
         if (recent.Length != 0)
             ShowRecentDetail(recent[0]);
+        ShowLibraryTabContent();
         return true;
     }
 
@@ -760,6 +767,12 @@ public partial class LibraryScreen : Control
 
     private void FocusLibrary(int? scrollVertical = null)
     {
+        if (_bestSelected)
+        {
+            FocusBestTab();
+            StartBestRefresh();
+            return;
+        }
         if (_empty.Visible)
         {
             _emptyAdd.GrabFocus();
@@ -798,7 +811,7 @@ public partial class LibraryScreen : Control
     private void RefreshAfterCatalogLookup()
     {
         var focused = GetViewport().GuiGetFocusOwner();
-        bool restoreFocus = focused is not null && _owned.IsAncestorOf(focused);
+        bool restoreFocus = focused is not null && (_owned.IsAncestorOf(focused) || _bestRows.IsAncestorOf(focused));
         int scrollVertical = _libraryScroll.ScrollVertical;
         if (RefreshLibrary(refreshCatalog: false) && restoreFocus)
             FocusLibrary(scrollVertical);

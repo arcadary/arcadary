@@ -92,6 +92,9 @@ internal sealed class NesCatalog : IDisposable
     internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1) ??
         (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1) : null);
 
+    internal NesGamePage? GetCachedGamePage(string gameId) =>
+        GetCachedDocument<NesGamePage>(GameRoute(gameId)) is { } game && game.Id == gameId ? game : null;
+
     // A game document can identify the other owned releases even after the copy that fetched it is removed.
     private string GameFileIndexPath(string sha1) => Path.Combine(_cacheDirectory, "game-files", sha1);
 

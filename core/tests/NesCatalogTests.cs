@@ -23,6 +23,40 @@ public sealed class NesCatalogTests : IDisposable
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task RankedBrowseUsesTheOptedInGameDocumentCacheWithoutLookingUpAFile()
+    {
+        const string id = "super-mario-bros-3";
+        var tag = new EntityTagHeaderValue("\"ranked-page\"");
+        var transport = new CatalogTransport(request =>
+        {
+            Assert.Equal($"/v1/games/{id}.json", request.RequestUri!.AbsolutePath);
+            if (request.Headers.IfNoneMatch.Count > 0)
+            {
+                Assert.Equal(tag, Assert.Single(request.Headers.IfNoneMatch));
+                return new HttpResponseMessage(HttpStatusCode.NotModified) { Headers = { ETag = tag } };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(GameJson.Replace("game-1", id)),
+                Headers = { ETag = tag },
+            };
+        });
+        using var core = new NesCore(_data, transport: transport);
+        Assert.Null(await core.LookupRankedGameAsync(id, Cancellation));
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.Null(await core.LookupRankedGameAsync("unranked-game", Cancellation));
+        Assert.Equal(0, transport.Requests);
+        Assert.Equal(id, (await core.LookupRankedGameAsync(id, Cancellation))?.Id);
+        Assert.Equal("Platform Game", core.GetCachedRankedGame(id)?.Title);
+        Assert.Equal(id, (await core.LookupRankedGameAsync(id, Cancellation))?.Id);
+        Assert.Equal(2, transport.Requests);
+        await core.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Null(core.GetCachedRankedGame(id));
+        Assert.Null(await core.LookupRankedGameAsync(id, Cancellation));
+        Assert.Equal(2, transport.Requests);
+    }
+
+    [Fact]
     public async Task LookupJoinsTheHeaderlessFileMatchAndGameDocument()
     {
         var transport = new CatalogTransport(Document);
