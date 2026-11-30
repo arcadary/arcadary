@@ -30,6 +30,12 @@ func run() -> void:
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	var opening := button_named(launcher, "Opening")
+	var chapter_viewport := scroll_ancestor(opening)
+	if not check(chapter_viewport != null and chapter_viewport.get_v_scroll_bar().visible
+			and chapter_viewport.scroll_vertical == 0 and viewport.gui_get_focus_owner() == opening,
+			"a scrollable Playthrough opens with the first chapter and its top inset visible"):
+		return
 	var second := button_named(launcher, "Second chapter")
 	if not check(is_instance_valid(second), "the Playthrough tab lists the fixture chapters"):
 		return
@@ -63,6 +69,13 @@ func button_named(launcher: Node, title: String) -> Button:
 		if button.is_visible_in_tree() and button.text.contains(title):
 			return button
 	return null
+
+
+func scroll_ancestor(control: Control) -> ScrollContainer:
+	var node: Node = control
+	while node != null and not node is ScrollContainer:
+		node = node.get_parent()
+	return node as ScrollContainer
 
 
 func visible_video(launcher: Node) -> TextureRect:

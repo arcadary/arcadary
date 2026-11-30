@@ -39,6 +39,9 @@ def seed(data):
         url = f"{MEDIA}/{name}"
         shutil.copyfile(ROOT / "core" / "tests" / "fixtures" / name, videos / f"{key(url)}.webm")
         chapters.append({"start": index - 1, "title": title, "url": url})
+    # A full list exposes accidental focus scrolling on first entry.
+    for index in range(2, 18):
+        chapters.append({"start": index, "title": f"Chapter {index + 1}", "url": chapters[-1]["url"]})
 
     for pattern, title, video_system in ((0, "A Incompatible Fixture", "snes"),
                                          (1, "B Compatible Fixture", "nes")):
@@ -60,7 +63,7 @@ def seed(data):
             "releases": [{"system": "nes", "region": "USA",
                           "files": [{"sha1": checksum, "status": "verified"}]}],
             "videos": [{"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
-                        "position": 1, "duration": 2, "chapters": chapters}],
+                        "position": 1, "duration": len(chapters), "chapters": chapters}],
         })
 
 

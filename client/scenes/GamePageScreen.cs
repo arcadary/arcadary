@@ -9,7 +9,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
 {
     private enum PageTab { Info, Releases, Playthrough }
 
-    private const int ContentInset = 48;
     private const float ScrollStickDeadZone = 0.2f;
     private const float ScrollSpeed = 720;
     internal static readonly bool SteamDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
@@ -29,7 +28,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
     private readonly Dictionary<string, Texture2D> _pictureTextures = [];
     private readonly HashSet<string> _pictureLoads = [];
-    private readonly VBoxContainer _body = Stack(0);
+    private readonly VBoxContainer _body = PageViewport();
     private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!;
     private Label _hint = null!, _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
@@ -64,10 +63,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
         tabs.AddChild(Text("R1", 14, Quiet));
         AddChild(Bar(tabs, footer: false, verticalPadding: 10));
 
-        _body.SizeFlagsVertical = SizeFlags.ExpandFill;
         AddChild(_body);
         _error = Text("", 16, new Color("#803127"));
-        var errorInset = Inset(ContentInset, 5);
+        var errorInset = Inset(PageSideInset, 5);
         errorInset.AddChild(_error);
         AddChild(errorInset);
         errorInset.Hide();
@@ -183,7 +181,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _releases.ScrollVertical += 105;
             return true;
         }
-        if (up && _owned[^1].Button.GetGlobalRect().End.Y < _releases.GlobalPosition.Y)
+        if (up && (_owned[^1].Button.GetGlobalRect().End.Y < _releases.GlobalPosition.Y ||
+            (_releases.ScrollVertical > 0 && GetViewport().GuiGetFocusOwner() == _owned[0].Button)))
         {
             _releases.ScrollVertical -= 105;
             return true;
@@ -334,7 +333,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _body.AddChild(_releases);
         if (_details.Playthrough is { } playthrough)
         {
-            _playthrough = new PlaythroughTab(_core, playthrough, ContentInset);
+            _playthrough = new PlaythroughTab(_core, playthrough);
             _playthrough.Hide();
             _body.AddChild(_playthrough);
         }
@@ -378,8 +377,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                     : "L-Stick   Scroll     D-Pad   Pictures     Ⓑ   Back     Ⓐ   Select";
                 break;
             case PageTab.Releases:
-                _owned.First(pair => pair.Release == _details.Default).Button.GrabFocus();
-                UpdateReleaseHint(_details.Default);
+                FocusReleaseStart();
                 break;
             case PageTab.Playthrough:
                 _hint.Text = "Ⓧ   Pause / resume     ← / →   Seek 10 s     Ⓑ   Back     Ⓐ   Go to chapter";
@@ -422,8 +420,25 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private void FocusGameInfoStart()
     {
         _play.GrabFocus();
-        // Include the entire game header when focus moves to Play.
-        _info.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
+        RevealScrollStart(_info);
+    }
+
+    private void FocusReleaseStart()
+    {
+        var preferred = _owned.First(pair => pair.Release == _details.Default).Button;
+        preferred.GrabFocus();
+        UpdateReleaseHint(_details.Default);
+        var scroll = _releases;
+        Callable.From(() =>
+        {
+            if (!GodotObject.IsInstanceValid(preferred) || !preferred.HasFocus())
+                return;
+
+            // Keep a saved default outside the initial viewport in view.
+            float bottomAtStart = preferred.GetGlobalRect().End.Y - scroll.GlobalPosition.Y + scroll.ScrollVertical;
+            if (bottomAtStart <= scroll.Size.Y)
+                RevealScrollStart(scroll);
+        }).CallDeferred();
     }
 
     private VBoxContainer BuildInfo()
@@ -554,6 +569,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 button.Pressed += () => _playGame(release.LocalGame);
                 button.FocusEntered += () => UpdateReleaseHint(release);
                 row.AddChild(button);
+                if (_owned.Count == 0)
+                    button.FocusEntered += () => RevealScrollStart(_releases);
                 _owned.Add((button, release));
             }
             else
@@ -701,7 +718,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private static ScrollContainer Scrolling(Control child)
     {
         var scroll = Scroll();
-        var margin = Inset(ContentInset, 22);
+        var margin = Inset(PageSideInset, PageVerticalInset);
         margin.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         margin.AddChild(child);
         scroll.AddChild(margin);

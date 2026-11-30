@@ -44,15 +44,12 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private int? _playing;
     private Exception? _loggedError;
 
-    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, int horizontalInset)
+    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough)
     {
         _core = core;
         _playthrough = playthrough;
         SizeFlagsVertical = SizeFlags.ExpandFill;
-        AddThemeConstantOverride("margin_left", horizontalInset);
-        AddThemeConstantOverride("margin_right", horizontalInset);
-        AddThemeConstantOverride("margin_top", 22);
-        AddThemeConstantOverride("margin_bottom", 22);
+        SetInsets(this, PageSideInset, PageVerticalInset);
 
         var columns = Row(30);
         AddChild(columns);
@@ -98,6 +95,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
             };
             button.AddThemeFontSizeOverride("font_size", 17);
             button.Pressed += () => PlayChapter(index);
+            if (index == 0)
+                button.FocusEntered += () => RevealScrollStart(scroll);
             list.AddChild(button);
             _chapters.Add((button, caption));
         }
