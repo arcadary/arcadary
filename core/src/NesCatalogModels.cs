@@ -30,6 +30,6 @@ public sealed record NesCatalogVerificationResult(string? Status, string? Reason
 
 public sealed record NesCatalogVideo(
     string? Id, string? System, string? Kind, string? Title, int? Position, int? Duration,
-    IReadOnlyList<NesCatalogChapter>? Chapters, string? Url);
+    IReadOnlyList<NesCatalogChapter>? Chapters);
 
 public sealed record NesCatalogChapter(double? Start, string? Title, string? Url);

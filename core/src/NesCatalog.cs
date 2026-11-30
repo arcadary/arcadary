@@ -10,7 +10,7 @@ namespace Arcadary.Core;
 internal sealed class NesCatalog : IDisposable
 {
     private const int MaxJsonBytes = 1024 * 1024;
-    private const int MaxMediaBytes = 64 * 1024 * 1024;
+    private const int MaxMediaBytes = 480 * 1024 * 1024;
     private const string MediaHost = "media.arcadary.org";
     private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
@@ -95,7 +95,7 @@ internal sealed class NesCatalog : IDisposable
 
         // Keep the formats used by the launcher recognizable to its local media loaders.
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".ogv" ? extension : ""));
+        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
         if (File.Exists(path))
             return path;
 
