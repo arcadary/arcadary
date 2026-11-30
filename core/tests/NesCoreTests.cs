@@ -58,6 +58,37 @@ public sealed class NesCoreTests : IDisposable
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
     [Fact]
+    public async Task UsageDataDefaultsToOffAndPersistsAlongsideExistingSettings()
+    {
+        using (var core = new NesCore(_data))
+        {
+            Assert.False(core.ShareAnonymousUsageData);
+            File.WriteAllText(Path.Combine(_data, "settings.json"),
+                """{"CatalogConsent":true,"StartAddGamesAutomatically":true}""");
+            Assert.False(core.ShareAnonymousUsageData);
+            core.ShareAnonymousUsageData = true;
+            Assert.True(core.CatalogConsent);
+            await core.SetCatalogConsentAsync(false, TestContext.Current.CancellationToken);
+        }
+
+        using var reopened = new NesCore(_data);
+        Assert.True(reopened.ShareAnonymousUsageData);
+        Assert.False(reopened.CatalogConsent);
+        Assert.True(reopened.StartAddGamesAutomatically);
+    }
+
+    [Fact]
+    public void LicencesEmbedEveryShippedNotice()
+    {
+        using var core = new NesCore(_data);
+        var licences = core.GetLicences("4.7.1", "engine notice");
+        Assert.Equal("Arcadary", licences[0].Name);
+        Assert.Contains("GNU GENERAL PUBLIC LICENSE", licences[0].Text);
+        Assert.Contains(licences, part => part.Name == ".NET runtime" && part.Text!.Contains("MIT"));
+        Assert.Contains(licences, part => part.Name == "dav1d AV1 decoder" && part.Text!.Contains("VideoLAN"));
+    }
+
+    [Fact]
     public async Task OptOutCancelsActiveAndQueuedRequests()
     {
         var identity = NesCore.Identify(Cartridge());

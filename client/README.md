@@ -6,4 +6,4 @@ Close or B returns to the Library while a paired browser can finish sending. End
 
 Press A on a Library tile to open the game page. Use L1 and R1 to switch between Game info and Releases, and B to return to the Library. Press A on Play to start the default release, or on an owned release to play it and set it as the default.
 
-On first start, choose whether to look up game info using the file's checksum. Change that choice in the Library's Settings (Menu on a controller or F1 on a keyboard). Local play works with either choice.
+On first start, choose whether to look up game info using the file's checksum. Local play works with either choice. From the Library, press Menu on a controller or F1 on a keyboard to open Settings. There you can change the service and usage-data preferences, read Licences, or exit Arcadary.

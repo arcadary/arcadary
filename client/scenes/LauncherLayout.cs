@@ -5,6 +5,9 @@ namespace Arcadary.Client;
 internal static class LauncherLayout
 {
     internal static readonly Color SurfaceColor = new("#e7e7e7");
+    internal static readonly Color QuietColor = new("#626262");
+    internal static readonly Color LineColor = new("#b7b7b7");
+    internal static readonly Color ErrorColor = new("#803127");
     internal static readonly FontVariation BoldFont = new() { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 1.1f };
 
     internal static Label Text(string value, int size, Color? color = null, bool bold = false)
@@ -47,6 +50,17 @@ internal static class LauncherLayout
         return Panel(child, style, 48, verticalPadding ?? (footer ? 12 : 20));
     }
 
+    /// <summary>Footer with a right-aligned controller hint and, optionally, an error on the left.</summary>
+    internal static PanelContainer HintBar(Label hint, Label? error = null)
+    {
+        var row = Row(12);
+        var message = error ?? new Label();
+        message.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(message);
+        row.AddChild(hint);
+        return Bar(row, footer: true);
+    }
+
     internal static bool IsShortcut(InputEvent input, JoyButton button, Key key) =>
         input is InputEventJoypadButton { Pressed: true } joy && joy.ButtonIndex == button ||
         input is InputEventKey { Pressed: true, Echo: false } keyboard && keyboard.Keycode == key;
@@ -82,6 +96,32 @@ internal static class LauncherLayout
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", gap);
         return row;
+    }
+
+    internal static Button ListButton(Control content, int height, System.Action onPressed)
+    {
+        var button = new Button { CustomMinimumSize = new Vector2(0, height) };
+        var inset = Inset(16, 0);
+        inset.MouseFilter = Control.MouseFilterEnum.Ignore;
+        content.MouseFilter = Control.MouseFilterEnum.Ignore;
+        inset.AddChild(content);
+        button.AddChild(inset);
+        inset.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+        var focus = new StyleBoxFlat { BgColor = Colors.Transparent, BorderColor = new Color("#454545") };
+        focus.SetBorderWidthAll(2);
+        button.AddThemeStyleboxOverride("focus", focus);
+        button.Pressed += onPressed;
+        return button;
+    }
+
+    internal static void SetVerticalFocus(IReadOnlyList<Button> buttons)
+    {
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            buttons[i].FocusNeighborTop = buttons[i].GetPathTo(buttons[Math.Max(0, i - 1)]);
+            buttons[i].FocusNeighborBottom = buttons[i].GetPathTo(buttons[Math.Min(buttons.Count - 1, i + 1)]);
+        }
     }
 
     internal static ScrollContainer Scroll() => new()

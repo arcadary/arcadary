@@ -28,7 +28,8 @@ mkdir -p "$root/build"
 stage=$(mktemp -d "$root/build/package.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 
-rsync -a --exclude=.godot --exclude=bin --exclude=obj "$root/client" "$root/core" "$stage/"
+rsync -a --exclude=.godot --exclude=bin --exclude=obj "$root/client" "$root/core" "$root/LICENSE" "$stage/"
+mkdir "$stage/docs" && cp -R "$root/docs/licenses" "$stage/docs/"
 mkdir "$stage/templates" "$stage/output"
 unzip -q -j "$archive" 'templates/linux_release.x86_64' -d "$stage/templates"
 
