@@ -358,7 +358,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         switch (tab)
         {
             case PageTab.Info:
-                _play.GrabFocus();
+                FocusGameInfoStart();
                 _hint.Text = _galleryPictures.Count == 0
                     ? "L-Stick   Scroll     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play"
                     : "L-Stick   Scroll     D-Pad   Pictures     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Select";
@@ -373,6 +373,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
         }
         if (tab != PageTab.Playthrough && !IsGalleryOpen)
             ApplyPendingDetails();
+    }
+
+    private void FocusGameInfoStart()
+    {
+        _play.GrabFocus();
+        // Include the entire game header when focus moves to Play.
+        _info.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
     }
 
     private VBoxContainer BuildInfo()
