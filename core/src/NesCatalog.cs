@@ -25,20 +25,31 @@ internal sealed class NesCatalog : IDisposable
         _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
-    internal async Task<NesCatalogLookup?> FindAsync(NesIdentity identity, CancellationToken cancellationToken)
+    internal sealed record LookupResult(NesCatalogLookup? Lookup, bool FileNotFound = false);
+
+    internal async Task<LookupResult> FindAsync(NesIdentity identity, CancellationToken cancellationToken)
     {
-        var (match, cachedFile) = await FindFileAsync(identity.FileSha1, cancellationToken).ConfigureAwait(false);
+        var (match, cachedFile, fileNotFound) = await FindFileAsync(identity.FileSha1, cancellationToken).ConfigureAwait(false);
         if (match is null && identity.FileSha1 != identity.CatalogSha1)
-            (match, cachedFile) = await FindFileAsync(identity.CatalogSha1, cancellationToken).ConfigureAwait(false);
+        {
+            var fallback = await FindFileAsync(identity.CatalogSha1, cancellationToken).ConfigureAwait(false);
+            (match, cachedFile) = (fallback.Match, fallback.IsCached);
+            fileNotFound &= fallback.NotFound;
+        }
 
-        if (match?.GameId is not { Length: > 0 } gameId)
-            return match is null ? null : new NesCatalogLookup(match, null, cachedFile, match.Sha1 == identity.FileSha1);
+        if (match is null)
+            return new LookupResult(null, fileNotFound);
 
-        var (game, cachedGame) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken)
-            .ConfigureAwait(false);
-        if (game is not null && game.Id != gameId)
-            throw new InvalidDataException("The game document has a different catalog ID.");
-        return new NesCatalogLookup(match, game, cachedFile || cachedGame, match.Sha1 == identity.FileSha1);
+        NesGamePage? game = null;
+        bool cachedGame = false;
+        if (match.GameId is { Length: > 0 } gameId)
+        {
+            (game, cachedGame, _) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
+            if (game is not null && game.Id != gameId)
+                throw new InvalidDataException("The game document has a different catalog ID.");
+        }
+
+        return new LookupResult(new NesCatalogLookup(match, game, cachedFile || cachedGame, match.Sha1 == identity.FileSha1));
     }
 
     internal NesCatalogLookup? GetCached(NesIdentity identity)
@@ -54,12 +65,12 @@ internal sealed class NesCatalog : IDisposable
             IsCached: true, IsExactFile: match.Sha1 == identity.FileSha1);
     }
 
-    private async Task<(NesCatalogMatch? Match, bool IsCached)> FindFileAsync(string sha1, CancellationToken cancellationToken)
+    private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, CancellationToken cancellationToken)
     {
-        var (match, isCached) = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
-        if (match is not null && !MatchesFile(match, sha1))
+        var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
+        if (result.Value is { } match && !MatchesFile(match, sha1))
             throw new InvalidDataException("The file response does not identify the requested NES checksum.");
-        return (match, isCached);
+        return result;
     }
 
     private NesCatalogMatch? GetCachedFile(string sha1) =>
@@ -94,7 +105,7 @@ internal sealed class NesCatalog : IDisposable
         return path;
     }
 
-    private async Task<(T? Value, bool IsCached)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
+    private async Task<(T? Value, bool IsCached, bool NotFound)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
         where T : class
     {
         var uri = new Uri(_origin, route);
@@ -135,7 +146,7 @@ internal sealed class NesCatalog : IDisposable
         {
             try { File.Delete(path); }
             catch (DirectoryNotFoundException) { }
-            return (null, false);
+            return (null, false, true);
         }
         if (status == HttpStatusCode.NotModified)
         {
@@ -143,7 +154,7 @@ internal sealed class NesCatalog : IDisposable
                 throw new InvalidDataException("Catalog returned 304 without a matching cached response.");
             var cached = ReadCachedDocument<T>(cache)
                 ?? throw new InvalidDataException("Catalog returned 304 without a readable cached response.");
-            return (cached, false);
+            return (cached, false, false);
         }
         if (body is null)
             throw new HttpRequestException("Unexpected catalog response.", null, status);
@@ -152,7 +163,7 @@ internal sealed class NesCatalog : IDisposable
         var value = document.Deserialize<T>(DocumentJson) ?? throw new JsonException("Expected a catalog document.");
         // The first line holds the ETag and the rest of the entry holds the JSON response.
         AtomicFile.Write(path, Encoding.UTF8.GetBytes($"{tag}\n{document.GetRawText()}"));
-        return (value, false);
+        return (value, false, false);
     }
 
     private string DocumentCachePath(Uri uri) => Path.Combine(_cacheDirectory, "documents", CacheKey(uri) + ".cache");
@@ -193,10 +204,10 @@ internal sealed class NesCatalog : IDisposable
         return null;
     }
 
-    private static (T? Value, bool IsCached) ReadOfflineDocument<T>(StreamReader? cache) where T : class
+    private static (T? Value, bool IsCached, bool NotFound) ReadOfflineDocument<T>(StreamReader? cache) where T : class
     {
         var value = ReadCachedDocument<T>(cache);
-        return (value, value is not null);
+        return (value, value is not null, false);
     }
 
     private static string CacheKey(Uri uri) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));

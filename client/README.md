@@ -2,4 +2,8 @@
 
 Run the client with `mise run run`. The Library starts empty. Press Y or select Add games with A to open a local upload session. On the same network, open the address shown on the launcher, enter the six-digit code, and choose or drop NES cartridge files. The Library shows each imported game and the Add games screen shows received results.
 
-Close or B returns to the Library while a paired browser can finish sending. End session closes the listener and invalidates pairing. The client does not use the Arcadary service for these imports.
+Close or B returns to the Library while a paired browser can finish sending. End session closes the listener and invalidates pairing.
+
+Press A on a Library tile to open the game page. Use L1 and R1 to switch between Game info and Releases, and B to return to the Library. Press A on Play to start the default release, or on an owned release to play it and set it as the default.
+
+On first start, choose whether to look up game info using the file's checksum. Change that choice in the Library's Settings (Menu on a controller or F1 on a keyboard). Local play works with either choice.

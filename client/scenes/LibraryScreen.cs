@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using Godot;
 using Arcadary.Core;
+using static Arcadary.Client.LauncherLayout;
 
 namespace Arcadary.Client;
 
@@ -13,10 +14,9 @@ public partial class LibraryScreen : Control
 
     private readonly Color _ink = new("#151515");
     private readonly Color _quiet = new("#626262");
-    private readonly Color _surface = new("#e7e7e7");
     private readonly Color _outline = new("#858585");
-    private FontVariation _bold = null!;
     private NesPlayback _playback = null!;
+    private GamePageScreen _gamePage = null!;
     private Label _playError = null!;
     private NesCore _core = null!;
     private LanGameImportSession? _session;
@@ -44,16 +44,19 @@ public partial class LibraryScreen : Control
     private Label _receiving = null!;
     private Label _summary = null!;
     private int _added, _unsupported, _duplicate;
+    private VBoxContainer _catalogSettings = null!;
+    private Label _catalogTitle = null!, _catalogChoice = null!;
+    private Button _catalogEnable = null!, _catalogDisable = null!, _catalogBack = null!;
+    private bool _savingCatalogChoice;
 
     public override void _Ready()
     {
-        _bold = new FontVariation { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 1.1f };
         var argument = OS.GetCmdlineUserArgs().FirstOrDefault(value => value.StartsWith("--data=", StringComparison.Ordinal));
         var data = argument is null ? ProjectSettings.GlobalizePath("user://") : argument[7..];
         _core = new NesCore(data);
         Theme = CreateTheme();
 
-        var background = new ColorRect { Color = _surface, MouseFilter = MouseFilterEnum.Ignore };
+        var background = new ColorRect { Color = SurfaceColor, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(background);
         background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _library = Screen();
@@ -61,6 +64,11 @@ public partial class LibraryScreen : Control
         BuildLibrary();
         BuildAddGames();
         _add.Hide();
+        BuildCatalogSettings();
+        _gamePage = new GamePageScreen(_core, Play, CloseGamePage);
+        _gamePage.Hide();
+        AddChild(_gamePage);
+        _gamePage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback = new NesPlayback();
         _playback.Hide();
         AddChild(_playback);
@@ -76,7 +84,10 @@ public partial class LibraryScreen : Control
         if (_autoStart.ButtonPressed)
             StartAddGames(pairingOpen: false);
         RefreshLibrary();
-        FocusLibrary();
+        if (_core.CatalogConsent is null)
+            OpenCatalogSettings(firstStart: true);
+        else
+            FocusLibrary();
     }
 
     public override void _Input(InputEvent input)
@@ -96,6 +107,12 @@ public partial class LibraryScreen : Control
             return;
         }
 
+        if (_gamePage.Visible && _gamePage.HandleInput(input))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // Godot's built-in accept action is not used for gamepad A on this screen.
         if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } &&
             GetViewport().GuiGetFocusOwner() is Button { Disabled: false } focused)
@@ -110,16 +127,22 @@ public partial class LibraryScreen : Control
             GetViewport().SetInputAsHandled();
             OpenAddGames();
         }
+        else if (_library.Visible && IsShortcut(input, JoyButton.Start, Key.F1))
+        {
+            GetViewport().SetInputAsHandled();
+            OpenCatalogSettings();
+        }
+        else if (_catalogSettings.Visible && IsShortcut(input, JoyButton.B, Key.Escape))
+        {
+            GetViewport().SetInputAsHandled();
+            CloseCatalogSettings();
+        }
         else if (_add.Visible && IsShortcut(input, JoyButton.B, Key.Escape))
         {
             GetViewport().SetInputAsHandled();
             CloseAddGames();
         }
     }
-
-    private static bool IsShortcut(InputEvent input, JoyButton button, Key key) =>
-        input is InputEventJoypadButton { Pressed: true } joy && joy.ButtonIndex == button ||
-        input is InputEventKey { Pressed: true, Echo: false } keyboard && keyboard.Keycode == key;
 
     public override void _Process(double delta)
     {
@@ -224,6 +247,10 @@ public partial class LibraryScreen : Control
         _receiving.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
+        var settings = Action("MENU  SETTINGS", () => OpenCatalogSettings(), 12, 0, 24);
+        settings.Flat = true;
+        settings.FocusMode = FocusModeEnum.None;
+        footer.AddChild(settings);
         var add = Action("Ⓨ  ADD GAMES", OpenAddGames, 12, 0, 24);
         add.Flat = true;
         add.FocusMode = FocusModeEnum.None;
@@ -232,6 +259,88 @@ public partial class LibraryScreen : Control
         _acceptHint.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_acceptHint);
         _library.AddChild(Bar(footer, footer: true, verticalPadding: 8));
+    }
+
+    private void BuildCatalogSettings()
+    {
+        _catalogSettings = Screen();
+        var center = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        _catalogSettings.AddChild(center);
+        var content = Stack(16);
+        content.CustomMinimumSize = new Vector2(520, 0);
+        center.AddChild(Box(content, 30, 26));
+        _catalogTitle = Text(string.Empty, 28, bold: true);
+        content.AddChild(_catalogTitle);
+        var explanation = Paragraph("Arcadary sends a checksum of a game file to look up its details, releases and pictures. " +
+            "You can change this choice in Settings.", 17, _quiet);
+        content.AddChild(explanation);
+        _catalogChoice = Text(string.Empty, 15, _quiet);
+        content.AddChild(_catalogChoice);
+        _catalogEnable = Action("Use the catalog", () => _ = SaveCatalogChoiceAsync(true), 17, 0, 44);
+        _catalogDisable = Action("Keep game info local", () => _ = SaveCatalogChoiceAsync(false), 17, 0, 44);
+        _catalogBack = Action("Back", CloseCatalogSettings, 17, 0, 44);
+        content.AddChild(_catalogEnable);
+        content.AddChild(_catalogDisable);
+        content.AddChild(_catalogBack);
+        _catalogSettings.Hide();
+    }
+
+    private void OpenCatalogSettings(bool firstStart = false)
+    {
+        _catalogTitle.Text = firstStart ? "Look up game info?" : "Settings · Game catalog";
+        bool? consent = _core.CatalogConsent;
+        _catalogChoice.Text = consent is null ? string.Empty : consent.Value ? "Catalog lookup is on" : "Catalog lookup is off";
+        _catalogChoice.Visible = !firstStart;
+        _catalogBack.Visible = !firstStart;
+        _library.Hide();
+        _catalogSettings.Show();
+        (consent is true ? _catalogEnable : _catalogDisable).GrabFocus();
+    }
+
+    private void CloseCatalogSettings()
+    {
+        if (_catalogBack.Visible && !_savingCatalogChoice)
+            ReturnToLibraryFromSettings();
+    }
+
+    private void ReturnToLibraryFromSettings()
+    {
+        _catalogSettings.Hide();
+        _library.Show();
+        FocusLibrary();
+    }
+
+    private async Task SaveCatalogChoiceAsync(bool enabled)
+    {
+        if (_savingCatalogChoice)
+            return;
+        _savingCatalogChoice = true;
+        _catalogEnable.Disabled = _catalogDisable.Disabled = _catalogBack.Disabled = true;
+        try
+        {
+            await _core.SetCatalogConsentAsync(enabled);
+            if (IsInsideTree())
+                ReturnToLibraryFromSettings();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (IsInsideTree())
+            {
+                GD.PushWarning(error.ToString());
+                _catalogChoice.Text = "Could not save your catalog choice.";
+                _catalogChoice.Show();
+            }
+        }
+        finally
+        {
+            _savingCatalogChoice = false;
+            if (IsInsideTree())
+            {
+                _catalogEnable.Disabled = _catalogDisable.Disabled = _catalogBack.Disabled = false;
+                if (_catalogSettings.Visible)
+                    (enabled ? _catalogEnable : _catalogDisable).GrabFocus();
+            }
+        }
     }
 
     private void BuildAddGames()
@@ -253,8 +362,7 @@ public partial class LibraryScreen : Control
         _code = Text(string.Empty, 36, bold: true);
         steps.AddChild(Step("2", "Enter this code", Box(_code, 14, 7)));
         steps.AddChild(Step("3", "Drop game files onto the page"));
-        _connection = Text(string.Empty, 16, _quiet);
-        _connection.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _connection = Paragraph(string.Empty, 16, _quiet);
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 18);
@@ -395,7 +503,7 @@ public partial class LibraryScreen : Control
         var library = _core.ListGames();
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
-        _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  PLAY";
+        _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  OPEN GAME";
         _gameCount.Text = $"ALL GAMES ({library.Count})";
         Clear(_games);
         foreach (var game in library)
@@ -431,7 +539,7 @@ public partial class LibraryScreen : Control
 
     private Button AddTile(Container parent, NesLibraryGame game, int width, int height, int fontSize)
     {
-        var tile = Action(game.Title, () => Play(game), fontSize, width, height);
+        var tile = Action(game.Title, () => OpenGamePage(game), fontSize, width, height);
         tile.Name = $"Game_{game.FileSha1}";
         tile.TooltipText = game.Title;
         tile.AccessibilityDescription = "Unverified";
@@ -466,7 +574,7 @@ public partial class LibraryScreen : Control
     private void ShowRecentDetail(NesLibraryGame game)
     {
         _recentTitle.Text = game.Title;
-        float titleWidth = _bold.GetStringSize(game.Title, fontSize: _recentTitle.GetThemeFontSize("font_size")).X;
+        float titleWidth = BoldFont.GetStringSize(game.Title, fontSize: _recentTitle.GetThemeFontSize("font_size")).X;
         _recentTitle.CustomMinimumSize = new Vector2(Math.Min(titleWidth + 1, 430), 0);
         int days = (DateTimeOffset.Now.Date - game.LastPlayed!.Value.LocalDateTime.Date).Days;
         _recentTime.Text = days switch
@@ -477,24 +585,52 @@ public partial class LibraryScreen : Control
         };
     }
 
-    private void Play(NesLibraryGame game)
+    private void OpenGamePage(NesLibraryGame game)
     {
         ShowPlayError(null);
+        _library.Hide();
+        _gamePage.Open(game, _core.CatalogConsent is true);
+    }
+
+    private void CloseGamePage()
+    {
+        _gamePage.Close();
+        _library.Show();
+        FocusLibrary();
+    }
+
+    private void Play(NesLibraryGame game, string? defaultForGame)
+    {
+        _gamePage.ShowError(null);
         var directory = Path.GetDirectoryName(OS.GetExecutablePath())!;
         var mesen = Path.Combine(directory, "mesen_libretro.so");
         try
         {
-            _library.Hide();
-            _playback.Open(_core.Start(mesen, game.FileSha1), game.Title, game.FileSha1);
+            var session = _core.Start(mesen, game.FileSha1);
+            if (defaultForGame is not null)
+            {
+                try { _core.SetDefaultRelease(defaultForGame, game.FileSha1); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    session.Dispose();
+                    GD.PushWarning(error.ToString());
+                    _gamePage.ShowError("Could not save the default release.");
+                    return;
+                }
+            }
+
+            _gamePage.Close();
+            _playback.Open(session, game.Title, game.FileSha1);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or InvalidOperationException or DllNotFoundException or
             EntryPointNotFoundException or BadImageFormatException)
         {
             GD.PushWarning(error.ToString());
-            _library.Show();
-            ShowPlayError("Could not start this game.");
-            FocusLibrary();
+            if (_gamePage.Visible)
+                _gamePage.ShowError("Could not start this game.");
+            else
+                _playback.Close("Could not start this game.");
         }
     }
 
@@ -539,10 +675,9 @@ public partial class LibraryScreen : Control
         Clear(_results);
         _added = _unsupported = _duplicate = 0;
         _summary.Text = string.Empty;
-        var hint = Text("Nothing yet. Files appear here as they arrive.", 17, _quiet);
+        var hint = Paragraph("Nothing yet. Files appear here as they arrive.", 17, _quiet);
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.VerticalAlignment = VerticalAlignment.Center;
-        hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         hint.CustomMinimumSize = new Vector2(0, 145);
         _results.AddChild(Box(hint, 14, 5));
     }
@@ -572,11 +707,9 @@ public partial class LibraryScreen : Control
         row.AddThemeConstantOverride("separation", 12);
         var file = Stack(1);
         file.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var title = Text(result.Title, 17, bold: true);
-        title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var title = Paragraph(result.Title, 17, bold: true);
         file.AddChild(title);
-        var detail = Text(result.Detail, 13, _quiet);
-        detail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var detail = Paragraph(result.Detail, 13, _quiet);
         file.AddChild(detail);
         row.AddChild(file);
         var badge = Text(outcome, 14, _quiet);
@@ -608,44 +741,21 @@ public partial class LibraryScreen : Control
         var ring = Box(badge, 1, 1);
         ring.CustomMinimumSize = new Vector2(36, 36);
         ring.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        StyleBoxFlat circle = Surface(_surface);
+        StyleBoxFlat circle = Surface(SurfaceColor);
         circle.SetCornerRadiusAll(18);
         ring.AddThemeStyleboxOverride("panel", circle);
         row.AddChild(ring);
         var content = Stack(6);
         content.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var title = Text(instruction, 17);
-        title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        content.AddChild(title);
+        content.AddChild(Paragraph(instruction, 17));
         if (detail is not null)
             content.AddChild(detail);
         row.AddChild(content);
         return row;
     }
 
-    private PanelContainer Bar(Control contents, bool footer, int? verticalPadding = null)
-    {
-        var bar = new PanelContainer();
-        var style = Surface(footer ? new Color("#dadada") : _surface, 0);
-        style.BorderColor = new Color("#adadad");
-        style.BorderWidthTop = footer ? 1 : 0;
-        style.BorderWidthBottom = footer ? 0 : 1;
-        bar.AddThemeStyleboxOverride("panel", style);
-        var padding = Inset(48, verticalPadding ?? (footer ? 12 : 20));
-        padding.AddChild(contents);
-        bar.AddChild(padding);
-        return bar;
-    }
-
-    private PanelContainer Box(Control child, int horizontal, int vertical)
-    {
-        var box = new PanelContainer();
-        box.AddThemeStyleboxOverride("panel", Surface(new Color("#efefef")));
-        var padding = Inset(horizontal, vertical);
-        padding.AddChild(child);
-        box.AddChild(padding);
-        return box;
-    }
+    private PanelContainer Box(Control child, int horizontal, int vertical) =>
+        Panel(child, Surface(new Color("#efefef")), horizontal, vertical);
 
     private Button Action(string label, System.Action pressed, int size, int width, int height)
     {
@@ -659,14 +769,14 @@ public partial class LibraryScreen : Control
     {
         var theme = new Theme();
         theme.SetColor("font_color", "Label", _ink);
-        theme.SetFont("font", "Button", _bold);
+        theme.SetFont("font", "Button", BoldFont);
         foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
             theme.SetColor(state, "Button", _ink);
         theme.SetColor("font_disabled_color", "Button", _quiet);
         theme.SetStylebox("normal", "Button", Surface(new Color("#eeeeee")));
         theme.SetStylebox("hover", "Button", Surface(new Color("#d3d3d3")));
         theme.SetStylebox("pressed", "Button", Surface(new Color("#bababa")));
-        theme.SetStylebox("disabled", "Button", Surface(_surface));
+        theme.SetStylebox("disabled", "Button", Surface(SurfaceColor));
         var focus = Surface(Colors.Transparent, 3);
         focus.BorderColor = new Color("#2678ff");
         focus.SetExpandMarginAll(5);
@@ -679,49 +789,6 @@ public partial class LibraryScreen : Control
         var style = new StyleBoxFlat { BgColor = fill, BorderColor = _outline };
         style.SetBorderWidthAll(border);
         return style;
-    }
-
-    private Label Text(string value, int size, Color? color = null, bool bold = false)
-    {
-        var label = new Label { Text = value };
-        label.AddThemeFontSizeOverride("font_size", size);
-        if (color is { } custom)
-            label.AddThemeColorOverride("font_color", custom);
-        if (bold)
-            label.AddThemeFontOverride("font", _bold);
-        return label;
-    }
-
-    private static VBoxContainer Stack(int separation)
-    {
-        var stack = new VBoxContainer();
-        stack.AddThemeConstantOverride("separation", separation);
-        return stack;
-    }
-
-    private static ScrollContainer Scroll() => new()
-    {
-        SizeFlagsVertical = SizeFlags.ExpandFill,
-        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-    };
-
-    private static MarginContainer Inset(int horizontal, int vertical)
-    {
-        var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", horizontal);
-        margin.AddThemeConstantOverride("margin_right", horizontal);
-        margin.AddThemeConstantOverride("margin_top", vertical);
-        margin.AddThemeConstantOverride("margin_bottom", vertical);
-        return margin;
-    }
-
-    private static void Clear(Container parent)
-    {
-        foreach (var child in parent.GetChildren())
-        {
-            parent.RemoveChild(child);
-            child.QueueFree();
-        }
     }
 
     private static void SetText(Label label, string value)

@@ -1,5 +1,6 @@
 using Arcadary.Core;
 using Godot;
+using static Arcadary.Client.LauncherLayout;
 
 namespace Arcadary.Client;
 
