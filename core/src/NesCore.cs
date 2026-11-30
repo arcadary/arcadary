@@ -309,7 +309,7 @@ public sealed class NesCore : IDisposable
     public PlaythroughPlayer OpenPlaythrough(string dav1dPath, NesPlaythrough playthrough) =>
         new(dav1dPath, playthrough.Chapters.Select(chapter => new NesCatalogChapter(chapter.Start, chapter.Title, chapter.Url)).ToArray(),
             async (index, token) => await GetMediaPathAsync(playthrough.Chapters[index].Url, token).ConfigureAwait(false)
-                ?? throw new IOException("No local copy of the chapter is available."));
+                ?? throw new InvalidOperationException("Catalog access is disabled."));
 
     private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T?>> operation,
         CancellationToken cancellationToken) where T : class

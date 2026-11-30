@@ -11,6 +11,7 @@ internal sealed class NesCatalog : IDisposable
 {
     private const int MaxJsonBytes = 1024 * 1024;
     private const int MaxMediaBytes = 480 * 1024 * 1024;
+    private const long DefaultMediaCacheBytes = 500_000_000;
     private const string MediaHost = "media.arcadary.org";
     private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
@@ -18,16 +19,21 @@ internal sealed class NesCatalog : IDisposable
     private readonly HttpClient _http;
     private readonly TimeSpan _mediaHeadersTimeout;
     private readonly TimeSpan _mediaInactivityTimeout;
+    private readonly long _mediaCacheBytes;
+    private readonly object _mediaGate = new();
 
     internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport,
-        TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null)
+        TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null,
+        long mediaCacheBytes = DefaultMediaCacheBytes)
     {
         if (!origin.IsAbsoluteUri || origin.Scheme != Uri.UriSchemeHttps || origin.UserInfo.Length != 0)
             throw new ArgumentException("The catalog requires an HTTPS service origin.", nameof(origin));
+        ArgumentOutOfRangeException.ThrowIfNegative(mediaCacheBytes);
         _origin = origin;
         _cacheDirectory = cacheDirectory;
         _mediaHeadersTimeout = mediaHeadersTimeout ?? TimeSpan.FromSeconds(60);
         _mediaInactivityTimeout = mediaInactivityTimeout ?? TimeSpan.FromSeconds(30);
+        _mediaCacheBytes = mediaCacheBytes;
         _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
@@ -100,9 +106,16 @@ internal sealed class NesCatalog : IDisposable
 
         // Keep the formats used by the launcher recognizable to its local media loaders.
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-        string path = Path.Combine(_cacheDirectory, "media", CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
-        if (File.Exists(path))
-            return path;
+        string directory = Path.Combine(_cacheDirectory, "media");
+        string path = Path.Combine(directory, CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
+        lock (_mediaGate)
+        {
+            if (File.Exists(path))
+            {
+                TouchMedia(path);
+                return path;
+            }
+        }
 
         using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         headersDeadline.CancelAfter(_mediaHeadersTimeout);
@@ -112,8 +125,49 @@ internal sealed class NesCatalog : IDisposable
             throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
         await AtomicFile.WriteNewAsync(path,
             file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
-            cancellationToken).ConfigureAwait(false);
+            _mediaGate, () =>
+            {
+                TouchMedia(path);
+                TrimMediaCache(directory, path);
+            }, cancellationToken).ConfigureAwait(false);
         return path;
+    }
+
+    private static void TouchMedia(string path)
+    {
+        try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void TrimMediaCache(string directory, string keepPath)
+    {
+        long bytes = 0;
+        var entries = new List<(string Path, long Length, DateTime LastUsed)>();
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles())
+        {
+            // Other downloads can still be writing their temporary files.
+            if (file.Extension == ".tmp")
+                continue;
+            try
+            {
+                long length = file.Length;
+                if (file.FullName != keepPath)
+                    entries.Add((file.FullName, length, file.LastWriteTimeUtc));
+                bytes += length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        if (bytes <= _mediaCacheBytes)
+            return;
+        foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
+        {
+            try { File.Delete(entry.Path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            bytes -= entry.Length;
+            if (bytes <= _mediaCacheBytes)
+                break;
+        }
     }
 
     private async Task<(T? Value, bool IsCached, bool NotFound)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
@@ -234,12 +288,17 @@ internal sealed class NesCatalog : IDisposable
         var readTimeout = inactivityTimeout ?? Timeout.InfiniteTimeSpan;
         var readToken = inactivity?.Token ?? cancellationToken;
         inactivity?.CancelAfter(readTimeout);
-        using var source = await content.ReadAsStreamAsync(readToken).ConfigureAwait(false);
+        Stream responseStream;
+        try { responseStream = await content.ReadAsStreamAsync(readToken).ConfigureAwait(false); }
+        catch (IOException ex) { throw new HttpRequestException("Could not open the catalog response stream.", ex); }
+        using var source = responseStream;
         var buffer = new byte[64 * 1024];
         while (true)
         {
             inactivity?.CancelAfter(readTimeout);
-            int count = await source.ReadAsync(buffer, readToken).ConfigureAwait(false);
+            int count;
+            try { count = await source.ReadAsync(buffer, readToken).ConfigureAwait(false); }
+            catch (IOException ex) { throw new HttpRequestException("Could not read the catalog response stream.", ex); }
             inactivity?.CancelAfter(Timeout.InfiniteTimeSpan);
             readToken.ThrowIfCancellationRequested();
             if (count == 0)

@@ -6,7 +6,10 @@ public sealed record PlaythroughFrame(int Width, int Height, long Sequence, doub
 public sealed class PlaythroughPlayer : IDisposable
 {
     public readonly record struct PlaybackState(PlaythroughFrame? Frame, string? Error, bool IsBuffering,
-        bool IsEnded, bool IsPlaying, int ChapterIndex, double Position, double? Duration);
+        bool IsEnded, bool IsPlaying, int ChapterIndex, double Position, double? Duration)
+    {
+        public Exception? ErrorDetail { get; init; }
+    }
 
     public const int SampleRate = WebmTime.SampleRate;
     private const int AudioTarget = SampleRate / 2;
@@ -35,6 +38,7 @@ public sealed class PlaythroughPlayer : IDisposable
     private double? _duration;
     private int _chapterIndex;
     private string? _error;
+    private Exception? _errorDetail;
     private bool _playing, _ended, _seeking, _hasRequest, _disposed;
 
     public PlaythroughPlayer(string dav1dPath, IReadOnlyList<NesCatalogChapter> chapters,
@@ -80,7 +84,7 @@ public sealed class PlaythroughPlayer : IDisposable
         {
             lock (_gate)
                 return new PlaybackState(GetCurrentFrameLocked(), _error, IsBufferingLocked(), _ended, _playing,
-                    _chapterIndex, WebmTime.SecondsFromFrames(_position), _duration);
+                    _chapterIndex, WebmTime.SecondsFromFrames(_position), _duration) { ErrorDetail = _errorDetail };
         }
     }
 
@@ -134,6 +138,7 @@ public sealed class PlaythroughPlayer : IDisposable
         _hasRequest = _seeking = true;
         _ended = false;
         _error = null;
+        _errorDetail = null;
         _active = _next = null;
         DiscardFrames();
         ClearFrame();
@@ -247,9 +252,10 @@ public sealed class PlaythroughPlayer : IDisposable
                 {
                     if (!work.IsCancellationRequested)
                     {
-                        _error = ex is HttpRequestException { StatusCode: null } or OperationCanceledException
+                        _error = ex is HttpRequestException { StatusCode: null } or HttpIOException or OperationCanceledException
                             ? "Not available offline"
                             : "Chapter unavailable";
+                        _errorDetail = ex;
                         _playing = _seeking = false;
                     }
                 }
@@ -440,7 +446,8 @@ public sealed class PlaythroughPlayer : IDisposable
 
     private Task<string> RequestFile(int index)
     {
-        if (_files[index] is { } existing && (!existing.IsCompleted || existing.IsCompletedSuccessfully))
+        if (_files[index] is { } existing &&
+            (!existing.IsCompleted || existing.IsCompletedSuccessfully && File.Exists(existing.Result)))
             return existing;
 
         CancellationToken token = _lifetime.Token;

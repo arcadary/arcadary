@@ -186,6 +186,37 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    public async Task RequestsAnEvictedChapterAgainWhenSeekingBack()
+    {
+        var directory = Directory.CreateTempSubdirectory("arcadary-evicted-chapter-");
+        string firstPath = Path.Combine(directory.FullName, "first.webm");
+        int firstRequests = 0;
+        try
+        {
+            using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) =>
+            {
+                if (index != 0)
+                    return Task.FromResult(Fixture(index));
+                Interlocked.Increment(ref firstRequests);
+                File.Copy(Fixture(index), firstPath);
+                return Task.FromResult(firstPath);
+            });
+
+            player.SeekToChapter(0);
+            await Ready(player);
+            player.SeekToChapter(1);
+            await Ready(player);
+            File.Delete(firstPath);
+
+            player.SeekToChapter(0);
+            await Ready(player);
+            Assert.Equal(0, player.ChapterIndex);
+            Assert.Equal(2, firstRequests);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
     public async Task PlayRetriesAPrefetchFailureFromTheCurrentPosition()
     {
         var prefetched = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
