@@ -13,7 +13,7 @@ public sealed class NesCore : IDisposable
     private readonly string _data;
     private readonly NesCatalog _catalog;
     private readonly SemaphoreSlim _catalogGate = new(1);
-    private readonly object _consentLock = new();
+    private readonly object _settingsLock = new();
     private CancellationTokenSource _consentLifetime = new();
 
     public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
@@ -212,12 +212,26 @@ public sealed class NesCore : IDisposable
     /// <summary>Null until the player answers whether to use the catalog.</summary>
     public bool? CatalogConsent => ReadSettings().CatalogConsent;
 
+    /// <summary>Parts shipped with Arcadary, with their licence texts. The client passes the engine's own notice.</summary>
+    public IReadOnlyList<LauncherLicence> GetLicences(string engineVersion, string engineNotice) =>
+        LauncherLicences.Load(engineVersion, engineNotice);
+
+    public bool ShareAnonymousUsageData
+    {
+        get => ReadSettings().ShareAnonymousUsageData;
+        set
+        {
+            lock (_settingsLock)
+                WriteSettings(ReadSettings() with { ShareAnonymousUsageData = value });
+        }
+    }
+
     public bool StartAddGamesAutomatically
     {
         get => ReadSettings().StartAddGamesAutomatically;
         set
         {
-            lock (_consentLock)
+            lock (_settingsLock)
                 WriteSettings(ReadSettings() with { StartAddGamesAutomatically = value });
         }
     }
@@ -240,8 +254,9 @@ public sealed class NesCore : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         Task? stopped = null;
-        lock (_consentLock)
+        lock (_settingsLock)
         {
+            // Stop lookups before saving, so an opt-out holds for this session even if the save fails.
             if (!enabled)
                 stopped = _consentLifetime.CancelAsync();
             WriteSettings(ReadSettings() with { CatalogConsent = enabled });
@@ -255,13 +270,13 @@ public sealed class NesCore : IDisposable
     /// <summary>Return stored catalog details without contacting the service, if the player opted in.</summary>
     public NesCatalogLookup? GetCachedGame(NesIdentity identity)
     {
-        lock (_consentLock)
+        lock (_settingsLock)
             return CatalogConsent is true ? _catalog.GetCached(identity) : null;
     }
 
     public NesCatalogLookup? GetCachedGame(string fileSha1)
     {
-        lock (_consentLock)
+        lock (_settingsLock)
             return CatalogConsent is true ? _catalog.GetCached(ReadCartridge(GamePath(fileSha1), fileSha1).Identity) : null;
     }
 
@@ -320,7 +335,7 @@ public sealed class NesCore : IDisposable
 
     private CancellationTokenSource? BeginCatalogOperation(CancellationToken cancellationToken, out CancellationToken consent)
     {
-        lock (_consentLock)
+        lock (_settingsLock)
         {
             consent = _consentLifetime.Token;
             if (consent.IsCancellationRequested || CatalogConsent is not true)
@@ -350,5 +365,6 @@ public sealed class NesCore : IDisposable
         _catalog.Dispose();
     }
 
-    private sealed record Settings(bool? CatalogConsent = null, bool StartAddGamesAutomatically = false);
+    private sealed record Settings(bool? CatalogConsent = null, bool StartAddGamesAutomatically = false,
+        bool ShareAnonymousUsageData = false);
 }

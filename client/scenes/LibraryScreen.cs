@@ -18,6 +18,7 @@ public partial class LibraryScreen : Control
     private readonly Color _outline = new("#858585");
     private NesPlayback _playback = null!;
     private GamePageScreen _gamePage = null!;
+    private SettingsScreen _settings = null!;
     private Label _playError = null!;
     private NesCore _core = null!;
     private LanGameImportSession? _session;
@@ -45,9 +46,9 @@ public partial class LibraryScreen : Control
     private Label _receiving = null!;
     private Label _summary = null!;
     private int _added, _unsupported, _duplicate;
-    private VBoxContainer _catalogSettings = null!;
-    private Label _catalogTitle = null!, _catalogChoice = null!;
-    private Button _catalogEnable = null!, _catalogDisable = null!, _catalogBack = null!;
+    private VBoxContainer _catalogPrompt = null!;
+    private Label _catalogError = null!;
+    private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
@@ -77,7 +78,11 @@ public partial class LibraryScreen : Control
         BuildLibrary();
         BuildAddGames();
         _add.Hide();
-        BuildCatalogSettings();
+        BuildCatalogPrompt();
+        _settings = new SettingsScreen(_core, ShowLibrary) { Name = "SettingsScreen" };
+        _settings.Hide();
+        AddChild(_settings);
+        _settings.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _gamePage = new GamePageScreen(_core, Play, CloseGamePage);
         _gamePage.Hide();
         AddChild(_gamePage);
@@ -98,7 +103,7 @@ public partial class LibraryScreen : Control
             StartAddGames(pairingOpen: false);
         RefreshLibrary();
         if (_core.CatalogConsent is null)
-            OpenCatalogSettings(firstStart: true);
+            OpenCatalogPrompt();
         else
             FocusLibrary();
     }
@@ -120,7 +125,7 @@ public partial class LibraryScreen : Control
             return;
         }
 
-        if (_gamePage.Visible && _gamePage.HandleInput(input))
+        if ((_gamePage.Visible && _gamePage.HandleInput(input)) || (_settings.Visible && _settings.HandleInput(input)))
         {
             GetViewport().SetInputAsHandled();
             return;
@@ -143,12 +148,12 @@ public partial class LibraryScreen : Control
         else if (_library.Visible && IsShortcut(input, JoyButton.Start, Key.F1))
         {
             GetViewport().SetInputAsHandled();
-            OpenCatalogSettings();
+            OpenSettings();
         }
-        else if (_catalogSettings.Visible && IsShortcut(input, JoyButton.B, Key.Escape))
+        else if (_catalogPrompt.Visible && IsShortcut(input, JoyButton.B, Key.Escape))
         {
+            // The first-start choice has no Back: swallow B until the player answers.
             GetViewport().SetInputAsHandled();
-            CloseCatalogSettings();
         }
         else if (_add.Visible && IsShortcut(input, JoyButton.B, Key.Escape))
         {
@@ -267,7 +272,7 @@ public partial class LibraryScreen : Control
         _receiving.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
-        var settings = Action("MENU  SETTINGS", () => OpenCatalogSettings(), 12, 0, 24);
+        var settings = Action("MENU  SETTINGS", OpenSettings, 12, 0, 24);
         settings.Flat = true;
         settings.FocusMode = FocusModeEnum.None;
         footer.AddChild(settings);
@@ -281,51 +286,43 @@ public partial class LibraryScreen : Control
         _library.AddChild(Bar(footer, footer: true, verticalPadding: 8));
     }
 
-    private void BuildCatalogSettings()
+    private void OpenSettings()
     {
-        _catalogSettings = Screen();
+        _library.Hide();
+        _settings.Open();
+    }
+
+    private void BuildCatalogPrompt()
+    {
+        _catalogPrompt = Screen();
         var center = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        _catalogSettings.AddChild(center);
+        _catalogPrompt.AddChild(center);
         var content = Stack(16);
         content.CustomMinimumSize = new Vector2(520, 0);
         center.AddChild(Box(content, 30, 26));
-        _catalogTitle = Text(string.Empty, 28, bold: true);
-        content.AddChild(_catalogTitle);
+        content.AddChild(Text("Look up game info?", 28, bold: true));
         var explanation = Paragraph("Arcadary sends a checksum of a game file to look up its details, releases and pictures. " +
             "You can change this choice in Settings.", 17, _quiet);
         content.AddChild(explanation);
-        _catalogChoice = Text(string.Empty, 15, _quiet);
-        content.AddChild(_catalogChoice);
+        _catalogError = Text(string.Empty, 15, _quiet);
+        content.AddChild(_catalogError);
+        _catalogError.Hide();
         _catalogEnable = Action("Use the catalog", () => _ = SaveCatalogChoiceAsync(true), 17, 0, 44);
         _catalogDisable = Action("Keep game info local", () => _ = SaveCatalogChoiceAsync(false), 17, 0, 44);
-        _catalogBack = Action("Back", CloseCatalogSettings, 17, 0, 44);
         content.AddChild(_catalogEnable);
         content.AddChild(_catalogDisable);
-        content.AddChild(_catalogBack);
-        _catalogSettings.Hide();
+        _catalogPrompt.Hide();
     }
 
-    private void OpenCatalogSettings(bool firstStart = false)
+    private void OpenCatalogPrompt()
     {
-        _catalogTitle.Text = firstStart ? "Look up game info?" : "Settings · Game catalog";
-        bool? consent = _core.CatalogConsent;
-        _catalogChoice.Text = consent is null ? string.Empty : consent.Value ? "Catalog lookup is on" : "Catalog lookup is off";
-        _catalogChoice.Visible = !firstStart;
-        _catalogBack.Visible = !firstStart;
         _library.Hide();
-        _catalogSettings.Show();
-        (consent is true ? _catalogEnable : _catalogDisable).GrabFocus();
+        _catalogPrompt.Show();
+        _catalogDisable.GrabFocus();
     }
 
-    private void CloseCatalogSettings()
+    private void ShowLibrary()
     {
-        if (_catalogBack.Visible && !_savingCatalogChoice)
-            ReturnToLibraryFromSettings();
-    }
-
-    private void ReturnToLibraryFromSettings()
-    {
-        _catalogSettings.Hide();
         _library.Show();
         FocusLibrary();
     }
@@ -335,20 +332,23 @@ public partial class LibraryScreen : Control
         if (_savingCatalogChoice)
             return;
         _savingCatalogChoice = true;
-        _catalogEnable.Disabled = _catalogDisable.Disabled = _catalogBack.Disabled = true;
+        _catalogEnable.Disabled = _catalogDisable.Disabled = true;
         try
         {
             await _core.SetCatalogConsentAsync(enabled);
             if (IsInsideTree())
-                ReturnToLibraryFromSettings();
+            {
+                _catalogPrompt.Hide();
+                ShowLibrary();
+            }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             if (IsInsideTree())
             {
                 GD.PushWarning(error.ToString());
-                _catalogChoice.Text = "Could not save your catalog choice.";
-                _catalogChoice.Show();
+                _catalogError.Text = "Could not save your catalog choice.";
+                _catalogError.Show();
             }
         }
         finally
@@ -356,8 +356,8 @@ public partial class LibraryScreen : Control
             _savingCatalogChoice = false;
             if (IsInsideTree())
             {
-                _catalogEnable.Disabled = _catalogDisable.Disabled = _catalogBack.Disabled = false;
-                if (_catalogSettings.Visible)
+                _catalogEnable.Disabled = _catalogDisable.Disabled = false;
+                if (_catalogPrompt.Visible)
                     (enabled ? _catalogEnable : _catalogDisable).GrabFocus();
             }
         }

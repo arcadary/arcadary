@@ -10,5 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Arcadary.Core.Tests" />
+    <EmbeddedResource Include="licences/*.txt" LogicalName="Arcadary.Licences.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="Arcadary.Licences.LICENSE" />
+    <EmbeddedResource Include="../../docs/licenses/*.txt" LogicalName="Arcadary.Licences.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
