@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -71,6 +72,7 @@ public sealed class NesCore : IDisposable
             if (title.Length > 0)
                 AtomicFile.Write(path + ".title", Encoding.UTF8.GetBytes(title), overwrite: false);
         }
+        CacheCatalogSha1(identity, overwrite: false);
         return identity;
     }
 
@@ -114,15 +116,98 @@ public sealed class NesCore : IDisposable
     private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)
     {
         using var stream = File.OpenRead(path);
-        if (stream.Length > MaxCartridgeBytes)
+        long length = stream.Length;
+        if (length > MaxCartridgeBytes)
             throw new InvalidDataException("The NES cartridge image exceeds the size limit.");
-        byte[] image = new byte[stream.Length];
+        byte[] image = new byte[length];
         stream.ReadExactly(image);
         var identity = Identify(image);
         if (identity.FileSha1 != fileSha1 || stream.ReadByte() != -1)
             throw new InvalidDataException("The stored cartridge does not match its library checksum.");
         return (image, identity);
     }
+
+    public async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (CatalogConsent is not true)
+            return NesGameDetails.Local(opened);
+        if (ReadLibraryIdentity(opened.FileSha1) is not { } identity)
+            return NesGameDetails.Local(opened, NesCatalogState.Unavailable);
+
+        NesCatalog.LookupResult? result;
+        try
+        {
+            result = await LookupCatalogAsync(() => identity, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
+            InvalidDataException or JsonException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return NesGameDetails.Local(opened, NesCatalogState.Unavailable);
+        }
+        if (result is null)
+            return NesGameDetails.Local(opened);
+        if (result.FileNotFound)
+            return NesGameDetails.Local(opened, NesCatalogState.NotFound);
+        if (result.Lookup is not { Game: { } catalog, File.GameId: { } gameId } lookup)
+            return NesGameDetails.Local(opened, NesCatalogState.Unavailable, result.Lookup?.File);
+
+        var copies = ListGames().Select(game =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return (Game: game, Identity: game.FileSha1 == identity.FileSha1 ? identity : ReadLibraryIdentity(game.FileSha1));
+        });
+        return NesGameDetails.Resolve(opened, catalog, gameId, copies, ReadDefaultRelease(gameId),
+            steamDeck, lookup.File.Status == "verified");
+    }
+
+    private NesIdentity? ReadLibraryIdentity(string fileSha1)
+    {
+        try
+        {
+            string catalogSha1 = File.ReadAllText(CatalogSha1Path(fileSha1));
+            if (IsSha1(catalogSha1))
+                return new NesIdentity(fileSha1, catalogSha1);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+
+        try
+        {
+            var (_, identity) = ReadCartridge(GamePath(fileSha1), fileSha1);
+            CacheCatalogSha1(identity, overwrite: true);
+            return identity;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private void CacheCatalogSha1(NesIdentity identity, bool overwrite)
+    {
+        try
+        {
+            AtomicFile.Write(CatalogSha1Path(identity.FileSha1), Encoding.UTF8.GetBytes(identity.CatalogSha1), overwrite);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The sidecar can be rebuilt from the cartridge.
+        }
+    }
+
+    public void SetDefaultRelease(string gameId, string fileSha1) =>
+        AtomicFile.Write(DefaultReleasePath(gameId), Encoding.UTF8.GetBytes(ValidateSha1(fileSha1)));
+
+    private string? ReadDefaultRelease(string gameId)
+    {
+        try { return File.ReadAllText(DefaultReleasePath(gameId)); }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
+    }
+
+    private string DefaultReleasePath(string gameId) => Path.Combine(_data, "config", "default-releases",
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(gameId))));
 
     /// <summary>Null until the player answers whether to use the catalog.</summary>
     public bool? CatalogConsent => ReadSettings().CatalogConsent;
@@ -180,24 +265,33 @@ public sealed class NesCore : IDisposable
             return CatalogConsent is true ? _catalog.GetCached(ReadCartridge(GamePath(fileSha1), fileSha1).Identity) : null;
     }
 
-    public Task<NesCatalogLookup?> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default) =>
-        WithCatalogConsentAsync(token => LookupCatalogAsync(identity, token), cancellationToken);
+    public async Task<NesCatalogLookup?> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default) =>
+        (await LookupCatalogAsync(() => identity, cancellationToken).ConfigureAwait(false))?.Lookup;
 
-    public Task<NesCatalogLookup?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default) =>
-        WithCatalogConsentAsync(token => LookupCatalogAsync(ReadCartridge(GamePath(fileSha1), fileSha1).Identity, token), cancellationToken);
+    public async Task<NesCatalogLookup?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default) =>
+        (await LookupCatalogAsync(() => ReadCartridge(GamePath(fileSha1), fileSha1).Identity, cancellationToken)
+            .ConfigureAwait(false))?.Lookup;
 
-    private async Task<NesCatalogLookup?> LookupCatalogAsync(NesIdentity identity, CancellationToken token)
-    {
-        await _catalogGate.WaitAsync(token).ConfigureAwait(false);
-        try { return await _catalog.FindAsync(identity, token).ConfigureAwait(false); }
-        finally { _catalogGate.Release(); }
-    }
+    private Task<NesCatalog.LookupResult?> LookupCatalogAsync(Func<NesIdentity> readIdentity, CancellationToken cancellationToken) =>
+        WithCatalogConsentAsync<NesCatalog.LookupResult>(async (token, consent) =>
+        {
+            var identity = readIdentity();
+            await _catalogGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                // The gate can release before cancellation reaches the queued request's linked token.
+                consent.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
+                return await _catalog.FindAsync(identity, token).ConfigureAwait(false);
+            }
+            finally { _catalogGate.Release(); }
+        }, cancellationToken);
 
     /// <summary>Get a local copy of immutable catalog media once the player has opted in.</summary>
     public Task<string?> GetMediaPathAsync(string url, CancellationToken cancellationToken = default) =>
-        WithCatalogConsentAsync(token => _catalog.GetMediaPathAsync(url, token), cancellationToken);
+        WithCatalogConsentAsync((token, _) => _catalog.GetMediaPathAsync(url, token), cancellationToken);
 
-    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, Task<T?>> operation,
+    private async Task<T?> WithCatalogConsentAsync<T>(Func<CancellationToken, CancellationToken, Task<T?>> operation,
         CancellationToken cancellationToken) where T : class
     {
         using var request = BeginCatalogOperation(cancellationToken, out var consent);
@@ -207,7 +301,9 @@ public sealed class NesCore : IDisposable
         var token = request.Token;
         try
         {
-            var result = await operation(token).ConfigureAwait(false);
+            consent.ThrowIfCancellationRequested();
+            var result = await operation(token, consent).ConfigureAwait(false);
+            consent.ThrowIfCancellationRequested();
             token.ThrowIfCancellationRequested();
             return result;
         }
@@ -232,6 +328,7 @@ public sealed class NesCore : IDisposable
     private string PlayHistoryPath(string sha1) => Path.Combine(_data, "played", ValidateSha1(sha1));
     private string LibraryDirectory => Path.Combine(_data, "library");
     private string GamePath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".nes");
+    private string CatalogSha1Path(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".catalog-sha1");
 
     private static bool IsSha1(string value) => value.Length == 40 &&
         value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
