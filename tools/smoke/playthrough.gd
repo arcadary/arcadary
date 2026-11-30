@@ -9,7 +9,11 @@ func run() -> void:
 	var tree := get_tree()
 	await tree.process_frame
 	var launcher := tree.current_scene
-	var viewport := get_viewport()
+	var viewport := get_window()
+	if DisplayServer.get_name() == "headless":
+		viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+		viewport.content_scale_size = Vector2i(1280, 720)
+		await tree.process_frame
 	var first := viewport.gui_get_focus_owner() as Button
 	if not check(is_instance_valid(first) and first.text == "A Incompatible Fixture",
 			"the real launcher opens the Library with the first fixture focused"):
@@ -17,6 +21,27 @@ func run() -> void:
 	await tap(JOY_BUTTON_A)
 	if not check(button_named(launcher, "Game info") != null and button_named(launcher, "Playthrough") == null,
 			"a game with only an SNES playthrough keeps the Playthrough tab hidden"):
+		return
+
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	var alternate := viewport.gui_get_focus_owner() as Button
+	if not check(alternate != null and alternate.accessibility_name == "Europe",
+			"Releases focuses the second owned copy"):
+		return
+	var releases := scroll_ancestor(alternate)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	var saved_offset := releases.scroll_vertical
+	var old_viewport := releases.get_instance_id()
+	if not check(saved_offset > 0, "Releases scrolls past the owned rows"):
+		return
+	await tap(JOY_BUTTON_X)
+	var selected := viewport.gui_get_focus_owner() as Button
+	var refreshed := scroll_ancestor(selected)
+	if not check(selected != null and selected.accessibility_name == "Europe"
+			and refreshed != null and refreshed.get_instance_id() != old_viewport
+			and refreshed.scroll_vertical == saved_offset,
+			"changing the default preserves Releases focus and scroll offset"):
 		return
 
 	await tap(JOY_BUTTON_B)

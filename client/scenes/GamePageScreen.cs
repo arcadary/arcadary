@@ -436,8 +436,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
             // Keep a saved default outside the initial viewport in view.
             float bottomAtStart = preferred.GetGlobalRect().End.Y - scroll.GlobalPosition.Y + scroll.ScrollVertical;
+            // ApplyDetails queues its saved offset after this callback.
             if (bottomAtStart <= scroll.Size.Y)
-                RevealScrollStart(scroll);
+                scroll.ScrollVertical = 0;
         }).CallDeferred();
     }
 
