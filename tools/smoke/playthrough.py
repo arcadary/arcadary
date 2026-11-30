@@ -42,6 +42,7 @@ def seed(data):
     # A full list exposes accidental focus scrolling on first entry.
     for index in range(2, 18):
         chapters.append({"start": index, "title": f"Chapter {index + 1}", "url": chapters[-1]["url"]})
+    chapters[-1]["url"] = f"{MEDIA}/unavailable.webm"
 
     def owned_release(pattern, title, game_id, region):
         # One iNES PRG bank. These images identify different files and are never executed.

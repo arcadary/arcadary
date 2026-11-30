@@ -163,8 +163,46 @@ func run() -> void:
 	if not check(not scan.is_visible_in_tree(), "releasing fast-forward hides the overlay"):
 		return
 
+	var later := button_named(launcher, "Chapter 12")
+	later.grab_focus()
+	tap(JOY_BUTTON_A)
+	await hold_key(KEY_COMMA, true)
+	deadline = Time.get_ticks_msec() + 4000
+	var scan_text := scan.get_child(0) as Label
+	while Time.get_ticks_msec() < deadline and not scan_text.text.begins_with("Chapter 11"):
+		await tree.process_frame
+	if not check(scan.is_visible_in_tree() and scan_text.text.begins_with("Chapter 11"),
+			"holding rewind immediately after choosing a chapter scans back from that chapter"):
+		return
+	await hold_key(KEY_COMMA, false)
+
+	button_named(launcher, "Chapter 17").grab_focus()
+	await tap(JOY_BUTTON_A)
+	await hold_key(KEY_PERIOD, true)
+	deadline = Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < deadline and not scan_failed(launcher):
+		await tree.process_frame
+	if not check(scan_failed(launcher), "fast-forward across a missing chapter shows the playback error"):
+		return
+	for _frame in 12:
+		await tree.process_frame
+		if not scan_failed(launcher) or scan.is_visible_in_tree():
+			check(false, "holding fast-forward does not retry the failed scan")
+			return
+	await hold_key(KEY_PERIOD, false)
+	if not check(scan_failed(launcher), "holding fast-forward does not retry the failed scan"):
+		return
+
 	print("Playthrough launcher smoke passed.")
 	tree.quit()
+
+
+func scan_failed(launcher: Node) -> bool:
+	for node in launcher.find_children("*", "Label", true, false):
+		var label := node as Label
+		if label.is_visible_in_tree() and label.text in ["Not available offline", "Chapter unavailable"]:
+			return true
+	return false
 
 
 func button_named(launcher: Node, title: String) -> Button:

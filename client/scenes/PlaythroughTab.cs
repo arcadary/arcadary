@@ -53,7 +53,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private Exception? _loggedError;
     private int _scan, _lastChapter;
     private bool _playAfterScan;
-    private double _scanTarget;
+    private double? _scanTarget;
     private string _hintText = "";
 
     internal event Action<string>? HintChanged;
@@ -232,11 +232,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 _playAfterScan = state.IsPlaying;
                 StopAudio();
             }
-            _scanTarget = state.Position;
+            _scanTarget = null;
             _scan = direction;
             if (direction > 0)
                 player.Play();
-            else if (direction < 0 || !_playAfterScan)
+            else if (direction < 0 || !_playAfterScan || state.Error is not null)
                 player.Pause();
             else
                 player.Play();
@@ -248,12 +248,13 @@ internal sealed partial class PlaythroughTab : MarginContainer
             int frames = Math.Min((int)(ScanSpeed * delta * PlaythroughPlayer.SampleRate), _scanSamples.Length / 2);
             player.ReadAudio(_scanSamples.AsSpan(0, 2 * frames));
         }
-        else if (_scan < 0)
+        else if (_scan < 0 && (_scanTarget.HasValue || !state.IsBuffering))
         {
-            // Rewind steps back with seeks, waiting for each frame so a slow decode lowers the step rate, not the speed.
-            _scanTarget = Math.Max(0, _scanTarget - ScanSpeed * delta);
-            if (!state.IsBuffering && state.Position - _scanTarget >= 0.25)
-                player.SeekBy(_scanTarget - state.Position);
+            // The position belongs to the selected chapter once its first frame is ready.
+            double target = Math.Max(0, (_scanTarget ?? state.Position) - ScanSpeed * delta);
+            _scanTarget = target;
+            if (!state.IsBuffering && state.Position - target >= 0.25)
+                player.SeekBy(target - state.Position);
         }
     }
 
@@ -264,6 +265,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (_player is null)
             return;
         _loggedError = null;
+        _scan = 0;
         _player.SeekToChapter(index);
         _player.Play();
     }
@@ -312,7 +314,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _scanOverlay.Visible = _scan != 0;
         if (_scan != 0)
         {
-            long seconds = (long)(_scan < 0 ? _scanTarget : state.Position);
+            long seconds = (long)(_scan < 0 ? _scanTarget ?? state.Position : state.Position);
             var chapter = player.Chapters[state.ChapterIndex];
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {state.ChapterIndex + 1}" : chapter.Title;
             _scanLabel.Text = $"{title}  ·  {seconds / 60}:{seconds % 60:00}  ·  4× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
