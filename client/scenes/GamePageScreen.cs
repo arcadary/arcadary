@@ -23,7 +23,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     ];
 
     private readonly NesCore _core;
-    private readonly System.Action<NesLibraryGame, string?> _playGame;
+    private readonly System.Action<NesLibraryGame> _playGame;
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
@@ -36,13 +36,14 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private PlaythroughTab? _playthrough;
     private NesGameDetails _details = null!;
     private NesGameDetails? _pendingDetails;
+    private (string GameId, string FileSha1)? _chosenDefault;
     private CancellationTokenSource? _visit;
     private PageTab _activeTab;
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
 
-    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, string?> playGame, System.Action back)
+    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame> playGame, System.Action back)
     {
         _core = core;
         _playGame = playGame;
@@ -106,6 +107,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _visit?.Dispose();
         _visit = null;
         _pendingDetails = null;
+        _chosenDefault = null;
         _pictureLoads.Clear();
         _pictureTextures.Clear();
     }
@@ -155,6 +157,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
         if (_activeTab == PageTab.Playthrough)
             return _playthrough!.HandleInput(input);
+        if (_activeTab == PageTab.Releases && IsShortcut(input, JoyButton.X, Key.X))
+        {
+            var focus = GetViewport().GuiGetFocusOwner();
+            if (_owned.FirstOrDefault(row => row.Button == focus).Release is { } release)
+                SetDefaultRelease(release);
+            return true;
+        }
         if (_activeTab == PageTab.Info && HandleGalleryNavigation(input))
             return true;
 
@@ -235,6 +244,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var focus = GetViewport().GuiGetFocusOwner();
         var screenshot = _galleryPictures.FirstOrDefault(picture => picture.Button == focus).Url;
         var release = _owned.FirstOrDefault(row => row.Button == focus).Release?.LocalGame?.FileSha1;
+        // A lookup started earlier in this visit can still carry the previous default.
+        if (_chosenDefault is { } chosen && details.GameId == chosen.GameId &&
+            details.Releases.FirstOrDefault(row => row.LocalGame?.FileSha1 == chosen.FileSha1) is { } selected)
+            details = details with { Default = selected };
+
         _details = details;
         _lookingUp = false;
         Render();
@@ -360,19 +374,49 @@ internal sealed partial class GamePageScreen : VBoxContainer
             case PageTab.Info:
                 FocusGameInfoStart();
                 _hint.Text = _galleryPictures.Count == 0
-                    ? "L-Stick   Scroll     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play"
-                    : "L-Stick   Scroll     D-Pad   Pictures     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Select";
+                    ? "L-Stick   Scroll     Ⓑ   Back     Ⓐ   Play"
+                    : "L-Stick   Scroll     D-Pad   Pictures     Ⓑ   Back     Ⓐ   Select";
                 break;
             case PageTab.Releases:
                 _owned.First(pair => pair.Release == _details.Default).Button.GrabFocus();
-                _hint.Text = "L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Play and make default";
+                UpdateReleaseHint(_details.Default);
                 break;
             case PageTab.Playthrough:
-                _hint.Text = "Ⓧ   Pause / resume     ← / →   Seek 10 s     L1 / R1   Tabs     Ⓑ   Back     Ⓐ   Go to chapter";
+                _hint.Text = "Ⓧ   Pause / resume     ← / →   Seek 10 s     Ⓑ   Back     Ⓐ   Go to chapter";
                 break;
         }
         if (tab != PageTab.Playthrough && !IsGalleryOpen)
             ApplyPendingDetails();
+    }
+
+    private bool CanSetDefaultRelease(NesReleaseDetails release) =>
+        _details.GameId is not null && release.LocalGame is not null && release != _details.Default;
+
+    private void UpdateReleaseHint(NesReleaseDetails release)
+    {
+        _hint.Text = CanSetDefaultRelease(release)
+            ? "Ⓧ   Set as default     Ⓑ   Back     Ⓐ   Play"
+            : "Ⓑ   Back     Ⓐ   Play";
+    }
+
+    private void SetDefaultRelease(NesReleaseDetails release)
+    {
+        if (!CanSetDefaultRelease(release) || _visit is not { } visit)
+            return;
+
+        string gameId = _details.GameId!;
+        string fileSha1 = release.LocalGame!.FileSha1;
+        try { _core.SetDefaultRelease(gameId, fileSha1); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning(error.ToString());
+            ShowError("Could not save the default release.");
+            return;
+        }
+
+        ShowError(null);
+        _chosenDefault = (gameId, fileSha1);
+        ApplyDetails(_details with { Default = release }, visit.Token);
     }
 
     private void FocusGameInfoStart()
@@ -407,7 +451,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
         };
         _play.AddThemeFontSizeOverride("font_size", 21);
-        _play.Pressed += () => _playGame(_details.Default.LocalGame!, null);
+        _play.Pressed += () => _playGame(_details.Default.LocalGame!);
         summary.AddChild(_play);
 
         if (_lookingUp)
@@ -507,7 +551,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
                     CustomMinimumSize = new Vector2(0, 50),
                     AccessibilityName = release.Label,
                 };
-                button.Pressed += () => _playGame(release.LocalGame, _details.GameId);
+                button.Pressed += () => _playGame(release.LocalGame);
+                button.FocusEntered += () => UpdateReleaseHint(release);
                 row.AddChild(button);
                 _owned.Add((button, release));
             }
