@@ -403,6 +403,26 @@ public sealed partial class NesCore : IDisposable
             return CatalogConsent is true ? _catalog.GetCached(ReadCartridge(GamePath(fileSha1), fileSha1).Identity) : null;
     }
 
+    public NesGamePage? GetCachedRankedGame(string gameId)
+    {
+        lock (_settingsLock)
+            return CatalogConsent is true && AllTimeRanking.Find(gameId) is not null
+                ? _catalog.GetCachedGamePage(gameId) : null;
+    }
+
+    public async Task<NesGamePage?> LookupRankedGameAsync(string gameId, CancellationToken cancellationToken = default)
+    {
+        if (AllTimeRanking.Find(gameId) is null)
+            return null;
+
+        var result = await WithCatalogConsentAsync(async (token, _) =>
+            new RankedGameLookup((await _catalog.RefreshGameAsync(gameId, token).ConfigureAwait(false)).Game),
+            cancellationToken).ConfigureAwait(false);
+        return result?.Game;
+    }
+
+    private sealed record RankedGameLookup(NesGamePage? Game);
+
     public async Task<NesCatalogLookup?> LookupAsync(NesIdentity identity, CancellationToken cancellationToken = default) =>
         (await LookupCatalogAsync(() => identity, cancellationToken).ConfigureAwait(false))?.Lookup;
 
