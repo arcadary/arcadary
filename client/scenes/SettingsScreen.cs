@@ -10,6 +10,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     [
         ("Arcadary service", "Brings pictures and videos for your games. Your device looks each game up by a checksum of its data, never the file or its name. The service is anonymous: no account, and it does not store your IP address. Without it, games still play.", "Switch"),
         ("Share anonymous usage data", "Helps us see which features are used and where the launcher fails: counts and error reports only, with no account, IP address, file names or checksums. Off unless you turn it on.", "Switch"),
+        ("Start automatically", "Start the Add games session when Arcadary launches so you can connect from a browser.", "Switch"),
         ("Licences", "Read the licences for Arcadary and the software it includes.", "Open"),
         ("Exit Arcadary", "Closes Arcadary immediately.", "Exit"),
     ];
@@ -18,6 +19,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     private readonly Button[] _rows = new Button[Items.Length];
     private readonly ToggleIndicator _service = new();
     private readonly ToggleIndicator _usage = new();
+    private readonly ToggleIndicator _autoStart = new();
     private LicencesScreen? _licences;
     private Button _licencesRow = null!;
     private Label _heading = null!, _description = null!, _hint = null!, _error = null!;
@@ -48,8 +50,9 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
 
         _rows[0] = AddRow(list, 0, () => _ = ToggleServiceAsync(), _service.Track);
         _rows[1] = AddRow(list, 1, ToggleUsage, _usage.Track);
-        _rows[2] = _licencesRow = AddRow(list, 2, OpenLicences);
-        _rows[3] = AddRow(list, 3, () => GetTree().Quit());
+        _rows[2] = AddRow(list, 2, ToggleAutoStart, _autoStart.Track);
+        _rows[3] = _licencesRow = AddRow(list, 3, OpenLicences);
+        _rows[4] = AddRow(list, 4, () => GetTree().Quit());
         SetVerticalFocus(_rows);
 
         _error = Text("", 16, ErrorColor);
@@ -60,18 +63,24 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     internal void Open()
     {
         _error.Text = "";
+        RefreshSwitches();
+        Show();
+        _rows[0].GrabFocus();
+    }
+
+    internal void RefreshSwitches()
+    {
         try
         {
             _service.Set(core.CatalogConsent is true);
             _usage.Set(core.ShareAnonymousUsageData);
+            _autoStart.Set(core.StartAddGamesAutomatically);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushWarning(error.Message);
             _error.Text = "Could not read settings.";
         }
-        Show();
-        _rows[0].GrabFocus();
     }
 
     internal bool HandleInput(InputEvent input)
@@ -133,6 +142,18 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
             bool enabled = !core.ShareAnonymousUsageData;
             core.ShareAnonymousUsageData = enabled;
             _usage.Set(enabled);
+            _error.Text = "";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SaveFailed(error); }
+    }
+
+    private void ToggleAutoStart()
+    {
+        try
+        {
+            bool enabled = !core.StartAddGamesAutomatically;
+            core.StartAddGamesAutomatically = enabled;
+            _autoStart.Set(enabled);
             _error.Text = "";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SaveFailed(error); }

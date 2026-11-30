@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -109,6 +110,48 @@ public sealed class NesCoreTests : IDisposable
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public async Task BrowserCannotRemoveRunningGame()
+    {
+        using var browser = new LanGameImportSessionTests.Browser();
+        string file = browser.Core.Import(new MemoryStream(Cartridge())).FileSha1;
+        string token = await browser.PairAsync();
+        string command = JsonSerializer.Serialize(new { files = new[] { file } });
+        HttpResponseMessage refused;
+        using (browser.Core.Start(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!, file))
+        {
+            refused = browser.Send("POST", "/api/remove", token, command);
+            Assert.Single(browser.Core.ListGames());
+        }
+
+        using (refused)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("Close the game on the launcher before removing it.",
+                (await LanGameImportSessionTests.JsonAsync(refused)).GetProperty("error").GetString());
+        }
+        using var removed = await browser.SendAsync("POST", "/api/remove", token, command);
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public void RemovalDeletesMesenMapperSave()
+    {
+        using var core = new NesCore(_data);
+        byte[] image = Cartridge();
+        image[6] = 0xf2; // Battery-backed Bandai mapper 159.
+        image[7] = 0x90;
+        string file = core.Import(new MemoryStream(image)).FileSha1;
+        using (var session = core.Start(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!, file))
+            session.Step();
+
+        string eeprom = Path.Combine(_data, "saves", "mesen", file + ".eeprom128");
+        Assert.True(File.Exists(eeprom));
+        Assert.True(core.RemoveLibraryFile(file));
+        Assert.False(File.Exists(eeprom));
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
     public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave()
     {
         string mesen = Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!;
@@ -118,6 +161,7 @@ public sealed class NesCoreTests : IDisposable
 
         using (var session = core.Start(mesen, game.FileSha1))
         {
+            Assert.Throws<GameRunningException>(() => core.RemoveLibraryFile(game.FileSha1));
             Assert.False(session.HasResume());
             NesFrame frame = default;
             for (int i = 0; i < Math.Ceiling(session.FramesPerSecond * 5); i++)
@@ -172,9 +216,13 @@ public sealed class NesCoreTests : IDisposable
             Assert.True(batteryChanged);
             reopened.Step();
             reopened.SaveResume();
-            Assert.True(reopened.HasResume(out batteryChanged));
+            Assert.True(reopened.HasResume(out batteryChanged, out var picture));
+            Assert.NotNull(picture);
             Assert.False(batteryChanged);
         }
+        Assert.True(core.RemoveLibraryFile(game.FileSha1));
+        Assert.False(File.Exists(saves + ".srm"));
+        Assert.False(File.Exists(state));
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]

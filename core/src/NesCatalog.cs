@@ -62,6 +62,8 @@ internal sealed class NesCatalog : IDisposable
             (game, cachedGame, _) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
             if (game is not null && game.Id != gameId)
                 throw new InvalidDataException("The game document has a different catalog ID.");
+            if (game is not null)
+                IndexGameFiles(gameId, game, overwrite: true);
         }
 
         return new LookupResult(new NesCatalogLookup(match, game, cachedFile || cachedGame, match.Sha1 == identity.FileSha1));
@@ -70,16 +72,64 @@ internal sealed class NesCatalog : IDisposable
     internal NesCatalogLookup? GetCached(NesIdentity identity)
     {
         var match = GetCachedMatch(identity);
+        if (match?.Sha1 != identity.FileSha1 && FindInCachedGame(identity.FileSha1) is { } exact)
+            return exact with { IsExactFile = true };
         if (match is null)
-            return null;
+            return identity.FileSha1 != identity.CatalogSha1 ? FindInCachedGame(identity.CatalogSha1) : null;
 
         var game = match.GameId is { Length: > 0 } gameId ? GetCachedDocument<NesGamePage>(GameRoute(gameId)) : null;
+        if (game?.Id is { } id && id == match.GameId)
+            IndexGameFiles(id, game, overwrite: false);
         return new NesCatalogLookup(match, game?.Id == match.GameId ? game : null,
             IsCached: true, IsExactFile: match.Sha1 == identity.FileSha1);
     }
 
     internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1) ??
         (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1) : null);
+
+    // A game document can identify the other owned releases even after the copy that fetched it is removed.
+    private string GameFileIndexPath(string sha1) => Path.Combine(_cacheDirectory, "game-files", sha1);
+
+    private void IndexGameFiles(string gameId, NesGamePage game, bool overwrite)
+    {
+        byte[] value = Encoding.UTF8.GetBytes(gameId);
+        foreach (var release in game.Releases ?? [])
+        {
+            if (release?.System != "nes")
+                continue;
+            foreach (var file in release.Files ?? [])
+            {
+                if (file?.Sha1 is not { } sha1 || !NesCore.IsSha1(sha1))
+                    continue;
+                try
+                {
+                    string path = GameFileIndexPath(sha1);
+                    if (!overwrite || !File.Exists(path) || File.ReadAllText(path) != gameId)
+                        AtomicFile.Write(path, value, overwrite);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private NesCatalogLookup? FindInCachedGame(string sha1)
+    {
+        string id;
+        try { id = File.ReadAllText(GameFileIndexPath(NesCore.ValidateSha1(sha1))); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+        var game = GetCachedDocument<NesGamePage>(GameRoute(id));
+        if (game?.Id != id)
+            return null;
+        foreach (var release in game.Releases ?? [])
+        {
+            if (release?.System != "nes")
+                continue;
+            if (release.Files?.FirstOrDefault(file => file?.Sha1 == sha1) is { } file)
+                return new NesCatalogLookup(new NesCatalogMatch(sha1, file.Status, "nes", release.Region, release.Revision, id),
+                    game, IsCached: true);
+        }
+        return null;
+    }
 
     private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, CancellationToken cancellationToken)
     {
@@ -102,15 +152,8 @@ internal sealed class NesCatalog : IDisposable
         uri.Host == MediaHost && uri.IsDefaultPort &&
         uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length == 0;
 
-    internal string? GetCachedScreenshotPath(string url)
-    {
-        if (!TryGetScreenshotUri(url, out var uri))
-            return null;
-
-        string path = MediaPath(uri, MediaDirectory, ".png");
-        using var media = ReserveMedia(path);
-        return TryTouchCachedMedia(path) ? path : null;
-    }
+    internal string? GetCachedScreenshotPath(string url) => TryGetScreenshotUri(url, out var uri)
+        ? GetCachedPictureByKey(Path.GetFileName(MediaPath(uri))) : null;
 
     internal async Task<string> GetScreenshotPathAsync(string url, CancellationToken cancellationToken)
     {
@@ -118,7 +161,7 @@ internal sealed class NesCatalog : IDisposable
         if (!TryGetScreenshotUri(url, out var uri))
             throw new ArgumentException("Expected a PNG screenshot URL on the Arcadary media origin.", nameof(url));
 
-        using var media = await AcquireMediaAsync(uri, MediaPath(uri, MediaDirectory, ".png"), cancellationToken).ConfigureAwait(false);
+        using var media = await AcquireMediaAsync(uri, cancellationToken).ConfigureAwait(false);
         return media.Path;
     }
 
@@ -134,21 +177,15 @@ internal sealed class NesCatalog : IDisposable
         if (!TryGetMediaUri(url, out var uri))
             throw new ArgumentException("Expected an HTTPS URL on the Arcadary media origin without credentials.", nameof(url));
 
-        string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-        string path = extension == ".webm"
-            ? MediaPath(uri, VideoDirectory, extension)
-            : MediaPath(uri, MediaDirectory, extension == ".png" ? extension : "");
-        return AcquireMediaAsync(uri, path, cancellationToken);
+        return AcquireMediaAsync(uri, cancellationToken);
     }
 
     private static bool TryGetScreenshotUri(string url, [NotNullWhen(true)] out Uri? uri) =>
         TryGetMediaUri(url, out uri) && Path.GetExtension(uri.AbsolutePath).Equals(".png", StringComparison.OrdinalIgnoreCase);
 
-    private string MediaPath(Uri uri, string directory, string extension) =>
-        Path.Combine(_cacheDirectory, directory, CacheKey(uri) + extension);
-
-    private async Task<MediaLease> AcquireMediaAsync(Uri uri, string path, CancellationToken cancellationToken)
+    private async Task<MediaLease> AcquireMediaAsync(Uri uri, CancellationToken cancellationToken)
     {
+        string path = MediaPath(uri);
         var lease = ReserveMedia(path);
         try
         {
@@ -251,6 +288,30 @@ internal sealed class NesCatalog : IDisposable
             if (bytes <= _mediaCacheBytes)
                 break;
         }
+    }
+
+    internal string? GetCachedPictureByKey(string? key)
+    {
+        // The media cache currently recognizes PNG as its only image format.
+        if (key is not { Length: 68 } || !key.EndsWith(".png", StringComparison.Ordinal) ||
+            key.AsSpan(0, 64).ContainsAnyExcept("0123456789abcdef"))
+            return null;
+        string directory = Path.Combine(_cacheDirectory, MediaDirectory);
+        string path = Path.Combine(directory, key);
+        using var media = ReserveMedia(path);
+        if (!File.Exists(path) || new DirectoryInfo(_cacheDirectory).LinkTarget is not null ||
+            new DirectoryInfo(directory).LinkTarget is not null || new FileInfo(path).LinkTarget is not null)
+            return null;
+        TouchMedia(path);
+        return path;
+    }
+
+    private string MediaPath(Uri uri)
+    {
+        // Keep the formats used by the launcher recognizable to its local media loaders.
+        string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+        string directory = extension == ".webm" ? VideoDirectory : MediaDirectory;
+        return Path.Combine(_cacheDirectory, directory, CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
     }
 
     private async Task<(T? Value, bool IsCached, bool NotFound)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)

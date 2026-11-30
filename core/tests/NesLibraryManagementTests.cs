@@ -1,0 +1,152 @@
+#nullable enable
+
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace Arcadary.Core.Tests;
+
+public sealed class NesLibraryManagementTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("arcadary-library-");
+
+    [Fact]
+    public void RemovalLeavesTheOriginalAndOtherGamesAlone()
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        using var core = new NesCore(data);
+        string original = Path.Combine(_root.FullName, "original.nes");
+        byte[] image = Cartridge(1);
+        File.WriteAllBytes(original, image);
+        string first;
+        using (var source = File.OpenRead(original))
+            first = core.Import(source, original).FileSha1;
+        string second = core.Import(new MemoryStream(Cartridge(2)), "Other.nes").FileSha1;
+
+        string save = Write(data, "saves", first + ".srm");
+        string resume = Write(data, "saves", first + ".state");
+        string otherSave = Write(data, "saves", second + ".srm");
+        string mesen = Path.Combine("saves", "mesen");
+        string mapperSave = Write(data, mesen, first + ".eeprom128");
+        string otherMapperSave = Write(data, mesen, second + ".eeprom128");
+        string sharedFile = Write(data, mesen, "NesCarts.xml");
+        core.SetDefaultRelease("first", first);
+        core.SetDefaultRelease("second", second);
+        core.RecordPlay(first);
+        foreach (var game in core.ListLibraryGames(false))
+            core.SetFavorite(game, true);
+
+        Assert.True(core.RemoveLibraryFile(first));
+        Assert.False(core.RemoveLibraryFile(first));
+        Assert.Equal(image, File.ReadAllBytes(original));
+        Assert.False(File.Exists(Path.Combine(data, "library", first + ".nes")));
+        Assert.False(File.Exists(Path.Combine(data, "library", first + ".nes.title")));
+        Assert.False(File.Exists(Path.Combine(data, "library", first + ".catalog-sha1")));
+        Assert.False(File.Exists(Path.Combine(data, "played", first)));
+        Assert.False(File.Exists(save));
+        Assert.False(File.Exists(resume));
+        Assert.True(File.Exists(otherSave));
+        Assert.False(File.Exists(mapperSave));
+        Assert.True(File.Exists(otherMapperSave));
+        Assert.True(File.Exists(sharedFile));
+        string remainingDefault = Assert.Single(Directory.GetFiles(Path.Combine(data, "config", "default-releases")));
+        Assert.Equal(second, File.ReadAllText(remainingDefault));
+        var missing = Assert.Throws<LibraryFileMissingException>(() => core.Start("mesen", first));
+        Assert.DoesNotContain(first, missing.Message);
+        Assert.True(core.IsFavorite(Assert.Single(core.ListLibraryGames(false))));
+        core.Import(new MemoryStream(image), original);
+        Assert.False(core.IsFavorite(core.ListLibraryGames(false).Single(game => game.Default.LocalGame?.FileSha1 == first)));
+    }
+
+    [Theory]
+    [InlineData("library")]
+    [InlineData("saves")]
+    [InlineData("saves/mesen")]
+    [InlineData("played")]
+    [InlineData("config/default-releases")]
+    public void RefusesRedirectedDirectoriesBeforeDeletingAnything(string directory)
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        using var core = new NesCore(data);
+        string file = core.Import(new MemoryStream(Cartridge(1)), "Test.nes").FileSha1;
+        string sidecar = Path.Combine(data, "library", file + ".nes.title");
+        string originalDirectory = Path.Combine(data, directory);
+        Directory.CreateDirectory(originalDirectory);
+        string outside = Path.Combine(_root.FullName, "outside");
+        Directory.Move(originalDirectory, outside);
+        Directory.CreateSymbolicLink(originalDirectory, outside);
+
+        Assert.Throws<LibraryPathRedirectedException>(() => core.RemoveLibraryFile(file));
+        Assert.Equal("Test", File.ReadAllText(sidecar));
+        Assert.True(File.Exists(Path.Combine(data, "library", file + ".nes")));
+    }
+
+    [Fact]
+    public void RefusesInvalidChecksumsAndRedirectedFiles()
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        using var core = new NesCore(data);
+        string file = core.Import(new MemoryStream(Cartridge(1)), "Test.nes").FileSha1;
+        string original = Write(_root.FullName, "outside", "save");
+        string saves = Path.Combine(data, "saves");
+        Directory.CreateDirectory(saves);
+        File.CreateSymbolicLink(Path.Combine(saves, file + ".srm"), original);
+
+        Assert.Throws<ArgumentException>(() => core.RemoveLibraryFile("../outside/save"));
+        Assert.Throws<LibraryPathRedirectedException>(() => core.RemoveLibraryFile(file));
+        Assert.Equal("progress", File.ReadAllText(original));
+        Assert.Single(core.ListGames());
+    }
+
+    [Fact]
+    public void RefusesSymlinkedAppDataEvenWithATrailingSeparator()
+    {
+        string actual = _root.CreateSubdirectory("actual").FullName;
+        string link = Path.Combine(_root.FullName, "link");
+        Directory.CreateSymbolicLink(link, actual);
+        using var core = new NesCore(link + Path.DirectorySeparatorChar);
+
+        var refusal = Assert.Throws<LibraryPathRedirectedException>(() => core.ListGames());
+        Assert.Contains("symbolic links", refusal.Message);
+        Assert.Throws<LibraryPathRedirectedException>(() => core.Import(new MemoryStream(Cartridge(1))));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(actual));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MesenStartupReportsAPathFreeError(bool coreExists)
+    {
+        using var core = new NesCore(_root.CreateSubdirectory("app").FullName);
+        var game = core.Import(new MemoryStream(Cartridge(1)), "Test.nes");
+        string corePath = Path.Combine(_root.FullName, "test-core.so");
+        if (coreExists)
+            File.WriteAllText(corePath, "Invalid native library");
+
+        var error = Assert.Throws<MesenLoadException>(() => core.Start(corePath, game.FileSha1));
+        Assert.Contains("Mesen", error.Message);
+        Assert.DoesNotContain("test-core.so", error.Message);
+        Assert.DoesNotContain(game.FileSha1, error.Message);
+    }
+
+    private static string Write(string root, string directory, string file)
+    {
+        string folder = Path.Combine(root, directory);
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, file);
+        File.WriteAllText(path, "progress");
+        return path;
+    }
+
+    private static byte[] Cartridge(byte payload)
+    {
+        byte[] bytes = new byte[16 + 16 * 1024];
+        "NES\u001a"u8.CopyTo(bytes);
+        bytes[4] = 1;
+        bytes[^1] = payload;
+        return bytes;
+    }
+
+    public void Dispose() => _root.Delete(recursive: true);
+}

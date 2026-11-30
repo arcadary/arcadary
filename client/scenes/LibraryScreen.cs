@@ -38,8 +38,6 @@ public partial class LibraryScreen : Control
     private Button _emptyAdd = null!;
     private Button _close = null!;
     private Button _end = null!;
-    private CheckButton _autoStart = null!;
-    private Label _autoStartHint = null!;
     private Label _address = null!;
     private Label _code = null!;
     private Label _connection = null!;
@@ -94,14 +92,17 @@ public partial class LibraryScreen : Control
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
         BuildPairingPrompt();
-        try { _autoStart.SetPressedNoSignal(_core.StartAddGamesAutomatically); }
+        if (!RefreshLibrary())
+            return;
+        try
+        {
+            if (_core.StartAddGamesAutomatically)
+                StartAddGames(pairingOpen: false);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushWarning(error.Message);
         }
-        if (_autoStart.ButtonPressed)
-            StartAddGames(pairingOpen: false);
-        RefreshLibrary();
         if (_core.CatalogConsent is null)
             OpenCatalogPrompt();
         else
@@ -136,8 +137,6 @@ public partial class LibraryScreen : Control
             GetViewport().GuiGetFocusOwner() is Button { Disabled: false } focused)
         {
             GetViewport().SetInputAsHandled();
-            if (focused.ToggleMode)
-                focused.ButtonPressed = !focused.ButtonPressed;
             focused.EmitSignal(Button.SignalName.Pressed);
         }
         else if (_library.Visible && IsShortcut(input, JoyButton.Y, Key.Y))
@@ -176,14 +175,14 @@ public partial class LibraryScreen : Control
         UpdatePairingPrompt(session);
         SetText(_connection, session.IsPairingLocked ? "Too many attempts. End the session to get a new code."
             : session.IsPaired ? "●  Connected" : "Waiting for a laptop or phone to connect…");
-        bool hasNewGames = false;
+        bool libraryChanged = session.TakeLibraryChange();
         while (session.TryReadResult(out GameImportResult result))
         {
             ShowResult(result);
-            hasNewGames |= result.Status == GameImportStatus.Added;
+            libraryChanged |= result.Status == GameImportStatus.Added;
         }
 
-        if (hasNewGames)
+        if (libraryChanged)
         {
             RefreshLibrary();
             if (_library.Visible && !_pairingPrompt.Visible)
@@ -323,6 +322,7 @@ public partial class LibraryScreen : Control
 
     private void ShowLibrary()
     {
+        RefreshLibrary();
         _library.Show();
         FocusLibrary();
     }
@@ -396,16 +396,6 @@ public partial class LibraryScreen : Control
         var statusItems = Stack(14);
         statusItems.AddChild(_connection);
         statusItems.AddChild(actions);
-        _autoStart = new CheckButton { Text = "Start automatically" };
-        _autoStart.AddThemeColorOverride("font_color", _ink);
-        _autoStart.AddThemeColorOverride("font_hover_color", _ink);
-        _autoStart.AddThemeColorOverride("font_pressed_color", _ink);
-        _autoStart.AddThemeStyleboxOverride("focus", Theme.GetStylebox("focus", "Button"));
-        _autoStart.Toggled += SetAddGamesAutoStart;
-        statusItems.AddChild(_autoStart);
-        _autoStartHint = Text(AutoStartHint, 15, _quiet);
-        _autoStartHint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        statusItems.AddChild(_autoStartHint);
         status.AddChild(statusItems);
         steps.AddChild(status);
 
@@ -438,29 +428,12 @@ public partial class LibraryScreen : Control
             StartAddGames(pairingOpen: true);
     }
 
-    private const string AutoStartHint = "Receive games whenever Arcadary is running, without opening this screen.";
-
-    private void SetAddGamesAutoStart(bool enabled)
-    {
-        try { _core.StartAddGamesAutomatically = enabled; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            _autoStart.SetPressedNoSignal(!enabled);
-            _autoStartHint.Text = "Could not save the automatic start setting.";
-            GD.PushWarning(error.Message);
-            return;
-        }
-        _autoStartHint.Text = AutoStartHint;
-        if (enabled && _session is null)
-            StartAddGames(pairingOpen: true);
-    }
-
     private void StartAddGames(bool pairingOpen)
     {
         ResetResults();
         try
         {
-            var session = LanGameImportSession.Start(ImportGame, pairingOpen);
+            var session = LanGameImportSession.Start(_core, GamePageScreen.SteamDeck, pairingOpen);
             _session = session;
             _address.Text = "Finding address…";
             _code.Text = $"{session.Code[..3]}   {session.Code[3..]}";
@@ -489,18 +462,6 @@ public partial class LibraryScreen : Control
         _receiving.Text = $"Receiving games at {_address.Text}";
     }
 
-    private GameImportResult ImportGame(Stream content, string fileName)
-    {
-        var library = _core.ListGames();
-        var identity = _core.Import(content, fileName);
-        var existing = library.FirstOrDefault(game => game.FileSha1 == identity.FileSha1);
-        if (existing is not null)
-            return new GameImportResult(existing.Title, GameImportStatus.AlreadyInLibrary, "NES");
-        string title = _core.ListGames().FirstOrDefault(game => game.FileSha1 == identity.FileSha1)?.Title
-            ?? Path.GetFileNameWithoutExtension(fileName);
-        return new GameImportResult(title, GameImportStatus.Added, "NES");
-    }
-
     private void CloseAddGames()
     {
         _session?.SetPairingOpen(false);
@@ -518,9 +479,22 @@ public partial class LibraryScreen : Control
         CloseAddGames();
     }
 
-    private void RefreshLibrary()
+    private bool RefreshLibrary()
     {
-        var library = _core.ListGames();
+        bool wasUnavailable = !_empty.Visible && !_owned.Visible;
+        IReadOnlyList<NesLibraryGame> library;
+        try { library = _core.ListGames(); }
+        catch (LibraryPathRedirectedException refusal)
+        {
+            _empty.Hide();
+            _owned.Hide();
+            _acceptHint.Text = string.Empty;
+            ShowPlayError(refusal.Message);
+            return false;
+        }
+        if (wasUnavailable)
+            ShowPlayError(null);
+        _ = _core.RefreshLibraryCatalogAsync(library);
         _empty.Visible = library.Count == 0;
         _owned.Visible = library.Count != 0;
         _acceptHint.Text = _empty.Visible ? "Ⓐ  ADD GAMES" : "Ⓐ  OPEN GAME";
@@ -555,6 +529,7 @@ public partial class LibraryScreen : Control
         }
         if (recent.Length != 0)
             ShowRecentDetail(recent[0]);
+        return true;
     }
 
     private Button AddTile(Container parent, NesLibraryGame game, int width, int height, int fontSize)
@@ -641,11 +616,19 @@ public partial class LibraryScreen : Control
             _gamePage.Close();
             _playback.Open(session, game.Title, game.FileSha1);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or
-            UnauthorizedAccessException or InvalidOperationException or DllNotFoundException or
-            EntryPointNotFoundException or BadImageFormatException)
+        catch (LibraryFileMissingException)
         {
-            GD.PushWarning(error.ToString());
+            _gamePage.Close();
+            ReturnFromGame("This game file was removed from the library.");
+        }
+        catch (LibraryPathRedirectedException refusal)
+        {
+            _gamePage.ShowError(refusal.Message);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            UnauthorizedAccessException or InvalidOperationException)
+        {
+            GD.PushWarning(error is MesenLoadException ? error.Message : "Could not start this game.");
             if (_gamePage.Visible)
                 _gamePage.ShowError("Could not start this game.");
             else
@@ -664,9 +647,9 @@ public partial class LibraryScreen : Control
 
     private void ReturnFromGame(string? error)
     {
-        RefreshLibrary();
+        if (RefreshLibrary())
+            ShowPlayError(error);
         _library.Show();
-        ShowPlayError(error);
         FocusLibrary();
     }
 
@@ -683,6 +666,8 @@ public partial class LibraryScreen : Control
             _emptyAdd.GrabFocus();
             return;
         }
+        if (!_owned.Visible)
+            return;
 
         var previous = _libraryFocus is { } path ? _owned.GetNodeOrNull<Button>(path) : null;
         var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
