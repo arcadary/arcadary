@@ -11,11 +11,15 @@ linux-arm64 = { rename_exe = "Godot" }
 
 [tasks.check]
 description = "Check the launch script and run tests"
-run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh", "mise run test"]
+run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/dav1d.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
 
 [tasks.test]
 description = "Run headless core tests"
 run = "dotnet test core/tests/Arcadary.Core.Tests.csproj"
+
+[tasks.dav1d]
+description = "Build dav1d from pinned local sources for macos-arm64 or linux-x64"
+run = "bash tools/dav1d.sh"
 
 [tasks.run]
 description = "Run the Godot client with isolated development data"

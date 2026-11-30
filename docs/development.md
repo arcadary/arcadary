@@ -4,7 +4,7 @@ This checkout contains the initial C# core, headless tests, and the Godot .NET L
 
 ## Layout
 
-- [`core/`](../core/) owns SHA-1 identification, the libretro host, saves, resume state, configuration, and conditional service lookups. Core tests run headlessly.
+- [`core/`](../core/) owns SHA-1 identification, the libretro host, saves, resume state, configuration, and conditional service lookups, and playthrough decoding. Core tests run headlessly.
 - [`client/`](../client/) owns the Godot project, screens, controller navigation, and shader. It calls one narrow interface into the core.
 - [`tools/`](../tools/) holds local tooling. The Bench harness is a candidate for review and reuse.
 - [`docs/`](./) holds decisions, [spike reuse notes](reference-reuse.md), and [wireframes](wireframes/).
@@ -17,9 +17,19 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | --- | --- |
 | `mise run check` | Checks the shell scripts and runs the headless core tests. |
 | `mise run test` | Runs the headless C# core tests with `dotnet test`. |
+| `mise run dav1d -- macos-arm64\|linux-x64` | Builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. |
 | `mise run package` | Exports a Linux x86-64 NES preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run deploy` | Packages and deploys to `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
+
+Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
+
+```sh
+mise run dav1d -- macos-arm64
+ARCADARY_TEST_DAV1D="$PWD/build/dav1d/macos-arm64/libdav1d.dylib" mise run test
+```
+
+The build reads checksum-pinned archives under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads/`. Apple Silicon uses system clang and Ninja on PATH. Linux uses the locally installed Steam Runtime 3 sniper SDK Docker image with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
 
 Packaging uses the cached Godot 4.7.1 .NET export templates and the pinned Linux x86-64 Mesen library. The archive includes the executable, resource pack, .NET runtime and Mesen. Set `GODOT_EXPORT_TEMPLATES` or `ARCADARY_LINUX_MESEN` if either build input is stored outside the Arcadary cache.
 

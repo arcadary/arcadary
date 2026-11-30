@@ -17,7 +17,7 @@ public sealed class NesCatalogTests : IDisposable
     private const string FileRoute = "/v1/files/" + CatalogSha1 + ".json";
     private const string GameRoute = "/v1/games/game-1.json";
     private const string CoverUrl = "https://media.arcadary.org/catalog/cover.png";
-    private const string ChapterUrl = "https://media.arcadary.org/catalog/opening.ogv";
+    private const string ChapterUrl = "https://media.arcadary.org/videos/opening/chapter-001.webm";
     private static readonly NesIdentity Identity = new(ExactSha1, CatalogSha1);
     private readonly string _data = Directory.CreateTempSubdirectory("arcadary-catalog-tests-").FullName;
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -161,7 +161,7 @@ public sealed class NesCatalogTests : IDisposable
 
     [Theory]
     [InlineData(CoverUrl, ".png")]
-    [InlineData(ChapterUrl, ".ogv")]
+    [InlineData(ChapterUrl, ".webm")]
     public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension)
     {
         byte[] bytes = [1, 2, 3];
@@ -242,7 +242,7 @@ public sealed class NesCatalogTests : IDisposable
     {
         using var core = new NesCore(_data, transport: new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([]) { Headers = { ContentLength = 64 * 1024 * 1024 + 1 } },
+            Content = new ByteArrayContent([]) { Headers = { ContentLength = 480 * 1024 * 1024 + 1 } },
         }));
         await core.SetCatalogConsentAsync(true, Cancellation);
 
