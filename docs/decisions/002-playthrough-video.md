@@ -24,4 +24,4 @@ dav1d uses BSD-2-Clause and Concentus uses a BSD-style license. Both are compati
 
 ## Building dav1d
 
-Run `mise run dav1d -- macos-arm64` on Apple Silicon or `mise run dav1d -- linux-x64` with the local pinned Steam Runtime SDK image. The task uses checksum-pinned local archives and writes the shared library and its provenance to `build/dav1d/<target>/`. See [local tasks](../development.md#local-tasks).
+Run `mise run dav1d -- macos-arm64` on Apple Silicon or `mise run dav1d -- linux-x64` with the local pinned Steam Runtime SDK image. `tools/dav1d.sh` reads the checksum-pinned Meson and Linux-only NASM archives from `build/downloads/libmpv-linux/` in the Arcadary cache. The task writes the shared library and its provenance to `build/dav1d/<target>/`. See [local tasks](../development.md#local-tasks).

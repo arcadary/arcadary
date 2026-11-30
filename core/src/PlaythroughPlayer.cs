@@ -101,10 +101,10 @@ public sealed class PlaythroughPlayer : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_error is not null || _ended)
+            if (_ended)
                 return;
             _playing = true;
-            if (_active is null && !_seeking)
+            if (_error is not null || _active is null && !_seeking)
                 RequestSeek(_position);
         }
     }
@@ -316,7 +316,10 @@ public sealed class PlaythroughPlayer : IDisposable
                 _chapterIndex = index;
                 _seeking = false;
                 if (current.AudioDone && current.Audio.Count == 0 && index == Chapters.Count - 1)
+                {
+                    PresentFrames(current);
                     EndPlayback();
+                }
             }
 
             while (true)
