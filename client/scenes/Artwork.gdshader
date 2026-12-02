@@ -8,21 +8,21 @@ void vertex() {
     tint = COLOR;
 }
 
-vec4 crisp(sampler2D source, vec2 uv, vec2 pixel_size) {
+// Godot cannot pass the built-in TEXTURE to a function, so this returns the UV to sample instead.
+vec2 crisp_uv(vec2 uv, vec2 pixel_size) {
     vec2 texel = uv / pixel_size;
     vec2 footprint = clamp(fwidth(texel), vec2(0.001), vec2(1.0));
     vec2 center = floor(texel) + 0.5;
     vec2 offset = texel - center;
     // Magnify with crisp texel interiors and blend only where an output pixel crosses an edge.
     vec2 blend = sign(offset) * max(abs(offset) - 0.5 + 0.5 * footprint, vec2(0.0)) / footprint;
-    vec2 sample_uv = (center + blend) * pixel_size;
-    // Keep the original gradients so minification samples the right mip levels.
-    return textureGrad(source, sample_uv, dFdx(uv), dFdy(uv));
+    return (center + blend) * pixel_size;
 }
 
 void fragment() {
     if (tile_effect == 0) {
-        COLOR = tint * crisp(TEXTURE, UV, TEXTURE_PIXEL_SIZE);
+        // Keep the original gradients so minification samples the right mip levels.
+        COLOR = tint * textureGrad(TEXTURE, crisp_uv(UV, TEXTURE_PIXEL_SIZE), dFdx(UV), dFdy(UV));
     } else {
         vec2 viewport_pixels = 1.0 / max(fwidth(UV), vec2(0.0001));
         float target_aspect = viewport_pixels.x / viewport_pixels.y;
@@ -48,7 +48,7 @@ void fragment() {
             vec2 scale_to_fit = max(vec2(ratio, 1.0 / ratio), vec2(1.0));
             bool matching_orientation = wide_cover || (target_aspect < 1.0 && source_aspect < 1.0);
             vec2 art_uv = matching_orientation ? fill_uv : centered * scale_to_fit + 0.5;
-            vec4 art = crisp(TEXTURE, art_uv, TEXTURE_PIXEL_SIZE);
+            vec4 art = textureGrad(TEXTURE, crisp_uv(art_uv, TEXTURE_PIXEL_SIZE), dFdx(art_uv), dFdy(art_uv));
             vec2 edges = min(art_uv, 1.0 - art_uv);
             float inside = step(0.0, min(edges.x, edges.y));
             vec2 corner = max(vec2(5.0) - min(UV, 1.0 - UV) * viewport_pixels, vec2(0.0));
