@@ -15,7 +15,7 @@ public partial class LibraryScreen
     private readonly HashSet<string> _bestChecked = new(StringComparer.Ordinal);
     private MarginContainer _best = null!;
     private Control _bestFooter = null!, _bestOpenHint = null!, _bestFilter = null!, _bestFilterAction = null!, _bestTable = null!;
-    private ColorRect _libraryTabMark = null!, _bestTabMark = null!;
+    private Button _libraryTab = null!, _bestTab = null!;
     private Label _bestCount = null!, _bestStatus = null!, _bestFilterLabel = null!, _bestFilterHint = null!;
     private ProgressBar _bestProgress = null!;
     private VBoxContainer _bestRows = null!;
@@ -29,24 +29,13 @@ public partial class LibraryScreen
     private Control BuildLibraryTabs()
     {
         var tabs = Row(26);
-        tabs.AddChild(Text("L1", 12, _quiet));
-        tabs.AddChild(LibraryTab("LIBRARY", false, out _libraryTabMark));
-        tabs.AddChild(LibraryTab("ALL-TIME BEST", true, out _bestTabMark));
-        tabs.AddChild(Text("R1", 12, _quiet));
+        _libraryTab = TabButton("LIBRARY", () => SelectBestTab(false));
+        _bestTab = TabButton("ALL-TIME BEST", () => SelectBestTab(true));
+        tabs.AddChild(Glyph("L1"));
+        tabs.AddChild(_libraryTab);
+        tabs.AddChild(_bestTab);
+        tabs.AddChild(Glyph("R1"));
         return Bar(tabs, footer: false, verticalPadding: 16);
-    }
-
-    private Control LibraryTab(string title, bool best, out ColorRect mark)
-    {
-        var tab = Stack(5);
-        var button = Action(title, () => SelectBestTab(best), 13, 0, 18);
-        button.Flat = true;
-        button.FocusMode = FocusModeEnum.None;
-        tab.AddChild(button);
-        mark = new ColorRect { Color = _ink, CustomMinimumSize = new Vector2(0, 2),
-            Modulate = best ? Colors.Transparent : Colors.White };
-        tab.AddChild(mark);
-        return tab;
     }
 
     private void BuildBestTab(Container viewport, int focusGutter)
@@ -70,7 +59,7 @@ public partial class LibraryScreen
         description.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         summary.AddChild(description);
         description.AddChild(Text($"The {BestRanks.Length} all-time best NES games", 24, bold: true));
-        description.AddChild(Paragraph("Ranked by how often they appear on best-of lists.", 14, _quiet));
+        description.AddChild(Paragraph("Ranked by how often they appear on best-of lists.", 14, QuietColor));
         var progress = Stack(6);
         progress.CustomMinimumSize = new Vector2(240, 0);
         progress.SizeFlagsVertical = SizeFlags.ShrinkEnd;
@@ -80,30 +69,30 @@ public partial class LibraryScreen
         progress.AddChild(_bestCount);
         _bestProgress = new ProgressBar { MaxValue = BestRanks.Length, ShowPercentage = false,
             CustomMinimumSize = new Vector2(0, 8), MouseFilter = MouseFilterEnum.Ignore };
-        _bestProgress.AddThemeStyleboxOverride("background", Surface(new Color("#f2f2f2")));
-        _bestProgress.AddThemeStyleboxOverride("fill", Surface(_outline, 0));
+        _bestProgress.AddThemeStyleboxOverride("background", Surface(ButtonColor));
+        _bestProgress.AddThemeStyleboxOverride("fill", Surface(FocusColor, 0));
         progress.AddChild(_bestProgress);
 
-        _bestFilterLabel = Text(string.Empty, 14, _quiet);
-        _bestFilter = FooterHint("X", _bestFilterLabel, round: true, ToggleBestFilter);
+        _bestFilterLabel = Text(string.Empty, 14, QuietColor);
+        _bestFilter = FooterHint("X", _bestFilterLabel, ToggleBestFilter);
         body.AddChild(_bestFilter);
-        _bestStatus = Paragraph(string.Empty, 15, _quiet);
+        _bestStatus = Paragraph(string.Empty, 15, QuietColor);
         body.AddChild(_bestStatus);
         _bestTable = Stack(0);
         body.AddChild(_bestTable);
-        _bestTable.AddChild(Panel(BestColumns(Text("#", 12, _quiet), Text("GAME", 12, _quiet),
-            Text("YEAR", 12, _quiet), Text("PLAYERS", 12, _quiet), Text("YOUR LIBRARY", 12, _quiet)),
-            BestRowStyle(SurfaceColor), 16, 8));
+        _bestTable.AddChild(Panel(BestColumns(Text("#", 12, QuietColor), Text("GAME", 12, QuietColor),
+            Text("YEAR", 12, QuietColor), Text("PLAYERS", 12, QuietColor), Text("YOUR LIBRARY", 12, QuietColor)),
+            BestRowStyle(Colors.Transparent), 16, 8));
         _bestRows = Stack(0);
         _bestTable.AddChild(_bestRows);
 
         var footer = Row(24);
-        footer.AddChild(FooterHint("MENU", Text("SETTINGS", 12), round: false, OpenSettings));
+        footer.AddChild(FooterHint("MENU", Text("SETTINGS", 12), OpenSettings));
         footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _bestFilterHint = Text(string.Empty, 12);
-        _bestFilterAction = FooterHint("X", _bestFilterHint, round: true, ToggleBestFilter);
+        _bestFilterAction = FooterHint("X", _bestFilterHint, ToggleBestFilter);
         footer.AddChild(_bestFilterAction);
-        _bestOpenHint = FooterHint("A", Text("OPEN GAME", 12), round: true);
+        _bestOpenHint = FooterHint("A", Text("OPEN GAME", 12));
         footer.AddChild(_bestOpenHint);
         _bestFooter = Bar(footer, footer: true, verticalPadding: 8);
         _library.AddChild(_bestFooter);
@@ -128,7 +117,10 @@ public partial class LibraryScreen
     private void SelectBestTab(bool selected)
     {
         if (_bestSelected == selected)
+        {
+            (selected ? _bestTab : _libraryTab).SetPressedNoSignal(true);
             return;
+        }
         _heldLibraryDirection = null;
         _bestSelected = selected;
         if (!selected)
@@ -139,8 +131,8 @@ public partial class LibraryScreen
 
     private void ShowLibraryTabContent()
     {
-        _libraryTabMark.Modulate = _bestSelected ? Colors.Transparent : Colors.White;
-        _bestTabMark.Modulate = _bestSelected ? Colors.White : Colors.Transparent;
+        _libraryTab.SetPressedNoSignal(!_bestSelected);
+        _bestTab.SetPressedNoSignal(_bestSelected);
         _empty.Visible = !_bestSelected && !_libraryUnavailable && _listedGames.Count == 0;
         _owned.Visible = !_bestSelected && !_libraryUnavailable && _listedGames.Count != 0;
         _libraryFooter.Visible = !_bestSelected;
@@ -198,13 +190,13 @@ public partial class LibraryScreen
             if (!_bestPages.ContainsKey(id) && _core.GetCachedRankedGame(id) is { } cached)
                 _bestPages[id] = cached;
 
-            Color color = game is null ? _quiet : _ink;
+            Color color = game is null ? QuietColor : InkColor;
             var title = Text(string.Empty, 15, color, bold: game is not null);
             var year = Text(string.Empty, 14, color);
             var players = Text(string.Empty, 14, color);
             var state = game is null ? "Not in your library" : game.ShowVerifiedChip ? "Verified" : "Unverified";
             var content = BestColumns(Text($"#{rank.Rank}", 15, color, bold: game is not null), title, year, players,
-                Text(state, 13, _quiet));
+                Text(state, 13, QuietColor));
             content.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
             var button = ListButton(content, 46, () =>
             {
@@ -213,12 +205,9 @@ public partial class LibraryScreen
             });
             button.Name = $"Rank{rank.Rank}";
             button.AccessibilityDescription = $"Rank {rank.Rank}. {state}.";
-            button.AddThemeStyleboxOverride("normal", BestRowStyle(SurfaceColor));
-            button.AddThemeStyleboxOverride("hover", BestRowStyle(new Color("#f0f0f0")));
-            button.AddThemeStyleboxOverride("pressed", BestRowStyle(new Color("#f0f0f0")));
-            var focus = Surface(Colors.Transparent, 2);
-            focus.BorderColor = new Color("#2678ff");
-            button.AddThemeStyleboxOverride("focus", focus);
+            button.AddThemeStyleboxOverride("normal", BestRowStyle(Colors.Transparent));
+            button.AddThemeStyleboxOverride("hover", BestRowStyle(ButtonColor));
+            button.AddThemeStyleboxOverride("pressed", BestRowStyle(ButtonColor));
             button.FocusEntered += () =>
             {
                 _bestFocus = id;

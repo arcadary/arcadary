@@ -54,7 +54,7 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
             _rows.Add(button);
         }
         SetVerticalFocus(_rows);
-        _list.AddChild(HintBar(Text("A Open     B Back", 16, QuietColor)));
+        _list.AddChild(HintBar(Hints(("A", "Open"), ("B", "Back"))));
 
         AddChild(_detail);
         _detail.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -68,7 +68,7 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         var detailInset = Inset(48, 20);
         detailInset.SizeFlagsVertical = SizeFlags.ExpandFill;
         _detail.AddChild(detailInset);
-        var frame = new StyleBoxFlat { BgColor = new Color("#efefef"), BorderColor = LineColor };
+        var frame = Surface(SurfaceColor);
         frame.SetBorderWidthAll(1);
         _textScroll = Scroll();
         detailInset.AddChild(Panel(_textScroll, frame, 12, 8));
@@ -77,7 +77,7 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         _textScroll.AddChild(textInset);
         _text = Stack(12);
         textInset.AddChild(_text);
-        _detail.AddChild(HintBar(Text("L-Stick / ↑ ↓ Scroll     LB / RB Page     B Back", 16, QuietColor)));
+        _detail.AddChild(HintBar(Hints(("L-Stick / ↑ ↓", "Scroll"), ("LB / RB", "Page"), ("B", "Back"))));
         _detail.Hide();
     }
 

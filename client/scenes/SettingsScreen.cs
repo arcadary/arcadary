@@ -20,29 +20,32 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     private readonly ToggleIndicator _usage = new();
     private LicencesScreen? _licences;
     private Button _licencesRow = null!;
-    private Label _heading = null!, _description = null!, _hint = null!, _error = null!;
+    private readonly HBoxContainer _hint = Hints();
+    private Label _heading = null!, _description = null!, _error = null!;
     private bool _saving;
 
     public override void _Ready()
     {
         AddChild(_settings);
         _settings.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _settings.AddChild(Bar(Text("Settings", 30, bold: true), footer: false));
+        _settings.AddChild(Panel(Text("Settings", 39, bold: true), new StyleBoxEmpty(), PageSideInset, 21));
 
-        var inset = Inset(48, 24);
+        var inset = Inset(PageSideInset, 0);
         inset.SizeFlagsVertical = SizeFlags.ExpandFill;
         _settings.AddChild(inset);
-        var body = Row(24);
+        var body = Row(34);
         inset.AddChild(body);
         var list = Stack(6);
         list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        list.SizeFlagsStretchRatio = 1.65f;
         body.AddChild(list);
-        body.AddChild(new ColorRect { Color = LineColor, CustomMinimumSize = new Vector2(1, 0) });
         var explanation = Stack(8);
-        explanation.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        body.AddChild(explanation);
-        _heading = Paragraph("", 24, bold: true);
-        _description = Paragraph("", 19, QuietColor);
+        var help = Panel(explanation, new StyleBoxFlat { DrawCenter = false, BorderWidthLeft = 1, BorderColor = LineColor }, 27, 8);
+        help.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        help.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        body.AddChild(help);
+        _heading = Paragraph("", 17, bold: true);
+        _description = Paragraph("", 15, QuietColor);
         explanation.AddChild(_heading);
         explanation.AddChild(_description);
 
@@ -53,7 +56,6 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         SetVerticalFocus(_rows);
 
         _error = Text("", 16, ErrorColor);
-        _hint = Text("", 16, QuietColor);
         _settings.AddChild(HintBar(_hint, _error));
     }
 
@@ -89,13 +91,13 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     private Button AddRow(VBoxContainer list, int index, System.Action pressed, Control? indicator = null)
     {
         var content = Row(16);
-        var title = Text(Items[index].Title, 21);
+        var title = Text(Items[index].Title, 16, bold: true);
         title.VerticalAlignment = VerticalAlignment.Center;
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         content.AddChild(title);
         if (indicator is not null)
             content.AddChild(indicator);
-        var button = ListButton(content, 62, pressed);
+        var button = ListButton(content, 55, pressed);
         button.AccessibilityName = Items[index].Title;
         button.FocusEntered += () => DescribeRow(index);
         list.AddChild(button);
@@ -107,7 +109,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         var item = Items[index];
         _heading.Text = item.Title;
         _description.Text = item.Description;
-        _hint.Text = $"A {item.Action}     B Back";
+        SetHints(_hint, ("A", item.Action), ("B", "Back"));
     }
 
     private async Task ToggleServiceAsync()
@@ -181,11 +183,11 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
 
     private sealed class ToggleIndicator
     {
-        private readonly StyleBoxFlat _style = Rounded(LineColor, 15);
-        private readonly Panel _knob = new() { Size = new Vector2(22, 22), MouseFilter = MouseFilterEnum.Ignore };
+        private readonly StyleBoxFlat _style = Surface(LineColor, 0, 13);
+        private readonly Panel _knob = new() { Size = new Vector2(20, 20), MouseFilter = MouseFilterEnum.Ignore };
         internal Panel Track { get; } = new()
         {
-            CustomMinimumSize = new Vector2(54, 30),
+            CustomMinimumSize = new Vector2(46, 26),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore,
         };
@@ -193,22 +195,15 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         internal ToggleIndicator()
         {
             Track.AddThemeStyleboxOverride("panel", _style);
-            _knob.AddThemeStyleboxOverride("panel", Rounded(new Color("#f5f5f5"), 11));
+            _knob.AddThemeStyleboxOverride("panel", Surface(Colors.White, 0, 10));
             Track.AddChild(_knob);
             Set(false);
         }
 
         internal void Set(bool enabled)
         {
-            _style.BgColor = enabled ? new Color("#515151") : LineColor;
-            _knob.Position = new Vector2(enabled ? 28 : 4, 4);
-        }
-
-        private static StyleBoxFlat Rounded(Color color, int radius)
-        {
-            var style = new StyleBoxFlat { BgColor = color };
-            style.SetCornerRadiusAll(radius);
-            return style;
+            _style.BgColor = enabled ? FocusColor : LineColor;
+            _knob.Position = new Vector2(enabled ? 23 : 3, 3);
         }
     }
 }

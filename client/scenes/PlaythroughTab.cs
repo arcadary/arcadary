@@ -10,7 +10,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private const string Unavailable = "Chapter unavailable";
     private const string Loading = "Loading chapter…";
     private const double ScanSpeed = 4;
-    private const string ScanHint = "L2 / R2   Hold: rewind / fast 4×     Ⓑ   Back     ";
 
     private readonly NesCore _core;
     private readonly NesPlaythrough _playthrough;
@@ -36,11 +35,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
         },
     };
     private readonly short[] _samples = new short[2 * PlaythroughPlayer.SampleRate / 10];
-    private readonly Label _status = Text("", 17, SurfaceColor);
+    private readonly Label _status = Text("", 17, InkColor);
     // A transparent button over the video takes focus, so A pauses and the theme draws the focus ring.
     private readonly Button _videoFocus = new() { Name = "PlaythroughVideo", MouseFilter = MouseFilterEnum.Ignore };
     private readonly CenterContainer _pausedIcon = new() { Name = "PausedIcon", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
-    private readonly Label _scanLabel = Text("", 18, new Color("#151515"));
+    private readonly Label _scanLabel = Text("", 18, InkColor);
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
     private readonly List<(Button Button, string Caption)> _chapters = [];
@@ -77,7 +76,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
             SizeFlagsStretchRatio = 1.1f,
         };
         columns.AddChild(frame);
-        frame.AddChild(new ColorRect { Color = new Color("#151515"), MouseFilter = MouseFilterEnum.Ignore });
+        frame.AddChild(new ColorRect { Color = FooterColor, MouseFilter = MouseFilterEnum.Ignore });
         _video.Material = _conversion;
         frame.AddChild(_video);
         _status.HorizontalAlignment = HorizontalAlignment.Center;
@@ -141,15 +140,13 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private CenterContainer PausedIcon()
     {
-        var circle = new StyleBoxFlat { BgColor = new Color("#f0f0f0e6"), BorderColor = QuietColor };
-        circle.SetBorderWidthAll(2);
-        circle.SetCornerRadiusAll(52);
+        var circle = Surface(SurfaceColor, 2, 36);
         var bars = Row(12);
-        bars.AddChild(new ColorRect { Color = QuietColor, CustomMinimumSize = new Vector2(12, 40) });
-        bars.AddChild(new ColorRect { Color = QuietColor, CustomMinimumSize = new Vector2(12, 40) });
+        bars.AddChild(new ColorRect { Color = InkColor, CustomMinimumSize = new Vector2(9, 28) });
+        bars.AddChild(new ColorRect { Color = InkColor, CustomMinimumSize = new Vector2(9, 28) });
         bars.Alignment = BoxContainer.AlignmentMode.Center;
         var icon = Panel(bars, circle, 0, 0);
-        icon.CustomMinimumSize = new Vector2(104, 104);
+        icon.CustomMinimumSize = new Vector2(72, 72);
         bars.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         _pausedIcon.AddChild(icon);
         return _pausedIcon;
@@ -159,8 +156,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     {
         foreach (var side in new[] { "margin_left", "margin_bottom" })
             _scanOverlay.AddThemeConstantOverride(side, 20);
-        var box = new StyleBoxFlat { BgColor = new Color("#f0f0f0e6"), BorderColor = QuietColor };
-        box.SetBorderWidthAll(1);
+        var box = Surface(SurfaceColor);
         box.SetContentMarginAll(8);
         box.ContentMarginLeft = box.ContentMarginRight = 16;
         _scanLabel.AddThemeStyleboxOverride("normal", box);
@@ -327,7 +323,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private void UpdateHint()
     {
         bool paused = _player is { } player && !player.IsPlaying;
-        string hint = ScanHint + (_videoFocus.HasFocus() ? paused ? "Ⓐ   Play" : "Ⓐ   Pause" : "Ⓐ   Go to chapter");
+        string hint = _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Go to chapter";
         if (hint == _hintText)
             return;
         _hintText = hint;

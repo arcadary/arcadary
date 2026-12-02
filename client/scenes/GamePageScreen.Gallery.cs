@@ -29,7 +29,7 @@ internal sealed partial class GamePageScreen
         var gallery = Stack(8);
         var heading = Row(16);
         heading.AddChild(Text("Pictures", 20, bold: true));
-        var hint = Text("Ⓐ   View full screen", 14, Quiet);
+        var hint = Text("Ⓐ   View full screen", 14, QuietColor);
         hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         hint.HorizontalAlignment = HorizontalAlignment.Right;
         heading.AddChild(hint);
@@ -94,7 +94,7 @@ internal sealed partial class GamePageScreen
     {
         var layer = new CanvasLayer();
         AddChild(layer);
-        _galleryViewer = new ColorRect { Name = "ScreenshotViewer", Color = new Color("#151515") };
+        _galleryViewer = new ColorRect { Name = "ScreenshotViewer", Color = FooterColor };
         layer.AddChild(_galleryViewer);
         _galleryViewer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var margin = Inset(24, 14);
