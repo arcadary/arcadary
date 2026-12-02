@@ -184,11 +184,14 @@ public sealed class LanGameImportSessionTests
         using var favorite = await browser.SendAsync("POST", "/api/favorite", token,
             JsonSerializer.Serialize(new { games = new[] { id }, favorite = true }));
         Assert.Equal(HttpStatusCode.OK, favorite.StatusCode);
+        Assert.True(browser.Session.TakeLibraryChange());
+        Assert.False(browser.Session.TakeLibraryChange());
         using var setting = await browser.SendAsync("POST", "/api/start-automatically", token, """{"enabled":true}""");
         Assert.True((await JsonAsync(setting)).GetProperty("startAutomatically").GetBoolean());
 
         using var reopened = new NesCore(browser.Data);
         Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(true))));
+        Assert.Single(reopened.ListFavorites(reopened.ListLibraryGames(true)));
         Assert.True(reopened.StartAddGamesAutomatically);
         Assert.True(reopened.ShareAnonymousUsageData);
         Assert.Null(reopened.CatalogConsent);
@@ -196,7 +199,9 @@ public sealed class LanGameImportSessionTests
         using var unfavorite = await browser.SendAsync("POST", "/api/favorite", token,
             JsonSerializer.Serialize(new { games = new[] { id }, favorite = false }));
         Assert.Equal(HttpStatusCode.OK, unfavorite.StatusCode);
+        Assert.True(browser.Session.TakeLibraryChange());
         Assert.False(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(true))));
+        Assert.Empty(reopened.ListFavorites(reopened.ListLibraryGames(true)));
         using var disabled = await browser.SendAsync("POST", "/api/start-automatically", token, """{"enabled":false}""");
         Assert.False((await JsonAsync(disabled)).GetProperty("startAutomatically").GetBoolean());
         Assert.False(reopened.StartAddGamesAutomatically);

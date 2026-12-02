@@ -1,9 +1,12 @@
 using Godot;
+using static Arcadary.Client.LauncherLayout;
 
 namespace Arcadary.Client;
 
 public partial class LibraryScreen
 {
+    private enum LibraryTab { Library, Favorites, Best }
+
     private const double DirectionRepeatDelay = 0.35;
     private const double DirectionRepeatInterval = 0.10;
     private const float StickPressThreshold = 0.50f;
@@ -12,8 +15,86 @@ public partial class LibraryScreen
     private readonly Dictionary<int, (Vector2 Axes, Side? Direction)> _librarySticks = [];
     private (int Device, Side Direction, bool FromStick)? _heldLibraryDirection;
     private double _directionRepeatRemaining;
+    private LibraryTab _activeTab;
+    private Button _libraryTab = null!, _favoritesTab = null!, _bestTab = null!;
 
     private bool CanNavigateLibrary => _library.IsVisibleInTree() && !_pairingPrompt.Visible;
+    private bool BestSelected => _activeTab == LibraryTab.Best;
+    private bool FavoritesSelected => _activeTab == LibraryTab.Favorites;
+
+    private Control BuildLibraryTabs()
+    {
+        var tabs = Row(26);
+        _libraryTab = TabButton("LIBRARY", () => SelectLibraryTab(LibraryTab.Library));
+        _favoritesTab = TabButton("FAVORITES", () => SelectLibraryTab(LibraryTab.Favorites));
+        _bestTab = TabButton("ALL-TIME BEST", () => SelectLibraryTab(LibraryTab.Best));
+        tabs.AddChild(Glyph("L1"));
+        tabs.AddChild(_libraryTab);
+        tabs.AddChild(_favoritesTab);
+        tabs.AddChild(_bestTab);
+        tabs.AddChild(Glyph("R1"));
+        return Bar(tabs, footer: false, verticalPadding: 16);
+    }
+
+    private bool HandleLibraryTabInput(InputEvent input)
+    {
+        if (IsShortcut(input, JoyButton.RightShoulder, Key.E))
+            SelectLibraryTab(BestSelected ? LibraryTab.Best : _activeTab + 1);
+        else if (IsShortcut(input, JoyButton.LeftShoulder, Key.Q))
+            SelectLibraryTab(_activeTab == LibraryTab.Library ? LibraryTab.Library : _activeTab - 1);
+        else if (_activeTab != LibraryTab.Library && IsShortcut(input, JoyButton.B, Key.Escape))
+            SelectLibraryTab(LibraryTab.Library);
+        else if (BestSelected && IsShortcut(input, JoyButton.X, Key.X))
+            ToggleBestFilter();
+        else
+            return false;
+        return true;
+    }
+
+    private void SelectLibraryTab(LibraryTab tab)
+    {
+        if (_activeTab == tab)
+        {
+            SetPressedLibraryTab();
+            return;
+        }
+        RememberLibraryScroll();
+        _heldLibraryDirection = null;
+        if (BestSelected)
+            StopBestRefresh();
+        _activeTab = tab;
+        ShowLibraryTabContent();
+        FocusLibrary();
+    }
+
+    private void SetPressedLibraryTab()
+    {
+        _libraryTab.SetPressedNoSignal(_activeTab == LibraryTab.Library);
+        _favoritesTab.SetPressedNoSignal(FavoritesSelected);
+        _bestTab.SetPressedNoSignal(BestSelected);
+    }
+
+    private void ShowLibraryTabContent()
+    {
+        SetPressedLibraryTab();
+        bool library = _activeTab == LibraryTab.Library && !_libraryUnavailable;
+        bool favorites = FavoritesSelected && !_libraryUnavailable;
+        _empty.Visible = library && _listedGames.Count == 0;
+        _owned.Visible = library && _listedGames.Count != 0;
+        _favorites.Visible = favorites && _favoriteEntries.Count != 0;
+        _emptyFavorites.Visible = favorites && _favoriteEntries.Count == 0;
+        _libraryFooter.Visible = !BestSelected;
+        _acceptHint.Text = _empty.Visible ? "ADD GAMES" : "OPEN GAME";
+        _acceptHintGroup.Visible = library || _favorites.Visible;
+        _best.Visible = BestSelected && !_libraryUnavailable;
+        _bestFooter.Visible = BestSelected;
+        if (_favorites.Visible)
+            BuildGameGrid(_favoritesGrid, _listedGames.Where(_favoriteEntries.Contains).ToArray());
+        else
+            Clear(_favoritesGrid);
+        if (BestSelected)
+            BuildBestRows();
+    }
 
     private bool HandleLibraryDirection(InputEvent input)
     {

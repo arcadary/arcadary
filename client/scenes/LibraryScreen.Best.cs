@@ -15,28 +15,15 @@ public partial class LibraryScreen
     private readonly HashSet<string> _bestChecked = new(StringComparer.Ordinal);
     private MarginContainer _best = null!;
     private Control _bestFooter = null!, _bestOpenHint = null!, _bestFilter = null!, _bestFilterAction = null!, _bestTable = null!;
-    private Button _libraryTab = null!, _bestTab = null!;
     private Label _bestCount = null!, _bestStatus = null!, _bestFilterLabel = null!, _bestFilterHint = null!;
     private ProgressBar _bestProgress = null!;
     private VBoxContainer _bestRows = null!;
     private ScrollContainer _bestScroll = null!;
     private CancellationTokenSource? _bestRefresh;
     private string? _bestFocus;
-    private bool _bestSelected, _bestOwnedOnly;
+    private bool _bestOwnedOnly;
 
     private sealed record BestRow(Button Button, Label Title, Label Year, Label Players, NesGameDetails? Owned);
-
-    private Control BuildLibraryTabs()
-    {
-        var tabs = Row(26);
-        _libraryTab = TabButton("LIBRARY", () => SelectBestTab(false));
-        _bestTab = TabButton("ALL-TIME BEST", () => SelectBestTab(true));
-        tabs.AddChild(Glyph("L1"));
-        tabs.AddChild(_libraryTab);
-        tabs.AddChild(_bestTab);
-        tabs.AddChild(Glyph("R1"));
-        return Bar(tabs, footer: false, verticalPadding: 16);
-    }
 
     private void BuildBestTab(Container viewport, int focusGutter)
     {
@@ -98,48 +85,6 @@ public partial class LibraryScreen
         _library.AddChild(_bestFooter);
         _best.Hide();
         _bestFooter.Hide();
-    }
-
-    private bool HandleBestTabInput(InputEvent input)
-    {
-        if (IsShortcut(input, JoyButton.RightShoulder, Key.E))
-            SelectBestTab(true);
-        else if (IsShortcut(input, JoyButton.LeftShoulder, Key.Q) ||
-            (_bestSelected && IsShortcut(input, JoyButton.B, Key.Escape)))
-            SelectBestTab(false);
-        else if (_bestSelected && IsShortcut(input, JoyButton.X, Key.X))
-            ToggleBestFilter();
-        else
-            return false;
-        return true;
-    }
-
-    private void SelectBestTab(bool selected)
-    {
-        if (_bestSelected == selected)
-        {
-            (selected ? _bestTab : _libraryTab).SetPressedNoSignal(true);
-            return;
-        }
-        _heldLibraryDirection = null;
-        _bestSelected = selected;
-        if (!selected)
-            StopBestRefresh();
-        ShowLibraryTabContent();
-        FocusLibrary();
-    }
-
-    private void ShowLibraryTabContent()
-    {
-        _libraryTab.SetPressedNoSignal(!_bestSelected);
-        _bestTab.SetPressedNoSignal(_bestSelected);
-        _empty.Visible = !_bestSelected && !_libraryUnavailable && _listedGames.Count == 0;
-        _owned.Visible = !_bestSelected && !_libraryUnavailable && _listedGames.Count != 0;
-        _libraryFooter.Visible = !_bestSelected;
-        _best.Visible = _bestSelected && !_libraryUnavailable;
-        _bestFooter.Visible = _bestSelected;
-        if (_bestSelected)
-            BuildBestRows();
     }
 
     private void ToggleBestFilter()
@@ -277,7 +222,7 @@ public partial class LibraryScreen
 
     private void StartBestRefresh()
     {
-        if (!_bestSelected || _libraryUnavailable || _bestRefresh is not null ||
+        if (!BestSelected || _libraryUnavailable || _bestRefresh is not null ||
             _bestChecked.Count == BestRanks.Length || _core.CatalogConsent is not true)
             return;
         _bestRefresh = new CancellationTokenSource();

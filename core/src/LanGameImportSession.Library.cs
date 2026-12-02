@@ -52,6 +52,7 @@ public sealed partial class LanGameImportSession
                         return;
                     }
                     _core.SetFavorites(favorites, enabled);
+                    Interlocked.Exchange(ref _libraryChanged, 1);
                     reply = new { };
                     break;
                 case ("POST", "/api/remove"):
