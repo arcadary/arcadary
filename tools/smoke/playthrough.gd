@@ -192,9 +192,55 @@ func run() -> void:
 	await hold_key(KEY_PERIOD, false)
 	if not check(scan_failed(launcher), "holding fast-forward does not retry the failed scan"):
 		return
+	if not await check_favorites(launcher, viewport):
+		return
 
 	print("Playthrough launcher smoke passed.")
 	tree.quit()
+
+
+func check_favorites(launcher: Node, viewport: Window) -> bool:
+	await tap(JOY_BUTTON_B)
+	var tile := viewport.gui_get_focus_owner()
+	if not check(is_instance_valid(tile), "B returns to the Library after Playthrough"):
+		return false
+	var tile_name := tile.name
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	var tab := button_named(launcher, "FAVORITES")
+	if not check(is_instance_valid(tab) and tab.button_pressed and viewport.gui_get_focus_owner() == null,
+			"R1 opens the empty Favorites tab without focusing a tile"):
+		return false
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	var favorite := launcher.find_child("FavoriteGame", true, false) as Button
+	if not check(is_instance_valid(favorite) and viewport.gui_get_focus_owner() == favorite,
+			"D-pad right focuses Favorite on Game Info"):
+		return false
+	await tap(JOY_BUTTON_A)
+	if not check(viewport.gui_get_focus_owner().text.contains("Favorited"), "A favorites the game"):
+		return false
+	await tap(JOY_BUTTON_B)
+	tile = viewport.gui_get_focus_owner()
+	if not check(is_instance_valid(tile) and tile.name == tile_name and tile.has_node("FavoriteStar"),
+			"the Library restores the focused tile with its star"):
+		return false
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	tile = viewport.gui_get_focus_owner()
+	if not check(is_instance_valid(tile) and tile.name == tile_name and tile.has_node("FavoriteStar"),
+			"Favorites shows the starred game"):
+		return false
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	var best := button_named(launcher, "ALL-TIME BEST")
+	if not check(is_instance_valid(best) and best.button_pressed, "R1 moves from Favorites to All-Time Best"):
+		return false
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_B)
+	return check(tab.button_pressed and viewport.gui_get_focus_owner() == null,
+			"unfavoriting the only game returns to empty Favorites")
 
 
 func scan_failed(launcher: Node) -> bool:

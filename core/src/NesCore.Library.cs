@@ -172,6 +172,12 @@ public sealed partial class NesCore
 
     public bool IsFavorite(NesGameDetails game) => IsFavorite(game, ReadSettings().FavoriteGames);
 
+    public IReadOnlyList<NesGameDetails> ListFavorites(IReadOnlyList<NesGameDetails> games)
+    {
+        var favorites = ReadFavorites(games);
+        return favorites is { Count: > 0 } ? games.Where(game => IsFavorite(game, favorites)).ToArray() : [];
+    }
+
     internal static bool IsFavorite(NesGameDetails game, HashSet<string>? favorites) =>
         favorites is not null && OwnedFiles(game).Any(file => favorites.Contains(file.FileSha1));
 

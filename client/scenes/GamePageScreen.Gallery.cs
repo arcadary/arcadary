@@ -216,7 +216,7 @@ internal sealed partial class GamePageScreen
             return false;
 
         var focus = GetViewport().GuiGetFocusOwner();
-        if (focus == _play && down)
+        if (down && (focus == _play || focus == _favorite))
         {
             _galleryPictures[0].Button.GrabFocus();
             return true;

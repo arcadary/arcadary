@@ -25,7 +25,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly Dictionary<string, Texture2D> _pictureTextures = [];
     private readonly HashSet<string> _pictureLoads = [];
     private readonly VBoxContainer _body = PageViewport();
-    private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!;
+    private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!, _favorite = null!;
     private readonly HBoxContainer _hint = Hints();
     private Label _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
@@ -236,6 +236,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         bool releasesActive = _activeTab == PageTab.Releases;
         int scroll = (releasesActive ? _releases : _info).ScrollVertical;
         var focus = GetViewport().GuiGetFocusOwner();
+        bool favoriteFocused = focus == _favorite;
         var screenshot = _galleryPictures.FirstOrDefault(picture => picture.Button == focus).Url;
         var release = _owned.FirstOrDefault(row => row.Button == focus).Release?.LocalGame?.FileSha1;
         // A lookup started earlier in this visit can still carry the previous default.
@@ -248,6 +249,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         Render();
         if (releasesActive && release is not null)
             _owned.FirstOrDefault(row => row.Release.LocalGame?.FileSha1 == release).Button?.GrabFocus();
+        else if (!releasesActive && favoriteFocused)
+            _favorite.GrabFocus();
         else if (!releasesActive && screenshot is not null)
             _galleryPictures.FirstOrDefault(picture => picture.Url == screenshot).Button?.GrabFocus();
         (releasesActive ? _releases : _info).SetDeferred(ScrollContainer.PropertyName.ScrollVertical, scroll);
@@ -376,10 +379,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         {
             case PageTab.Info:
                 FocusGameInfoStart();
-                if (_galleryPictures.Count == 0)
-                    SetHints(_hint, ("L-Stick", "Scroll"), ("B", "Back"), ("A", "Play"));
-                else
-                    SetHints(_hint, ("L-Stick", "Scroll"), ("D-Pad", "Pictures"), ("B", "Back"), ("A", "Select"));
+                SetHints(_hint, ("L-Stick", "Scroll"), ("D-Pad", "Move"), ("B", "Back"), ("A", "Select"));
                 break;
             case PageTab.Releases:
                 FocusReleaseStart();
@@ -469,6 +469,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         int? year = catalog?.Year ?? _details.Default.Catalog?.Year;
         summary.AddChild(IdentityLine(year is { } value ? $"NES · {value}" : "NES", _details.AllTimeRank));
 
+        var actions = Row(14);
+        summary.AddChild(actions);
         _play = new Button
         {
             Text = _lookingUp ? "Play local copy" : "Play",
@@ -482,7 +484,22 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _play.AddThemeStyleboxOverride("hover", Surface(new Color("#36a54b"), 0));
         _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#27863a"), 0));
         _play.Pressed += () => _playGame(_details.Default.LocalGame!);
-        summary.AddChild(_play);
+        actions.AddChild(_play);
+
+        _favorite = new Button
+        {
+            Name = "FavoriteGame",
+            CustomMinimumSize = new Vector2(148, 48),
+        };
+        _favorite.AddThemeFontSizeOverride("font_size", 16);
+        _favorite.Pressed += ToggleFavorite;
+        actions.AddChild(_favorite);
+        _play.FocusNeighborLeft = _play.GetPathTo(_play);
+        _play.FocusNeighborRight = _play.GetPathTo(_favorite);
+        _favorite.FocusNeighborLeft = _favorite.GetPathTo(_play);
+        _favorite.FocusNeighborRight = _favorite.GetPathTo(_favorite);
+        SetFavoriteLabel(false);
+        RefreshFavorite();
 
         if (_lookingUp)
             summary.AddChild(Text("Looking up game info…", 16, QuietColor));
@@ -530,6 +547,39 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
         AddGallery(content, catalog?.GalleryPictures);
         return content;
+    }
+
+    internal void RefreshFavorite()
+    {
+        if (_visit is null)
+            return;
+        try { SetFavoriteLabel(_core.IsFavorite(_details)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning(error.Message);
+        }
+    }
+
+    private void ToggleFavorite()
+    {
+        try
+        {
+            bool favorite = !_core.IsFavorite(_details);
+            _core.SetFavorite(_details, favorite);
+            SetFavoriteLabel(favorite);
+            ShowError(null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning(error.Message);
+            ShowError("Could not save your Favorites.");
+        }
+    }
+
+    private void SetFavoriteLabel(bool favorite)
+    {
+        _favorite.Text = favorite ? "★  Favorited" : "☆  Favorite";
+        _favorite.AccessibilityName = favorite ? "Remove from Favorites" : "Add to Favorites";
     }
 
     private VBoxContainer BuildReleases()
