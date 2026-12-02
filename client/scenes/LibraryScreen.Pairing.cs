@@ -15,7 +15,7 @@ public partial class LibraryScreen
 
     private void BuildPairingPrompt()
     {
-        _pairingPrompt = new ColorRect { Color = new Color(0, 0, 0, 0.45f) };
+        _pairingPrompt = new ColorRect { Color = new Color(0, 0, 0, 0.62f) };
         AddChild(_pairingPrompt);
         _pairingPrompt.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -32,7 +32,7 @@ public partial class LibraryScreen
         _promptCode = Text(string.Empty, 36, bold: true);
         _promptCode.HorizontalAlignment = HorizontalAlignment.Center;
         contents.AddChild(Box(_promptCode, 14, 7));
-        _promptStatus = Text(string.Empty, 16, _quiet);
+        _promptStatus = Text(string.Empty, 16, QuietColor);
         _promptStatus.HorizontalAlignment = HorizontalAlignment.Center;
         contents.AddChild(_promptStatus);
         center.AddChild(Box(contents, 64, 30));

@@ -11,14 +11,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private const float ScrollStickDeadZone = 0.2f;
     private const float ScrollSpeed = 720;
-    internal static readonly bool SteamDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
-    private static readonly string DeviceName = NesCore.DeviceName(SteamDeck);
-    private static readonly Color Quiet = new("#626262");
-    private static readonly Color Line = new("#b7b7b7");
     private static readonly (string Label, int Width, bool Expand)[] ReleaseColumns =
     [
-        ("Version", 175, true), ("Year", 55, false), ("Publisher", 140, true),
-        (DeviceName, 210, true), ("Your copy", 98, false), ("Last played", 117, false), ("", 72, false),
+        ("Release", 175, true), ("Year", 55, false), ("Publisher", 140, true),
+        ($"On {DeviceBadge.Name}", 212, true), ("Your copy", 122, false), ("Last played", 117, false), ("", 72, false),
     ];
 
     private readonly NesCore _core;
@@ -30,7 +26,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly HashSet<string> _pictureLoads = [];
     private readonly VBoxContainer _body = PageViewport();
     private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!;
-    private Label _hint = null!, _error = null!;
+    private readonly HBoxContainer _hint = Hints();
+    private Label _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
     private PlaythroughTab? _playthrough;
     private NesGameDetails _details = null!;
@@ -52,32 +49,30 @@ internal sealed partial class GamePageScreen : VBoxContainer
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 0);
-        var tabs = Row(8);
-        tabs.AddChild(Text("L1", 14, Quiet));
+        var tabs = Row(26);
+        tabs.AddChild(Glyph("L1"));
         _infoTab = Tab("Game info", PageTab.Info);
         _releasesTab = Tab("Releases", PageTab.Releases);
         _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
         tabs.AddChild(_infoTab);
         tabs.AddChild(_releasesTab);
         tabs.AddChild(_playthroughTab);
-        tabs.AddChild(Text("R1", 14, Quiet));
-        AddChild(Bar(tabs, footer: false, verticalPadding: 10));
+        tabs.AddChild(Glyph("R1"));
+        AddChild(Bar(tabs, footer: false, verticalPadding: 16));
 
         AddChild(_body);
-        _error = Text("", 16, new Color("#803127"));
+        _error = Text("", 16, ErrorColor);
         var errorInset = Inset(PageSideInset, 5);
         errorInset.AddChild(_error);
         AddChild(errorInset);
         errorInset.Hide();
-        _hint = Text("", 14, Quiet);
-        _hint.HorizontalAlignment = HorizontalAlignment.Right;
-        AddChild(Bar(_hint, footer: true, verticalPadding: 10));
+        AddChild(HintBar(_hint));
         BuildGalleryViewer();
     }
 
     internal void Open(NesLibraryGame game, bool catalogEnabled)
     {
-        var cached = catalogEnabled ? _core.GetCachedGameDetails(game, SteamDeck) : null;
+        var cached = catalogEnabled ? _core.GetCachedGameDetails(game, DeviceBadge.IsDeck) : null;
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
         _activeTab = PageTab.Info;
@@ -211,7 +206,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         NesGameDetails details;
         try
         {
-            details = await Task.Run(() => _core.GetGameDetailsAsync(game, SteamDeck, token), token);
+            details = await Task.Run(() => _core.GetGameDetailsAsync(game, DeviceBadge.IsDeck, token), token);
             if (token.IsCancellationRequested)
                 return;
         }
@@ -340,12 +335,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _playthrough.HintChanged += hint =>
             {
                 if (_activeTab == PageTab.Playthrough)
-                    _hint.Text = hint;
+                    ShowPlaythroughHints(hint);
             };
             _playthrough.Hide();
             _body.AddChild(_playthrough);
         }
         _playthroughTab.Visible = _playthrough is not null;
+        _releasesTab.Text = $"Releases ({_owned.Count})";
         SelectTab(_activeTab == PageTab.Playthrough && _playthrough is null ? PageTab.Info : _activeTab);
     }
 
@@ -380,15 +376,16 @@ internal sealed partial class GamePageScreen : VBoxContainer
         {
             case PageTab.Info:
                 FocusGameInfoStart();
-                _hint.Text = _galleryPictures.Count == 0
-                    ? "L-Stick   Scroll     Ⓑ   Back     Ⓐ   Play"
-                    : "L-Stick   Scroll     D-Pad   Pictures     Ⓑ   Back     Ⓐ   Select";
+                if (_galleryPictures.Count == 0)
+                    SetHints(_hint, ("L-Stick", "Scroll"), ("B", "Back"), ("A", "Play"));
+                else
+                    SetHints(_hint, ("L-Stick", "Scroll"), ("D-Pad", "Pictures"), ("B", "Back"), ("A", "Select"));
                 break;
             case PageTab.Releases:
                 FocusReleaseStart();
                 break;
             case PageTab.Playthrough:
-                _hint.Text = _playthrough!.Hint;
+                ShowPlaythroughHints(_playthrough!.Hint);
                 break;
         }
         if (tab != PageTab.Playthrough && !IsGalleryOpen)
@@ -400,10 +397,14 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void UpdateReleaseHint(NesReleaseDetails release)
     {
-        _hint.Text = CanSetDefaultRelease(release)
-            ? "Ⓧ   Set as default     Ⓑ   Back     Ⓐ   Play"
-            : "Ⓑ   Back     Ⓐ   Play";
+        if (CanSetDefaultRelease(release))
+            SetHints(_hint, ("X", "Set as default"), ("B", "Back"), ("A", "Play"));
+        else
+            SetHints(_hint, ("B", "Back"), ("A", "Play"));
     }
+
+    private void ShowPlaythroughHints(string action) =>
+        SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", action));
 
     private void SetDefaultRelease(NesReleaseDetails release)
     {
@@ -454,17 +455,17 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         var catalog = _details.Catalog;
         var content = Stack(24);
-        var header = Row(36);
+        var header = Row(48);
         content.AddChild(header);
         var cover = Picture(catalog?.DetailsPicture?.Url, _details.Title, out _, out _);
-        cover.CustomMinimumSize = new Vector2(496, 372);
+        cover.CustomMinimumSize = new Vector2(554, 416);
         cover.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         header.AddChild(cover);
 
         var summary = Stack(12);
         summary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         header.AddChild(summary);
-        summary.AddChild(Paragraph(_details.Title, 43, bold: true));
+        summary.AddChild(Paragraph(_details.Title, 39, bold: true));
         int? year = catalog?.Year ?? _details.Default.Catalog?.Year;
         summary.AddChild(IdentityLine(year is { } value ? $"NES · {value}" : "NES", _details.AllTimeRank));
 
@@ -475,17 +476,27 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
         };
         _play.AddThemeFontSizeOverride("font_size", 21);
+        _play.AddThemeColorOverride("font_color", Colors.White);
+        _play.AddThemeColorOverride("font_focus_color", Colors.White);
+        _play.AddThemeStyleboxOverride("normal", Surface(new Color("#2f9e44"), 0));
+        _play.AddThemeStyleboxOverride("hover", Surface(new Color("#36a54b"), 0));
+        _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#27863a"), 0));
         _play.Pressed += () => _playGame(_details.Default.LocalGame!);
         summary.AddChild(_play);
 
         if (_lookingUp)
-            summary.AddChild(Text("Looking up game info…", 16, Quiet));
+            summary.AddChild(Text("Looking up game info…", 16, QuietColor));
         else if (_details.CatalogState == NesCatalogState.NotFound)
-            summary.AddChild(Text("Not in the database", 17, Quiet));
+            summary.AddChild(Text("Not in the database", 17, QuietColor));
         else if (_details.CatalogState == NesCatalogState.Unavailable)
-            summary.AddChild(Text("Game info unavailable", 17, Quiet));
+            summary.AddChild(Text("Game info unavailable", 17, QuietColor));
         else if (_details.CatalogState == NesCatalogState.Found && !_details.Default.VerifiedCopy)
             summary.AddChild(UnverifiedNote());
+
+        var lastPlayed = Stack(2);
+        lastPlayed.AddChild(Text("LAST PLAYED", 11, QuietColor));
+        lastPlayed.AddChild(Text(Played(_details.LastPlayed), 16));
+        summary.AddChild(lastPlayed);
 
         var facts = Stack(0);
         summary.AddChild(facts);
@@ -493,7 +504,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
         AddFact(facts, "Publisher", _details.Default.Catalog?.Publisher);
         AddFact(facts, "Genre", catalog?.Genre);
         AddFact(facts, "Players", catalog?.Players?.ToString());
-        AddFact(facts, "Last played", Played(_details.LastPlayed));
 
         if (!string.IsNullOrWhiteSpace(catalog?.About))
         {
@@ -512,7 +522,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 prose.AddChild(Paragraph(catalog.Impact, 18, bold: true));
             if (!string.IsNullOrWhiteSpace(catalog.Significance))
                 prose.AddChild(Paragraph(catalog.Significance, 18));
-            var emphasis = new StyleBoxFlat { BgColor = new Color("#eeeeee"), BorderColor = Quiet, BorderWidthLeft = 3 };
+            var emphasis = Surface(TileColor, 0);
+            emphasis.BorderWidthLeft = 3;
             section.AddChild(Panel(prose, emphasis, 14, 11));
             content.AddChild(section);
         }
@@ -524,14 +535,15 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private VBoxContainer BuildReleases()
     {
         var content = Stack(11);
-        var heading = Row(14);
-        var title = Text(_details.Title, 26, bold: true);
-        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        heading.AddChild(title);
-        heading.AddChild(IdentityLine("NES"));
+        int ownedReleases = _details.Releases.Count(row => row.LocalGame is not null);
+        int ownedFiles = _details.Releases.Sum(row => row.OwnedFiles.Count);
+        var heading = Row(8);
+        var ownedTitle = Text("RELEASES YOU OWN", 14, QuietColor);
+        ownedTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        heading.AddChild(ownedTitle);
+        heading.AddChild(Text($"{ownedReleases} {(ownedReleases == 1 ? "release" : "releases")} · " +
+            $"{ownedFiles} {(ownedFiles == 1 ? "file" : "files")}", 14, QuietColor));
         content.AddChild(heading);
-        content.AddChild(Text("Releases you own", 18, bold: true));
         content.AddChild(Panel(Columns(ReleaseColumns.Select(column => column.Label).ToArray(), true),
             new StyleBoxEmpty(), 14, 0));
 
@@ -541,7 +553,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             if (release.LocalGame is null && !showingOther)
             {
                 showingOther = true;
-                content.AddChild(Text("Other releases", 18, bold: true));
+                content.AddChild(Text("OTHER RELEASES", 14, QuietColor));
             }
 
             var catalog = release.Catalog;
@@ -550,30 +562,27 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 release.Label,
                 catalog?.Year?.ToString() ?? "—",
                 catalog?.Publisher ?? "—",
-                DeviceStatus(release.DeviceResult),
-                release.LocalGame is null ? "—" : release.VerifiedCopy ? "Verified" : "Unverified",
+                "",
+                release.LocalGame is null ? "—" : release.VerifiedCopy ? "Verified copy" : "Unverified copy",
                 release.LocalGame is null ? "—" : Played(release.LastPlayed),
                 !_lookingUp && release == _details.Default ? "Default" : "",
-            ], false);
-            var style = new StyleBoxFlat
-            {
-                BgColor = release.LocalGame is null ? new Color("#dfdfdf") : new Color("#efefef"),
-                BorderColor = Line,
-            };
-            style.SetBorderWidthAll(1);
+            ], false, release);
             var row = new PanelContainer();
-            row.AddThemeStyleboxOverride("panel", style);
-            var padding = Inset(13, 11);
+            var padding = Inset(14, 11);
             padding.MouseFilter = MouseFilterEnum.Ignore;
             padding.AddChild(columns);
 
             if (release.LocalGame is not null)
             {
+                var style = Surface(SurfaceColor);
+                style.SetContentMarginAll(0);
+                row.AddThemeStyleboxOverride("panel", style);
                 var button = new Button
                 {
                     Flat = true,
-                    CustomMinimumSize = new Vector2(0, 50),
+                    CustomMinimumSize = new Vector2(0, 65),
                     AccessibilityName = release.Label,
+                    AccessibilityDescription = DeviceBadge.StatusText(release.DeviceResult?.Status),
                 };
                 button.Pressed += () => _playGame(release.LocalGame);
                 button.FocusEntered += () => UpdateReleaseHint(release);
@@ -583,7 +592,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 _owned.Add((button, release));
             }
             else
-                columns.Modulate = new Color(1, 1, 1, 0.65f);
+            {
+                row.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+                DashedOutline(row, 3);
+                columns.Modulate = new Color(1, 1, 1, 0.72f);
+            }
 
             row.AddChild(padding);
             content.AddChild(row);
@@ -597,16 +610,17 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ((Control)_error.GetParent()).Visible = message is not null;
     }
 
-    private static string DeviceStatus(NesCatalogVerificationResult? result)
+    private static Control DeviceStatus(NesCatalogVerificationResult? result)
     {
-        string verdict = result?.Status switch
-        {
-            "works" => "✓ Works",
-            "attention" => "! Needs attention",
-            "does_not_work" => "⊘ Does not work",
-            _ => "? Unknown",
-        };
-        return string.IsNullOrWhiteSpace(result?.Reason) ? verdict : $"{verdict}\n{result.Reason}";
+        var column = Stack(2);
+        var verdict = Row(6);
+        verdict.AddChild(DeviceBadge.StatusIcon(result?.Status));
+        verdict.AddChild(Text(DeviceBadge.StatusText(result?.Status), 16));
+        column.AddChild(verdict);
+        if (!string.IsNullOrWhiteSpace(result?.Reason))
+            column.AddChild(Paragraph(result.Reason, 13, QuietColor));
+        column.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        return column;
     }
 
     private static string Played(DateTimeOffset? lastPlayed)
@@ -620,40 +634,64 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private HBoxContainer IdentityLine(string subtitle, AllTimeRank? rank = null)
     {
         var line = Row(10);
-        line.AddChild(Text(subtitle, 17, Quiet));
+        line.AddChild(Text(subtitle, 17, QuietColor));
         if (rank is not null)
         {
-            var chip = new StyleBoxFlat { BgColor = new Color("#eeeeee"), BorderColor = Line };
-            chip.SetBorderWidthAll(1);
-            chip.SetCornerRadiusAll(4);
+            var chip = Surface(ButtonColor, radius: 4);
             line.AddChild(Panel(Text($"#{rank.Rank} of the all-time best", 14, bold: true), chip, 8, 4));
         }
         if (_details.ShowVerifiedChip)
         {
-            var chip = new StyleBoxFlat { BgColor = new Color("#dce9de"), BorderColor = new Color("#90aa95") };
-            chip.SetBorderWidthAll(1);
-            chip.SetCornerRadiusAll(4);
-            line.AddChild(Panel(Text($"✓ Verified on {DeviceName}", 14, new Color("#244a30"), bold: true), chip, 8, 4));
+            var verification = Row(6);
+            verification.AddChild(DeviceBadge.Pair(_details.Default.DeviceResult?.Status));
+            verification.AddChild(Text($"Verified on {DeviceBadge.Name}", 14));
+            line.AddChild(Panel(verification, Surface(ButtonColor, radius: 4), 8, 4));
         }
         return line;
     }
 
-    private HBoxContainer Columns(string[] values, bool headings)
+    private HBoxContainer Columns(string[] values, bool headings, NesReleaseDetails? release = null)
     {
         var line = Row(12);
         line.MouseFilter = MouseFilterEnum.Ignore;
         for (int index = 0; index < ReleaseColumns.Length; index++)
         {
             var column = ReleaseColumns[index];
-            var label = Paragraph(values[index], headings ? 13 : 16, bold: headings || index == 0 || index == 6);
-            label.MouseFilter = MouseFilterEnum.Ignore;
-            label.CustomMinimumSize = new Vector2(column.Width, 0);
-            label.VerticalAlignment = VerticalAlignment.Center;
+            var cell = ReleaseCell(index, values[index], headings, release?.DeviceResult);
+            cell.CustomMinimumSize = new Vector2(column.Width, 0);
             if (column.Expand)
-                label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            line.AddChild(label);
+                cell.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            line.AddChild(cell);
         }
+        line.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         return line;
+    }
+
+    private static Control ReleaseCell(int index, string value, bool heading, NesCatalogVerificationResult? result)
+    {
+        if (index == 3 && !heading)
+            return DeviceStatus(result);
+        if (index == 6 && value.Length > 0)
+        {
+            var badge = Panel(Text(value.ToUpperInvariant(), 12), Surface(ButtonColor, radius: 3), 7, 2);
+            badge.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+            badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var column = new MarginContainer();
+            column.AddChild(badge);
+            return column;
+        }
+
+        var label = Paragraph(heading ? value.ToUpperInvariant() : value, heading ? 12 : 16,
+            heading ? QuietColor : null, bold: !heading && index == 0);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        if (index != 3)
+            return label;
+
+        var device = Row(5);
+        device.AddChild(DeviceBadge.DeviceIcon());
+        label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        device.AddChild(label);
+        return device;
     }
 
     private void AddFact(VBoxContainer facts, string name, string? value)
@@ -661,30 +699,22 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (string.IsNullOrWhiteSpace(value))
             return;
         var line = Row(12);
-        var title = Text(name, 16, Quiet);
+        var title = Text(name, 16, QuietColor);
         title.CustomMinimumSize = new Vector2(114, 0);
         line.AddChild(title);
         var detail = Paragraph(value, 16);
         detail.HorizontalAlignment = HorizontalAlignment.Right;
         detail.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         line.AddChild(detail);
-        var rule = new StyleBoxFlat { DrawCenter = false, BorderWidthBottom = 1, BorderColor = Line };
+        var rule = new StyleBoxFlat { DrawCenter = false, BorderWidthBottom = 1, BorderColor = LineColor };
         facts.AddChild(Panel(line, rule, 0, 6));
     }
 
-    private Button Tab(string name, PageTab tab)
-    {
-        var button = new Button { Text = name, ToggleMode = true, FocusMode = FocusModeEnum.None };
-        button.CustomMinimumSize = new Vector2(134, 36);
-        button.AddThemeFontSizeOverride("font_size", 17);
-        button.Pressed += () => SelectTab(tab);
-        return button;
-    }
+    private Button Tab(string name, PageTab tab) => TabButton(name, () => SelectTab(tab));
 
     private PanelContainer Picture(string? url, string fallback, out TextureRect texture, out Label placeholder)
     {
-        var style = new StyleBoxFlat { BgColor = new Color("#d7d7d7"), BorderColor = Line };
-        style.SetBorderWidthAll(1);
+        var style = Surface(TileColor);
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", style);
         bool available = !string.IsNullOrWhiteSpace(url);
@@ -702,19 +732,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private PanelContainer UnverifiedNote()
     {
-        var style = new StyleBoxFlat { BgColor = new Color("#efefef") };
+        var style = Surface(SurfaceColor, 0);
         var panel = Panel(Paragraph("Unverified · This file is not a known good copy.", 16), style, 10, 8);
-        panel.Draw += () =>
-        {
-            var corner = new Vector2(0.5f, 0.5f);
-            var topRight = new Vector2(panel.Size.X - 0.5f, 0.5f);
-            var bottomLeft = new Vector2(0.5f, panel.Size.Y - 0.5f);
-            var end = panel.Size - corner;
-            panel.DrawDashedLine(corner, topRight, Line, dash: 3);
-            panel.DrawDashedLine(topRight, end, Line, dash: 3);
-            panel.DrawDashedLine(end, bottomLeft, Line, dash: 3);
-            panel.DrawDashedLine(bottomLeft, corner, Line, dash: 3);
-        };
+        DashedOutline(panel, 3);
         return panel;
     }
 

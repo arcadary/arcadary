@@ -15,9 +15,6 @@ public partial class LibraryScreen : Control
     private const int GridCardWidth = 184;
     private const string TileRankName = "AllTimeRank";
 
-    private readonly Color _ink = new("#151515");
-    private readonly Color _quiet = new("#626262");
-    private readonly Color _outline = new("#858585");
     private NesPlayback _playback = null!;
     private GamePageScreen _gamePage = null!;
     private SettingsScreen _settings = null!;
@@ -79,7 +76,7 @@ public partial class LibraryScreen : Control
         _core = new NesCore(data);
         Theme = CreateTheme();
 
-        var background = new ColorRect { Color = SurfaceColor, MouseFilter = MouseFilterEnum.Ignore };
+        var background = Backdrop();
         AddChild(background);
         background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _library = Screen();
@@ -246,7 +243,7 @@ public partial class LibraryScreen : Control
         var title = Text("No games yet", 37, bold: true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         empty.AddChild(title);
-        var subtitle = Text("Add game files from a laptop or phone on the same network.", 17, _quiet);
+        var subtitle = Text("Add game files from a laptop or phone on the same network.", 17, QuietColor);
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         empty.AddChild(subtitle);
         _emptyAdd = Action("Ⓨ  Add games", OpenAddGames, 20, 205, 54);
@@ -259,7 +256,7 @@ public partial class LibraryScreen : Control
         errorBanner.Hide();
         body.AddChild(errorBanner);
 
-        const int focusGutter = 5;
+        const int focusGutter = 24;
         _owned = Inset(PageSideInset - focusGutter, 0);
         _owned.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_owned);
@@ -275,7 +272,7 @@ public partial class LibraryScreen : Control
         inset.AddChild(content);
 
         _recentSection = Stack(10);
-        _recentSection.AddChild(Text("RECENTLY PLAYED", 13, _quiet));
+        _recentSection.AddChild(Text("RECENTLY PLAYED", 13, QuietColor));
         _recent = new HBoxContainer { Name = "RecentGames" };
         _recent.AddThemeConstantOverride("separation", CardGap);
         _recentSection.AddChild(_recent);
@@ -283,7 +280,7 @@ public partial class LibraryScreen : Control
         recentDetail.AddThemeConstantOverride("separation", CardGap);
         _recentTitle = Text(string.Empty, 16, bold: true);
         _recentTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _recentTime = Text(string.Empty, 13, _quiet);
+        _recentTime = Text(string.Empty, 13, QuietColor);
         _recentTime.VerticalAlignment = VerticalAlignment.Center;
         recentDetail.AddChild(_recentTitle);
         recentDetail.AddChild(_recentTime);
@@ -291,7 +288,7 @@ public partial class LibraryScreen : Control
         content.AddChild(_recentSection);
 
         var all = Stack(10);
-        _gameCount = Text(string.Empty, 13, _quiet);
+        _gameCount = Text(string.Empty, 13, QuietColor);
         all.AddChild(_gameCount);
         _games = new GridContainer { Name = "AllGames", Columns = GridColumns };
         _games.AddThemeConstantOverride("h_separation", CardGap);
@@ -307,43 +304,22 @@ public partial class LibraryScreen : Control
     private Control BuildLibraryFooter()
     {
         var footer = Row(24);
-        footer.AddChild(FooterHint("MENU", Text("SETTINGS", 12), round: false, OpenSettings));
-        _receiving = Text(string.Empty, 12, _quiet);
+        footer.AddChild(FooterHint("MENU", Text("SETTINGS", 12), OpenSettings));
+        _receiving = Text(string.Empty, 12, QuietColor);
         _receiving.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _receiving.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
-        footer.AddChild(FooterHint("Y", Text("ADD GAMES", 12), round: true, OpenAddGames));
+        footer.AddChild(FooterHint("Y", Text("ADD GAMES", 12), OpenAddGames));
         _acceptHint = Text(string.Empty, 12);
-        _acceptHintGroup = FooterHint("A", _acceptHint, round: true);
+        _acceptHintGroup = FooterHint("A", _acceptHint);
         footer.AddChild(_acceptHintGroup);
         return Bar(footer, footer: true, verticalPadding: 8);
     }
 
-    private Control FooterHint(string mark, Label action, bool round, System.Action? pressed = null)
+    private Control FooterHint(string mark, Label action, System.Action? pressed = null)
     {
-        var row = Row(round ? 8 : 24);
-        row.MouseFilter = MouseFilterEnum.Ignore;
-        row.CustomMinimumSize = new Vector2(0, 24);
-
-        var glyph = Text(mark, 11, bold: true);
-        glyph.HorizontalAlignment = HorizontalAlignment.Center;
-        glyph.VerticalAlignment = VerticalAlignment.Center;
-        var badgeStyle = Surface(new Color("#f2f2f2"));
-        badgeStyle.BorderColor = new Color("#565656");
-        badgeStyle.SetCornerRadiusAll(round ? 11 : 3);
-        var badge = new PanelContainer
-        {
-            CustomMinimumSize = new Vector2(round ? 21 : 44, 21),
-            MouseFilter = MouseFilterEnum.Ignore,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        badge.AddThemeStyleboxOverride("panel", badgeStyle);
-        badge.AddChild(glyph);
-        row.AddChild(badge);
-        action.VerticalAlignment = VerticalAlignment.Center;
-        row.AddChild(action);
-
+        var row = Hint(mark, action);
         if (pressed is null)
             return row;
 
@@ -373,9 +349,9 @@ public partial class LibraryScreen : Control
         center.AddChild(Box(content, 30, 26));
         content.AddChild(Text("Look up game info?", 28, bold: true));
         var explanation = Paragraph("Arcadary sends a checksum of a game file to look up its details, releases and pictures. " +
-            "You can change this choice in Settings.", 17, _quiet);
+            "You can change this choice in Settings.", 17, QuietColor);
         content.AddChild(explanation);
-        _catalogError = Text(string.Empty, 15, _quiet);
+        _catalogError = Text(string.Empty, 15, QuietColor);
         content.AddChild(_catalogError);
         _catalogError.Hide();
         _catalogEnable = Action("Use the catalog", () => _ = SaveCatalogChoiceAsync(true), 17, 0, 44);
@@ -454,7 +430,7 @@ public partial class LibraryScreen : Control
         _code = Text(string.Empty, 36, bold: true);
         steps.AddChild(Step("2", "Enter this code", Box(_code, 14, 7)));
         steps.AddChild(Step("3", "Drop game files onto the page"));
-        _connection = Paragraph(string.Empty, 16, _quiet);
+        _connection = Paragraph(string.Empty, 16, QuietColor);
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 18);
@@ -474,18 +450,16 @@ public partial class LibraryScreen : Control
         var received = Stack(10);
         received.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         columns.AddChild(received);
-        received.AddChild(Text("RECEIVED", 14, _quiet));
+        received.AddChild(Text("RECEIVED", 14, QuietColor));
         var scroll = Scroll();
         received.AddChild(scroll);
         _results = Stack(8);
         _results.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(_results);
-        _summary = Text(string.Empty, 16, _quiet);
+        _summary = Text(string.Empty, 16, QuietColor);
         received.AddChild(_summary);
 
-        var hint = Text("B   BACK     A   SELECT", 13, _quiet);
-        hint.HorizontalAlignment = HorizontalAlignment.Right;
-        _add.AddChild(Bar(hint, footer: true));
+        _add.AddChild(HintBar(Hints(("B", "Back"), ("A", "Select"))));
         ResetResults();
     }
 
@@ -505,7 +479,7 @@ public partial class LibraryScreen : Control
         ResetResults();
         try
         {
-            var session = LanGameImportSession.Start(_core, GamePageScreen.SteamDeck, pairingOpen);
+            var session = LanGameImportSession.Start(_core, DeviceBadge.IsDeck, pairingOpen);
             _session = session;
             _address.Text = "Finding address…";
             _code.Text = $"{session.Code[..3]}   {session.Code[3..]}";
@@ -554,7 +528,7 @@ public partial class LibraryScreen : Control
     private bool RefreshLibrary(bool refreshCatalog = true)
     {
         IReadOnlyList<NesGameDetails> library;
-        try { library = _core.ListLibraryGames(GamePageScreen.SteamDeck); }
+        try { library = _core.ListLibraryGames(DeviceBadge.IsDeck); }
         catch (LibraryPathRedirectedException refusal)
         {
             _libraryUnavailable = true;
@@ -624,17 +598,20 @@ public partial class LibraryScreen : Control
         tile.Name = tileName;
         tile.TooltipText = game.Title;
         tile.AccessibilityName = game.Title;
-        tile.AccessibilityDescription = "Unverified";
+        string? status = game.Default.DeviceResult?.Status;
+        tile.AccessibilityDescription = $"{(game.Default.VerifiedCopy ? "Verified copy" : "Unverified copy")}. " +
+            $"{DeviceBadge.Name}: {DeviceBadge.StatusText(status)}.";
         tile.ClipText = true;
         tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        var fill = Surface(new Color("#dddddd"), 0);
+        var fill = game.Default.VerifiedCopy ? Surface(TileColor) : Surface(new Color("#161c24"), 0);
         fill.ContentMarginLeft = 8;
         fill.ContentMarginRight = 8;
         tile.AddThemeStyleboxOverride("normal", fill);
         tile.AddThemeStyleboxOverride("hover", fill);
         tile.AddThemeStyleboxOverride("pressed", fill);
-        foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
-            tile.AddThemeColorOverride(state, new Color("#595959"));
+        if (!game.Default.VerifiedCopy)
+            foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
+                tile.AddThemeColorOverride(state, QuietColor);
 
         ImageTexture? cover = null;
         if (game.Catalog?.LibraryPicture?.Url is { } url && _core.GetCachedScreenshotPath(url) is { } path)
@@ -643,41 +620,53 @@ public partial class LibraryScreen : Control
             cover = ArtworkTexture(image);
         }
 
+        TextureRect? backlight = null;
         if (cover is not null)
         {
-            var artwork = Artwork();
-            if (!featured && cover.GetWidth() < cover.GetHeight())
-                artwork.StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered;
-            artwork.Texture = cover;
+            backlight = TileArtwork(cover, glow: true);
+            backlight.ShowBehindParent = true;
+            backlight.Hide();
+            tile.AddChild(backlight);
+            backlight.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            const float bleed = 23;
+            backlight.OffsetLeft = backlight.OffsetTop = -bleed;
+            backlight.OffsetRight = backlight.OffsetBottom = bleed;
+            tile.AddThemeStyleboxOverride("focus", FocusRing(4, glow: false));
+            var artwork = TileArtwork(cover, glow: false);
             tile.AddChild(artwork);
             artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             tile.Text = string.Empty;
         }
-        else
-        {
-            tile.Draw += () =>
-            {
-                var topLeft = new Vector2(0.5f, 0.5f);
-                var topRight = new Vector2(tile.Size.X - 0.5f, 0.5f);
-                var bottomLeft = new Vector2(0.5f, tile.Size.Y - 0.5f);
-                var bottomRight = tile.Size - topLeft;
-                tile.DrawDashedLine(topLeft, topRight, _outline, 1, 1);
-                tile.DrawDashedLine(topRight, bottomRight, _outline, 1, 1);
-                tile.DrawDashedLine(bottomRight, bottomLeft, _outline, 1, 1);
-                tile.DrawDashedLine(bottomLeft, topLeft, _outline, 1, 1);
-            };
-        }
+        else if (!game.Default.VerifiedCopy)
+            DashedOutline(tile, 1);
         if (game.AllTimeRank is { } rank)
             AddTileRank(tile, rank.Rank);
+
+        var badge = Panel(DeviceBadge.Pair(status), Surface(new Color(FooterColor, 0.82f), 0, 15), 6, 4);
+        var corner = Inset(8, 8);
+        badge.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+        badge.SizeFlagsVertical = SizeFlags.ShrinkEnd;
+        corner.AddChild(badge);
+        corner.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+        corner.Hide();
+        tile.AddChild(corner);
+        corner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         parent.AddChild(tile);
         tile.FocusEntered += () =>
         {
+            backlight?.Show();
+            corner.Show();
             _libraryFocus = _owned.GetPathTo(tile);
             _libraryFocusCopy = (parent, file.FileSha1);
             // FollowFocus reveals the tile but can leave its heading above the viewport.
             if (parent == _recent || (parent == _games && !_recentSection.Visible && tile.GetIndex() < GridColumns))
                 RevealScrollStart(_libraryScroll);
+        };
+        tile.FocusExited += () =>
+        {
+            backlight?.Hide();
+            corner.Hide();
         };
         return tile;
     }
@@ -821,10 +810,8 @@ public partial class LibraryScreen : Control
     {
         if (tile is null || tile.HasNode(TileRankName))
             return;
-        var style = new StyleBoxFlat { BgColor = new Color("#f2f2f2"), BorderColor = new Color("#565656") };
-        style.SetBorderWidthAll(1);
-        style.SetCornerRadiusAll(3);
-        var label = Text($"#{rank}", 11, new Color("#333333"), bold: true);
+        var style = Surface(ButtonColor, radius: 3);
+        var label = Text($"#{rank}", 11, bold: true);
         label.AccessibilityName = $"All-time rank {rank}";
         var badge = Panel(label, style, 5, 0);
         badge.Name = TileRankName;
@@ -838,7 +825,7 @@ public partial class LibraryScreen : Control
         Clear(_results);
         _added = _unsupported = _duplicate = 0;
         _summary.Text = string.Empty;
-        var hint = Paragraph("Nothing yet. Files appear here as they arrive.", 17, _quiet);
+        var hint = Paragraph("Nothing yet. Files appear here as they arrive.", 17, QuietColor);
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.VerticalAlignment = VerticalAlignment.Center;
         hint.CustomMinimumSize = new Vector2(0, 145);
@@ -872,10 +859,10 @@ public partial class LibraryScreen : Control
         file.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var title = Paragraph(result.Title, 17, bold: true);
         file.AddChild(title);
-        var detail = Paragraph(result.Detail, 13, _quiet);
+        var detail = Paragraph(result.Detail, 13, QuietColor);
         file.AddChild(detail);
         row.AddChild(file);
-        var badge = Text(outcome, 14, _quiet);
+        var badge = Text(outcome, 14, QuietColor);
         badge.VerticalAlignment = VerticalAlignment.Center;
         row.AddChild(badge);
         _results.AddChild(Box(row, 12, 9));
@@ -898,7 +885,7 @@ public partial class LibraryScreen : Control
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 18);
-        var badge = Text(number, 16, _quiet, bold: true);
+        var badge = Text(number, 16, QuietColor, bold: true);
         badge.HorizontalAlignment = HorizontalAlignment.Center;
         badge.VerticalAlignment = VerticalAlignment.Center;
         var ring = Box(badge, 1, 1);
@@ -918,7 +905,7 @@ public partial class LibraryScreen : Control
     }
 
     private PanelContainer Box(Control child, int horizontal, int vertical) =>
-        Panel(child, Surface(new Color("#efefef")), horizontal, vertical);
+        Panel(child, Surface(SurfaceColor), horizontal, vertical);
 
     private Button Action(string label, System.Action pressed, int size, int width, int height)
     {
@@ -926,32 +913,6 @@ public partial class LibraryScreen : Control
         button.AddThemeFontSizeOverride("font_size", size);
         button.Pressed += pressed;
         return button;
-    }
-
-    private Theme CreateTheme()
-    {
-        var theme = new Theme();
-        theme.SetColor("font_color", "Label", _ink);
-        theme.SetFont("font", "Button", BoldFont);
-        foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
-            theme.SetColor(state, "Button", _ink);
-        theme.SetColor("font_disabled_color", "Button", _quiet);
-        theme.SetStylebox("normal", "Button", Surface(new Color("#eeeeee")));
-        theme.SetStylebox("hover", "Button", Surface(new Color("#d3d3d3")));
-        theme.SetStylebox("pressed", "Button", Surface(new Color("#bababa")));
-        theme.SetStylebox("disabled", "Button", Surface(SurfaceColor));
-        var focus = Surface(Colors.Transparent, 3);
-        focus.BorderColor = new Color("#2678ff");
-        focus.SetExpandMarginAll(5);
-        theme.SetStylebox("focus", "Button", focus);
-        return theme;
-    }
-
-    private StyleBoxFlat Surface(Color fill, int border = 1)
-    {
-        var style = new StyleBoxFlat { BgColor = fill, BorderColor = _outline };
-        style.SetBorderWidthAll(border);
-        return style;
     }
 
     private static void SetText(Label label, string value)

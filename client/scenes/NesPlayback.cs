@@ -1,5 +1,6 @@
 using Arcadary.Core;
 using Godot;
+using static Arcadary.Client.LauncherLayout;
 
 namespace Arcadary.Client;
 
@@ -30,7 +31,7 @@ public sealed partial class NesPlayback : Control
     };
     private readonly VBoxContainer _menuButtons = new();
     private readonly Label _menuStatus = new() { HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly Label _menuHelp = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly HBoxContainer _menuHelp = Hints();
     private ImageTexture? _texture;
     private AudioStreamGeneratorPlayback? _audio;
     private NesSession? _game;
@@ -182,7 +183,7 @@ public sealed partial class NesPlayback : Control
             _menuPicture.Texture = ImageTexture.CreateFromImage(image);
             _menuPicture.Show();
         }
-        ShowMenu("Ⓐ  Choose     Ⓑ  Back", ("Continue", ContinueSavedGame), ("Start over", RestartGame));
+        ShowMenu("Back", ("Continue", ContinueSavedGame), ("Start over", RestartGame));
     }
 
     private void ContinueSavedGame()
@@ -210,7 +211,7 @@ public sealed partial class NesPlayback : Control
         _hintPanel.Hide();
         _speaker.Stop();
         _audio = null;
-        ShowMenu("Ⓐ  Choose     Ⓑ  Resume",
+        ShowMenu("Resume",
             ("Resume", ResumeGame),
             ("Save", SaveGame),
             ("Restart game", RestartGame),
@@ -285,7 +286,7 @@ public sealed partial class NesPlayback : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var panel = new PanelContainer();
-        var surface = new StyleBoxFlat { BgColor = new Color("#eaeaea") };
+        var surface = Surface(SurfaceColor);
         surface.ContentMarginLeft = surface.ContentMarginRight = 38;
         surface.ContentMarginTop = surface.ContentMarginBottom = 26;
         panel.AddThemeStyleboxOverride("panel", surface);
@@ -303,7 +304,7 @@ public sealed partial class NesPlayback : Control
         content.AddChild(_menuButtons);
         _menuStatus.CustomMinimumSize = new Vector2(0, 20);
         content.AddChild(_menuStatus);
-        _menuHelp.AddThemeFontSizeOverride("font_size", 13);
+        _menuHelp.Alignment = BoxContainer.AlignmentMode.Center;
         content.AddChild(_menuHelp);
         _menu.Hide();
     }
@@ -322,7 +323,7 @@ public sealed partial class NesPlayback : Control
             _menuButtons.AddChild(button);
         }
         _menuTitle.Text = _title;
-        _menuHelp.Text = help;
+        SetHints(_menuHelp, ("A", "Choose"), ("B", help));
         ShowStatus(string.Empty);
         _menu.Show();
         _menuButtons.GetChild<Button>(0).GrabFocus();
