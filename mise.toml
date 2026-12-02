@@ -9,6 +9,7 @@ Arcadary launcher
   mise run test               Run the headless core tests
   mise run test:playthrough   Run the Playthrough smoke test
   mise run package            Build the Linux x86-64 NES preview
+  mise run test:deploy        Package and run the deploy checks locally
   mise run deploy             Package and deploy to deck@steammachine
   mise tasks                  List all tasks
 
@@ -28,7 +29,7 @@ linux-arm64 = { rename_exe = "Godot" }
 
 [tasks.check]
 description = "Check the launch script and run tests"
-run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/dav1d.sh && bash -n tools/fetch.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
+run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/install-release.sh && bash -n tools/test-deploy.sh && bash -n tools/dav1d.sh && bash -n tools/fetch.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
 
 [tasks.test]
 description = "Run headless core tests"
@@ -49,6 +50,11 @@ run = "bash tools/run.sh"
 [tasks.package]
 description = "Build the Linux x86-64 NES preview"
 run = "bash tools/package-linux.sh"
+
+[tasks."test:deploy"]
+description = "Package and run the deploy's install and startup checks locally, without SSH"
+depends = ["package"]
+run = "bash tools/test-deploy.sh"
 
 [tasks.deploy]
 description = "Build and deploy the NES preview to [user@host] (default: deck@steammachine)"
