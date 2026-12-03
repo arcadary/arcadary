@@ -38,6 +38,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
+    private PanelContainer _tabBar = null!;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesSavepoint?> playGame, System.Action back)
     {
@@ -58,7 +59,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         tabs.AddChild(_releasesTab);
         tabs.AddChild(_playthroughTab);
         tabs.AddChild(Glyph("R1"));
-        AddChild(Bar(tabs, footer: false, verticalPadding: 16));
+        _tabBar = Bar(tabs, footer: false, verticalPadding: 16);
+        AddChild(_tabBar);
 
         AddChild(_body);
         _error = Text("", 16, ErrorColor);
@@ -76,6 +78,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
         _activeTab = PageTab.Info;
+        _tabBar.Show();
         _visit = new CancellationTokenSource();
         ShowError(null);
         Show();
@@ -336,7 +339,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _body.AddChild(_releases);
         if (_details.Playthrough is { } playthrough)
         {
-            _playthrough = new PlaythroughTab(_core, playthrough, _details.Default.LocalGame,
+            _playthrough = new PlaythroughTab(_core, playthrough, _details.Title, _details.Default.LocalGame,
                 _details.PlaythroughRecordingId, _playGame);
             _playthrough.HintChanged += () =>
             {
@@ -409,10 +412,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private void ShowPlaythroughHints()
     {
         var tab = _playthrough!;
+        // The savepoint page is full screen like Continue / Start over, so the tab row steps aside.
+        _tabBar.Visible = !tab.SavepointOpen;
         if (tab.SavepointOpen)
             SetHints(_hint, ("B", tab.Hint));
+        // The reference lists X first among the actions (game-playthrough).
         else if (tab.OffersContinue)
-            SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("X", "Continue playing from here"), ("B", "Back"), ("A", tab.Hint));
+            SetHints(_hint, ("X", "Continue playing from here"), ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
         else
             SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
     }

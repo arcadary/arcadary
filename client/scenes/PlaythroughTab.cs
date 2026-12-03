@@ -51,10 +51,13 @@ internal sealed partial class PlaythroughTab : MarginContainer
     {
         MaxValue = 1,
         ShowPercentage = false,
-        CustomMinimumSize = new Vector2(420, 14),
-        SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+        CustomMinimumSize = new Vector2(0, 8),
+        MouseFilter = MouseFilterEnum.Ignore,
     };
-    private readonly Label _savepointStatus = Paragraph("", 17);
+    private readonly Label _savepointStatus = Paragraph("", 18);
+    private readonly HBoxContainer _columns = Row(30);
+    private readonly string _title;
+    private Control? _focusBeforeSavepoint;
     private PlaythroughPlayer? _player;
     private AudioStreamGeneratorPlayback? _audio;
     private ImageTexture? _y, _u, _v;
@@ -76,10 +79,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
     internal bool SavepointOpen => _savepoint.Visible;
 
     /// <summary>Continuing from the video needs an owned copy and a recording for its release.</summary>
-    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, NesLibraryGame? game, string? recordingId,
-        Action<NesLibraryGame, NesSavepoint?> play)
+    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, string gameTitle, NesLibraryGame? game,
+        string? recordingId, Action<NesLibraryGame, NesSavepoint?> play)
     {
         _core = core;
+        _title = gameTitle;
         _playthrough = playthrough;
         _game = game;
         _recordingId = recordingId;
@@ -87,7 +91,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SetInsets(this, PageSideInset, PageVerticalInset);
 
-        var columns = Row(30);
+        var columns = _columns;
         AddChild(columns);
         AddChild(SavepointPanel());
         var frame = new AspectRatioContainer
@@ -189,18 +193,51 @@ internal sealed partial class PlaythroughTab : MarginContainer
         return _scanOverlay;
     }
 
+    // Laid out like the Continue / Start over screen (reference game-continue): a full page with the game title,
+    // the system line and one sentence, here followed by the progress bar of the All-Time Best tab and the time left.
     private PanelContainer SavepointPanel()
     {
-        var content = Stack(18);
-        content.Alignment = BoxContainer.AlignmentMode.Center;
-        var title = Text("Creating your savepoint", 27, bold: true);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        content.AddChild(title);
-        content.AddChild(_savepointBar);
-        _savepointStatus.HorizontalAlignment = HorizontalAlignment.Center;
-        content.AddChild(_savepointStatus);
-        _savepoint.AddChild(content);
+        _savepoint.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("#121820") });
+        var center = new CenterContainer();
+        _savepoint.AddChild(center);
+        var column = Stack(0);
+        column.CustomMinimumSize = new Vector2(960, 0);
+        center.AddChild(column);
+
+        var title = Text(_title, 38, InkColor, bold: true);
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        column.AddChild(title);
+        column.AddChild(Spacer(6));
+        column.AddChild(Text("NES", 18, QuietColor));
+        column.AddChild(Spacer(26));
+        column.AddChild(Paragraph("Creating your savepoint", 18, InkColor));
+        column.AddChild(Spacer(18));
+        _savepointBar.AddThemeStyleboxOverride("background", Surface(ButtonColor));
+        _savepointBar.AddThemeStyleboxOverride("fill", Surface(FocusColor, 0));
+        column.AddChild(_savepointBar);
+        column.AddChild(Spacer(12));
+        _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
+        column.AddChild(_savepointStatus);
         return _savepoint;
+    }
+
+    private static Control Spacer(int height) => new() { CustomMinimumSize = new Vector2(0, height), MouseFilter = MouseFilterEnum.Ignore };
+
+    // The page covers the whole tab, so the tab's insets and the video columns step aside while it shows.
+    // Hiding the columns drops their focus, so the focused chapter or video gets it back on return.
+    private void ShowSavepoint(bool visible)
+    {
+        if (visible == _savepoint.Visible)
+            return;
+        if (visible)
+            _focusBeforeSavepoint = GetViewport()?.GuiGetFocusOwner();
+        _savepoint.Visible = visible;
+        _columns.Visible = !visible;
+        SetInsets(this, visible ? 0 : PageSideInset, visible ? 0 : PageVerticalInset);
+        if (!visible && _focusBeforeSavepoint is { } focus && IsInstanceValid(focus) && focus.IsVisibleInTree())
+            focus.GrabFocus();
+        if (!visible)
+            _focusBeforeSavepoint = null;
     }
 
     internal void Start()
@@ -263,7 +300,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _savepointBar.Value = 0;
         _savepointBar.Show();
         _savepointStatus.Text = "Getting ready…";
-        _savepoint.Show();
+        _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
+        ShowSavepoint(true);
         UpdateHint();
         try
         {
@@ -292,8 +330,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
             if (_savepointWork == work)
             {
                 _savepointWork = null;
+                // The message takes the bar's place, in the sentence's colour.
                 _savepointBar.Hide();
                 _savepointStatus.Text = error.Message;
+                _savepointStatus.AddThemeColorOverride("font_color", InkColor);
+                UpdateHint();
             }
         }
         finally { work.Dispose(); }
@@ -311,7 +352,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private void CloseSavepoint()
     {
         _savepointWork = null;
-        _savepoint.Hide();
+        ShowSavepoint(false);
+        UpdateHint();
     }
 
     private void TogglePause()
