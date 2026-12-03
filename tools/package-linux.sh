@@ -13,12 +13,15 @@ fi
 mesen_commit=$(sed -n 's/^commit=//p' "$root/tools/mesen.sh")
 mesen_source="Mesen-${mesen_commit:0:7}.tar.gz"
 mesen_build="$root/build/mesen/linux-x64"
-if [[ -z ${ARCADARY_LINUX_MESEN:-} ]] && ! grep -qxF "source https://github.com/libretro/Mesen commit $mesen_commit" "$mesen_build/provenance.txt" 2>/dev/null; then
-  bash "$root/tools/mesen.sh" linux-x64
-fi
-mesen=${ARCADARY_LINUX_MESEN:-"$mesen_build/mesen_libretro.so"}
-if [[ ! -r $mesen || ! -r $mesen_build/$mesen_source ]]; then
-  echo "Missing Linux x86-64 Mesen core or its source $mesen_source. Run tools/mesen.sh linux-x64." >&2
+mesen="$mesen_build/mesen_libretro.so"
+mesen_built() {
+  grep -qxF "source https://github.com/libretro/Mesen commit $mesen_commit" "$mesen_build/provenance.txt" 2>/dev/null &&
+    pinned "$mesen" "$(awk '$1 == "mesen_libretro.so" {print $2}' "$mesen_build/provenance.txt")" &&
+    [[ -r $mesen_build/$mesen_source ]]
+}
+mesen_built || bash "$root/tools/mesen.sh" linux-x64
+if ! mesen_built; then
+  echo "The Linux x86-64 Mesen core in $mesen_build does not match its provenance.txt." >&2
   exit 1
 fi
 mesen_sha256=$(shasum -a 256 "$mesen" | cut -d' ' -f1)
@@ -75,11 +78,11 @@ cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
 mkdir "$stage/output/source"
-cp "$mesen_build/$mesen_source" "$stage/output/source/$mesen_source"
+cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 {
   printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
-    "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source."
+    "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
   cat "$root/docs/licenses/mesen-LICENSE.txt"
   printf '\n\n%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
   cat "$root/docs/licenses/dav1d.txt"
