@@ -24,6 +24,8 @@ public enum NesButtons : ushort
 /// <summary>Video and audio buffers are valid until the next session call.</summary>
 public readonly record struct NesFrame(ReadOnlyMemory<byte> Rgba, int Width, int Height, ReadOnlyMemory<short> StereoPcm);
 
+public readonly record struct ZapperInput(short X, short Y, bool Trigger);
+
 public readonly record struct NesResumePicture(ReadOnlyMemory<byte> Rgba, int Width, int Height);
 
 /// <summary>A single game running in-process. Use and dispose on the thread that starts it.</summary>
@@ -52,6 +54,8 @@ public sealed unsafe class NesSession : IDisposable
     public double SampleRate { get; private set; }
     public float AspectRatio { get; private set; }
     public GameSystem System { get; }
+    public bool UsesZapper { get; }
+    internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
     internal string CoreVersion => _core.Version;
@@ -64,6 +68,7 @@ public sealed unsafe class NesSession : IDisposable
         GameSystem system = GameSystem.Nes)
     {
         System = system;
+        UsesZapper = system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
         library = Path.GetFullPath(library);
         try
         {
@@ -97,11 +102,12 @@ public sealed unsafe class NesSession : IDisposable
         }
     }
 
-    public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None)
+    public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default)
     {
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
+        Zapper = zapper;
         _player1 = player1;
         _player2 = player2;
         _samples = 0;

@@ -14,13 +14,14 @@ struct controller_description { const char *description; unsigned id; };
 struct controller_info { const struct controller_description *types; unsigned count; };
 
 static const struct controller_description pad[] = {{"Auto", 1}};
+static const struct controller_description second_pad[] = {{"Auto", 1}, {"Zapper", 262}};
 static const struct controller_description expansion[] = {{"Auto", 1}, {"Ascii Turbo File", 256}};
 static const struct controller_description named_expansion[] = {{"None", 42}, {"Expansion Port", 1}};
 static const struct controller_info pinned_ports[] = {
-    {pad, 1}, {pad, 1}, {pad, 1}, {expansion, 2}, {NULL, 0}
+    {pad, 1}, {second_pad, 2}, {pad, 1}, {expansion, 2}, {NULL, 0}
 };
 static const struct controller_info named_ports[] = {
-    {pad, 1}, {pad, 1}, {named_expansion, 2}, {NULL, 0}
+    {pad, 1}, {second_pad, 2}, {named_expansion, 2}, {NULL, 0}
 };
 
 static bool (*environment)(unsigned, void *);
@@ -69,6 +70,8 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
         setup_pixel |= 0x010000;
     else if (loaded && calls == 1 && port == 1 && device == 1)
         setup_pixel |= 0x000100;
+    else if (loaded && calls == 1 && port == 1 && device == 262)
+        setup_pixel |= 0x000200;
     else if (loaded && calls == 2 && port == (named ? 2 : 3) && device == (named ? 42 : 0))
         setup_pixel |= 0x000001;
     else
