@@ -10,30 +10,6 @@ internal sealed partial class NesControlsScreen : Control
     private enum Pad { Keyboard, Generic, SteamDeck, SteamController, DualSense }
 
     private static readonly string[] Dpad = ["dpad-up", "dpad-right", "dpad-down", "dpad-left"];
-    private static readonly NesCatalogControl[] Atari7800Controls =
-    [
-        new("a", "Fire 2", null),
-        new("b", "Fire 1", null),
-        new("start", "Pause", "Tap to pause the console. Hold to open the launcher menu."),
-        new("select", "Select", null),
-        new("dpad", "Joystick", null),
-        new("reset", "Reset", "Use the console Reset switch to start games that require it."),
-        new("difficulty-left", "Difficulty B", "Hold to set the left difficulty switch to B."),
-        new("difficulty-right", "Difficulty B", "Hold to set the right difficulty switch to B."),
-    ];
-    private static readonly NesCatalogControl[] Atari2600Controls =
-    [
-        new("b", "Fire", null),
-        new("start", "Reset", "Use the console Reset switch to start games that require it."),
-        new("select", "Game Select", "Tap to advance to the next game variation."),
-        new("dpad", "Joystick", null),
-        new("left-a", "Left difficulty A", null),
-        new("left-b", "Left difficulty B", null),
-        new("right-a", "Right difficulty A", null),
-        new("right-b", "Right difficulty B", null),
-        new("colour", "Colour", null),
-        new("black-white", "Black and white", null),
-    ];
     private readonly Dictionary<string, NesCatalogControl> _mapping = [];
     private readonly HashSet<string> _used = [];
     private readonly Label _title = Text("", 21, QuietColor);
@@ -113,23 +89,18 @@ internal sealed partial class NesControlsScreen : Control
         _system = system;
         _usesZapper = usesZapper;
         _mapping.Clear();
-        if (usesZapper)
-        {
-            _mapping.Add("zapper-aim", new("zapper-aim", "Aim", "Move the right stick to position the sight."));
-            _mapping.Add("zapper-fire", new("zapper-fire", "Shoot", "Pull the right trigger to fire at the sight."));
-            _mapping.Add("zapper-start", new("zapper-start", "Start / fire", "Tap to pull the Zapper trigger. In Duck Hunt, this starts the selected game at the title screen."));
-        }
-        if (system != GameSystem.Nes)
-        {
-            foreach (var binding in system == GameSystem.Atari2600 ? Atari2600Controls : Atari7800Controls)
-                _mapping.Add(binding.Button!, binding);
-            return;
-        }
         foreach (var entry in entries ?? [])
         {
             if (entry?.Button is "a" or "b" or "start" or "select" or "dpad" &&
                 !string.IsNullOrWhiteSpace(entry.Action))
                 _mapping.TryAdd(entry.Button, entry);
+        }
+        // This accessory is explicitly enabled on the matched cartridge release.
+        if (usesZapper && _mapping.Count > 0)
+        {
+            _mapping.Add("zapper-aim", new("zapper-aim", "Aim", "Move the right stick to position the sight."));
+            _mapping.Add("zapper-fire", new("zapper-fire", "Shoot", "Pull the right trigger to fire at the sight."));
+            _mapping.Add("zapper-start", new("zapper-start", "Start / fire", "Tap to pull the Zapper trigger. Hold for the launcher menu."));
         }
     }
 
@@ -170,11 +141,6 @@ internal sealed partial class NesControlsScreen : Control
         AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
         if (!keyboard)
             AddRow(_left, "dpad", "Left stick", "left-stick");
-        if (_system == GameSystem.Atari7800)
-        {
-            AddRow(_left, "difficulty-left", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-            AddRow(_left, "difficulty-right", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
-        }
         if (_usesZapper && !keyboard)
         {
             AddRow(_right, "zapper-aim", "Right stick", "right-stick");
@@ -182,13 +148,6 @@ internal sealed partial class NesControlsScreen : Control
         }
         if (_system == GameSystem.Atari2600)
         {
-            AddRow(_left, "left-a", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-            AddRow(_left, "left-b", keyboard ? "W" : dualSense ? "R1" : "RB", "r1");
-            if (!keyboard)
-            {
-                AddRow(_left, "right-a", dualSense ? "L2" : "LT", "l2");
-                AddRow(_left, "right-b", dualSense ? "R2" : "RT", "r2");
-            }
             AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
         }
         else
@@ -202,23 +161,18 @@ internal sealed partial class NesControlsScreen : Control
         }
         AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
             dualSense ? "options" : "menu");
-        if (_system == GameSystem.Atari7800)
-            AddRow(_right, "reset", keyboard ? "R" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
-        if (_system == GameSystem.Atari2600 && !keyboard)
-        {
-            AddRow(_right, "colour", dualSense ? "L3" : "Left stick click", "l3");
-            AddRow(_right, "black-white", dualSense ? "R3" : "Right stick click", "r3");
-        }
-
         _startHint.Visible = !keyboard;
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
-        _right.GetChild<Button>(0).GrabFocus();
+        var first = _right.GetChildren().OfType<Button>().FirstOrDefault() ?? _left.GetChildren().OfType<Button>().FirstOrDefault();
+        first?.GrabFocus();
     }
 
     private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)
     {
         bool used = _mapping.TryGetValue(logicalButton, out var entry);
+        if (!used && _system != GameSystem.Nes)
+            return;
         string text = used ? entry!.Action! : "Not used";
         var action = Text(text, 18, used ? null : QuietColor);
         action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
