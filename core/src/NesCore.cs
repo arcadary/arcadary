@@ -174,19 +174,29 @@ public sealed partial class NesCore : IDisposable
         {
             CheckLibraryDirectory();
             string path = GamePath(fileSha1);
-            byte[] image;
-            try { (image, _) = ReadCartridge(path, fileSha1); }
+            (byte[] Image, NesIdentity Identity) cartridge;
+            try { cartridge = ReadCartridge(path, fileSha1); }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             {
                 throw new LibraryFileMissingException();
+            }
+            // A replay runs with Mesen's defaults, as the recording did. Play sessions get the release's overrides.
+            IReadOnlyDictionary<string, string>? inputOverrides = null;
+            if (!replay)
+            {
+                try { inputOverrides = GetCachedGame(cartridge.Identity)?.MatchedRelease?.InputOverrides; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // Optional catalog data must not prevent local play.
+                }
             }
             // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
             string? scratch = ownSaveDirectory ? Path.Combine(_data, "cache", "savepoint", Guid.NewGuid().ToString("N")) : null;
             NesSession session;
             try
             {
-                session = new NesSession(mesenLibrary, path, image, SavePrefix(fileSha1), scratch ?? MesenSaveDirectory,
-                    ReleasePlayingFile, replay);
+                session = new NesSession(mesenLibrary, path, cartridge.Image, SavePrefix(fileSha1), scratch ?? MesenSaveDirectory,
+                    ReleasePlayingFile, inputOverrides, replay);
             }
             catch
             {
