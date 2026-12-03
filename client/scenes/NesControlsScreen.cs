@@ -14,6 +14,7 @@ internal sealed partial class NesControlsScreen : Control
     private readonly HashSet<string> _used = [];
     private readonly Label _title = Text("", 21, QuietColor);
     private readonly Label _device = Text("", 17, bold: true);
+    private readonly PanelContainer _player = PlayerBadge();
     private readonly VBoxContainer _left = Stack(8), _right = Stack(8);
     private readonly TextureRect _diagram = new()
     {
@@ -48,6 +49,7 @@ internal sealed partial class NesControlsScreen : Control
         _title.VerticalAlignment = _device.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(_title);
         header.AddChild(_device);
+        header.AddChild(_player);
         layout.AddChild(Bar(header, footer: false, verticalPadding: 13));
 
         var main = Inset(55, 18);
@@ -110,7 +112,8 @@ internal sealed partial class NesControlsScreen : Control
             Pad.Keyboard => ("Keyboard", null),
             _ => ("Gamepad", null),
         };
-        _device.Text = pad == Pad.Keyboard ? name : $"{name}  ·  Player 1";
+        _device.Text = name;
+        _player.Visible = pad != Pad.Keyboard;
         Clear(_left);
         Clear(_right);
         _used.Clear();
@@ -139,36 +142,43 @@ internal sealed partial class NesControlsScreen : Control
         _startHint.Visible = !keyboard;
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
-        (_right.GetChildCount() > 0 ? _right : _left).GetChild<Button>(0).GrabFocus();
+        _right.GetChild<Button>(0).GrabFocus();
     }
 
     private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)
     {
-        if (!_mapping.TryGetValue(logicalButton, out var entry))
-            return;
-
-        var action = Paragraph(entry.Action!, 18);
+        bool used = _mapping.TryGetValue(logicalButton, out var entry);
+        string text = used ? entry!.Action! : "Not used";
+        var action = Paragraph(text, 18, used ? null : QuietColor);
         action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         action.MaxLinesVisible = 2;
         var row = Hint(caption, action);
+        if (column == _left)
+        {
+            action.HorizontalAlignment = HorizontalAlignment.Right;
+            row.MoveChild(action, 0);
+        }
         var button = new Button
         {
             CustomMinimumSize = new Vector2(0, 52),
-            AccessibilityName = $"{caption} · {entry.Action}",
+            AccessibilityName = $"{caption} · {text}",
         };
         button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
         button.AddThemeStyleboxOverride("hover", Surface(TileColor, 0, 6));
         button.AddThemeStyleboxOverride("focus", FocusRing(glow: false));
         button.AddChild(row);
         row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 8);
+        if (used)
+            _used.UnionWith(marks);
+        else
+            row.GetChild<Control>(column == _left ? 1 : 0).Modulate = new Color(1, 1, 1, 0.5f);
         button.FocusEntered += () =>
         {
-            _action.Text = entry.Action!;
-            _explanation.Text = entry.Detail ?? "";
+            _action.Text = text;
+            _explanation.Text = used ? entry!.Detail ?? "" : $"This button does nothing in {_title.Text.TrimEnd('.')}.";
             DrawController(marks);
         };
         column.AddChild(button);
-        _used.UnionWith(marks);
     }
 
     private void DrawController(string[] marks)
@@ -186,6 +196,15 @@ internal sealed partial class NesControlsScreen : Control
         using var image = new Image();
         if (image.LoadSvgFromString(root.ToString(SaveOptions.DisableFormatting)) == Error.Ok)
             _diagram.Texture = ImageTexture.CreateFromImage(image);
+    }
+
+    private static PanelContainer PlayerBadge()
+    {
+        var style = Surface(new Color(0, 0, 0, 0), radius: 13);
+        style.BorderColor = QuietColor;
+        var badge = Panel(Text("PLAYER 1", 12, bold: true), style, 12, 3);
+        badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        return badge;
     }
 
     private static Pad PlayerOnePad()
