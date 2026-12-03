@@ -58,7 +58,8 @@ def seed(data):
         return {"system": "nes", "region": region, "files": [{"sha1": checksum, "status": "verified"}]}
 
     for pattern, title, video_system in ((0, "A Incompatible Fixture", "snes"),
-                                         (1, "B Compatible Fixture", "nes")):
+                                         (1, "B Compatible Fixture", "nes"),
+                                         (3, "C Sample Fixture", "nes")):
         game_id = f"playthrough-smoke-{pattern}"
         releases = [owned_release(pattern, title, game_id, "USA")]
         # The recording itself is not seeded, so asking for it takes the offline path.
@@ -66,15 +67,18 @@ def seed(data):
         if pattern == 0:
             releases.append(owned_release(2, "Z Alternate Fixture", game_id, "Europe"))
             releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))
+        video = {"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
+                 "position": 1, "duration": len(chapters), "chapters": chapters}
+        if pattern == 3:
+            video["is_sample"] = True
         write_document(docs, f"games/{game_id}", {
             "id": game_id,
             "title": title,
             "releases": releases,
-            "videos": [{"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
-                        "position": 1, "duration": len(chapters), "chapters": chapters}],
+            "videos": [video],
         })
 
-    for pattern in range(3, 27):
+    for pattern in range(4, 27):
         game_id = f"library-smoke-{pattern}"
         title = f"Library Fixture {pattern:02d}"
         write_document(docs, f"games/{game_id}", {

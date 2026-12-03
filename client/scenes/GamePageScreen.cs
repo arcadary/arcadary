@@ -343,6 +343,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _body.AddChild(_releases);
         if (_details.Playthrough is { } playthrough)
         {
+            _playthroughTab.Text = playthrough.IsSample ? "SAMPLE PLAY" : "PLAYTHROUGH";
             _playthrough = new PlaythroughTab(_core, playthrough, _details.Title, _details.Default.LocalGame,
                 _details.PlaythroughRecordingId, Play);
             _playthrough.HintChanged += () =>
