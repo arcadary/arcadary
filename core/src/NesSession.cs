@@ -53,7 +53,7 @@ public sealed unsafe class NesSession : IDisposable
     internal static string ResumePath(string savePrefix) => savePrefix + ".state";
 
     internal NesSession(string library, string gamePath, byte[] image, string savePrefix, string saveDirectory,
-        Action<NesSession> onClosed)
+        Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides)
     {
         library = Path.GetFullPath(library);
         try
@@ -69,7 +69,7 @@ public sealed unsafe class NesSession : IDisposable
         _resumePath = ResumePath(savePrefix);
         _onClosed = onClosed;
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, image, saveDirectory);
+        _core = new Libretro(this, library, gamePath, image, saveDirectory, inputOverrides);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)

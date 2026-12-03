@@ -35,7 +35,10 @@ public sealed record NesCatalogControl(string? Button, string? Action, string? D
 
 public sealed record NesCatalogRelease(
     string? System, string? Region, string? Revision, string? Label, int? Year, string? Publisher,
-    IReadOnlyList<NesCatalogFile>? Files, NesCatalogVerification? Verification);
+    IReadOnlyList<NesCatalogFile>? Files, NesCatalogVerification? Verification)
+{
+    public IReadOnlyDictionary<string, string>? InputOverrides { get; init; }
+}
 
 public sealed record NesCatalogFile(string? Sha1, string? Status);
 

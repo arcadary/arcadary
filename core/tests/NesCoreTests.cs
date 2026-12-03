@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -57,6 +59,80 @@ public sealed class NesCoreTests : IDisposable
     }
 
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
+
+    [Theory]
+    [InlineData(null, false, false)]
+    [InlineData("{}", false, false)]
+    [InlineData("""{"future_setting":"none"}""", false, false)]
+    [InlineData("""{"expansion_port":"future_value"}""", false, false)]
+    [InlineData("""{"expansion_port":"none"}""", false, true)]
+    [InlineData("""{"expansion_port":"none","future_setting":"future_value"}""", true, true)]
+    public async Task CachedMatchingReleaseConfiguresControllersBeforeFirstFrameAndResume(
+        string inputOverrides, bool advertisesNone, bool disconnectsExpansion)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var cartridge = Cartridge();
+        cartridge[12] = advertisesNone ? (byte)1 : (byte)0;
+        NesIdentity identity = NesCore.Identify(cartridge);
+        string overridesField = inputOverrides is null ? "" : $"\"input_overrides\":{inputOverrides},";
+        using (var online = new NesCore(_data, transport: new InputOverrideTransport(route => route switch
+        {
+            "/v1/games/game-1.json" => $$"""
+                {
+                  "id":"game-1",
+                  "releases":[
+                    {"system":"nes","region":"Japan","input_overrides":{"expansion_port":"none"},
+                     "files":[{"sha1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
+                    {"system":"nes","region":"USA",{{overridesField}}"files":[{"sha1":"{{identity.CatalogSha1}}"}]}
+                  ]
+                }
+                """,
+            _ when route == $"/v1/files/{identity.CatalogSha1}.json" => $$"""
+                {"system":"nes","sha1":"{{identity.CatalogSha1}}","game_id":"game-1"}
+                """,
+            _ => null,
+        })))
+        {
+            online.Import(new MemoryStream(cartridge));
+            await online.SetCatalogConsentAsync(true, cancellation);
+            Assert.NotNull(await online.LookupAsync(identity, cancellation));
+        }
+
+        string library = Path.Combine(_data, "controller-core.so");
+        var compile = new ProcessStartInfo("cc") { RedirectStandardError = true };
+        compile.ArgumentList.Add(OperatingSystem.IsMacOS() ? "-dynamiclib" : "-shared");
+        compile.ArgumentList.Add("-fPIC");
+        compile.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "fixtures", "controller-core.c"));
+        compile.ArgumentList.Add("-o");
+        compile.ArgumentList.Add(library);
+        using (var compiler = Process.Start(compile)!)
+        {
+            string errors = await compiler.StandardError.ReadToEndAsync(cancellation);
+            await compiler.WaitForExitAsync(cancellation);
+            Assert.True(compiler.ExitCode == 0, errors);
+        }
+
+        using var offline = new NesCore(_data, transport: new InputOverrideTransport(_ =>
+            throw new InvalidOperationException("The cached release should be available offline.")));
+        var release = Assert.IsType<NesCatalogRelease>(offline.GetCachedGame(identity)?.MatchedRelease);
+        Assert.Equal("USA", release.Region);
+        if (inputOverrides is null)
+            Assert.Null(release.InputOverrides);
+        else
+            Assert.Equal(JsonSerializer.Deserialize<Dictionary<string, string>>(inputOverrides), release.InputOverrides);
+
+        byte[] expected = [1, 1, disconnectsExpansion ? (byte)1 : (byte)0, 255];
+        using (var session = offline.Start(library, identity.FileSha1))
+        {
+            Assert.Equal(expected, session.Step().Rgba.ToArray());
+            session.SaveResume();
+        }
+        using (var reopened = offline.Start(library, identity.FileSha1))
+        {
+            Assert.True(reopened.TryResume());
+            Assert.Equal(expected, reopened.Step().Rgba.ToArray());
+        }
+    }
 
     [Fact]
     public async Task UsageDataDefaultsToOffAndPersistsAlongsideExistingSettings()
@@ -315,6 +391,14 @@ public sealed class NesCoreTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_data, recursive: true);
+
+    private sealed class InputOverrideTransport(Func<string, string> response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(response(request.RequestUri!.AbsolutePath) is { } json
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
 
     private sealed class WaitingTransport : HttpMessageHandler
     {

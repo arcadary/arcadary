@@ -12,6 +12,7 @@ public sealed class MesenLoadException : IOException
 // The Mesen callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
+    private const uint RetroDeviceNone = 0;
     private readonly nint _library;
     internal readonly delegate* unmanaged[Cdecl]<void> Run, Reset;
     private readonly delegate* unmanaged[Cdecl]<void> _unloadGame, _deinit;
@@ -20,14 +21,18 @@ internal sealed unsafe class Libretro : IDisposable
     internal readonly delegate* unmanaged[Cdecl]<uint, void*> MemoryData;
     internal readonly delegate* unmanaged[Cdecl]<uint, nuint> MemorySize;
     private readonly NesSession _session;
+    private readonly bool _disableExpansion;
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath;
     private GCHandle _gameData;
+    private (uint Port, uint Device)? _expansionDisconnect;
 
-    internal Libretro(NesSession session, string path, string gamePath, byte[] image, string saveDirectory)
+    internal Libretro(NesSession session, string path, string gamePath, byte[] image, string saveDirectory,
+        IReadOnlyDictionary<string, string>? inputOverrides)
     {
         _session = session;
+        _disableExpansion = inputOverrides?.GetValueOrDefault("expansion_port") == "none";
         if (Interlocked.CompareExchange(ref s_active, this, null) is not null)
             throw new InvalidOperationException("Close the existing NES session first.");
 
@@ -82,6 +87,8 @@ internal sealed unsafe class Libretro : IDisposable
             var device = (delegate* unmanaged[Cdecl]<uint, uint, void>)Export("retro_set_controller_port_device");
             device(0, 1);
             device(1, 1);
+            if (_expansionDisconnect is { } expansion)
+                device(expansion.Port, expansion.Device);
         }
         catch (Exception error)
         {
@@ -125,10 +132,45 @@ internal sealed unsafe class Libretro : IDisposable
                 return 1;
             case 17: *(byte*)data = 0; return 1; // Options never changed
             case 32: return core._session.SetTiming(*(AvInfo*)data) ? (byte)1 : (byte)0;
+            case 35: // RETRO_ENVIRONMENT_SET_CONTROLLER_INFO
+                if (core._disableExpansion)
+                    core._expansionDisconnect = FindExpansionDisconnect((ControllerInfo*)data);
+                return 1;
             case 37: core._session.SetAspect(((Geometry*)data)->Aspect); return 1;
             case 52: *(uint*)data = 0; return 1; // Legacy options
             default: return 0;
         }
+    }
+
+    private static (uint Port, uint Device)? FindExpansionDisconnect(ControllerInfo* ports)
+    {
+        (uint Port, uint Device)? fallback = null;
+        // libretro reports ports in index order and ends the array with a null types pointer.
+        for (uint port = 0; ports[port].Types is not null; port++)
+        {
+            bool expansion = false;
+            bool turboFile = false;
+            uint? none = null;
+            var info = ports[port];
+            for (uint i = 0; i < info.Count; i++)
+            {
+                var type = info.Types[i];
+                switch (Marshal.PtrToStringUTF8(type.Description))
+                {
+                    case "Expansion Port": expansion = true; break;
+                    case "Ascii Turbo File": turboFile = true; break;
+                    case "None": none = type.Id; break;
+                }
+            }
+            if (expansion && none is { } device)
+                return (port, device);
+
+            // Pinned Mesen 0.9.9 lists the Famicom Turbo File only on the expansion port.
+            // It omits "None" from the list but honors libretro's RETRO_DEVICE_NONE there.
+            if (turboFile)
+                fallback = (port, none ?? RetroDeviceNone);
+        }
+        return fallback;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -167,6 +209,12 @@ internal sealed unsafe class Libretro : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     private struct GameInfo { internal nint Path; internal void* Data; internal nuint Size; internal nint Meta; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ControllerDescription { internal nint Description; internal uint Id; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ControllerInfo { internal ControllerDescription* Types; internal uint Count; }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Geometry { internal uint Width, Height, MaxWidth, MaxHeight; internal float Aspect; }

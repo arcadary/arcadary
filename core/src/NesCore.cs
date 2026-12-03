@@ -155,13 +155,20 @@ public sealed partial class NesCore : IDisposable
         {
             CheckLibraryDirectory();
             string path = GamePath(fileSha1);
-            byte[] image;
-            try { (image, _) = ReadCartridge(path, fileSha1); }
+            (byte[] Image, NesIdentity Identity) cartridge;
+            try { cartridge = ReadCartridge(path, fileSha1); }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             {
                 throw new LibraryFileMissingException();
             }
-            var session = new NesSession(mesenLibrary, path, image, SavePrefix(fileSha1), MesenSaveDirectory, ReleasePlayingFile);
+            IReadOnlyDictionary<string, string>? inputOverrides = null;
+            try { inputOverrides = GetCachedGame(cartridge.Identity)?.MatchedRelease?.InputOverrides; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Optional catalog data must not prevent local play.
+            }
+            var session = new NesSession(mesenLibrary, path, cartridge.Image, SavePrefix(fileSha1), MesenSaveDirectory,
+                ReleasePlayingFile, inputOverrides);
             _playing = (session, fileSha1);
             return session;
         }
