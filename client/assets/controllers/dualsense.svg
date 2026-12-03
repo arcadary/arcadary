@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="dualsense" width="1280" height="890" viewBox="0 0 1280 890" role="img" aria-labelledby="ds-title ds-desc" fill="none" stroke="#fff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+  <title id="ds-title">PlayStation 5 DualSense</title>
+  <desc id="ds-desc">Front view. Upper shoulder bands denote rear triggers. Thumbstick centers denote clicks.</desc>
+  <!-- Controller line art by Ben Kubota, 2026-12-02. -->
+  <g id="ds-l2" class="control" data-x="266" data-y="53" ><title>L2 trigger</title>
+    <path class="hit" d="M190 79 C228 42 293 27 339 50 Q342 51 342 54 Q266 61 190 79 Z"/>
+  </g>
+  <g id="ds-l1" class="control" data-x="267" data-y="76" ><title>L1 bumper</title>
+    <path class="hit" d="M184 102 L186 85 Q187 81 190 79 Q266 61 342 54 L345 74 Q272 82 184 102 Z"/>
+  </g>
+  <g  pointer-events="none">
+    <path stroke-width="9" d="M184 102 L186 85 Q187 81 190 79 C228 42 293 27 339 50 Q342 51 342 54 L345 74"/>
+    <path stroke-width="10" d="M640 55 C544 55 409 62 360 76 Q352 73 345 74 Q272 82 184 102 L170 105 Q164 106 161 113 C121 194 88 286 64 387 C41 485 31 590 40 674 C47 747 56 787 92 816 C109 831 120 836 135 833 L195 843 Q204 845 211 832 C236 791 279 660 308 612 C331 578 361 560 394 561 C412 561 425 569 464 568 Q493 567 520 567 H640"/>
+    <path  d="M360 76 Q383 84 389 111 L414 234 C425 289 417 307 385 345 C346 391 318 427 274 513 C223 612 194 694 164 790 Q152 829 135 833"/>
+    <path stroke-width="3.8" d="M414 234 L422 272 C430 307 459 333 495 333 H640"/>
+  </g>
+  <g id="ds-create" class="control" data-x="359" data-y="144" ><title>Create</title>
+    <rect class="hit" x="344.5" y="116.5" width="29" height="55" rx="14.5" transform="rotate(-12 359 144)"/>
+    <path class="mark" stroke-width="3.5" d="M354 104 V94 M346 106 L341 99 M362 106 L367 99"/>
+  </g>
+  <g id="ds-r2" class="control" data-x="1014" data-y="53" transform="translate(1280) scale(-1 1)"><title>R2 trigger</title>
+    <path class="hit" d="M190 79 C228 42 293 27 339 50 Q342 51 342 54 Q266 61 190 79 Z"/>
+  </g>
+  <g id="ds-r1" class="control" data-x="1013" data-y="76" transform="translate(1280) scale(-1 1)"><title>R1 bumper</title>
+    <path class="hit" d="M184 102 L186 85 Q187 81 190 79 Q266 61 342 54 L345 74 Q272 82 184 102 Z"/>
+  </g>
+  <g transform="translate(1280) scale(-1 1)" pointer-events="none">
+    <path stroke-width="9" d="M184 102 L186 85 Q187 81 190 79 C228 42 293 27 339 50 Q342 51 342 54 L345 74"/>
+    <path stroke-width="10" d="M640 55 C544 55 409 62 360 76 Q352 73 345 74 Q272 82 184 102 L170 105 Q164 106 161 113 C121 194 88 286 64 387 C41 485 31 590 40 674 C47 747 56 787 92 816 C109 831 120 836 135 833 L195 843 Q204 845 211 832 C236 791 279 660 308 612 C331 578 361 560 394 561 C412 561 425 569 464 568 Q493 567 520 567 H640"/>
+    <path  d="M360 76 Q383 84 389 111 L414 234 C425 289 417 307 385 345 C346 391 318 427 274 513 C223 612 194 694 164 790 Q152 829 135 833"/>
+    <path stroke-width="3.8" d="M414 234 L422 272 C430 307 459 333 495 333 H640"/>
+  </g>
+  <g id="ds-options" class="control" data-x="921" data-y="144" transform="translate(1280) scale(-1 1)"><title>Options</title>
+    <rect class="hit" x="344.5" y="116.5" width="29" height="55" rx="14.5" transform="rotate(-12 359 144)"/>
+    <path class="mark" stroke-width="3.5" d="M345 93 H363 M345 100 H363 M345 107 H363"/>
+  </g>
+  <g id="ds-touchpad" class="control" data-x="640" data-y="185" ><title>Touch pad</title>
+    <path class="hit" d="M640 55 C579 55 478 58 429 65 C404 69 395 81 402 116 L434 264 C441 295 466 315 496 315 H784 C814 315 839 295 846 264 L878 116 C885 81 876 69 851 65 C802 58 701 55 640 55 Z"/>
+  </g>
+  <g id="ds-dpad-up" class="control" data-x="264" data-y="214" transform="rotate(0 264 276)"><title>D-pad up</title>
+    <path class="hit" d="M264 175 Q253 175 246 177 Q228 180 230 201 L232 225 Q233 233 239 239 L256 256 Q264 264 272 256 L289 239 Q295 233 296 225 L298 201 Q300 180 282 177 Q275 175 264 175 Z"/>
+    <path class="mark" fill="white" stroke-width="2" d="M255 205 L264 196 L273 205 Z"/>
+  </g>
+  <g id="ds-dpad-right" class="control" data-x="326" data-y="276" transform="rotate(90 264 276)"><title>D-pad right</title>
+    <path class="hit" d="M264 175 Q253 175 246 177 Q228 180 230 201 L232 225 Q233 233 239 239 L256 256 Q264 264 272 256 L289 239 Q295 233 296 225 L298 201 Q300 180 282 177 Q275 175 264 175 Z"/>
+    <path class="mark" fill="white" stroke-width="2" d="M255 205 L264 196 L273 205 Z"/>
+  </g>
+  <g id="ds-dpad-down" class="control" data-x="264" data-y="338" transform="rotate(180 264 276)"><title>D-pad down</title>
+    <path class="hit" d="M264 175 Q253 175 246 177 Q228 180 230 201 L232 225 Q233 233 239 239 L256 256 Q264 264 272 256 L289 239 Q295 233 296 225 L298 201 Q300 180 282 177 Q275 175 264 175 Z"/>
+    <path class="mark" fill="white" stroke-width="2" d="M255 205 L264 196 L273 205 Z"/>
+  </g>
+  <g id="ds-dpad-left" class="control" data-x="202" data-y="276" transform="rotate(270 264 276)"><title>D-pad left</title>
+    <path class="hit" d="M264 175 Q253 175 246 177 Q228 180 230 201 L232 225 Q233 233 239 239 L256 256 Q264 264 272 256 L289 239 Q295 233 296 225 L298 201 Q300 180 282 177 Q275 175 264 175 Z"/>
+    <path class="mark" fill="white" stroke-width="2" d="M255 205 L264 196 L273 205 Z"/>
+  </g>
+  <g id="ds-triangle" class="control" data-x="1016" data-y="187" transform="translate(1016 187)"><title>Triangle</title>
+    <circle cx="0" cy="0" r="39" class="hit"/>
+    <path class="mark" stroke-linejoin="miter" stroke-linecap="square" d="M0 -25 L23 14 H-23 Z"/>
+  </g>
+  <g id="ds-circle" class="control" data-x="1105" data-y="276" transform="translate(1105 276)"><title>Circle</title>
+    <circle cx="0" cy="0" r="39" class="hit"/>
+    <circle cx="0" cy="0" r="23" class="mark"/>
+  </g>
+  <g id="ds-cross" class="control" data-x="1016" data-y="365" transform="translate(1016 365)"><title>Cross</title>
+    <circle cx="0" cy="0" r="39" class="hit"/>
+    <path class="mark" stroke-linejoin="miter" stroke-linecap="square" d="M-18 -18 L18 18 M18 -18 L-18 18"/>
+  </g>
+  <g id="ds-square" class="control" data-x="927" data-y="276" transform="translate(927 276)"><title>Square</title>
+    <circle cx="0" cy="0" r="39" class="hit"/>
+    <path class="mark" stroke-linejoin="miter" stroke-linecap="square" d="M-19 -19 H19 V19 H-19 Z"/>
+  </g>
+  <g id="ds-left-stick" class="control" data-x="381" data-y="441" transform="translate(447 441)"><title>Left stick movement</title>
+    <path class="hit" fill-rule="evenodd" d="M80 0 A80 80 0 1 1 -80 0 A80 80 0 1 1 80 0 Z M50 0 A50 50 0 1 0 -50 0 A50 50 0 1 0 50 0 Z"/>
+  </g>
+  <g id="ds-l3" class="control" data-x="447" data-y="441" ><title>L3 stick click</title>
+    <circle cx="447" cy="441" r="50" class="hit" stroke="none"/>
+  </g>
+  <g id="ds-right-stick" class="control" data-x="899" data-y="441" transform="translate(833 441)"><title>Right stick movement</title>
+    <path class="hit" fill-rule="evenodd" d="M80 0 A80 80 0 1 1 -80 0 A80 80 0 1 1 80 0 Z M50 0 A50 50 0 1 0 -50 0 A50 50 0 1 0 50 0 Z"/>
+  </g>
+  <g id="ds-r3" class="control" data-x="833" data-y="441" ><title>R3 stick click</title>
+    <circle cx="833" cy="441" r="50" class="hit" stroke="none"/>
+  </g>
+  <g id="ds-speaker" fill="white" stroke="none">
+    <circle cx="596" cy="352" r="5.6" />
+    <circle cx="607" cy="371" r="5.6" />
+    <circle cx="618" cy="352" r="5.6" />
+    <circle cx="629" cy="371" r="5.6" />
+    <circle cx="640" cy="352" r="5.6" />
+    <circle cx="651" cy="371" r="5.6" />
+    <circle cx="662" cy="352" r="5.6" />
+    <circle cx="673" cy="371" r="5.6" />
+    <circle cx="684" cy="352" r="5.6" />
+  </g>
+  <g id="ds-ps" class="control" data-x="640" data-y="432" ><title>PS button</title>
+    <circle class="hit" stroke-width="4" cx="640" cy="431" r="24"/>
+  </g>
+  <g id="ds-mute" class="control" data-x="640" data-y="505" ><title>Microphone mute</title>
+    <rect class="hit" x="611" y="497.5" width="58" height="15" rx="7.5" stroke-width="4.5"/>
+    <path class="mark" stroke-width="3" d="M632 526 L648 542 M637 527 Q637 523 640 523 Q643 523 643 527 V532 M633 533 Q633 540 640 540 V543 M647 532 V534"/>
+  </g>
+</svg>

@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="steam-deck" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="sd-title sd-desc" stroke="white" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title id="sd-title">Steam Deck OLED</title>
+  <desc id="sd-desc">Front view. Stick centers denote clicks. The inner half of each shoulder denotes the trigger. Rear buttons, volume, power and gyro appear only when highlighted.</desc>
+  <!-- Controller line art by Ben Kubota, 2026-12-02. -->
+  <g transform="translate(-109 -133)">
+    <g id="sd-l1" class="control" data-x="115" data-y="33"><title>L1 bumper</title>
+      <path class="hit" stroke="none" d="M180 189 Q193 158 248 157 V172 Q209 172 180 189 Z"/>
+    </g>
+    <g id="sd-l2" class="control" data-x="174" data-y="31"><title>L2 trigger</title>
+      <path class="hit" stroke="none" d="M248 157 H305 Q321 157 322 172 H248 Z"/>
+    </g>
+    <g>
+      <path class="mark" stroke-width="6" d="M180 189 Q193 158 248 157 H305 Q321 157 322 172"/>
+      <path class="mark" stroke-width="8" d="M709 172 H255 C218 172 196 175 176 191 C147 214 144 241 144.5 293 L146 449 C147 525 151 560 184 586 C213 610 242 613 322 613 H709"/>
+      <path class="mark" d="M145 328 H193 Q214 328 214 350 V423 Q214 448 228 469 L317 597 Q322 604 322 613"/>
+      <rect class="mark" fill="white" stroke="none" x="309" y="517.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="326" y="517.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="342" y="517.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="358" y="517.7" width="14" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="317" y="529.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="334" y="529.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="350" y="529.7" width="22" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="326" y="541.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="342" y="541.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="358" y="541.7" width="14" height="4.6" rx="2.3"/>
+    </g>
+    <g id="sd-l4" class="control" data-x="72" data-y="256"><title>L4 rear grip button</title>
+      <rect class="hit" stroke="none" x="161.5" y="352.5" width="39" height="73" rx="12"/>
+    </g>
+    <g id="sd-l5" class="control" data-x="72" data-y="346"><title>L5 rear grip button</title>
+      <rect class="hit" stroke="none" x="161.5" y="442.5" width="39" height="73" rx="12"/>
+    </g>
+    <g id="sd-left-trackpad" class="control" data-x="200" data-y="255"><title>Left trackpad</title>
+      <rect class="hit" x="249.25" y="328.25" width="119.5" height="119.5" rx="15.5"/>
+    </g>
+    <g id="sd-left-stick" class="control" data-x="180" data-y="130" transform="translate(321 263)"><title>Left stick</title>
+      <path class="hit" fill-rule="evenodd" d="M39 0 A39 39 0 1 1 -39 0 A39 39 0 1 1 39 0 Z M26 0 A26 26 0 1 0 -26 0 A26 26 0 1 0 26 0 Z"/>
+    </g>
+    <g id="sd-l3" class="control" data-x="212" data-y="130"><title>L3 stick click</title>
+      <circle class="hit" stroke="none" cx="321" cy="263" r="26"/>
+    </g>
+    <g id="sd-r1" class="control" data-x="1085" data-y="33" transform="translate(1418) scale(-1 1)"><title>R1 bumper</title>
+      <path class="hit" stroke="none" d="M180 189 Q193 158 248 157 V172 Q209 172 180 189 Z"/>
+    </g>
+    <g id="sd-r2" class="control" data-x="1026" data-y="31" transform="translate(1418) scale(-1 1)"><title>R2 trigger</title>
+      <path class="hit" stroke="none" d="M248 157 H305 Q321 157 322 172 H248 Z"/>
+    </g>
+    <g transform="translate(1418) scale(-1 1)">
+      <path class="mark" stroke-width="6" d="M180 189 Q193 158 248 157 H305 Q321 157 322 172"/>
+      <path class="mark" stroke-width="8" d="M709 172 H255 C218 172 196 175 176 191 C147 214 144 241 144.5 293 L146 449 C147 525 151 560 184 586 C213 610 242 613 322 613 H709"/>
+      <path class="mark" d="M145 328 H193 Q214 328 214 350 V423 Q214 448 228 469 L317 597 Q322 604 322 613"/>
+      <rect class="mark" fill="white" stroke="none" x="309" y="517.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="326" y="517.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="342" y="517.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="358" y="517.7" width="14" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="317" y="529.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="334" y="529.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="350" y="529.7" width="22" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="326" y="541.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="342" y="541.7" width="13" height="4.6" rx="2.3"/>
+      <rect class="mark" fill="white" stroke="none" x="358" y="541.7" width="14" height="4.6" rx="2.3"/>
+    </g>
+    <g id="sd-r4" class="control" data-x="1128" data-y="256" transform="translate(1418) scale(-1 1)"><title>R4 rear grip button</title>
+      <rect class="hit" stroke="none" x="161.5" y="352.5" width="39" height="73" rx="12"/>
+    </g>
+    <g id="sd-r5" class="control" data-x="1128" data-y="346" transform="translate(1418) scale(-1 1)"><title>R5 rear grip button</title>
+      <rect class="hit" stroke="none" x="161.5" y="442.5" width="39" height="73" rx="12"/>
+    </g>
+    <g id="sd-right-trackpad" class="control" data-x="1000" data-y="255" transform="translate(1418) scale(-1 1)"><title>Right trackpad</title>
+      <rect class="hit" x="249.25" y="328.25" width="119.5" height="119.5" rx="15.5"/>
+    </g>
+    <g id="sd-right-stick" class="control" data-x="1020" data-y="130" transform="translate(1097 263)"><title>Right stick</title>
+      <path class="hit" fill-rule="evenodd" d="M39 0 A39 39 0 1 1 -39 0 A39 39 0 1 1 39 0 Z M26 0 A26 26 0 1 0 -26 0 A26 26 0 1 0 26 0 Z"/>
+    </g>
+    <g id="sd-r3" class="control" data-x="988" data-y="130"><title>R3 stick click</title>
+      <circle class="hit" stroke="none" cx="1097" cy="263" r="26"/>
+    </g>
+      <rect class="mark" stroke-width="3.3" x="382" y="192" width="654" height="404" rx="5"/>
+      <circle class="mark" fill="white" stroke="none" cx="485" cy="192" r="3.6"/>
+      <circle class="mark" fill="white" stroke="none" cx="933" cy="192" r="3.6"/>
+    <g id="sd-touchscreen" class="control" data-x="600" data-y="259"><title>Touchscreen</title>
+      <rect class="hit" stroke-width="3.3" x="407" y="203.25" width="604" height="377.5" rx="1.5"/>
+    </g>
+    <g id="sd-dpad-up" class="control" data-x="105" data-y="84.54" transform="translate(214 244) scale(1.47) rotate(0)"><title>D-pad up</title>
+      <g stroke-width="2.65">
+      <path class="hit" stroke="none" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45 L0 0 Z"/>
+      <path class="mark" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45"/>
+    </g>
+    </g>
+    <g id="sd-dpad-right" class="control" data-x="131.019" data-y="111" transform="translate(214 244) scale(1.47) rotate(90)"><title>D-pad right</title>
+      <g stroke-width="2.65">
+      <path class="hit" stroke="none" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45 L0 0 Z"/>
+      <path class="mark" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45"/>
+    </g>
+    </g>
+    <g id="sd-dpad-down" class="control" data-x="105" data-y="137.46" transform="translate(214 244) scale(1.47) rotate(180)"><title>D-pad down</title>
+      <g stroke-width="2.65">
+      <path class="hit" stroke="none" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45 L0 0 Z"/>
+      <path class="mark" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45"/>
+    </g>
+    </g>
+    <g id="sd-dpad-left" class="control" data-x="78.099" data-y="111" transform="translate(214 244) scale(1.47) rotate(270)"><title>D-pad left</title>
+      <g stroke-width="2.65">
+      <path class="hit" stroke="none" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45 L0 0 Z"/>
+      <path class="mark" d="M-10.45 -10.45 Q-9.7 -11.2 -9.7 -12.2 V-24.9 C-9.7 -29.5 9.7 -29.5 9.7 -24.9 V-12.2 Q9.7 -11.2 10.45 -10.45"/>
+    </g>
+    </g>
+    <g id="sd-y" class="control" data-x="1098" data-y="78" transform="translate(1207 211)"><title>Y</title>
+      <circle class="hit" stroke-width="3.5" cx="0" cy="0" r="16.6"/>
+      <path class="mark" fill="white" stroke="none" transform="scale(1.64)" fill-rule="evenodd" d="M-4.6 -5.4 H-2.2 L0 -1.1 L2.2 -5.4 H4.6 L1.1 0.9 V5.4 H-1.1 V0.9 Z"/>
+    </g>
+    <g id="sd-x" class="control" data-x="1064.6" data-y="111.5" transform="translate(1173.6 244.5)"><title>X</title>
+      <circle class="hit" stroke-width="3.5" cx="0" cy="0" r="16.6"/>
+      <path class="mark" fill="white" stroke="none" transform="scale(1.64)" fill-rule="evenodd" d="M-4.6 -5.4 H-2 L0 -1.9 L2 -5.4 H4.5 L1.3 -0.1 L4.8 5.4 H2.2 L0 1.7 L-2.2 5.4 H-4.7 L-1.3 -0.1 Z"/>
+    </g>
+    <g id="sd-b" class="control" data-x="1131.4" data-y="111.5" transform="translate(1240.4 244.5)"><title>B</title>
+      <circle class="hit" stroke-width="3.5" cx="0" cy="0" r="16.6"/>
+      <path class="mark" fill="white" stroke="none" transform="scale(1.64)" fill-rule="evenodd" d="M-3.8 -5.4 H0.2 Q3.8 -5.4 3.8 -2.6 Q3.8 -0.9 2.2 -0.3 Q4.4 0.2 4.4 2.3 Q4.4 5.4 0.4 5.4 H-3.8 Z M-1.7 -3.6 V-1 H0 Q1.6 -1 1.6 -2.3 Q1.6 -3.6 0 -3.6 Z M-1.7 0.7 V3.6 H0.3 Q2.2 3.6 2.2 2.1 Q2.2 0.7 0.3 0.7 Z"/>
+    </g>
+    <g id="sd-a" class="control" data-x="1098" data-y="145" transform="translate(1207 278)"><title>A</title>
+      <circle class="hit" stroke-width="3.5" cx="0" cy="0" r="16.6"/>
+      <path class="mark" fill="white" stroke="none" transform="scale(1.64)" fill-rule="evenodd" d="M-5 5.4 L-1.3 -5.4 H1.3 L5 5.4 H2.7 L1.9 2.9 H-1.9 L-2.7 5.4 Z M-1.4 1.1 H1.4 L0 -3.3 Z"/>
+    </g>
+    <g id="sd-view" class="control" data-x="166" data-y="66"><title>View / Select</title>
+      <rect class="hit" stroke-width="3.1" x="258" y="190.75" width="34" height="16.5" rx="8.25"/>
+      <path class="mark" stroke-width="1.65" d="M271 200 H269 V196 H277"/>
+      <rect class="mark" fill="white" stroke="none" x="273" y="198.25" width="8" height="4.5" rx="0.5"/>
+    </g>
+    <g id="sd-menu" class="control" data-x="1034" data-y="66"><title>Menu / Start</title>
+      <rect class="hit" stroke-width="3.1" x="1126" y="190.75" width="34" height="16.5" rx="8.25"/>
+      <path class="mark" stroke-width="1.7" d="M1137 195.6 H1149 M1137 199 H1149 M1137 202.4 H1149"/>
+    </g>
+    <g id="sd-quick-access" class="control" data-x="970" data-y="350.5"><title>Quick Access Menu</title>
+      <rect class="hit" x="1049" y="471.5" width="60" height="24" rx="12"/>
+      <circle class="mark" fill="white" stroke="none" cx="1069" cy="483.5" r="2.5"/>
+      <circle class="mark" fill="white" stroke="none" cx="1079" cy="483.5" r="2.5"/>
+      <circle class="mark" fill="white" stroke="none" cx="1089" cy="483.5" r="2.5"/>
+    </g>
+    <g id="sd-steam" class="control" data-x="230" data-y="350.5"><title>Steam</title>
+      <rect class="hit" x="309" y="471.5" width="60" height="24" rx="12"/>
+      <path stroke-width="2" d="M332 484H346"/>
+    </g>
+    <g id="sd-volume-down" class="control" data-x="289" data-y="20" transform="translate(398 153)"><title>Volume down</title>
+      <rect class="hit" stroke="none" x="-16.5" y="-11" width="33" height="22" rx="10"/>
+    </g>
+    <g id="sd-volume-up" class="control" data-x="332" data-y="20" transform="translate(441 153)"><title>Volume up</title>
+      <rect class="hit" stroke="none" x="-16.5" y="-11" width="33" height="22" rx="10"/>
+    </g>
+    <g id="sd-power" class="control" data-x="893" data-y="20" transform="translate(1002 153)"><title>Power</title>
+      <rect class="hit" stroke="none" x="-16.5" y="-11" width="33" height="22" rx="10"/>
+    </g>
+    <g id="sd-gyro" class="control" data-x="600" data-y="382"><title>Gyroscope</title>
+      <circle class="hit" stroke="none" style="pointer-events:none" cx="709" cy="515" r="36"/>
+    </g>
+  </g>
+</svg>

@@ -18,7 +18,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     ];
 
     private readonly NesCore _core;
-    private readonly System.Action<NesLibraryGame, NesSavepoint?> _playGame;
+    private readonly System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> _playGame;
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
@@ -40,7 +40,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private int _scrollJoypad;
     private PanelContainer _tabBar = null!;
 
-    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesSavepoint?> playGame, System.Action back)
+    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> playGame,
+        System.Action back)
     {
         _core = core;
         _playGame = playGame;
@@ -96,6 +97,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
         Hide();
         ResetBody();
     }
+
+    private void Play(NesLibraryGame game, NesSavepoint? savepoint = null) =>
+        _playGame(game, _details.Catalog, savepoint);
 
     private void EndVisit()
     {
@@ -340,7 +344,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (_details.Playthrough is { } playthrough)
         {
             _playthrough = new PlaythroughTab(_core, playthrough, _details.Title, _details.Default.LocalGame,
-                _details.PlaythroughRecordingId, _playGame);
+                _details.PlaythroughRecordingId, Play);
             _playthrough.HintChanged += () =>
             {
                 if (_activeTab == PageTab.Playthrough)
@@ -500,7 +504,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _play.AddThemeStyleboxOverride("normal", Surface(new Color("#2f9e44"), 0));
         _play.AddThemeStyleboxOverride("hover", Surface(new Color("#36a54b"), 0));
         _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#27863a"), 0));
-        _play.Pressed += () => _playGame(_details.Default.LocalGame!, null);
+        _play.Pressed += () => Play(_details.Default.LocalGame!);
         actions.AddChild(_play);
 
         _favorite = new Button
@@ -651,7 +655,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                     AccessibilityName = release.Label,
                     AccessibilityDescription = DeviceBadge.StatusText(release.DeviceResult?.Status),
                 };
-                button.Pressed += () => _playGame(release.LocalGame, null);
+                button.Pressed += () => Play(release.LocalGame);
                 button.FocusEntered += () => UpdateReleaseHint(release);
                 row.AddChild(button);
                 if (_owned.Count == 0)

@@ -82,6 +82,7 @@ public sealed class NesCatalogTests : IDisposable
 
         var video = Assert.Single(game.Videos!);
         Assert.Equal(new NesCatalogChapter(0, "Start", ChapterUrl), Assert.Single(video.Chapters!));
+        Assert.Equal(new NesCatalogControl("a", "Jump", "Hold to jump higher."), Assert.Single(game.Controls!));
     }
 
     [Fact]
@@ -516,6 +517,7 @@ public sealed class NesCatalogTests : IDisposable
     private const string GameJson = $$"""
         {
           "id":"game-1", "title":"Platform Game",
+          "controls":[{"button":"a","action":"Jump","detail":"Hold to jump higher."}],
           "cover_picture":{"system":"nes","kind":"title","position":1,"width":256,"height":240,"licence":"Recorded licence","url":"{{CoverUrl}}"},
           "releases":[{
             "system":"nes","files":[{"sha1":"{{CatalogSha1}}","status":"verified"}],

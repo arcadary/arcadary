@@ -738,14 +738,15 @@ public partial class LibraryScreen : Control
         FocusLibrary();
     }
 
-    private void Play(NesLibraryGame game, NesSavepoint? savepoint = null)
+    private void Play(NesLibraryGame game, NesGamePage? catalog, NesSavepoint? savepoint)
     {
         _gamePage.ShowError(null);
         try
         {
             var session = _core.Start(NativeLibraryPath.Mesen, game.FileSha1, savepoint);
             _gamePage.Close();
-            _playback.Open(session, game.Title, game.FileSha1, fromSavepoint: savepoint is not null);
+            string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
+            _playback.Open(session, title, game.FileSha1, catalog?.Controls, fromSavepoint: savepoint is not null);
         }
         catch (LibraryFileMissingException)
         {

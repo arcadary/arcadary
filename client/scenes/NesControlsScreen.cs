@@ -1,0 +1,219 @@
+using System.Xml.Linq;
+using Arcadary.Core;
+using Godot;
+using static Arcadary.Client.LauncherLayout;
+
+namespace Arcadary.Client;
+
+internal sealed partial class NesControlsScreen : Control
+{
+    private enum Pad { Keyboard, Generic, SteamDeck, SteamController, DualSense }
+
+    private static readonly string[] Dpad = ["dpad-up", "dpad-right", "dpad-down", "dpad-left"];
+    private readonly Dictionary<string, NesCatalogControl> _mapping = [];
+    private readonly HashSet<string> _used = [];
+    private readonly Label _title = Text("", 21, QuietColor);
+    private readonly Label _device = Text("", 17, bold: true);
+    private readonly VBoxContainer _left = Stack(8), _right = Stack(8);
+    private readonly TextureRect _diagram = new()
+    {
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        MouseFilter = MouseFilterEnum.Ignore,
+    };
+    private readonly Label _action = Text("", 18, bold: true);
+    private readonly Label _explanation = Paragraph("", 16, QuietColor);
+    private readonly Label _startHint = Text("Hold Start for 1 second for the in-game menu", 15, QuietColor);
+    private readonly HBoxContainer _footer = Hints();
+    private XDocument? _art;
+
+    internal bool HasMapping => _mapping.Count > 0;
+
+    public override void _Ready()
+    {
+        var backdrop = Backdrop();
+        AddChild(backdrop);
+        backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var layout = Stack(0);
+        AddChild(layout);
+        layout.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var header = Row(14);
+        header.AddChild(Text("Controls", 27, bold: true));
+        _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _title.VerticalAlignment = _device.VerticalAlignment = VerticalAlignment.Center;
+        header.AddChild(_title);
+        header.AddChild(_device);
+        layout.AddChild(Bar(header, footer: false, verticalPadding: 13));
+
+        var main = Inset(55, 18);
+        main.SizeFlagsVertical = SizeFlags.ExpandFill;
+        var columns = Row(20);
+        columns.Alignment = BoxContainer.AlignmentMode.Center;
+        _left.Alignment = _right.Alignment = BoxContainer.AlignmentMode.Center;
+        _left.CustomMinimumSize = _right.CustomMinimumSize = new Vector2(220, 0);
+        columns.AddChild(_left);
+        columns.AddChild(_diagram);
+        columns.AddChild(_right);
+        main.AddChild(columns);
+        layout.AddChild(main);
+
+        var summary = Stack(2);
+        _action.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _explanation.MaxLinesVisible = 2;
+        summary.AddChild(_action);
+        summary.AddChild(_explanation);
+        var card = Panel(summary, Surface(SurfaceColor), 18, 8);
+        card.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        card.CustomMinimumSize = new Vector2(610, 82);
+        layout.AddChild(card);
+        _startHint.HorizontalAlignment = HorizontalAlignment.Center;
+        _startHint.CustomMinimumSize = new Vector2(0, 40);
+        layout.AddChild(_startHint);
+        layout.AddChild(HintBar(_footer));
+    }
+
+    internal void SetMapping(IReadOnlyList<NesCatalogControl>? entries)
+    {
+        _mapping.Clear();
+        foreach (var entry in entries ?? [])
+        {
+            if (entry?.Button is "a" or "b" or "start" or "select" or "dpad" &&
+                !string.IsNullOrWhiteSpace(entry.Action))
+                _mapping.TryAdd(entry.Button, entry);
+        }
+    }
+
+    internal void Open(string title)
+    {
+        _title.Text = title;
+        Show();
+        RefreshController();
+    }
+
+    internal void RefreshController() => BuildLayout(PlayerOnePad());
+
+    private void BuildLayout(Pad pad)
+    {
+        var (name, art) = pad switch
+        {
+            Pad.SteamDeck => ("Steam Deck", "steam-deck.svg"),
+            Pad.SteamController => ("Steam Controller", "steam-controller.svg"),
+            Pad.DualSense => ("DualSense", "dualsense.svg"),
+            Pad.Keyboard => ("Keyboard", null),
+            _ => ("Gamepad", null),
+        };
+        _device.Text = pad == Pad.Keyboard ? name : $"{name}  ·  Player 1";
+        Clear(_left);
+        Clear(_right);
+        _used.Clear();
+        _diagram.Texture = null;
+        using var source = art is null ? null : typeof(NesControlsScreen).Assembly.GetManifestResourceStream(art);
+        _art = source is null ? null : XDocument.Load(source);
+        _diagram.Visible = _art is not null;
+
+        bool keyboard = pad == Pad.Keyboard;
+        bool dualSense = pad == Pad.DualSense;
+        bool generic = pad == Pad.Generic;
+        AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
+            dualSense ? "create" : "view");
+        AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
+        if (!keyboard)
+            AddRow(_left, "dpad", "Left stick", "left-stick");
+        AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",
+            dualSense ? "cross" : "a");
+        AddRow(_right, "b", keyboard ? "Z" : dualSense ? "○" : generic ? "East" : "B",
+            dualSense ? "circle" : "b");
+        if (!keyboard)
+            AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+        AddRow(_right, "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
+            dualSense ? "options" : "menu");
+
+        _startHint.Visible = !keyboard;
+        SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),
+            (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
+        (_right.GetChildCount() > 0 ? _right : _left).GetChild<Button>(0).GrabFocus();
+    }
+
+    private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)
+    {
+        if (!_mapping.TryGetValue(logicalButton, out var entry))
+            return;
+
+        var action = Paragraph(entry.Action!, 18);
+        action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        action.MaxLinesVisible = 2;
+        var row = Hint(caption, action);
+        var button = new Button
+        {
+            CustomMinimumSize = new Vector2(0, 52),
+            AccessibilityName = $"{caption} · {entry.Action}",
+        };
+        button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        button.AddThemeStyleboxOverride("hover", Surface(TileColor, 0, 6));
+        button.AddThemeStyleboxOverride("focus", FocusRing(glow: false));
+        button.AddChild(row);
+        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 8);
+        button.FocusEntered += () =>
+        {
+            _action.Text = entry.Action!;
+            _explanation.Text = entry.Detail ?? "";
+            DrawController(marks);
+        };
+        column.AddChild(button);
+        _used.UnionWith(marks);
+    }
+
+    private void DrawController(string[] marks)
+    {
+        if (_art?.Root is not { } root)
+            return;
+        foreach (var group in root.Descendants().Where(node => (string?)node.Attribute("class") == "control"))
+        {
+            var id = ((string)group.Attribute("id")!)[3..];
+            group.SetAttributeValue("opacity", _used.Contains(id) ? null : "0.35");
+            foreach (var hit in group.Descendants().Where(node => (string?)node.Attribute("class") == "hit"))
+                hit.SetAttributeValue("fill", marks.Contains(id) ? "#187fbb" : null);
+        }
+
+        using var image = new Image();
+        if (image.LoadSvgFromString(root.ToString(SaveOptions.DisableFormatting)) == Error.Ok)
+            _diagram.Texture = ImageTexture.CreateFromImage(image);
+    }
+
+    private static Pad PlayerOnePad()
+    {
+        int device = Input.GetConnectedJoypads().FirstOrDefault(-1);
+        if (device < 0)
+            return Pad.Keyboard;
+        var info = Input.GetJoyInfo(device);
+        int vendor = info.TryGetValue("vendor_id", out var vendorId) ? vendorId.AsInt32() : 0;
+        int product = info.TryGetValue("product_id", out var productId) ? productId.AsInt32() : 0;
+        // SDL can report a physical USB identity for a Steam Input device.
+        // See https://github.com/libsdl-org/SDL/blob/main/src/joystick/controller_list.h for IDs.
+        var physicalPad = (vendor, product) switch
+        {
+            (0x28de, 0x1205) => Pad.SteamDeck,
+            (0x28de, 0x1302 or 0x1303 or 0x1304 or 0x1305) => Pad.SteamController,
+            (0x054c, 0x0ce6 or 0x0df2) => Pad.DualSense,
+            _ => Pad.Generic,
+        };
+        if (physicalPad != Pad.Generic)
+            return physicalPad;
+
+        string rawName = info.TryGetValue("raw_name", out var raw) ? raw.AsString() : "";
+        string names = $"{Input.GetJoyName(device)} {rawName}";
+        bool Named(string hint) => names.Contains(hint, StringComparison.OrdinalIgnoreCase);
+        if (Named("virtual") || info.ContainsKey("steam_input_index"))
+            return Pad.Generic;
+        if (Named("steam deck"))
+            return Pad.SteamDeck;
+        if (Named("steam controller (2026)") || Named("steam controller puck"))
+            return Pad.SteamController;
+        if (Named("dualsense") || Named("ps5 controller"))
+            return Pad.DualSense;
+        return Pad.Generic;
+    }
+}

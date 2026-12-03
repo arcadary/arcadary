@@ -12,7 +12,7 @@ public sealed record NesGamePage(
     string? Id, string? Title, string? Developer, string? Genre, int? Players,
     string? About, string? Impact, string? Significance, int? Year, NesCatalogPicture? CoverPicture,
     IReadOnlyList<NesCatalogRelease>? Releases, IReadOnlyList<NesCatalogPicture>? Pictures,
-    IReadOnlyList<NesCatalogVideo>? Videos)
+    IReadOnlyList<NesCatalogVideo>? Videos, IReadOnlyList<NesCatalogControl>? Controls = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<NesCatalogPicture> GalleryPictures => (Pictures ?? [])
@@ -30,6 +30,8 @@ public sealed record NesGamePage(
 
 public sealed record NesCatalogPicture(
     string? System, string? Kind, int? Position, int? Width, int? Height, string? Licence, string? Url);
+
+public sealed record NesCatalogControl(string? Button, string? Action, string? Detail);
 
 public sealed record NesCatalogRelease(
     string? System, string? Region, string? Revision, string? Label, int? Year, string? Publisher,
