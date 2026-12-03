@@ -9,7 +9,9 @@ from pathlib import Path
 
 def build_entries(ranking, catalog_map, default_system, supported_systems):
     with ranking.open(encoding="utf-8-sig", newline="") as source:
-        rows = sorted((int(row["Rank"]), row["Game Title"]) for row in csv.DictReader(source))
+        reader = csv.DictReader(source)
+        rank_column = "Overall Rank" if "Overall Rank" in (reader.fieldnames or []) else "Rank"
+        rows = sorted((int(row[rank_column]), row["Game Title"]) for row in reader)
     ranks = [rank for rank, _ in rows]
     if not ranks or ranks != list(range(1, len(rows) + 1)):
         raise ValueError("CSV ranks must be unique and contiguous from 1")
@@ -20,31 +22,42 @@ def build_entries(ranking, catalog_map, default_system, supported_systems):
     if mapping.get("missing") or len(matches) != len(rows) or by_rank.keys() != set(ranks):
         raise ValueError("Supply exactly one catalog match per CSV rank")
 
-    entries = []
-    game_ids = set()
+    by_game = {}
     for rank, title in rows:
         match = by_rank[rank]
         if match["title"] != title:
             raise ValueError(f"Catalog match for rank {rank} has a different source title")
         game = match["game"]
-        if not isinstance(game, str) or not game.strip() or game in game_ids:
-            raise ValueError(f"Rank {rank} needs a unique catalog game ID")
+        if not isinstance(game, str) or not game.strip():
+            raise ValueError(f"Rank {rank} needs a catalog game ID")
         systems = match.get("systems", [default_system])
         if (not isinstance(systems, list) or not systems or
                 any(not isinstance(system, str) or not system.strip() for system in systems) or
                 len(systems) != len(set(systems))):
             raise ValueError(f"Rank {rank} needs unique system IDs in 'systems' or a --default-system")
-        game_ids.add(game)
-        shipped = [system for system in systems if system in supported_systems]
+        if game in by_game:
+            first = by_game[game]
+            if match.get("same_game_as") != first["rank"]:
+                raise ValueError(f"Rank {rank} duplicates {game!r}; confirm its first rank in 'same_game_as'")
+            first["systems"].extend(system for system in systems if system not in first["systems"])
+        elif "same_game_as" in match:
+            raise ValueError(f"Rank {rank} must reference an earlier rank with the same game ID")
+        else:
+            by_game[game] = {"rank": rank, "game": game, "systems": systems}
+
+    entries = []
+    for entry in by_game.values():
+        shipped = [system for system in entry["systems"] if system in supported_systems]
         if shipped:
-            entries.append({"rank": rank, "game": game, "systems": shipped})
+            entries.append({**entry, "systems": shipped})
     return entries
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("ranking", type=Path, help="Ranking CSV with Rank and Game Title columns")
-    parser.add_argument("catalog_map", type=Path, help="JSON with matched entries containing rank, title, game and optional systems")
+    parser.add_argument("ranking", type=Path, help="Ranking CSV with Rank or Overall Rank, and Game Title")
+    parser.add_argument("catalog_map", type=Path,
+                        help="JSON matches with rank, title, game, optional systems and same_game_as for confirmed ports")
     parser.add_argument("--default-system", help="System to use when a match omits systems")
     parser.add_argument("--supported-systems", required=True,
                         help="Comma-separated systems this launcher release supports; other entries are left out and ranks stay global")

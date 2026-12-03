@@ -8,7 +8,7 @@ namespace Arcadary.Client;
 public partial class LibraryScreen
 {
     private static readonly KeyValuePair<string, AllTimeRank>[] BestRanks = AllTimeRanking.Entries
-        .Where(entry => entry.Value.Systems.Contains("nes")).OrderBy(entry => entry.Value.Rank).ToArray();
+        .OrderBy(entry => entry.Value.Rank).ToArray();
 
     private readonly Dictionary<string, BestRow> _bestButtons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NesGamePage> _bestPages = new(StringComparer.Ordinal);
@@ -45,8 +45,8 @@ public partial class LibraryScreen
         var description = Stack(4);
         description.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         summary.AddChild(description);
-        description.AddChild(Text($"The {BestRanks.Length} all-time best NES games", 24, bold: true));
-        description.AddChild(Paragraph("Ranked by how often they appear on best-of lists.", 14, QuietColor));
+        description.AddChild(Text($"The {BestRanks.Length} all-time best games", 24, bold: true));
+        description.AddChild(Paragraph("Across NES, Atari 2600 and Atari 7800.", 14, QuietColor));
         var progress = Stack(6);
         progress.CustomMinimumSize = new Vector2(240, 0);
         progress.SizeFlagsVertical = SizeFlags.ShrinkEnd;
@@ -122,7 +122,7 @@ public partial class LibraryScreen
         var owned = _listedGames.Where(game => game.GameId is not null).ToDictionary(game => game.GameId!, StringComparer.Ordinal);
         var buttons = new List<Button>();
         int count = BestRanks.Count(entry => owned.ContainsKey(entry.Key));
-        _bestCount.Text = $"You have {count} of {BestRanks.Length} NES games";
+        _bestCount.Text = $"You have {count} of {BestRanks.Length} ranked games";
         _bestProgress.Value = count;
         _bestFilterLabel.Text = $"In library only: {(_bestOwnedOnly ? "on" : "off")}";
         _bestFilterHint.Text = _bestOwnedOnly ? "SHOW ALL" : "IN LIBRARY";
