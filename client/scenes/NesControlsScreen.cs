@@ -10,7 +10,7 @@ internal sealed partial class NesControlsScreen : Control
     private enum Pad { Keyboard, Generic, SteamDeck, SteamController, DualSense }
 
     private static readonly string[] Dpad = ["dpad-up", "dpad-right", "dpad-down", "dpad-left"];
-    private static readonly NesCatalogControl[] AtariControls =
+    private static readonly NesCatalogControl[] Atari7800Controls =
     [
         new("a", "Fire button 2", null),
         new("b", "Fire button 1", null),
@@ -20,6 +20,19 @@ internal sealed partial class NesControlsScreen : Control
         new("reset", "Reset", "Use the console Reset switch to start games that require it."),
         new("difficulty-left", "Left difficulty B", "Hold to set the switch to B."),
         new("difficulty-right", "Right difficulty B", "Hold to set the switch to B."),
+    ];
+    private static readonly NesCatalogControl[] Atari2600Controls =
+    [
+        new("b", "Fire", null),
+        new("start", "Reset", "Use the console Reset switch to start games that require it."),
+        new("select", "Game Select", "Tap to advance to the next game variation."),
+        new("dpad", "Joystick", null),
+        new("left-a", "Left difficulty A", null),
+        new("left-b", "Left difficulty B", null),
+        new("right-a", "Right difficulty A", null),
+        new("right-b", "Right difficulty B", null),
+        new("colour", "Colour", null),
+        new("black-white", "Black and white", null),
     ];
     private readonly Dictionary<string, NesCatalogControl> _mapping = [];
     private readonly HashSet<string> _used = [];
@@ -41,6 +54,7 @@ internal sealed partial class NesControlsScreen : Control
     private readonly Label _startHint = Text("Hold Start for 1 second for the in-game menu", 15, QuietColor);
     private readonly HBoxContainer _footer = Hints();
     private XDocument? _art;
+    private GameSystem _system;
 
     internal bool HasMapping => _mapping.Count > 0;
 
@@ -95,10 +109,11 @@ internal sealed partial class NesControlsScreen : Control
 
     internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries)
     {
+        _system = system;
         _mapping.Clear();
-        if (system == GameSystem.Atari7800)
+        if (system != GameSystem.Nes)
         {
-            foreach (var binding in AtariControls)
+            foreach (var binding in system == GameSystem.Atari2600 ? Atari2600Controls : Atari7800Controls)
                 _mapping.Add(binding.Button!, binding);
             return;
         }
@@ -147,17 +162,40 @@ internal sealed partial class NesControlsScreen : Control
         AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
         if (!keyboard)
             AddRow(_left, "dpad", "Left stick", "left-stick");
-        AddRow(_left, "difficulty-left", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-        AddRow(_left, "difficulty-right", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
-        AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",
-            dualSense ? "cross" : "a");
-        AddRow(_right, "b", keyboard ? "Z" : dualSense ? "○" : generic ? "East" : "B",
-            dualSense ? "circle" : "b");
-        if (!keyboard)
-            AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+        if (_system == GameSystem.Atari7800)
+        {
+            AddRow(_left, "difficulty-left", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+            AddRow(_left, "difficulty-right", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
+        }
+        if (_system == GameSystem.Atari2600)
+        {
+            AddRow(_left, "left-a", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+            AddRow(_left, "left-b", keyboard ? "W" : dualSense ? "R1" : "RB", "r1");
+            if (!keyboard)
+            {
+                AddRow(_left, "right-a", dualSense ? "L2" : "LT", "l2");
+                AddRow(_left, "right-b", dualSense ? "R2" : "RT", "r2");
+            }
+            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+        }
+        else
+        {
+            AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",
+                dualSense ? "cross" : "a");
+            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "○" : generic ? "East" : "B",
+                dualSense ? "circle" : "b");
+            if (!keyboard)
+                AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+        }
         AddRow(_right, "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
             dualSense ? "options" : "menu");
-        AddRow(_right, "reset", keyboard ? "R" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
+        if (_system == GameSystem.Atari7800)
+            AddRow(_right, "reset", keyboard ? "R" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
+        if (_system == GameSystem.Atari2600 && !keyboard)
+        {
+            AddRow(_right, "colour", dualSense ? "L3" : "Left stick click", "l3");
+            AddRow(_right, "black-white", dualSense ? "R3" : "Right stick click", "r3");
+        }
 
         _startHint.Visible = !keyboard;
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),

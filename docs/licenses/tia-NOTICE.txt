@@ -1,0 +1,7 @@
+Tia 20+6ae5bf9 (GPL-2.0-or-later)
+
+Source revision and build files
+https://github.com/warmenhoven/tia/tree/6ae5bf998fe7a7842294089db17fc86fd73db1f0
+
+The authors credit Stella for the palette tables. The Atari 2600 cartridge
+core runs without external firmware.

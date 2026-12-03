@@ -23,6 +23,7 @@ public sealed partial class NesCore : IDisposable
     private const int MaxCartridgeBytes = 16 * 1024 * 1024;
     private const int A78HeaderBytes = 128;
     private const int MaxAtariPayloadBytes = 1024 * 1024;
+    private const int MaxAtari2600Bytes = 512 * 1024;
     private readonly string _data;
     private readonly NesCatalog _catalog;
     private readonly SemaphoreSlim _catalogGate = new(1);
@@ -71,9 +72,10 @@ public sealed partial class NesCore : IDisposable
         bool expectsHeader = extension == ".a78";
         int headerBytes = expectsHeader ? A78HeaderBytes : 0;
         int payloadBytes = image.Length - headerBytes;
-        if (headered != expectsHeader || payloadBytes is <= 0 or > MaxAtariPayloadBytes ||
-            (!expectsHeader && (payloadBytes <= A78HeaderBytes || image.StartsWith("ProSystem"u8))))
-            throw new InvalidDataException("Expected a complete Atari 7800 cartridge.");
+        if (headered != expectsHeader || payloadBytes <= 0 || image.Length > MaxBytesFor(extension) ||
+            (!expectsHeader && image.StartsWith("ProSystem"u8)) ||
+            (extension == ".a26" && image.StartsWith("NES\u001a"u8)))
+            throw new InvalidDataException("Expected a complete Atari cartridge.");
         if (headered)
         {
             uint declared = BinaryPrimitives.ReadUInt32BigEndian(image[49..53]);
@@ -84,15 +86,29 @@ public sealed partial class NesCore : IDisposable
         string full = GameChecksum.Sha1(image);
         return new NesIdentity(full, headered ? GameChecksum.Sha1(image[headerBytes..]) : full)
         {
-            System = GameSystem.Atari7800,
+            System = GameSystems.ForExtension(extension),
         };
+    }
+
+    private static int MaxBytesFor(string extension) => extension switch
+    {
+        ".a78" => MaxAtariPayloadBytes + A78HeaderBytes,
+        ".a26" => MaxAtari2600Bytes,
+        ".bin" => MaxAtariPayloadBytes,
+        _ => MaxCartridgeBytes,
+    };
+
+    private static void ValidateIdentifiedRawSize(int length, string extension)
+    {
+        if (length > MaxBytesFor(extension) || (extension == ".bin" && length <= A78HeaderBytes))
+            throw new InvalidDataException("The file is outside the Atari cartridge size limit.");
     }
 
     private static string CartridgeExtension(string fileName)
     {
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
         return GameSystems.CartridgeExtensions.Contains(extension)
-            ? extension : throw new InvalidDataException("Expected a .nes, .a78 or known Atari 7800 .bin cartridge.");
+            ? extension : throw new InvalidDataException("Expected a .nes, .a26, .a78 or known Atari .bin cartridge.");
     }
 
     public NesIdentity Import(Stream source, string? fileName = null)
@@ -109,16 +125,28 @@ public sealed partial class NesCore : IDisposable
 
         var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
-        if (extension is not (".a78" or ".bin") || image.StartsWith("NES\u001a"u8))
+        if (extension is not (".a26" or ".a78" or ".bin") || image.StartsWith("NES\u001a"u8))
             extension = ".nes";
         var identity = IdentifyCartridge(image, extension);
         lock (_libraryLock)
         lock (_settingsLock)
         {
             CheckLibraryDirectory();
+            if (extension == ".bin")
+            {
+                extension = RawAtariStorageExtension(identity.FileSha1) ??
+                    throw new InvalidDataException("This .bin file must match an Atari cartridge checksum.");
+                ValidateIdentifiedRawSize(image.Length, extension);
+                if (extension == ".a26")
+                    identity = IdentifyCartridge(image, extension);
+            }
+            if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
+            {
+                string storedPath = GamePath(identity.FileSha1, stored);
+                RejectLink(storedPath);
+                return ReadCartridge(storedPath, identity.FileSha1).Identity;
+            }
             RejectLink(GamePath(identity.FileSha1, extension));
-            if (extension == ".bin" && !File.Exists(GamePath(identity.FileSha1, extension)) && !KnowsRawAtariFile(identity))
-                throw new InvalidDataException("This .bin file must match an Atari 7800 catalog checksum.");
             StoreCartridge(image, identity, extension, fileName);
         }
         return identity;
@@ -322,9 +350,10 @@ public sealed partial class NesCore : IDisposable
         using var stream = File.OpenRead(path);
         string extension = Path.GetExtension(path);
         long length = stream.Length;
-        long maximum = extension == ".nes" ? MaxCartridgeBytes : MaxAtariPayloadBytes + (extension == ".a78" ? A78HeaderBytes : 0);
-        if (length > maximum)
+        if (length > MaxBytesFor(extension))
             throw new InvalidDataException("The cartridge image exceeds the size limit.");
+        if (extension == ".bin")
+            ValidateIdentifiedRawSize((int)length, extension);
         byte[] image = new byte[length];
         stream.ReadExactly(image);
         var identity = IdentifyCartridge(image, extension);
@@ -676,15 +705,17 @@ public sealed partial class NesCore : IDisposable
     private string LibraryDirectory => Path.Combine(_data, "library");
     private string GamePath(string sha1, string extension) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + extension);
 
-    private string GamePath(string sha1)
+    private string GamePath(string sha1) => GamePath(sha1, StoredCartridgeExtension(sha1) ?? ".nes");
+
+    private string? StoredCartridgeExtension(string sha1)
     {
         foreach (string extension in GameSystems.CartridgeExtensions)
         {
             string path = GamePath(sha1, extension);
             if (File.Exists(path))
-                return path;
+                return extension;
         }
-        return GamePath(sha1, ".nes");
+        return null;
     }
     private string CatalogSha1Path(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".catalog-sha1");
 

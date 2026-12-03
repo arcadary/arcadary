@@ -95,11 +95,22 @@ internal sealed class NesCatalog : IDisposable
     internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1, identity.System) ??
         (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1, identity.System) : null);
 
-    internal async Task<LookupResult> FindExactFileAsync(NesIdentity identity, CancellationToken cancellationToken)
+    internal async Task<LookupResult> FindExactFileAsync(string sha1, CancellationToken cancellationToken)
     {
-        var (match, cached, notFound) = await FindFileAsync(identity.FileSha1, identity.System, cancellationToken,
-            otherSystemIsMissing: true).ConfigureAwait(false);
+        var (match, cached, notFound, _) = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken)
+            .ConfigureAwait(false);
+        if (match is not null && (match.Sha1 != sha1 || string.IsNullOrWhiteSpace(match.System)))
+            throw new InvalidDataException("The file response does not identify the requested cartridge.");
         return new LookupResult(match is null ? null : new NesCatalogLookup(match, null, cached, IsExactFile: true), notFound);
+    }
+
+    internal string? GetCachedExactSystem(string sha1)
+    {
+        var match = GetCachedDocument<NesCatalogMatch>(FileRoute(sha1));
+        if (match?.Sha1 == sha1 && !string.IsNullOrWhiteSpace(match.System))
+            return match.System;
+        return FindInCachedGame(sha1, GameSystem.Atari7800)?.File.System ??
+            FindInCachedGame(sha1, GameSystem.Atari2600)?.File.System;
     }
 
     internal NesGamePage? GetCachedGamePage(string gameId) =>
@@ -150,15 +161,11 @@ internal sealed class NesCatalog : IDisposable
     }
 
     private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, GameSystem system,
-        CancellationToken cancellationToken, bool otherSystemIsMissing = false)
+        CancellationToken cancellationToken)
     {
         var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
         if (result.Value is { } match && !MatchesFile(match, sha1, system))
-        {
-            if (otherSystemIsMissing && match.Sha1 == sha1 && match.System is { Length: > 0 })
-                return (null, result.IsCached, true);
             throw new InvalidDataException("The file response does not identify the requested cartridge.");
-        }
         return (result.Value, result.IsCached, result.NotFound);
     }
 

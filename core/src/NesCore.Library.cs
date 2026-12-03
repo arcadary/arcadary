@@ -109,7 +109,7 @@ public sealed partial class NesCore
         try
         {
             if (extension == ".bin")
-                exactLookup = await WithCatalogConsentAsync((token, _) => _catalog.FindExactFileAsync(identity, token), deadline.Token)
+                exactLookup = await WithCatalogConsentAsync((token, _) => _catalog.FindExactFileAsync(identity.FileSha1, token), deadline.Token)
                     .ConfigureAwait(false);
             else
                 await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false);
@@ -130,18 +130,31 @@ public sealed partial class NesCore
         lock (_settingsLock)
         {
             CheckLibraryDirectory();
+            if (extension == ".bin")
+            {
+                if (RawAtariStorageExtension(identity.FileSha1) is not { } identified)
+                {
+                    if (checkOnline && CatalogConsent is true)
+                        return null;
+                    string reason = CatalogConsent is not true ? "Catalog lookup is required to identify an Atari .bin" :
+                        lookupUnavailable ? "Atari catalog lookup failed. Try adding this .bin again." :
+                        "No Atari cartridge catalog match for this .bin";
+                    return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
+                }
+                ValidateIdentifiedRawSize(image.Length, identified);
+                extension = identified;
+                identity = extension == ".a26" ? IdentifyCartridge(image, extension) : identity;
+            }
+            if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
+            {
+                string storedPath = GamePath(identity.FileSha1, stored);
+                RejectLink(storedPath);
+                return new GameImportResult(ReadTitle(storedPath) ?? Path.GetFileNameWithoutExtension(fileName),
+                    GameImportStatus.AlreadyInLibrary, GameSystems.ForExtension(stored).Label());
+            }
             string path = GamePath(identity.FileSha1, extension);
             RejectLink(path);
             bool alreadyStored = File.Exists(path);
-            if (!alreadyStored && extension == ".bin" && !KnowsRawAtariFile(identity))
-            {
-                if (checkOnline && CatalogConsent is true)
-                    return null;
-                string reason = CatalogConsent is not true ? "Catalog lookup is required to identify an Atari 7800 .bin" :
-                    lookupUnavailable ? "Atari 7800 catalog lookup failed. Try adding this .bin again." :
-                    "No Atari 7800 catalog match for this .bin";
-                return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
-            }
             if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)
             {
                 var installed = ReadLibrary();
@@ -159,8 +172,19 @@ public sealed partial class NesCore
         }
     }
 
-    private bool KnowsRawAtariFile(NesIdentity identity) => CatalogConsent is true &&
-        _catalog.GetCached(identity)?.IsExactFile == true;
+    private string? RawAtariStorageExtension(string sha1)
+    {
+        if (StoredCartridgeExtension(sha1) is { } stored)
+            return stored is ".a26" or ".bin" ? stored : null;
+        if (CatalogConsent is not true)
+            return null;
+        return _catalog.GetCachedExactSystem(sha1) switch
+        {
+            "atari2600" => ".a26",
+            "atari7800" => ".bin",
+            _ => null,
+        };
+    }
 
     private NesLibraryGame? FindInstalledEquivalent(IEnumerable<NesLibraryGame> installed, NesCatalogLookup? lookup)
     {
@@ -309,7 +333,7 @@ public sealed partial class NesCore
             // Refuse redirected app-data directories before touching any game or progress.
             string config = Path.Combine(_data, "config");
             foreach (string directory in new[] { _data, LibraryDirectory, SaveDirectory,
-                CoreSaveDirectory(GameSystem.Nes), CoreSaveDirectory(GameSystem.Atari7800),
+                CoreSaveDirectory(GameSystem.Nes), CoreSaveDirectory(GameSystem.Atari7800), CoreSaveDirectory(GameSystem.Atari2600),
                 Path.Combine(_data, "played"), config, DefaultReleaseDirectory })
                 RejectLink(directory);
             RejectLink(SettingsPath);

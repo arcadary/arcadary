@@ -17,6 +17,25 @@ if ! pinned "$mesen" "$mesen_sha256"; then
   exit 1
 fi
 
+tia=${ARCADARY_LINUX_TIA:-$(bash "$root/tools/fetch.sh" cores/linux-x64/tia_libretro.so)}
+tia_sha256=0f5af470c52a72113c3d3265d1b95a2974197f02fbc215e4b9b8d375ab61ea21
+if ! pinned "$tia" "$tia_sha256"; then
+  echo 'Missing or unexpected Linux x86-64 Tia core. Set ARCADARY_LINUX_TIA to the pinned local build.' >&2
+  exit 1
+fi
+
+tia_upstream_path=build/downloads/tia-6ae5bf9-upstream.tar.gz
+tia_source_sha256=$(awk -F '\t' -v path="$tia_upstream_path" '$1 == path { print $3 }' "$root/tools/downloads.tsv")
+if [[ ! $tia_source_sha256 =~ ^[0-9a-f]{64}$ ]]; then
+  echo 'The Tia corresponding source must be pinned in tools/downloads.tsv before packaging.' >&2
+  exit 1
+fi
+tia_source=${ARCADARY_TIA_SOURCE:-$(bash "$root/tools/fetch.sh" "$tia_upstream_path")}
+if ! pinned "$tia_source" "$tia_source_sha256"; then
+  echo 'Missing or unexpected Tia source. Set ARCADARY_TIA_SOURCE to the pinned source archive.' >&2
+  exit 1
+fi
+
 prosystem=${ARCADARY_LINUX_PROSYSTEM:-$(bash "$root/tools/fetch.sh" cores/linux-x64/prosystem_libretro.so)}
 prosystem_sha256=5e11828417eaeafef64e842d6a1e2ddb8cd0b210b3daf7cba82d7a74b8efbe23
 if ! pinned "$prosystem" "$prosystem_sha256"; then
@@ -81,10 +100,23 @@ for file in Arcadary.Client.dll Arcadary.Core.dll Concentus.dll libhostfxr.so li
 done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
+install -m 755 "$tia" "$stage/output/tia_libretro.so"
+tia_root=tia-6ae5bf998fe7a7842294089db17fc86fd73db1f0
+tia_oracle="$tia_root/tests/oracle/csim"
+mkdir "$stage/tia-source"
+tar --exclude "$tia_oracle" --exclude "$tia_oracle/*" -xzf "$tia_source" -C "$stage/tia-source"
+test -f "$stage/tia-source/$tia_root/Makefile"
+test ! -e "$stage/tia-source/$tia_oracle"
+test ! -L "$stage/tia-source/$tia_oracle"
+tia_archive=tia-6ae5bf9-source.tar.gz
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/output/$tia_archive" -C "$stage/tia-source" "$tia_root"
+tia_archive_sha256=$(shasum -a 256 "$stage/output/$tia_archive" | awk '{ print $1 }')
 install -m 755 "$prosystem" "$stage/output/prosystem_libretro.so"
 install -m 644 "$prosystem_source" "$stage/output/prosystem-8a88014-source.tar.gz"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
-printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$prosystem_sha256" prosystem_libretro.so \
+printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.so \
+  "$tia_archive_sha256" "$tia_archive" \
+  "$prosystem_sha256" prosystem_libretro.so \
   "$prosystem_source_sha256" prosystem-8a88014-source.tar.gz \
   "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 {
@@ -92,7 +124,7 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$prosystem_sha256" prosyste
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
   cat "$root/docs/licenses/Concentus.txt"
-  for notice in prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
+  for notice in tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     printf '\n\n'
     cat "$root/docs/licenses/$notice.txt"
   done

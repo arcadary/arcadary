@@ -26,11 +26,13 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
 
-Set `ARCADARY_TEST_PROSYSTEM` to the pinned native core to run the synthetic Atari 7800 playback tests. On an arm64 Mac, `mise run run` uses the cached ProSystem dylib when present. Set `ARCADARY_PROSYSTEM` to select a local build for development.
+Set `ARCADARY_TEST_TIA` and `ARCADARY_TEST_PROSYSTEM` to the pinned native cores to run the synthetic Atari 2600 and Atari 7800 playback tests. On an arm64 Mac, `mise run run` uses the cached dylibs when present. Set `ARCADARY_TIA` or `ARCADARY_PROSYSTEM` to select a local build for development.
 
 ProSystem runs without an Atari BIOS. An optional local BIOS goes in `saves/prosystem/system` under the launcher data directory, as `7800 BIOS (U).rom` for NTSC or `7800 BIOS (E).rom` for PAL.
 
 The Linux package checks and includes the ProSystem binary, its licence notices, and the source with build files for revision `8a88014287c7a01cd568067e5a557d0a2b2a051f`. Set `ARCADARY_LINUX_PROSYSTEM` and `ARCADARY_PROSYSTEM_SOURCE` to point packaging at local copies of the pinned artifacts.
+
+The package also checks the Tia core and source for revision `6ae5bf998fe7a7842294089db17fc86fd73db1f0`. It includes the source with build files and excludes the external simulation oracle under `tests/oracle/csim`. Set `ARCADARY_LINUX_TIA` and `ARCADARY_TIA_SOURCE` to use local copies of the pinned artifacts.
 
 ```sh
 mise run dav1d -- macos-arm64
