@@ -29,7 +29,7 @@ linux-arm64 = { rename_exe = "Godot" }
 
 [tasks.check]
 description = "Check the launch script and run tests"
-run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/install-release.sh && bash -n tools/test-deploy.sh && bash -n tools/dav1d.sh && bash -n tools/fetch.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
+run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/install-release.sh && bash -n tools/test-deploy.sh && bash -n tools/dav1d.sh && bash -n tools/mesen.sh && bash -n tools/fetch.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
 
 [tasks.test]
 description = "Run headless core tests"
@@ -42,6 +42,10 @@ run = "python3 tools/smoke/playthrough.py"
 [tasks.dav1d]
 description = "Build dav1d from pinned sources for macos-arm64 or linux-x64"
 run = "bash tools/dav1d.sh"
+
+[tasks.mesen]
+description = "Build the Mesen libretro core from its pinned source commit for macos-arm64 or linux-x64"
+run = "bash tools/mesen.sh"
 
 [tasks.run]
 description = "Run the Godot client with isolated development data"

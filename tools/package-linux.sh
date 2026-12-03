@@ -10,12 +10,18 @@ if [[ ! -f $archive ]]; then
   exit 1
 fi
 
-mesen=${ARCADARY_LINUX_MESEN:-$(bash "$root/tools/fetch.sh" cores/linux-x64/mesen_libretro.so)}
-mesen_sha256=552f8ab6ac1fd08bd555f589eb999be73a469c79ccfa929f884adb2cf3366b43
-if ! pinned "$mesen" "$mesen_sha256"; then
-  echo 'Missing or unexpected Linux x86-64 Mesen core. Set ARCADARY_LINUX_MESEN to the pinned local build.' >&2
+mesen_commit=$(sed -n 's/^commit=//p' "$root/tools/mesen.sh")
+mesen_source="Mesen-${mesen_commit:0:7}.tar.gz"
+mesen_build="$root/build/mesen/linux-x64"
+if [[ -z ${ARCADARY_LINUX_MESEN:-} ]] && ! grep -qxF "source https://github.com/libretro/Mesen commit $mesen_commit" "$mesen_build/provenance.txt" 2>/dev/null; then
+  bash "$root/tools/mesen.sh" linux-x64
+fi
+mesen=${ARCADARY_LINUX_MESEN:-"$mesen_build/mesen_libretro.so"}
+if [[ ! -r $mesen || ! -r $mesen_build/$mesen_source ]]; then
+  echo "Missing Linux x86-64 Mesen core or its source $mesen_source. Run tools/mesen.sh linux-x64." >&2
   exit 1
 fi
+mesen_sha256=$(shasum -a 256 "$mesen" | cut -d' ' -f1)
 
 dav1d=${ARCADARY_LINUX_DAV1D:-"$root/build/dav1d/linux-x64/libdav1d.so.7"}
 dav1d_sha256=b68530b70456699e09a1339039dff874bd77d123a4ad2106ed491c676dee1153
@@ -68,9 +74,14 @@ done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
+mkdir "$stage/output/source"
+cp "$mesen_build/$mesen_source" "$stage/output/source/$mesen_source"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 {
-  printf '%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
+  printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
+    "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source."
+  cat "$root/docs/licenses/mesen-LICENSE.txt"
+  printf '\n\n%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
   cat "$root/docs/licenses/Concentus.txt"
