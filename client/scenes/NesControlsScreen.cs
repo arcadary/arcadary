@@ -12,14 +12,14 @@ internal sealed partial class NesControlsScreen : Control
     private static readonly string[] Dpad = ["dpad-up", "dpad-right", "dpad-down", "dpad-left"];
     private static readonly NesCatalogControl[] AtariControls =
     [
-        new("a", "Fire button 2", null),
-        new("b", "Fire button 1", null),
+        new("a", "Fire 2", null),
+        new("b", "Fire 1", null),
         new("start", "Pause", "Tap to pause the console. Hold to open the launcher menu."),
         new("select", "Select", null),
         new("dpad", "Joystick", null),
         new("reset", "Reset", "Use the console Reset switch to start games that require it."),
-        new("difficulty-left", "Left difficulty B", "Hold to set the switch to B."),
-        new("difficulty-right", "Right difficulty B", "Hold to set the switch to B."),
+        new("difficulty-left", "Difficulty B", "Hold to set the left difficulty switch to B."),
+        new("difficulty-right", "Difficulty B", "Hold to set the right difficulty switch to B."),
     ];
     private readonly Dictionary<string, NesCatalogControl> _mapping = [];
     private readonly HashSet<string> _used = [];
@@ -169,26 +169,21 @@ internal sealed partial class NesControlsScreen : Control
     {
         bool used = _mapping.TryGetValue(logicalButton, out var entry);
         string text = used ? entry!.Action! : "Not used";
-        var action = Text(text.ReplaceLineEndings(" "), 18, used ? null : QuietColor);
+        var action = Text(text, 18, used ? null : QuietColor);
         action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        action.MaxLinesVisible = 1;
-        action.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         var row = Hint(caption, action);
         if (column == _left)
         {
             action.HorizontalAlignment = HorizontalAlignment.Right;
             row.MoveChild(action, 0);
         }
-        var button = new Button
-        {
-            CustomMinimumSize = new Vector2(0, 52),
-            AccessibilityName = $"{caption} · {text}",
-        };
+        const int inset = 8;
+        var button = new Button { AccessibilityName = $"{caption} · {text}" };
         button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
         button.AddThemeStyleboxOverride("hover", Surface(TileColor, 0, 6));
         button.AddThemeStyleboxOverride("focus", FocusRing(glow: false));
         button.AddChild(row);
-        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 8);
+        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: inset);
         if (used)
             _used.UnionWith(marks);
         else
@@ -200,6 +195,8 @@ internal sealed partial class NesControlsScreen : Control
             DrawController(marks);
         };
         column.AddChild(button);
+        // A wide action or controller glyph can need more space than the column's default.
+        button.CustomMinimumSize = new Vector2(row.GetCombinedMinimumSize().X + 2 * inset, 52);
     }
 
     private void DrawController(string[] marks)
