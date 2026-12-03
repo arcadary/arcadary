@@ -405,6 +405,70 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task ImportsAtariHeadersOfflineAndRequiresAnExactAtariMatchForRawCartridges()
+    {
+        byte[] ntsc = Atari7800Tests.Cartridge();
+        byte[] pal = Atari7800Tests.Cartridge(pal: true);
+        byte[] raw = ntsc[128..];
+        byte[] otherSystem = Cartridge(1);
+        byte[] descriptor = new byte[512];
+        "ProSystem\nSUPER\n"u8.CopyTo(descriptor);
+        string payloadSha1 = GameChecksum.Sha1(raw);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null, null, null,
+                [CatalogRelease("USA", payloadSha1, GameChecksum.Sha1(descriptor)) with { System = "atari7800" },
+                    CatalogRelease("USA", GameChecksum.Sha1(otherSystem))], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
+        string token = await browser.PairAsync();
+
+        Assert.Equal("Added", await Upload("NTSC.A78", ntsc));
+        Assert.Equal("Added", await Upload("PAL.a78", pal));
+        Assert.Equal("Already in your library", await Upload("Same.a78", ntsc));
+        Assert.Equal("Not a supported game file", await Upload("Truncated.a78", ntsc[..^1]));
+        Assert.Equal("Catalog lookup is required to identify an Atari 7800 .bin", await Upload("Raw.bin", raw));
+        Assert.Equal(0, catalog.Requests);
+
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.Equal("Added", await Upload("Raw.bin", raw));
+        Assert.Equal("No Atari 7800 catalog match for this .bin", await Upload("Wrong.bin", otherSystem));
+        Assert.Equal("Not a supported game file", await Upload("Descriptor.bin", descriptor));
+        var a78 = browser.Core.ListGames().First(file => file.Title == "NTSC");
+        var lookup = await browser.Core.LookupAsync(a78.FileSha1, Cancellation);
+        Assert.NotNull(lookup);
+        Assert.Equal(payloadSha1, lookup.File.Sha1);
+        Assert.False(lookup.IsExactFile);
+
+        var game = Assert.Single(browser.Core.ListLibraryGames(true));
+        Assert.Equal(3, game.Releases.Count(release => release.LocalGame is not null));
+        Assert.True(Assert.Single(game.Releases, release => release.LocalGame?.Extension == ".bin").VerifiedCopy);
+        Assert.All(game.Releases.Where(release => release.LocalGame?.Extension == ".a78"),
+            release => Assert.False(release.VerifiedCopy));
+
+        using var list = await browser.SendAsync("GET", "/api/library", token);
+        var summary = Assert.Single((await JsonAsync(list)).GetProperty("games").EnumerateArray());
+        Assert.Equal("Atari 7800", summary.GetProperty("system").GetString());
+        Assert.Equal(1, summary.GetProperty("releases").GetInt32());
+        Assert.Equal(3, summary.GetProperty("files").GetArrayLength());
+
+        await browser.Core.SetCatalogConsentAsync(false, Cancellation);
+        int requests = catalog.Requests;
+        using var reopened = new NesCore(browser.Data, transport: new Catalog());
+        var installedRaw = Assert.Single(reopened.ListGames(), file => file.Extension == ".bin");
+        Assert.Equal(GameSystem.Atari7800, installedRaw.System);
+        Assert.Equal("Already in your library", await Upload("Raw.bin", raw));
+        Assert.Equal(requests, catalog.Requests);
+
+        async Task<string?> Upload(string name, byte[] bytes)
+        {
+            using var response = await browser.SendAsync("POST", "/upload?name=" + Uri.EscapeDataString(name), token, bytes: bytes);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await JsonAsync(response)).GetProperty("result").GetString();
+        }
+    }
+
+    [Fact]
     public async Task AddsNewCartridgeWhenCatalogLookupFails()
     {
         var catalog = new Catalog();

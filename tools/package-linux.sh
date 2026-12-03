@@ -17,6 +17,20 @@ if ! pinned "$mesen" "$mesen_sha256"; then
   exit 1
 fi
 
+prosystem=${ARCADARY_LINUX_PROSYSTEM:-$(bash "$root/tools/fetch.sh" cores/linux-x64/prosystem_libretro.so)}
+prosystem_sha256=5e11828417eaeafef64e842d6a1e2ddb8cd0b210b3daf7cba82d7a74b8efbe23
+if ! pinned "$prosystem" "$prosystem_sha256"; then
+  echo 'Missing or unexpected Linux x86-64 ProSystem core. Set ARCADARY_LINUX_PROSYSTEM to the pinned local build.' >&2
+  exit 1
+fi
+
+prosystem_source=${ARCADARY_PROSYSTEM_SOURCE:-$(bash "$root/tools/fetch.sh" build/downloads/prosystem-8a88014-source.tar.gz)}
+prosystem_source_sha256=23401c8b104ef24db111bbc4b13e37f224ffe16febfb89c704c70cdb269603bc
+if ! pinned "$prosystem_source" "$prosystem_source_sha256"; then
+  echo 'Missing or unexpected ProSystem source. Set ARCADARY_PROSYSTEM_SOURCE to the pinned source archive.' >&2
+  exit 1
+fi
+
 dav1d=${ARCADARY_LINUX_DAV1D:-"$root/build/dav1d/linux-x64/libdav1d.so.7"}
 dav1d_sha256=b68530b70456699e09a1339039dff874bd77d123a4ad2106ed491c676dee1153
 if [[ -z ${ARCADARY_LINUX_DAV1D:-} ]] && ! pinned "$dav1d" "$dav1d_sha256"; then
@@ -67,13 +81,21 @@ for file in Arcadary.Client.dll Arcadary.Core.dll Concentus.dll libhostfxr.so li
 done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
+install -m 755 "$prosystem" "$stage/output/prosystem_libretro.so"
+install -m 644 "$prosystem_source" "$stage/output/prosystem-8a88014-source.tar.gz"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
-printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
+printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$prosystem_sha256" prosystem_libretro.so \
+  "$prosystem_source_sha256" prosystem-8a88014-source.tar.gz \
+  "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 {
   printf '%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
   cat "$root/docs/licenses/Concentus.txt"
+  for notice in prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
+    printf '\n\n'
+    cat "$root/docs/licenses/$notice.txt"
+  done
 } > "$stage/output/THIRD_PARTY_NOTICES"
 
 cat > "$stage/output/launch.sh" <<'EOF'

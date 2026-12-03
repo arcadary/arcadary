@@ -14,6 +14,9 @@ internal static class LauncherLicences
     [
         new("Arcadary", ApplicationVersion(), "GPL-3.0", Notice("LICENSE")),
         new("Mesen NES emulator", "0.9.9", "GPL-3.0-or-later", Notice("mesen-LICENSE.txt")),
+        new("ProSystem Atari 7800 emulator", "1.3e 8a88014", "GPL-2.0-or-later",
+            Notice("prosystem-NOTICE.txt") + "\n\n" + Notice("prosystem-LICENSE.txt") + "\n\n" +
+            Notice("prosystem-CoreTone-LICENSE.txt")),
         new("Godot Engine", engineVersion, "MIT", engineNotice),
         new(".NET runtime", Environment.Version.ToString(), "MIT",
             Notice("dotnet-LICENSE.txt") + "\n\n" + Notice("dotnet-ThirdPartyNotices.txt")),

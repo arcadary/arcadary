@@ -47,10 +47,10 @@ internal sealed class NesCatalog : IDisposable
 
     internal async Task<LookupResult> FindAsync(NesIdentity identity, CancellationToken cancellationToken)
     {
-        var (match, cachedFile, fileNotFound) = await FindFileAsync(identity.FileSha1, cancellationToken).ConfigureAwait(false);
+        var (match, cachedFile, fileNotFound) = await FindFileAsync(identity.FileSha1, identity.System, cancellationToken).ConfigureAwait(false);
         if (match is null && identity.FileSha1 != identity.CatalogSha1)
         {
-            var fallback = await FindFileAsync(identity.CatalogSha1, cancellationToken).ConfigureAwait(false);
+            var fallback = await FindFileAsync(identity.CatalogSha1, identity.System, cancellationToken).ConfigureAwait(false);
             (match, cachedFile) = (fallback.Match, fallback.IsCached);
             fileNotFound &= fallback.NotFound;
         }
@@ -80,10 +80,10 @@ internal sealed class NesCatalog : IDisposable
     internal NesCatalogLookup? GetCached(NesIdentity identity)
     {
         var match = GetCachedMatch(identity);
-        if (match?.Sha1 != identity.FileSha1 && FindInCachedGame(identity.FileSha1) is { } exact)
+        if (match?.Sha1 != identity.FileSha1 && FindInCachedGame(identity.FileSha1, identity.System) is { } exact)
             return exact with { IsExactFile = true };
         if (match is null)
-            return identity.FileSha1 != identity.CatalogSha1 ? FindInCachedGame(identity.CatalogSha1) : null;
+            return identity.FileSha1 != identity.CatalogSha1 ? FindInCachedGame(identity.CatalogSha1, identity.System) : null;
 
         var game = match.GameId is { Length: > 0 } gameId ? GetCachedDocument<NesGamePage>(GameRoute(gameId)) : null;
         if (game?.Id is { } id && id == match.GameId)
@@ -92,8 +92,11 @@ internal sealed class NesCatalog : IDisposable
             IsCached: true, IsExactFile: match.Sha1 == identity.FileSha1);
     }
 
-    internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1) ??
-        (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1) : null);
+    internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1, identity.System) ??
+        (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1, identity.System) : null);
+
+    internal async Task<NesCatalogMatch?> FindExactFileAsync(NesIdentity identity, CancellationToken cancellationToken) =>
+        (await FindFileAsync(identity.FileSha1, identity.System, cancellationToken).ConfigureAwait(false)).Match;
 
     internal NesGamePage? GetCachedGamePage(string gameId) =>
         GetCachedDocument<NesGamePage>(GameRoute(gameId)) is { } game && game.Id == gameId ? game : null;
@@ -106,9 +109,9 @@ internal sealed class NesCatalog : IDisposable
         byte[] value = Encoding.UTF8.GetBytes(gameId);
         foreach (var release in game.Releases ?? [])
         {
-            if (release?.System != "nes")
+            if (!GameSystems.IsSupported(release?.System))
                 continue;
-            foreach (var file in release.Files ?? [])
+            foreach (var file in release!.Files ?? [])
             {
                 if (file?.Sha1 is not { } sha1 || !NesCore.IsSha1(sha1))
                     continue;
@@ -123,7 +126,7 @@ internal sealed class NesCatalog : IDisposable
         }
     }
 
-    private NesCatalogLookup? FindInCachedGame(string sha1)
+    private NesCatalogLookup? FindInCachedGame(string sha1, GameSystem system)
     {
         string id;
         try { id = File.ReadAllText(GameFileIndexPath(NesCore.ValidateSha1(sha1))); }
@@ -133,27 +136,29 @@ internal sealed class NesCatalog : IDisposable
             return null;
         foreach (var release in game.Releases ?? [])
         {
-            if (release?.System != "nes")
+            if (release?.System != system.Key())
                 continue;
             if (release.Files?.FirstOrDefault(file => file?.Sha1 == sha1) is { } file)
-                return new NesCatalogLookup(new NesCatalogMatch(sha1, file.Status, "nes", release.Region, release.Revision, id),
+                return new NesCatalogLookup(new NesCatalogMatch(sha1, file.Status, release.System, release.Region, release.Revision, id),
                     game, IsCached: true);
         }
         return null;
     }
 
-    private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, CancellationToken cancellationToken)
+    private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, GameSystem system,
+        CancellationToken cancellationToken)
     {
         var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
-        if (result.Value is { } match && !MatchesFile(match, sha1))
-            throw new InvalidDataException("The file response does not identify the requested NES checksum.");
+        if (result.Value is { } match && !MatchesFile(match, sha1, system))
+            throw new InvalidDataException("The file response does not identify the requested cartridge.");
         return (result.Value, result.IsCached, result.NotFound);
     }
 
-    private NesCatalogMatch? GetCachedFile(string sha1) =>
-        GetCachedDocument<NesCatalogMatch>(FileRoute(sha1)) is { } match && MatchesFile(match, sha1) ? match : null;
+    private NesCatalogMatch? GetCachedFile(string sha1, GameSystem system) =>
+        GetCachedDocument<NesCatalogMatch>(FileRoute(sha1)) is { } match && MatchesFile(match, sha1, system) ? match : null;
 
-    private static bool MatchesFile(NesCatalogMatch match, string sha1) => match.Sha1 == sha1 && match.System == "nes";
+    private static bool MatchesFile(NesCatalogMatch match, string sha1, GameSystem system) =>
+        match.Sha1 == sha1 && match.System == system.Key();
 
     internal async Task<NesRecording> GetRecordingAsync(string id, CancellationToken cancellationToken)
     {
