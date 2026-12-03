@@ -155,8 +155,10 @@ internal sealed partial class PlaythroughTab : MarginContainer
             marker.CustomMinimumSize = new Vector2(30, 0);
             var name = Text(title, 16);
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            // Long titles wrap to a second line (the Deck's narrow list) before they shorten.
+            name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            name.MaxLinesVisible = 2;
             name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            name.ClipText = true;
             var start = Text($"{seconds / 60}:{seconds % 60:00}", 15, QuietColor);
             foreach (var label in new[] { number, marker, name, start })
             {
@@ -165,6 +167,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 row.AddChild(label);
             }
             var button = ListButton(row, 46, () => PlayChapter(index));
+            name.MinimumSizeChanged += () =>
+                button.CustomMinimumSize = new Vector2(0, Math.Max(46, name.GetCombinedMinimumSize().Y + 12));
             button.AccessibilityName = title;
             button.AddThemeStyleboxOverride("normal", Surface(SurfaceColor, 1, 2));
             button.AddThemeStyleboxOverride("hover", Surface(TileColor, 1, 2));
