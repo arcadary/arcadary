@@ -55,6 +55,7 @@ internal sealed partial class NesControlsScreen : Control
     private readonly HBoxContainer _footer = Hints();
     private XDocument? _art;
     private GameSystem _system;
+    private bool _usesZapper;
 
     internal bool HasMapping => _mapping.Count > 0;
 
@@ -107,10 +108,17 @@ internal sealed partial class NesControlsScreen : Control
         layout.AddChild(HintBar(_footer));
     }
 
-    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries)
+    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper)
     {
         _system = system;
+        _usesZapper = usesZapper;
         _mapping.Clear();
+        if (usesZapper)
+        {
+            _mapping.Add("zapper-aim", new("zapper-aim", "Aim", "Move the right stick to position the sight."));
+            _mapping.Add("zapper-fire", new("zapper-fire", "Shoot", "Pull the right trigger to fire at the sight."));
+            _mapping.Add("zapper-start", new("zapper-start", "Start / fire", "Tap to pull the Zapper trigger. In Duck Hunt, this starts the selected game at the title screen."));
+        }
         if (system != GameSystem.Nes)
         {
             foreach (var binding in system == GameSystem.Atari2600 ? Atari2600Controls : Atari7800Controls)
@@ -167,6 +175,11 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_left, "difficulty-left", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
             AddRow(_left, "difficulty-right", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
         }
+        if (_usesZapper && !keyboard)
+        {
+            AddRow(_right, "zapper-aim", "Right stick", "right-stick");
+            AddRow(_right, "zapper-fire", dualSense ? "R2" : "RT", "r2");
+        }
         if (_system == GameSystem.Atari2600)
         {
             AddRow(_left, "left-a", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
@@ -187,7 +200,7 @@ internal sealed partial class NesControlsScreen : Control
             if (!keyboard)
                 AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
         }
-        AddRow(_right, "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
+        AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
             dualSense ? "options" : "menu");
         if (_system == GameSystem.Atari7800)
             AddRow(_right, "reset", keyboard ? "R" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");

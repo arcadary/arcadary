@@ -15,6 +15,11 @@ public sealed partial class NesPlayback : Control
         StretchMode = TextureRect.StretchModeEnum.Scale,
         TextureFilter = TextureFilterEnum.Nearest,
     };
+    private readonly Control _sight = new() { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+    private Vector2 _aim = new(0.5f, 0.5f);
+    private Vector2 _aimStick;
+    private bool _trigger, _blockTrigger;
+    private int _triggerFrames;
     private readonly AudioStreamPlayer _speaker = new();
     private readonly PanelContainer _hintPanel = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
@@ -62,6 +67,9 @@ public sealed partial class NesPlayback : Control
         AddChild(_picture);
         _picture.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _picture.AddChild(_video);
+        _video.AddChild(_sight);
+        _sight.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _sight.Draw += DrawSight;
         AddChild(_speaker);
 
         AddChild(_hintPanel);
@@ -83,9 +91,11 @@ public sealed partial class NesPlayback : Control
         NesResumePicture? savepoint = null)
     {
         _game = game;
+        _aim = new Vector2(0.5f, 0.5f);
+        _sight.Hide();
         _title = title;
         _fileSha1 = fileSha1;
-        _controls.SetMapping(game.System, controls);
+        _controls.SetMapping(game.System, controls, game.UsesZapper);
         ConfigureSpeaker((float)game.SampleRate);
         Show();
         if (savepoint is { } frame)
@@ -163,6 +173,23 @@ public sealed partial class NesPlayback : Control
             return;
         }
 
+        if (_game.UsesZapper && input is InputEventJoypadMotion motion &&
+            motion.Device == Input.GetConnectedJoypads().FirstOrDefault(motion.Device))
+        {
+            switch (motion.Axis)
+            {
+                case JoyAxis.RightX: _aimStick.X = motion.AxisValue; break;
+                case JoyAxis.RightY: _aimStick.Y = motion.AxisValue; break;
+                case JoyAxis.TriggerRight:
+                    bool down = motion.AxisValue > 0.5f;
+                    if (down && !_trigger && !_blockTrigger)
+                        _triggerFrames = ConsoleTapFrames;
+                    _blockTrigger &= down;
+                    _trigger = down;
+                    break;
+            }
+        }
+
         if (escape)
         {
             GetViewport().SetInputAsHandled();
@@ -182,6 +209,8 @@ public sealed partial class NesPlayback : Control
                 _startHold = null;
                 if (now - hold.PressedAt >= StartHoldMilliseconds)
                     Pause();
+                else if (_game.UsesZapper)
+                    _triggerFrames = ConsoleTapFrames;
                 else
                     _startTapFrames = _game.System == GameSystem.Nes ? 1 : ConsoleTapFrames;
             }
@@ -219,7 +248,7 @@ public sealed partial class NesPlayback : Control
     private void ClearConsoleTaps()
     {
         _startHold = null;
-        _startTapFrames = _selectTapFrames = 0;
+        _startTapFrames = _selectTapFrames = _triggerFrames = 0;
         _keyboardResetDown = _selectDown = false;
     }
 
@@ -228,6 +257,8 @@ public sealed partial class NesPlayback : Control
         if (_startHold is { } hold && ((!connected && device == hold.Device) ||
             Input.GetConnectedJoypads().FirstOrDefault(-1) != hold.Device))
             ClearConsoleTaps();
+        if (_game?.UsesZapper == true)
+            ReadAimOnConnect();
         if (_controls.Visible)
             _controls.RefreshController();
     }
@@ -248,6 +279,8 @@ public sealed partial class NesPlayback : Control
         _hint.Text = Input.GetConnectedJoypads().Count == 0
             ? "Press Escape for the menu"
             : "Hold Start for 1 second for the menu";
+        if (_game!.UsesZapper)
+            _hint.Text = "Tap Start to begin · Right stick to aim · RT to shoot";
         _hintPanel.Show();
         Started?.Invoke(_fileSha1);
     }
@@ -326,6 +359,9 @@ public sealed partial class NesPlayback : Control
         ClearMenuPicture();
         _pendingTime = 0;
         var controllers = Input.GetConnectedJoypads();
+        _sight.Visible = _game!.UsesZapper;
+        if (_game.UsesZapper)
+            ReadAimOnConnect();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!.System);
         _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game.System);
         StartSpeaker();
@@ -412,6 +448,7 @@ public sealed partial class NesPlayback : Control
         ShowStatus(string.Empty);
         _controls.Hide();
         _menuCenter.Show();
+        _sight.Hide();
         _menu.Show();
         _menuButtons.GetChild<Button>(0).GrabFocus();
     }
@@ -474,7 +511,8 @@ public sealed partial class NesPlayback : Control
                     buttons |= NesButtons.Select;
                     _selectTapFrames--;
                 }
-                frame = game.Step(buttons, player2);
+                var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
+                frame = game.Step(buttons, player2, shot);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -496,6 +534,39 @@ public sealed partial class NesPlayback : Control
             GD.PushWarning(error.ToString());
             Close("Playback stopped.");
         }
+    }
+
+    private void ReadAimOnConnect()
+    {
+        int device = Input.GetConnectedJoypads().FirstOrDefault(-1);
+        _aimStick = device < 0 ? Vector2.Zero : new Vector2(Input.GetJoyAxis(device, JoyAxis.RightX), Input.GetJoyAxis(device, JoyAxis.RightY));
+        _blockTrigger = _trigger = device >= 0 && Input.GetJoyAxis(device, JoyAxis.TriggerRight) > 0.5f;
+        _triggerFrames = 0;
+    }
+
+    private ZapperInput ReadZapper(float seconds)
+    {
+        var stick = _aimStick;
+        const float deadzone = 0.18f;
+        if (stick.Length() > deadzone)
+        {
+            var velocity = stick.Normalized() * ((Mathf.Min(stick.Length(), 1) - deadzone) / (1 - deadzone));
+            _aim = (_aim + velocity * new Vector2(1f / _picture.Ratio, 1f) * seconds).Clamp(Vector2.Zero, Vector2.One);
+            _sight.QueueRedraw();
+        }
+        bool trigger = _triggerFrames > 0 || (_trigger && !_blockTrigger);
+        if (_triggerFrames > 0)
+            _triggerFrames--;
+        return new ZapperInput((short)Mathf.RoundToInt((_aim.X * 2 - 1) * short.MaxValue),
+            (short)Mathf.RoundToInt((_aim.Y * 2 - 1) * short.MaxValue), trigger);
+    }
+
+    private void DrawSight()
+    {
+        var center = _aim * _sight.Size;
+        _sight.DrawArc(center, 8, 0, Mathf.Tau, 24, Colors.Black, 4, true);
+        _sight.DrawArc(center, 8, 0, Mathf.Tau, 24, Colors.White, 2, true);
+        _sight.DrawCircle(center, 1.5f, Colors.White);
     }
 
     private void ShowFrame(ReadOnlySpan<byte> rgba, int width, int height, float aspectRatio)
