@@ -105,10 +105,11 @@ public sealed partial class NesCore
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        NesCatalog.LookupResult? exactLookup = null;
         try
         {
             if (extension == ".bin")
-                await WithCatalogConsentAsync((token, _) => _catalog.FindExactFileAsync(identity, token), deadline.Token)
+                exactLookup = await WithCatalogConsentAsync((token, _) => _catalog.FindExactFileAsync(identity, token), deadline.Token)
                     .ConfigureAwait(false);
             else
                 await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false);
@@ -118,11 +119,12 @@ public sealed partial class NesCore
             InvalidDataException or System.Text.Json.JsonException) { }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return TryImportBrowserImage(image.Span, identity, extension, fileName, checkOnline: false)!;
+        return TryImportBrowserImage(image.Span, identity, extension, fileName, checkOnline: false,
+            lookupUnavailable: exactLookup is null or { Lookup: null, FileNotFound: false })!;
     }
 
     private GameImportResult? TryImportBrowserImage(ReadOnlySpan<byte> image, NesIdentity identity, string extension, string fileName,
-        bool checkOnline)
+        bool checkOnline, bool lookupUnavailable = false)
     {
         lock (_libraryLock)
         lock (_settingsLock)
@@ -135,8 +137,9 @@ public sealed partial class NesCore
             {
                 if (checkOnline && CatalogConsent is true)
                     return null;
-                var reason = CatalogConsent is true ? "No Atari 7800 catalog match for this .bin" :
-                    "Catalog lookup is required to identify an Atari 7800 .bin";
+                string reason = CatalogConsent is not true ? "Catalog lookup is required to identify an Atari 7800 .bin" :
+                    lookupUnavailable ? "Atari 7800 catalog lookup failed. Try adding this .bin again." :
+                    "No Atari 7800 catalog match for this .bin";
                 return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
             }
             if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)

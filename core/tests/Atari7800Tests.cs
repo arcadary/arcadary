@@ -1,6 +1,11 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -9,6 +14,37 @@ namespace Arcadary.Core.Tests;
 public sealed class Atari7800Tests
 {
     public static bool HasProSystem => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_PROSYSTEM"));
+
+    [Fact]
+    public async Task PlaysAnImportedRawCartridgeOffline()
+    {
+        Assert.SkipUnless(HasProSystem, "Set ARCADARY_TEST_PROSYSTEM to the pinned native ProSystem build.");
+        byte[] raw = Cartridge()[128..];
+        string sha1 = GameChecksum.Sha1(raw);
+        using var browser = new LanGameImportSessionTests.Browser(transport: new ExactAtariFile(sha1));
+        var cancellation = TestContext.Current.CancellationToken;
+        await browser.Core.SetCatalogConsentAsync(true, cancellation);
+        string token = await browser.PairAsync();
+        using var response = await browser.SendAsync("POST", "/upload?name=Synthetic.bin", token, bytes: raw);
+        Assert.Equal("Added", (await LanGameImportSessionTests.JsonAsync(response)).GetProperty("result").GetString());
+        Assert.Equal(sha1, Assert.Single(browser.Core.ListGames()).FileSha1);
+
+        await browser.Core.SetCatalogConsentAsync(false, cancellation);
+        using var offline = new NesCore(browser.Data);
+        string library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PROSYSTEM")!;
+        using var session = offline.Start(library, sha1);
+        Assert.Equal(60, session.FramesPerSecond);
+        bool audible = false;
+        NesFrame frame = default;
+        for (int i = 0; i < 10; i++)
+        {
+            frame = session.Step();
+            audible |= frame.StereoPcm.Span.ContainsAnyExcept((short)0);
+        }
+        Assert.Equal(320, frame.Width);
+        Assert.NotEmpty(frame.Rgba.ToArray());
+        Assert.True(audible);
+    }
 
     [Theory]
     [InlineData(false, 60)]
@@ -108,5 +144,17 @@ public sealed class Atari7800Tests
         header[57] = pal ? (byte)1 : (byte)0;
         "ACTUAL CART DATA STARTS HERE"u8.CopyTo(header[100..]);
         return image;
+    }
+
+    private sealed class ExactAtariFile(string sha1) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal($"/v1/files/{sha1}.json", request.RequestUri?.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { sha1, system = "atari7800", status = "verified" }),
+            });
+        }
     }
 }

@@ -18,7 +18,7 @@ public sealed record NesGamePage(
         GalleryPictures.Where(picture => PictureMatchesSystem(picture, system));
 
     public NesCatalogPicture? LibraryPictureFor(GameSystem system) =>
-        CoverPicture is { Url.Length: > 0 } cover && PictureMatchesSystem(cover, system)
+        CoverPicture is { } cover && !string.IsNullOrWhiteSpace(cover.Url) && PictureMatchesSystem(cover, system)
             ? cover : GalleryPicturesFor(system).FirstOrDefault();
 
     public NesCatalogPicture? DetailsPictureFor(GameSystem system) =>
@@ -27,18 +27,10 @@ public sealed record NesGamePage(
     private static bool PictureMatchesSystem(NesCatalogPicture picture, GameSystem system) =>
         picture.System == system.Key() || (picture.System is null && system == GameSystem.Nes);
 
-    [System.Text.Json.Serialization.JsonIgnore]
-    public IEnumerable<NesCatalogPicture> GalleryPictures => (Pictures ?? [])
+    private IEnumerable<NesCatalogPicture> GalleryPictures => (Pictures ?? [])
         .Where(picture => picture is not null && !string.IsNullOrWhiteSpace(picture.Url))
         .OrderBy(picture => picture.Kind != "title")
         .ThenBy(picture => picture.Position ?? int.MaxValue);
-
-    [System.Text.Json.Serialization.JsonIgnore]
-    public NesCatalogPicture? LibraryPicture =>
-        !string.IsNullOrWhiteSpace(CoverPicture?.Url) ? CoverPicture : GalleryPictures.FirstOrDefault();
-
-    [System.Text.Json.Serialization.JsonIgnore]
-    public NesCatalogPicture? DetailsPicture => GalleryPictures.FirstOrDefault(picture => picture.Kind == "title") ?? LibraryPicture;
 }
 
 public sealed record NesCatalogPicture(

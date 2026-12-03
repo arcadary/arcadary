@@ -95,8 +95,12 @@ internal sealed class NesCatalog : IDisposable
     internal NesCatalogMatch? GetCachedMatch(NesIdentity identity) => GetCachedFile(identity.FileSha1, identity.System) ??
         (identity.FileSha1 != identity.CatalogSha1 ? GetCachedFile(identity.CatalogSha1, identity.System) : null);
 
-    internal async Task<NesCatalogMatch?> FindExactFileAsync(NesIdentity identity, CancellationToken cancellationToken) =>
-        (await FindFileAsync(identity.FileSha1, identity.System, cancellationToken).ConfigureAwait(false)).Match;
+    internal async Task<LookupResult> FindExactFileAsync(NesIdentity identity, CancellationToken cancellationToken)
+    {
+        var (match, cached, notFound) = await FindFileAsync(identity.FileSha1, identity.System, cancellationToken,
+            otherSystemIsMissing: true).ConfigureAwait(false);
+        return new LookupResult(match is null ? null : new NesCatalogLookup(match, null, cached, IsExactFile: true), notFound);
+    }
 
     internal NesGamePage? GetCachedGamePage(string gameId) =>
         GetCachedDocument<NesGamePage>(GameRoute(gameId)) is { } game && game.Id == gameId ? game : null;
@@ -146,11 +150,15 @@ internal sealed class NesCatalog : IDisposable
     }
 
     private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, GameSystem system,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool otherSystemIsMissing = false)
     {
         var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
         if (result.Value is { } match && !MatchesFile(match, sha1, system))
+        {
+            if (otherSystemIsMissing && match.Sha1 == sha1 && match.System is { Length: > 0 })
+                return (null, result.IsCached, true);
             throw new InvalidDataException("The file response does not identify the requested cartridge.");
+        }
         return (result.Value, result.IsCached, result.NotFound);
     }
 

@@ -303,7 +303,7 @@ public sealed class LanGameImportSessionTests
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         var files = browser.Core.ListGames();
         Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
-        Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPictureFor(GameSystem.Nes));
         Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(titleUrl)));
         Assert.Null(browser.Core.GetCachedScreenshotPath(portraitUrl));
 
@@ -311,8 +311,8 @@ public sealed class LanGameImportSessionTests
         Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
 
         var refreshed = Assert.Single(browser.Core.ListLibraryGames(true)).Catalog!;
-        Assert.Equal(portrait, refreshed.LibraryPicture);
-        Assert.Equal(title, refreshed.DetailsPicture);
+        Assert.Equal(portrait, refreshed.LibraryPictureFor(GameSystem.Nes));
+        Assert.Equal(title, refreshed.DetailsPictureFor(GameSystem.Nes));
         var portraitPath = browser.Core.GetCachedScreenshotPath(portraitUrl);
         Assert.NotNull(portraitPath);
         Assert.True(File.Exists(portraitPath));
@@ -324,7 +324,7 @@ public sealed class LanGameImportSessionTests
 
         using var offline = new NesCore(browser.Data, transport: new Catalog { Failure = new HttpRequestException("Offline") });
         Assert.False(await offline.RefreshLibraryCatalogAsync(offline.ListGames()));
-        Assert.Equal(portrait, Assert.Single(offline.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.Equal(portrait, Assert.Single(offline.ListLibraryGames(true)).Catalog?.LibraryPictureFor(GameSystem.Nes));
         Assert.True(File.Exists(offline.GetCachedScreenshotPath(portraitUrl)));
     }
 
@@ -341,7 +341,7 @@ public sealed class LanGameImportSessionTests
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         await browser.Core.RefreshLibraryCatalogAsync(browser.Core.ListGames());
 
-        Assert.Equal(first, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPicture);
+        Assert.Equal(first, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPictureFor(GameSystem.Nes));
         Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(first.Url!)));
         Assert.Null(browser.Core.GetCachedScreenshotPath(later.Url!));
     }
@@ -466,6 +466,25 @@ public sealed class LanGameImportSessionTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return (await JsonAsync(response)).GetProperty("result").GetString();
         }
+    }
+
+    [Fact]
+    public async Task RawAtariImportDistinguishesAnUnavailableCatalogFromAMissingMatch()
+    {
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        string token = await browser.PairAsync();
+        byte[] raw = Atari7800Tests.Cartridge()[128..];
+
+        using var missing = await browser.SendAsync("POST", "/upload?name=Raw.bin", token, bytes: raw);
+        Assert.Equal("No Atari 7800 catalog match for this .bin", (await JsonAsync(missing)).GetProperty("result").GetString());
+
+        catalog.Failure = new HttpRequestException("Offline");
+        using var unavailable = await browser.SendAsync("POST", "/upload?name=Raw.bin", token, bytes: raw);
+        Assert.Equal("Atari 7800 catalog lookup failed. Try adding this .bin again.",
+            (await JsonAsync(unavailable)).GetProperty("result").GetString());
+        Assert.Empty(browser.Core.ListGames());
     }
 
     [Fact]
