@@ -169,9 +169,10 @@ internal sealed partial class NesControlsScreen : Control
     {
         bool used = _mapping.TryGetValue(logicalButton, out var entry);
         string text = used ? entry!.Action! : "Not used";
-        var action = Paragraph(text, 18, used ? null : QuietColor);
+        var action = Text(text.ReplaceLineEndings(" "), 18, used ? null : QuietColor);
         action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        action.MaxLinesVisible = 2;
+        action.MaxLinesVisible = 1;
+        action.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         var row = Hint(caption, action);
         if (column == _left)
         {
