@@ -5,3 +5,7 @@ https://github.com/warmenhoven/tia/tree/6ae5bf998fe7a7842294089db17fc86fd73db1f0
 
 The authors credit Stella for the palette tables. The Atari 2600 cartridge
 core runs without external firmware.
+
+The source archive includes the build files and excludes the simulation
+oracle in tests/oracle/csim and the prebuilt unit test fixture at
+tests/unit/roms/6502_functional_test.bin.

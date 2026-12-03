@@ -103,11 +103,17 @@ install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 install -m 755 "$tia" "$stage/output/tia_libretro.so"
 tia_root=tia-6ae5bf998fe7a7842294089db17fc86fd73db1f0
 tia_oracle="$tia_root/tests/oracle/csim"
+tia_test_rom="$tia_root/tests/unit/roms/6502_functional_test.bin"
 mkdir "$stage/tia-source"
-tar --exclude "$tia_oracle" --exclude "$tia_oracle/*" -xzf "$tia_source" -C "$stage/tia-source"
+tar --exclude "$tia_oracle" --exclude "$tia_oracle/*" --exclude "$tia_test_rom" \
+  -xzf "$tia_source" -C "$stage/tia-source"
 test -f "$stage/tia-source/$tia_root/Makefile"
 test ! -e "$stage/tia-source/$tia_oracle"
 test ! -L "$stage/tia-source/$tia_oracle"
+if [[ -n $(find "$stage/tia-source" \( -iname '*.bin' -o -iname '*.rom' -o -iname '*.a26' -o -iname '*.a78' \)) ]]; then
+  echo 'The Tia source package contains a ROM image.' >&2
+  exit 1
+fi
 tia_archive=tia-6ae5bf9-source.tar.gz
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/output/$tia_archive" -C "$stage/tia-source" "$tia_root"
 tia_archive_sha256=$(shasum -a 256 "$stage/output/$tia_archive" | awk '{ print $1 }')
