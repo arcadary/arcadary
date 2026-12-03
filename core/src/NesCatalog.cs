@@ -25,6 +25,8 @@ internal sealed class NesCatalog : IDisposable
     private readonly long _mediaCacheBytes;
     private readonly object _mediaGate = new();
     private readonly Dictionary<string, int> _protectedMedia = new(StringComparer.Ordinal);
+    private HashSet<string>? _retainedArtwork;
+    private bool _mediaNeedsTrim = true;
 
     internal NesCatalog(Uri origin, string cacheDirectory, HttpMessageHandler? transport,
         TimeSpan? mediaHeadersTimeout = null, TimeSpan? mediaInactivityTimeout = null,
@@ -191,14 +193,14 @@ internal sealed class NesCatalog : IDisposable
         if (!TryGetScreenshotUri(url, out var uri))
             throw new ArgumentException("Expected a PNG screenshot URL on the Arcadary media origin.", nameof(url));
 
-        using var media = await AcquireMediaAsync(uri, cancellationToken).ConfigureAwait(false);
-        return media.Path;
+        var media = await AcquireMediaAsync(uri, cancellationToken).ConfigureAwait(false);
+        return media.ReleasePath();
     }
 
     internal async Task<string> GetMediaPathAsync(string url, CancellationToken cancellationToken)
     {
-        using var media = await AcquireMediaAsync(url, cancellationToken).ConfigureAwait(false);
-        return media.Path;
+        var media = await AcquireMediaAsync(url, cancellationToken).ConfigureAwait(false);
+        return media.ReleasePath();
     }
 
     internal Task<MediaLease> AcquireMediaAsync(string url, CancellationToken cancellationToken)
@@ -250,21 +252,28 @@ internal sealed class NesCatalog : IDisposable
         // Reserve the path before looking it up or publishing it. A trim can run during either step.
         lock (_mediaGate)
         {
+            bool wasIdle = _protectedMedia.Count == 0;
             _protectedMedia.TryGetValue(path, out int holders);
             _protectedMedia[path] = holders + 1;
+            if (wasIdle && _mediaNeedsTrim)
+                TrimMediaCache();
             return new MediaLease(this, path);
         }
     }
 
-    private void ReleaseMedia(string path)
+    private void ReleaseMedia(string path, bool trim)
     {
         lock (_mediaGate)
         {
             int holders = _protectedMedia[path];
-            if (holders == 1)
-                _protectedMedia.Remove(path);
-            else
+            if (holders > 1)
+            {
                 _protectedMedia[path] = holders - 1;
+                return;
+            }
+            _protectedMedia.Remove(path);
+            if (trim && _mediaNeedsTrim)
+                TrimMediaCache(releasedPath: path);
         }
     }
 
@@ -282,14 +291,28 @@ internal sealed class NesCatalog : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void TrimMediaCache()
+    private void TrimMediaCache(string? releasedPath = null)
     {
+        var cache = new DirectoryInfo(_cacheDirectory);
+        try
+        {
+            if (cache.LinkTarget is not null || cache.Parent?.LinkTarget is not null)
+                return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+
         long bytes = 0;
         var entries = new List<(string Path, long Length, DateTime LastUsed)>();
         foreach (var directory in new[] { MediaDirectory, VideoDirectory })
         {
             FileInfo[] files;
-            try { files = new DirectoryInfo(Path.Combine(_cacheDirectory, directory)).GetFiles(); }
+            try
+            {
+                var media = new DirectoryInfo(Path.Combine(_cacheDirectory, directory));
+                if (media.LinkTarget is not null)
+                    continue;
+                files = media.GetFiles();
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
 
             foreach (var file in files)
@@ -300,7 +323,7 @@ internal sealed class NesCatalog : IDisposable
                 try
                 {
                     long length = file.Length;
-                    if (!_protectedMedia.ContainsKey(file.FullName))
+                    if ((releasedPath is null || file.FullName == releasedPath) && !_protectedMedia.ContainsKey(file.FullName))
                         entries.Add((file.FullName, length, file.LastWriteTimeUtc));
                     bytes += length;
                 }
@@ -308,15 +331,63 @@ internal sealed class NesCatalog : IDisposable
             }
         }
 
-        if (bytes <= _mediaCacheBytes)
+        _mediaNeedsTrim = bytes > _mediaCacheBytes;
+        if (!_mediaNeedsTrim)
             return;
+        _retainedArtwork ??= ReadRetainedArtwork();
         foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
         {
+            if (_retainedArtwork.Contains(entry.Path))
+                continue;
             try { File.Delete(entry.Path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             bytes -= entry.Length;
             if (bytes <= _mediaCacheBytes)
+            {
+                _mediaNeedsTrim = false;
                 break;
+            }
+        }
+    }
+
+    private HashSet<string> ReadRetainedArtwork()
+    {
+        var artwork = new HashSet<string>(StringComparer.Ordinal);
+        var directory = new DirectoryInfo(DocumentsPath);
+        FileInfo[] files;
+        try
+        {
+            if (directory.LinkTarget is not null)
+                return artwork;
+            files = directory.GetFiles("*.cache");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return artwork; }
+
+        foreach (var file in files)
+        {
+            try
+            {
+                if (file.LinkTarget is not null || file.Length > MaxJsonBytes + 1024)
+                    continue;
+                using var cache = OpenCachedDocument(file.FullName);
+                ReadCachedTag(cache);
+                if (ReadCachedDocument<NesGamePage>(cache) is not { Id.Length: > 0 } game ||
+                    file.FullName != DocumentCachePath(new Uri(_origin, GameRoute(game.Id))))
+                    continue;
+
+                Keep(game.CoverPicture?.Url);
+                foreach (var picture in game.Pictures ?? [])
+                    if (picture?.Kind == "title")
+                        Keep(picture.Url);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return artwork;
+
+        void Keep(string? url)
+        {
+            if (url is not null && TryGetScreenshotUri(url, out var uri))
+                artwork.Add(MediaPath(uri));
         }
     }
 
@@ -333,7 +404,7 @@ internal sealed class NesCatalog : IDisposable
             new DirectoryInfo(directory).LinkTarget is not null || new FileInfo(path).LinkTarget is not null)
             return null;
         TouchMedia(path);
-        return path;
+        return media.ReleasePath();
     }
 
     private string MediaPath(Uri uri)
@@ -384,8 +455,7 @@ internal sealed class NesCatalog : IDisposable
             return ReadOfflineDocument<T>(cache);
         if (status == HttpStatusCode.NotFound)
         {
-            try { File.Delete(path); }
-            catch (DirectoryNotFoundException) { }
+            StoreCachedDocument<T>(path, null, changed: cache is not null);
             return (null, false, true, cache is not null);
         }
         if (status == HttpStatusCode.NotModified)
@@ -405,11 +475,29 @@ internal sealed class NesCatalog : IDisposable
         var json = document.GetRawText();
         bool changed = cache?.ReadToEnd() != json;
         if (changed || tag?.ToString() != cachedTag?.ToString())
-            AtomicFile.Write(path, Encoding.UTF8.GetBytes($"{tag}\n{json}"));
+            StoreCachedDocument<T>(path, Encoding.UTF8.GetBytes($"{tag}\n{json}"), changed);
         return (value, false, false, changed);
     }
 
-    private string DocumentCachePath(Uri uri) => Path.Combine(_cacheDirectory, "documents", CacheKey(uri) + ".cache");
+    private void StoreCachedDocument<T>(string path, byte[]? contents, bool changed)
+    {
+        lock (_mediaGate)
+        {
+            if (contents is not null)
+                AtomicFile.Write(path, contents);
+            else
+            {
+                try { File.Delete(path); }
+                catch (DirectoryNotFoundException) { }
+            }
+            if (changed && typeof(T) == typeof(NesGamePage))
+                _retainedArtwork = null;
+        }
+    }
+
+    private string DocumentsPath => Path.Combine(_cacheDirectory, "documents");
+
+    private string DocumentCachePath(Uri uri) => Path.Combine(DocumentsPath, CacheKey(uri) + ".cache");
 
     private T? GetCachedDocument<T>(string route) where T : class
     {
@@ -494,6 +582,14 @@ internal sealed class NesCatalog : IDisposable
         private NesCatalog? _catalog = catalog;
         internal string Path { get; } = path;
 
-        public void Dispose() => Interlocked.Exchange(ref _catalog, null)?.ReleaseMedia(Path);
+        internal string ReleasePath()
+        {
+            Release(trim: false);
+            return Path;
+        }
+
+        public void Dispose() => Release(trim: true);
+
+        private void Release(bool trim) => Interlocked.Exchange(ref _catalog, null)?.ReleaseMedia(Path, trim);
     }
 }
