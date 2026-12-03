@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -146,7 +147,25 @@ public sealed partial class NesCore : IDisposable
         return entry.Exists ? entry.LastWriteTimeUtc : null;
     }
 
-    public NesSession Start(string mesenLibrary, string fileSha1)
+    /// <summary>Start a game from power-on or the saved battery, or from a savepoint created for the same file.</summary>
+    public NesSession Start(string mesenLibrary, string fileSha1, NesSavepoint? savepoint = null)
+    {
+        if (savepoint is null)
+            return Open(mesenLibrary, fileSha1);
+        if (savepoint.FileSha1 != fileSha1)
+            throw new ArgumentException("The savepoint belongs to a different game file.", nameof(savepoint));
+
+        var session = Open(mesenLibrary, fileSha1, ownSaveDirectory: true);
+        try { session.Load(savepoint); }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+        return session;
+    }
+
+    internal NesSession Open(string mesenLibrary, string fileSha1, bool ownSaveDirectory = false, bool replay = false)
     {
         lock (_libraryLock)
         {
@@ -158,17 +177,82 @@ public sealed partial class NesCore : IDisposable
             {
                 throw new LibraryFileMissingException();
             }
+            // A replay runs with Mesen's defaults, as the recording did. Play sessions get the release's overrides.
             IReadOnlyDictionary<string, string>? inputOverrides = null;
-            try { inputOverrides = GetCachedGame(cartridge.Identity)?.MatchedRelease?.InputOverrides; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            if (!replay)
             {
-                // Optional catalog data must not prevent local play.
+                try { inputOverrides = GetCachedGame(cartridge.Identity)?.MatchedRelease?.InputOverrides; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // Optional catalog data must not prevent local play.
+                }
             }
-            var session = new NesSession(mesenLibrary, path, cartridge.Image, SavePrefix(fileSha1), MesenSaveDirectory,
-                ReleasePlayingFile, inputOverrides);
-            _playing = (session, fileSha1);
+            // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
+            string? scratch = ownSaveDirectory ? Path.Combine(_data, "cache", "savepoint", Guid.NewGuid().ToString("N")) : null;
+            NesSession session;
+            try
+            {
+                session = new NesSession(mesenLibrary, path, cartridge.Image, SavePrefix(fileSha1), scratch ?? MesenSaveDirectory,
+                    ReleasePlayingFile, inputOverrides, replay);
+            }
+            catch
+            {
+                DeleteScratch(scratch);
+                throw;
+            }
+            _playing = (session, fileSha1, scratch);
             return session;
         }
+    }
+
+    /// <summary>
+    /// Replay a published recording on the player's own file, up to the picture its playthrough video shows at
+    /// <paramref name="videoSeconds"/>. A <see cref="NesSavepointException"/> carries a message for the player.
+    /// </summary>
+    public async Task<NesSavepoint> CreateSavepointAsync(string mesenLibrary, string fileSha1, string recordingId,
+        double videoSeconds, IProgress<NesSavepointProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        NesRecording? recording;
+        try
+        {
+            recording = await WithCatalogConsentAsync((token, _) => _catalog.GetRecordingAsync(recordingId, token),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or UnauthorizedAccessException or
+            InvalidDataException or OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new NesSavepointException(NesSavepointFailure.Unavailable, error);
+        }
+        if (recording is null)
+            throw new NesSavepointException(NesSavepointFailure.Unavailable);
+
+        try
+        {
+            // A session belongs to the thread that creates it, so the replay opens, runs and closes on one thread.
+            return await Task.Factory.StartNew(
+                () => Replay(mesenLibrary, fileSha1, recording, videoSeconds, progress, cancellationToken),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            InvalidOperationException)
+        {
+            throw new NesSavepointException(NesSavepointFailure.Failed, error);
+        }
+    }
+
+    private NesSavepoint Replay(string mesenLibrary, string fileSha1, NesRecording recording, double videoSeconds,
+        IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
+    {
+        using var session = Open(mesenLibrary, fileSha1, ownSaveDirectory: true, replay: true);
+        if (recording.CoreName != Libretro.Name || recording.CoreVersion != session.CoreVersion)
+            throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
+
+        int target = recording.TargetFrame(videoSeconds, session.FramesPerSecond);
+        var clock = Stopwatch.StartNew();
+        recording.Replay(target, buttons => session.Step(buttons), session.PictureSha1,
+            frame => progress?.Report(NesSavepointProgress.At(frame, target, clock.Elapsed)), cancellationToken);
+        return session.CreateSavepoint(fileSha1);
     }
 
     private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)

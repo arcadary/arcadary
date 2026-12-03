@@ -14,7 +14,7 @@ public sealed partial class NesCore
 {
     // When both locks are needed, acquire the library lock before the settings lock.
     private readonly object _libraryLock = new();
-    private (NesSession Session, string File)? _playing;
+    private (NesSession Session, string File, string? Scratch)? _playing;
     private Task<bool> _catalogRefresh = Task.FromResult(false);
     private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
 
@@ -362,8 +362,20 @@ public sealed partial class NesCore
     {
         lock (_libraryLock)
         {
-            if (_playing?.Session == session)
-                _playing = null;
+            if (_playing is not { } playing || playing.Session != session)
+                return;
+            DeleteScratch(playing.Scratch);
+            _playing = null;
         }
+    }
+
+    private static void DeleteScratch(string? directory)
+    {
+        try
+        {
+            if (directory is not null)
+                Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 }

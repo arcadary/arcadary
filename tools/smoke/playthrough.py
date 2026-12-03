@@ -61,6 +61,8 @@ def seed(data):
                                          (1, "B Compatible Fixture", "nes")):
         game_id = f"playthrough-smoke-{pattern}"
         releases = [owned_release(pattern, title, game_id, "USA")]
+        # The recording itself is not seeded, so asking for it takes the offline path.
+        releases[0]["recordings"] = [{"id": "fixture-recording", "video_id": f"fixture-{video_system}"}]
         if pattern == 0:
             releases.append(owned_release(2, "Z Alternate Fixture", game_id, "Europe"))
             releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))

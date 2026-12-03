@@ -35,11 +35,13 @@ public sealed unsafe class NesSession : IDisposable
     private readonly string _batteryPath, _resumePath;
     private readonly Action<NesSession> _onClosed;
     private readonly byte[] _coreHash;
+    // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
+    private readonly bool _replay;
     private byte[] _lastBattery;
     private int _framesSinceBatteryCheck;
-    private bool _disposed, _badFrame;
+    private bool _disposed, _badFrame, _holdBattery;
     private NesButtons _player1, _player2;
-    private byte[] _rgba = [];
+    private byte[] _rgba = [], _raw = [];
     private readonly short[] _pcm = new short[32 * 1024];
     private int _width, _height, _samples;
 
@@ -48,12 +50,13 @@ public sealed unsafe class NesSession : IDisposable
     public float AspectRatio { get; private set; }
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
+    internal string CoreVersion => _core.Version;
 
     internal static string BatteryPath(string savePrefix) => savePrefix + ".srm";
     internal static string ResumePath(string savePrefix) => savePrefix + ".state";
 
     internal NesSession(string library, string gamePath, byte[] image, string savePrefix, string saveDirectory,
-        Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides)
+        Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false)
     {
         library = Path.GetFullPath(library);
         try
@@ -68,6 +71,7 @@ public sealed unsafe class NesSession : IDisposable
         _batteryPath = BatteryPath(savePrefix);
         _resumePath = ResumePath(savePrefix);
         _onClosed = onClosed;
+        _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
         _core = new Libretro(this, library, gamePath, image, saveDirectory, inputOverrides);
         try
@@ -75,7 +79,8 @@ public sealed unsafe class NesSession : IDisposable
             if (FramesPerSecond == 0 || ShutdownRequested)
                 throw new MesenLoadException("Mesen did not start with usable audio and video timing.");
             var ram = SaveRam();
-            if (!ram.IsEmpty && ReadSave(_batteryPath, ram.Length) is { } saved)
+            // A recording starts with empty battery RAM.
+            if (!replay && !ram.IsEmpty && ReadSave(_batteryPath, ram.Length) is { } saved)
                 saved.AsSpan().CopyTo(ram);
             _lastBattery = ram.ToArray();
         }
@@ -136,10 +141,44 @@ public sealed unsafe class NesSession : IDisposable
             return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
     }
 
+    internal NesSavepoint CreateSavepoint(string fileSha1)
+    {
+        EnsureUsable();
+        int size = StateSize();
+        byte[] state = new byte[size];
+        fixed (byte* bytes = state)
+        {
+            if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
+                throw new InvalidOperationException("Mesen did not provide a state for the savepoint.");
+        }
+        if (_raw.Length == 0)
+            throw new InvalidOperationException("Mesen did not provide a picture for the savepoint.");
+        // A replay keeps only the core's pixels. Convert the last one so the player sees where the savepoint stands.
+        fixed (byte* raw = _raw)
+            ConvertPicture(raw, (nuint)(_raw.Length / _height));
+        return new NesSavepoint(fileSha1, _coreHash, state, new NesResumePicture(_rgba.ToArray(), _width, _height));
+    }
+
+    internal void Load(NesSavepoint savepoint)
+    {
+        EnsureUsable();
+        if (!savepoint.CoreHash.AsSpan().SequenceEqual(_coreHash))
+            throw new InvalidOperationException("The savepoint was created with a different Mesen core.");
+        // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
+        _holdBattery = true;
+        fixed (byte* state = savepoint.State)
+        {
+            if (_core.Unserialize(state, (nuint)savepoint.State.Length) == 0)
+                throw new InvalidOperationException("Mesen could not load the savepoint.");
+        }
+    }
+
+    /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
+    internal byte[] PictureSha1() => SHA1.HashData(_raw);
+
     public void SaveResume()
     {
         EnsureUsable();
-        FlushBattery();
         int size = StateSize();
         if (size == 0)
             throw new InvalidOperationException("Mesen did not provide a resume state.");
@@ -165,6 +204,9 @@ public sealed unsafe class NesSession : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(picture[36..], _height);
         _rgba.CopyTo(picture[PictureHeaderBytes..]);
         SHA256.HashData(picture[32..], picture[..32]);
+        // A session started from a savepoint writes its battery RAM here for the first time.
+        _holdBattery = false;
+        FlushBattery();
         AtomicFile.Write(_resumePath, bytes);
     }
 
@@ -189,7 +231,8 @@ public sealed unsafe class NesSession : IDisposable
                 !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))))
                 return null;
 
-            batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(SaveRam()));
+            // While a savepoint session holds its battery RAM back, the file on disk still decides.
+            batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(_holdBattery ? _lastBattery.AsSpan() : SaveRam()));
             if (batteryChanged)
                 return null;
             if (includePicture)
@@ -253,6 +296,8 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushBattery()
     {
+        if (_holdBattery)
+            return;
         var ram = SaveRam();
         if (!ram.IsEmpty && !ram.SequenceEqual(_lastBattery))
         {
@@ -288,13 +333,28 @@ public sealed unsafe class NesSession : IDisposable
 
         _width = (int)width;
         _height = (int)height;
+        if (_replay)
+        {
+            int rowBytes = _width * bytesPerPixel;
+            if (_raw.Length != rowBytes * _height)
+                _raw = new byte[rowBytes * _height];
+            for (int y = 0; y < _height; y++)
+                new ReadOnlySpan<byte>((byte*)data + y * (int)pitch, rowBytes).CopyTo(_raw.AsSpan(y * rowBytes));
+            return;
+        }
+
+        ConvertPicture((byte*)data, pitch);
+    }
+
+    private void ConvertPicture(byte* data, nuint pitch)
+    {
         int length = _width * _height * 4;
         if (_rgba.Length != length)
             _rgba = new byte[length];
 
         for (int y = 0; y < _height; y++)
         {
-            var row = (byte*)data + y * (int)pitch;
+            var row = data + y * (int)pitch;
             var pixels = _rgba.AsSpan(y * _width * 4, _width * 4);
             for (int x = 0; x < _width; x++, pixels = pixels[4..])
             {
@@ -322,7 +382,7 @@ public sealed unsafe class NesSession : IDisposable
 
     internal nuint ReceiveAudio(short* data, nuint frames)
     {
-        if (frames == 0) return 0;
+        if (frames == 0 || _replay) return frames;
         if (data is null || frames > (nuint)((_pcm.Length - _samples) / 2))
         {
             _badFrame = true;

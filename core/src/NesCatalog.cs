@@ -10,6 +10,7 @@ namespace Arcadary.Core;
 internal sealed class NesCatalog : IDisposable
 {
     private const int MaxJsonBytes = 1024 * 1024;
+    private const int MaxRecordingBytes = 8 * 1024 * 1024;
     private const int MaxMediaBytes = 480 * 1024 * 1024;
     private const long DefaultMediaCacheBytes = 500_000_000;
     private const string MediaHost = "media.arcadary.org";
@@ -151,6 +152,27 @@ internal sealed class NesCatalog : IDisposable
         GetCachedDocument<NesCatalogMatch>(FileRoute(sha1)) is { } match && MatchesFile(match, sha1) ? match : null;
 
     private static bool MatchesFile(NesCatalogMatch match, string sha1) => match.Sha1 == sha1 && match.System == "nes";
+
+    internal async Task<NesRecording> GetRecordingAsync(string id, CancellationToken cancellationToken)
+    {
+        var uri = new Uri(_origin, $"/v1/recordings/{Uri.EscapeDataString(id)}.json");
+        string path = Path.Combine(_cacheDirectory, "recordings", CacheKey(uri) + ".json");
+        // A recording never changes under its ID, so a stored copy needs no request.
+        try { return NesRecording.Parse(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false), id); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.OK)
+            throw new HttpRequestException("Unexpected recording response.", null, response.StatusCode);
+        using var buffer = new MemoryStream();
+        await CopyResponseAsync(response.Content, buffer, MaxRecordingBytes, deadline.Token).ConfigureAwait(false);
+        byte[] body = buffer.ToArray();
+        var recording = NesRecording.Parse(body, id);
+        AtomicFile.Write(path, body);
+        return recording;
+    }
 
     private static string FileRoute(string sha1) => $"/v1/files/{NesCore.ValidateSha1(sha1)}.json";
     private static string GameRoute(string gameId) => $"/v1/games/{Uri.EscapeDataString(gameId)}.json";

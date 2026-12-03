@@ -17,6 +17,11 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
     public string Title => string.IsNullOrWhiteSpace(Catalog?.Title) ? Default.LocalGame!.Title : Catalog.Title;
     public bool ShowVerifiedChip => Default.DeviceResult?.Status == "works";
     public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
+
+    /// <summary>The recording that recreates the playthrough on the default release's local copy, if there is one.</summary>
+    public string? PlaythroughRecordingId => Default.LocalGame is not null && Playthrough?.VideoId is { Length: > 0 } video
+        ? Default.Catalog?.Recordings?.FirstOrDefault(recording => recording?.VideoId == video && recording.Id is { Length: > 0 })?.Id
+        : null;
     public AllTimeRank? AllTimeRank => AllTimeRanking.Find(GameId);
     public DateTimeOffset? LastPlayed => Releases.Max(release => release.LastPlayed);
 

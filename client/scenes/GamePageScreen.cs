@@ -18,7 +18,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     ];
 
     private readonly NesCore _core;
-    private readonly System.Action<NesLibraryGame, NesGamePage?> _playGame;
+    private readonly System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> _playGame;
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
@@ -38,8 +38,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
+    private PanelContainer _tabBar = null!;
 
-    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?> playGame, System.Action back)
+    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> playGame,
+        System.Action back)
     {
         _core = core;
         _playGame = playGame;
@@ -51,14 +53,15 @@ internal sealed partial class GamePageScreen : VBoxContainer
         AddThemeConstantOverride("separation", 0);
         var tabs = Row(26);
         tabs.AddChild(Glyph("L1"));
-        _infoTab = Tab("Game info", PageTab.Info);
-        _releasesTab = Tab("Releases", PageTab.Releases);
-        _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
+        _infoTab = Tab("GAME INFO", PageTab.Info);
+        _releasesTab = Tab("RELEASES", PageTab.Releases);
+        _playthroughTab = Tab("PLAYTHROUGH", PageTab.Playthrough);
         tabs.AddChild(_infoTab);
         tabs.AddChild(_releasesTab);
         tabs.AddChild(_playthroughTab);
         tabs.AddChild(Glyph("R1"));
-        AddChild(Bar(tabs, footer: false, verticalPadding: 16));
+        _tabBar = Bar(tabs, footer: false, verticalPadding: 16);
+        AddChild(_tabBar);
 
         AddChild(_body);
         _error = Text("", 16, ErrorColor);
@@ -76,6 +79,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
         _activeTab = PageTab.Info;
+        _tabBar.Show();
         _visit = new CancellationTokenSource();
         ShowError(null);
         Show();
@@ -94,7 +98,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ResetBody();
     }
 
-    private void Play(NesLibraryGame game) => _playGame(game, _details.Catalog);
+    private void Play(NesLibraryGame game, NesSavepoint? savepoint = null) =>
+        _playGame(game, _details.Catalog, savepoint);
 
     private void EndVisit()
     {
@@ -128,6 +133,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         if (IsGalleryOpen)
             return HandleGalleryViewerInput(input);
+        if (_playthrough is { SavepointOpen: true } waiting)
+            return waiting.HandleInput(input);
 
         if (_activeTab == PageTab.Info && input is InputEventJoypadMotion { Axis: JoyAxis.LeftY or JoyAxis.LeftX } motion)
         {
@@ -151,7 +158,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         }
 
         if (_activeTab == PageTab.Playthrough)
-            return PlaythroughTab.HandleInput(input);
+            return _playthrough!.HandleInput(input);
         if (_activeTab == PageTab.Releases && IsShortcut(input, JoyButton.X, Key.X))
         {
             var focus = GetViewport().GuiGetFocusOwner();
@@ -336,17 +343,18 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _body.AddChild(_releases);
         if (_details.Playthrough is { } playthrough)
         {
-            _playthrough = new PlaythroughTab(_core, playthrough);
-            _playthrough.HintChanged += hint =>
+            _playthrough = new PlaythroughTab(_core, playthrough, _details.Title, _details.Default.LocalGame,
+                _details.PlaythroughRecordingId, Play);
+            _playthrough.HintChanged += () =>
             {
                 if (_activeTab == PageTab.Playthrough)
-                    ShowPlaythroughHints(hint);
+                    ShowPlaythroughHints();
             };
             _playthrough.Hide();
             _body.AddChild(_playthrough);
         }
         _playthroughTab.Visible = _playthrough is not null;
-        _releasesTab.Text = $"Releases ({_owned.Count})";
+        _releasesTab.Text = $"RELEASES ({_owned.Count})";
         SelectTab(_activeTab == PageTab.Playthrough && _playthrough is null ? PageTab.Info : _activeTab);
     }
 
@@ -387,7 +395,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 FocusReleaseStart();
                 break;
             case PageTab.Playthrough:
-                ShowPlaythroughHints(_playthrough!.Hint);
+                ShowPlaythroughHints();
                 break;
         }
         if (tab != PageTab.Playthrough && !IsGalleryOpen)
@@ -405,8 +413,19 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SetHints(_hint, ("B", "Back"), ("A", "Play"));
     }
 
-    private void ShowPlaythroughHints(string action) =>
-        SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", action));
+    private void ShowPlaythroughHints()
+    {
+        var tab = _playthrough!;
+        // The savepoint page is full screen like Continue / Start over, so the tab row steps aside.
+        _tabBar.Visible = !tab.SavepointOpen;
+        if (tab.SavepointOpen)
+            SetHints(_hint, ("B", tab.Hint));
+        // The reference lists X first among the actions (game-playthrough).
+        else if (tab.OffersContinue)
+            SetHints(_hint, ("X", "Play from here"), ("L2|R2", "Hold: rewind / fast 4×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint));
+        else
+            SetHints(_hint, ("L2|R2", "Hold: rewind / fast 4×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint));
+    }
 
     private void SetDefaultRelease(NesReleaseDetails release)
     {

@@ -1,0 +1,98 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+
+namespace Arcadary.Core;
+
+internal readonly record struct NesRecordingRun(NesButtons Buttons, int Frames);
+
+internal readonly record struct NesRecordingCheckpoint(int Frame, byte[] PictureSha1);
+
+/// <summary>The player-one inputs of a playthrough from power-on, with a picture hash at the end of each chapter.</summary>
+internal sealed record NesRecording(string CoreName, string CoreVersion, int VideoStart, int Frames,
+    NesRecordingRun[] Inputs, NesRecordingCheckpoint[] Checkpoints)
+{
+    internal const int MaxFrames = 8_000_000;
+    private const int MaxRuns = 1_000_000;
+    private const int MaxCheckpoints = 10_000;
+    private const int ReportInterval = 128;
+
+    internal static NesRecording Parse(ReadOnlyMemory<byte> json, string id)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            var core = root.GetProperty("core");
+            string? name = core.GetProperty("name").GetString(), version = core.GetProperty("version").GetString();
+            int frames = root.GetProperty("frames").GetInt32(), videoStart = root.GetProperty("video_start").GetInt32();
+            var inputs = root.GetProperty("inputs");
+            var checkpoints = root.GetProperty("checkpoints");
+            Require(root.GetProperty("id").GetString() == id && name is { Length: > 0 and <= 64 } &&
+                version is { Length: > 0 and <= 64 } && frames is > 0 and <= MaxFrames &&
+                videoStart >= 0 && videoStart <= frames && inputs.GetArrayLength() is > 0 and <= MaxRuns &&
+                checkpoints.GetArrayLength() is > 0 and <= MaxCheckpoints);
+
+            var runs = new NesRecordingRun[inputs.GetArrayLength()];
+            long total = 0;
+            int index = 0;
+            foreach (var run in inputs.EnumerateArray())
+            {
+                Require(run.GetArrayLength() == 2);
+                int buttons = run[0].GetInt32(), count = run[1].GetInt32();
+                Require(buttons is >= 0 and <= ushort.MaxValue && count >= 0);
+                total += count;
+                runs[index++] = new((NesButtons)buttons, count);
+            }
+            Require(total == frames);
+
+            var marks = new NesRecordingCheckpoint[checkpoints.GetArrayLength()];
+            int last = 0;
+            index = 0;
+            foreach (var checkpoint in checkpoints.EnumerateArray())
+            {
+                int frame = checkpoint.GetProperty("frame").GetInt32();
+                string? sha1 = checkpoint.GetProperty("picture_sha1").GetString();
+                Require(frame > last && frame <= frames && sha1 is { Length: 40 });
+                marks[index++] = new(last = frame, Convert.FromHexString(sha1));
+            }
+            Require(last == frames);
+            return new NesRecording(name, version, videoStart, frames, runs, marks);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            throw new InvalidDataException("The recording document is malformed.", error);
+        }
+    }
+
+    private static void Require([DoesNotReturnIf(false)] bool valid)
+    {
+        if (!valid)
+            throw new FormatException();
+    }
+
+    /// <summary>The number of frames from power-on after which the game shows the video's picture at that time.</summary>
+    internal int TargetFrame(double videoSeconds, double framesPerSecond) =>
+        (int)Math.Clamp(VideoStart + Math.Round(videoSeconds * framesPerSecond), VideoStart, Frames);
+
+    /// <summary>Run the recorded frames up to the target and compare the picture at each checkpoint on the way.</summary>
+    internal void Replay(int target, Action<NesButtons> step, Func<byte[]> pictureSha1, Action<int> report,
+        CancellationToken cancellationToken)
+    {
+        int frame = 0, checkpoint = 0;
+        foreach (var run in Inputs)
+        {
+            for (int end = Math.Min(frame + run.Frames, target); frame < end;)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                step(run.Buttons);
+                frame++;
+                if (checkpoint < Checkpoints.Length && Checkpoints[checkpoint].Frame == frame &&
+                    !pictureSha1().AsSpan().SequenceEqual(Checkpoints[checkpoint++].PictureSha1))
+                    throw new NesSavepointException(NesSavepointFailure.GameMismatch);
+                if (frame % ReportInterval == 0)
+                    report(frame);
+            }
+        }
+        report(frame);
+    }
+}

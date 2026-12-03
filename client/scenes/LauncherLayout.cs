@@ -167,7 +167,11 @@ internal static class LauncherLayout
         var row = Row(8);
         row.CustomMinimumSize = new Vector2(0, 24);
         row.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Disabled;
-        row.AddChild(Glyph(mark));
+        // "L2|R2" draws one glyph per button, as the reference footer does.
+        var glyphs = Row(4);
+        foreach (var part in mark.Split('|'))
+            glyphs.AddChild(Glyph(part));
+        row.AddChild(glyphs);
         action.VerticalAlignment = VerticalAlignment.Center;
         row.AddChild(action);
         return row;

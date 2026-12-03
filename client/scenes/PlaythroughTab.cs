@@ -13,6 +13,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private readonly NesCore _core;
     private readonly NesPlaythrough _playthrough;
+    private readonly NesLibraryGame? _game;
+    private readonly string? _recordingId;
+    private readonly Action<NesLibraryGame, NesSavepoint?> _play;
     private readonly TextureRect _video = new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
@@ -42,7 +45,24 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly Label _scanLabel = Text("", 18, InkColor);
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
-    private readonly List<(Button Button, string Caption)> _chapters = [];
+    private readonly List<(Button Button, Label Marker, Label Title)> _chapters = [];
+    private readonly PanelContainer _savepoint = new() { Name = "SavepointPanel", Visible = false };
+    private readonly ProgressBar _savepointBar = new()
+    {
+        MaxValue = 1,
+        ShowPercentage = false,
+        CustomMinimumSize = new Vector2(0, 8),
+        MouseFilter = MouseFilterEnum.Ignore,
+    };
+    private readonly Label _savepointStatus = Paragraph("", 18);
+    private readonly Label _savepointNote = Paragraph(
+        "Arcadary plays the game in the background with the button presses from the video to create your savepoint.",
+        16, QuietColor);
+    private string? _savepointLeft;
+    private readonly Control _savepointBarGap = Spacer(30), _savepointNoteGap = Spacer(40);
+    private readonly HBoxContainer _columns = Row(30);
+    private readonly string _title;
+    private Control? _focusBeforeSavepoint;
     private PlaythroughPlayer? _player;
     private AudioStreamGeneratorPlayback? _audio;
     private ImageTexture? _y, _u, _v;
@@ -54,28 +74,43 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private bool _playAfterScan;
     private double? _scanTarget;
     private string _hintText = "";
+    private const int MinChapterListWidth = 240;
+    private CancellationTokenSource? _savepointWork;
+    // The video time of the picture on screen, while the game can be continued from it.
+    private double? _shownSeconds;
 
-    internal event Action<string>? HintChanged;
+    internal event Action? HintChanged;
     internal string Hint => _hintText;
+    internal bool OffersContinue { get; private set; }
+    internal bool SavepointOpen => _savepoint.Visible;
 
-    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough)
+    /// <summary>Continuing from the video needs an owned copy and a recording for its release.</summary>
+    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, string gameTitle, NesLibraryGame? game,
+        string? recordingId, Action<NesLibraryGame, NesSavepoint?> play)
     {
         _core = core;
+        _title = gameTitle;
         _playthrough = playthrough;
+        _game = game;
+        _recordingId = recordingId;
+        _play = play;
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SetInsets(this, PageSideInset, PageVerticalInset);
 
-        var columns = Row(30);
+        var columns = _columns;
+        columns.AddThemeConstantOverride("separation", 56);
         AddChild(columns);
+        AddChild(SavepointPanel());
         var frame = new AspectRatioContainer
         {
             Ratio = 4f / 3f,
             AlignmentHorizontal = AspectRatioContainer.AlignmentMode.Begin,
             AlignmentVertical = AspectRatioContainer.AlignmentMode.Begin,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.1f,
         };
         columns.AddChild(frame);
+        // As in the reference, the 4:3 video takes the full height and the chapter list the remaining width.
+        columns.Resized += () => frame.CustomMinimumSize = new Vector2(
+            Math.Max(0, Math.Min(columns.Size.Y * 4f / 3f, columns.Size.X - columns.GetThemeConstant("separation") - MinChapterListWidth)), 0);
         frame.AddChild(new ColorRect { Color = FooterColor, MouseFilter = MouseFilterEnum.Ignore });
         _video.Material = _conversion;
         frame.AddChild(_video);
@@ -100,10 +135,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
         scroll.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.FollowFocus = true;
         columns.AddChild(scroll);
-        var inset = Inset(6, 6);
+        var inset = Inset(6, 0);
+        inset.AddThemeConstantOverride("margin_left", 0);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(inset);
-        var list = Stack(10);
+        var list = Stack(7);
         inset.AddChild(list);
 
         foreach (var chapter in playthrough.Chapters)
@@ -111,21 +147,38 @@ internal sealed partial class PlaythroughTab : MarginContainer
             int index = _chapters.Count;
             long seconds = (long)chapter.Start;
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {index + 1}" : chapter.Title;
-            string caption = $"{title}  ·  {seconds / 60}:{seconds % 60:00}";
-            var button = new Button
+            // Reference row: number, playing mark, title, start time on the right.
+            var row = Row(0);
+            var number = Text($"{index + 1}", 15, QuietColor);
+            number.CustomMinimumSize = new Vector2(36, 0);
+            var marker = Text("", 13);
+            marker.CustomMinimumSize = new Vector2(30, 0);
+            var name = Text(title, 16);
+            name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            // Long titles wrap to a second line (the Deck's narrow list) before they shorten.
+            name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            name.MaxLinesVisible = 2;
+            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            var start = Text($"{seconds / 60}:{seconds % 60:00}", 15, QuietColor);
+            foreach (var label in new[] { number, marker, name, start })
             {
-                Text = "   " + caption,
-                Alignment = HorizontalAlignment.Left,
-                TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-                CustomMinimumSize = new Vector2(0, 52),
-            };
-            button.AddThemeFontSizeOverride("font_size", 17);
-            button.Pressed += () => PlayChapter(index);
+                label.VerticalAlignment = VerticalAlignment.Center;
+                label.SizeFlagsVertical = SizeFlags.Fill;
+                row.AddChild(label);
+            }
+            var button = ListButton(row, 46, () => PlayChapter(index));
+            name.MinimumSizeChanged += () =>
+                button.CustomMinimumSize = new Vector2(0, Math.Max(46, name.GetCombinedMinimumSize().Y + 12));
+            button.AccessibilityName = title;
+            button.AddThemeStyleboxOverride("normal", Surface(SurfaceColor, 1, 2));
+            button.AddThemeStyleboxOverride("hover", Surface(TileColor, 1, 2));
+            button.AddThemeStyleboxOverride("pressed", Surface(SurfaceColor, 1, 2));
+            button.AddThemeStyleboxOverride("focus", FocusRing(4));
             if (index == 0)
                 button.FocusEntered += () => RevealScrollStart(scroll);
             button.FocusEntered += () => _lastChapter = index;
             list.AddChild(button);
-            _chapters.Add((button, caption));
+            _chapters.Add((button, marker, name));
         }
     }
 
@@ -133,7 +186,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     {
         var self = _videoFocus.GetPathTo(_videoFocus);
         _videoFocus.FocusNeighborLeft = _videoFocus.FocusNeighborTop = _videoFocus.FocusNeighborBottom = self;
-        foreach (var (button, _) in _chapters)
+        foreach (var (button, _, _) in _chapters)
             button.FocusNeighborLeft = button.GetPathTo(_videoFocus);
         UpdateHint();
     }
@@ -166,6 +219,56 @@ internal sealed partial class PlaythroughTab : MarginContainer
         return _scanOverlay;
     }
 
+    // Laid out like the Continue / Start over screen (reference game-continue): a full page with the game title,
+    // the system line and one sentence, here followed by the progress bar of the All-Time Best tab and the time left.
+    private PanelContainer SavepointPanel()
+    {
+        _savepoint.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("#121820") });
+        var center = new CenterContainer();
+        _savepoint.AddChild(center);
+        var column = Stack(0);
+        column.CustomMinimumSize = new Vector2(960, 0);
+        center.AddChild(column);
+
+        var title = Text(_title, 38, InkColor, bold: true);
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        column.AddChild(title);
+        column.AddChild(Spacer(6));
+        column.AddChild(Text("NES", 18, QuietColor));
+        column.AddChild(Spacer(26));
+        column.AddChild(Paragraph("Creating your savepoint", 18, InkColor));
+        // Spacing follows the reference savepoint screen: the bar and fine print sit apart, a failure message close.
+        column.AddChild(_savepointBarGap);
+        _savepointBar.AddThemeStyleboxOverride("background", Surface(ButtonColor));
+        _savepointBar.AddThemeStyleboxOverride("fill", Surface(FocusColor, 0));
+        column.AddChild(_savepointBar);
+        column.AddChild(Spacer(12));
+        _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
+        column.AddChild(_savepointStatus);
+        column.AddChild(_savepointNoteGap);
+        column.AddChild(_savepointNote);
+        return _savepoint;
+    }
+
+    private static Control Spacer(int height) => new() { CustomMinimumSize = new Vector2(0, height), MouseFilter = MouseFilterEnum.Ignore };
+
+    // The page covers the whole tab, so the tab's insets and the video columns step aside while it shows.
+    // Hiding the columns drops their focus, so the focused chapter or video gets it back on return.
+    private void ShowSavepoint(bool visible)
+    {
+        if (visible == _savepoint.Visible)
+            return;
+        if (visible)
+            _focusBeforeSavepoint = GetViewport()?.GuiGetFocusOwner();
+        _savepoint.Visible = visible;
+        _columns.Visible = !visible;
+        SetInsets(this, visible ? 0 : PageSideInset, visible ? 0 : PageVerticalInset);
+        if (!visible && _focusBeforeSavepoint is { } focus && IsInstanceValid(focus) && focus.IsVisibleInTree())
+            focus.GrabFocus();
+        if (!visible)
+            _focusBeforeSavepoint = null;
+    }
+
     internal void Start()
     {
         _chapters[0].Button.GrabFocus();
@@ -174,6 +277,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     internal void Stop()
     {
+        _savepointWork?.Cancel();
+        CloseSavepoint();
+        _shownSeconds = null;
         StopAudio();
         _player?.Dispose();
         _player = null;
@@ -189,9 +295,112 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     public override void _ExitTree() => Stop();
 
-    // Holding a trigger scans; the trigger axes must not reach focus navigation.
-    internal static bool HandleInput(InputEvent input) =>
-        input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight };
+    internal bool HandleInput(InputEvent input)
+    {
+        if (SavepointOpen)
+        {
+            // B stops the replay, and the screen closes once its game has shut down. After a failure B closes it.
+            if (IsShortcut(input, JoyButton.B, Key.Escape))
+            {
+                if (_savepointWork is { } work)
+                    work.Cancel();
+                else
+                    CloseSavepoint();
+            }
+            return true;
+        }
+        if (OffersContinue && IsShortcut(input, JoyButton.X, Key.X))
+        {
+            _ = ContinueFromHereAsync();
+            return true;
+        }
+        // Holding a trigger scans; the trigger axes must not reach focus navigation.
+        return input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight };
+    }
+
+    private async Task ContinueFromHereAsync()
+    {
+        if (_game is not { } game || _recordingId is not { } recording || _shownSeconds is not { } seconds)
+            return;
+
+        _player?.Pause();
+        _speaker.StreamPaused = true;
+        var work = _savepointWork = new CancellationTokenSource();
+        _savepointBar.Value = 0;
+        _savepointBar.Show();
+        _savepointStatus.Text = "Getting ready…";
+        _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
+        _savepointNote.Show();
+        _savepointBarGap.CustomMinimumSize = new Vector2(0, 30);
+        _savepointLeft = null;
+        ShowSavepoint(true);
+        UpdateHint();
+        try
+        {
+            var progress = new Progress<NesSavepointProgress>(value =>
+            {
+                if (_savepointWork == work)
+                    ShowSavepointProgress(value);
+            });
+            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.Mesen, game.FileSha1, recording, seconds,
+                progress, work.Token);
+            if (_savepointWork == work)
+            {
+                CloseSavepoint();
+                if (!work.IsCancellationRequested)
+                    _play(game, savepoint);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (_savepointWork == work)
+                CloseSavepoint();
+        }
+        catch (NesSavepointException error)
+        {
+            GD.PushWarning(error.ToString());
+            if (_savepointWork == work)
+            {
+                _savepointWork = null;
+                // The message takes the bar's place, in the sentence's colour.
+                _savepointBar.Hide();
+                _savepointStatus.Text = error.Message;
+                _savepointStatus.AddThemeColorOverride("font_color", InkColor);
+                // The fine print describes a replay that has stopped, so it goes with the bar.
+                _savepointNote.Hide();
+                _savepointBarGap.CustomMinimumSize = new Vector2(0, 4);
+                UpdateHint();
+            }
+        }
+        finally { work.Dispose(); }
+    }
+
+    private void ShowSavepointProgress(NesSavepointProgress progress)
+    {
+        _savepointBar.Value = progress.Fraction;
+        if (progress.SecondsLeft is not { } seconds)
+        {
+            _savepointStatus.Text = "Getting ready…";
+            return;
+        }
+        // The estimate only counts down: a value a step above the one shown is noise around a rounding edge.
+        string left = TimeLeft(seconds);
+        if (_savepointLeft is not null && left != _savepointLeft && TimeLeft(Math.Max(0, seconds - 5)) == _savepointLeft)
+            return;
+        _savepointLeft = left;
+        _savepointStatus.Text = left;
+    }
+
+    private static string TimeLeft(double seconds) => seconds < 5 ? "A few seconds left"
+        : seconds < 90 ? $"About {Math.Ceiling(seconds / 5) * 5:0} seconds left"
+        : $"About {Math.Round(seconds / 60):0} minutes left";
+
+    private void CloseSavepoint()
+    {
+        _savepointWork = null;
+        ShowSavepoint(false);
+        UpdateHint();
+    }
 
     private void TogglePause()
     {
@@ -220,7 +429,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private void Scan(PlaythroughPlayer player, PlaythroughPlayer.PlaybackState state, double delta)
     {
-        int direction = state.Error is null && IsVisibleInTree() ? ScanDirection() : 0;
+        int direction = state.Error is null && IsVisibleInTree() && !SavepointOpen ? ScanDirection() : 0;
         if (direction != _scan)
         {
             if (_scan == 0)
@@ -317,17 +526,22 @@ internal sealed partial class PlaythroughTab : MarginContainer
         }
         else if (state.IsPlaying)
             PlayAudio(player);
+        _shownSeconds = _game is not null && _recordingId is not null && frame is not null && state.Error is null && _scan == 0
+            ? _playthrough.Chapters[0].Start + frame.Timestamp : null;
         UpdateHint();
     }
 
     private void UpdateHint()
     {
         bool paused = _player is { } player && !player.IsPlaying;
-        string hint = _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Go to chapter";
-        if (hint == _hintText)
+        string hint = SavepointOpen ? (_savepointWork is null ? "Back" : "Cancel")
+            : _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Go to chapter";
+        bool offersContinue = !SavepointOpen && _shownSeconds is not null;
+        if (hint == _hintText && offersContinue == OffersContinue)
             return;
         _hintText = hint;
-        HintChanged?.Invoke(hint);
+        OffersContinue = offersContinue;
+        HintChanged?.Invoke();
     }
 
     private void Upload(PlaythroughFrame frame)
@@ -390,10 +604,21 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (_playing == index)
             return;
         if (_playing is { } prior)
-            _chapters[prior].Button.Text = "   " + _chapters[prior].Caption;
+            SetPlayingMark(prior, false);
         _playing = index;
         if (index is { } current)
-            _chapters[current].Button.Text = "▶  " + _chapters[current].Caption;
+            SetPlayingMark(current, true);
+    }
+
+    private void SetPlayingMark(int index, bool playing)
+    {
+        var (button, marker, title) = _chapters[index];
+        marker.Text = playing ? "▶" : "";
+        if (playing)
+            title.AddThemeFontOverride("font", BoldFont);
+        else
+            title.RemoveThemeFontOverride("font");
+        button.SetMeta("playing", playing);
     }
 
     private void ShowStatus(string? message)

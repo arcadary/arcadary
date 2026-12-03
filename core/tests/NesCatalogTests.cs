@@ -76,6 +76,7 @@ public sealed class NesCatalogTests : IDisposable
 
         var release = Assert.Single(game.Releases!);
         Assert.Same(release, result.MatchedRelease);
+        Assert.Equal(new NesCatalogRecording("recording-1", "video-1"), Assert.Single(release.Recordings!));
         Assert.Equal(new NesCatalogVerificationResult("works", null, "Mesen 1", new DateTimeOffset(2026, 11, 29, 21, 0, 0, TimeSpan.Zero)),
             release.Verification?.Emulator);
 
@@ -522,7 +523,8 @@ public sealed class NesCatalogTests : IDisposable
             "system":"nes","files":[{"sha1":"{{CatalogSha1}}","status":"verified"}],
             "verification":{
               "emulator":{"status":"works", "core_version":"Mesen 1", "tested_at":"2026-11-29T21:00:00Z"}
-            }
+            },
+            "recordings":[{"id":"recording-1","video_id":"video-1"}]
           }],
           "videos":[{
             "chapters":[{"start":0,"title":"Start","url":"{{ChapterUrl}}"}]

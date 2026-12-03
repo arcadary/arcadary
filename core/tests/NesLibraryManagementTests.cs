@@ -7,6 +7,8 @@ using Xunit;
 
 namespace Arcadary.Core.Tests;
 
+// Only one NES session can be open in the process at a time.
+[Collection("NES sessions")]
 public sealed class NesLibraryManagementTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("arcadary-library-");
