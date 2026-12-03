@@ -3,8 +3,11 @@ namespace Arcadary.Core;
 /// <summary>A game position held in memory. Start the same file with the same Mesen library to play from it.</summary>
 public sealed class NesSavepoint
 {
-    internal NesSavepoint(string fileSha1, byte[] coreHash, byte[] state) =>
-        (FileSha1, CoreHash, State) = (fileSha1, coreHash, state);
+    internal NesSavepoint(string fileSha1, byte[] coreHash, byte[] state, NesResumePicture picture) =>
+        (FileSha1, CoreHash, State, Picture) = (fileSha1, coreHash, state, picture);
+
+    /// <summary>The frame the game shows at this position, before it runs on.</summary>
+    public NesResumePicture Picture { get; }
 
     internal string FileSha1 { get; }
     internal byte[] CoreHash { get; }

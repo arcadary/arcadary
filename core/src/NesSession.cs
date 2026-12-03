@@ -151,7 +151,12 @@ public sealed unsafe class NesSession : IDisposable
             if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
                 throw new InvalidOperationException("Mesen did not provide a state for the savepoint.");
         }
-        return new NesSavepoint(fileSha1, _coreHash, state);
+        if (_raw.Length == 0)
+            throw new InvalidOperationException("Mesen did not provide a picture for the savepoint.");
+        // A replay keeps only the core's pixels. Convert the last one so the player sees where the savepoint stands.
+        fixed (byte* raw = _raw)
+            ConvertPicture(raw, (nuint)(_raw.Length / _height));
+        return new NesSavepoint(fileSha1, _coreHash, state, new NesResumePicture(_rgba.ToArray(), _width, _height));
     }
 
     internal void Load(NesSavepoint savepoint)
@@ -338,13 +343,18 @@ public sealed unsafe class NesSession : IDisposable
             return;
         }
 
+        ConvertPicture((byte*)data, pitch);
+    }
+
+    private void ConvertPicture(byte* data, nuint pitch)
+    {
         int length = _width * _height * 4;
         if (_rgba.Length != length)
             _rgba = new byte[length];
 
         for (int y = 0; y < _height; y++)
         {
-            var row = (byte*)data + y * (int)pitch;
+            var row = data + y * (int)pitch;
             var pixels = _rgba.AsSpan(y * _width * 4, _width * 4);
             for (int x = 0; x < _width; x++, pixels = pixels[4..])
             {

@@ -746,7 +746,7 @@ public partial class LibraryScreen : Control
             var session = _core.Start(NativeLibraryPath.Mesen, game.FileSha1, savepoint);
             _gamePage.Close();
             string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
-            _playback.Open(session, title, game.FileSha1, catalog?.Controls, fromSavepoint: savepoint is not null);
+            _playback.Open(session, title, game.FileSha1, catalog?.Controls, savepoint?.Picture);
         }
         catch (LibraryFileMissingException)
         {

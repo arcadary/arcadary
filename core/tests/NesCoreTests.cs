@@ -376,8 +376,18 @@ public sealed class NesCoreTests : IDisposable
             Assert.Equal(1, File.ReadAllBytes(saves + ".srm")[0]);
             Assert.NotEqual(resume, File.ReadAllBytes(saves + ".state"));
         }
-        using var reopened = core.Start(mesen, file);
-        Assert.True(reopened.HasResume());
+        using (var reopened = core.Start(mesen, file))
+            Assert.True(reopened.HasResume());
+
+        // The savepoint shows the recording's last frame, as a session that plays the same buttons sees it.
+        using (var played = core.Start(mesen, file))
+        {
+            NesFrame frame = default;
+            for (int i = 0; i < 6; i++)
+                frame = played.Step(i < 4 ? NesButtons.None : NesButtons.B);
+            Assert.Equal((frame.Width, frame.Height), (savepoint.Picture.Width, savepoint.Picture.Height));
+            Assert.Equal(frame.Rgba.ToArray(), savepoint.Picture.Rgba.ToArray());
+        }
     }
 
     internal static byte[] Cartridge()

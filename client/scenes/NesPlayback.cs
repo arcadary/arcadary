@@ -34,6 +34,7 @@ public sealed partial class NesPlayback : Control
     private readonly VBoxContainer _menuButtons = new();
     private readonly Label _menuStatus = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly HBoxContainer _menuHelp = Hints();
+    private readonly PanelContainer _startBar = HintBar(Hints(("A", "Start playing")));
     private Control? _controlsFocus;
     private ImageTexture? _texture;
     private AudioStreamGeneratorPlayback? _audio;
@@ -43,7 +44,7 @@ public sealed partial class NesPlayback : Control
     private double _pendingTime;
     private ulong _hintUntil, _statusUntil;
     private (int Device, ulong PressedAt)? _startHold;
-    private bool _startTap, _pickingStart;
+    private bool _startTap, _pickingStart, _frozen;
     private NesButtons _blockedPlayer1, _blockedPlayer2;
 
     public event Action<string?>? Closed;
@@ -67,12 +68,15 @@ public sealed partial class NesPlayback : Control
         _hintPanel.OffsetBottom = -22;
         _hintPanel.AddChild(_hint);
         _hintPanel.Hide();
+        AddChild(_startBar);
+        _startBar.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide);
+        _startBar.Hide();
         BuildMenu();
         Input.JoyConnectionChanged += OnJoyConnectionChanged;
     }
 
     public void Open(NesSession game, string title, string fileSha1, IReadOnlyList<NesCatalogControl>? controls,
-        bool fromSavepoint = false)
+        NesResumePicture? savepoint = null)
     {
         _game = game;
         _title = title;
@@ -85,10 +89,13 @@ public sealed partial class NesPlayback : Control
             BufferLength = 0.12f,
         };
         Show();
-        if (fromSavepoint)
+        if (savepoint is { } frame)
         {
             // The game already stands at the chosen moment, so the saved state is not offered here.
-            StartGame();
+            // It waits on that frame, silent, until the player starts it.
+            ShowFrame(frame.Rgba.Span, frame.Width, frame.Height, game.AspectRatio);
+            _frozen = true;
+            _startBar.Show();
             return;
         }
 
@@ -116,6 +123,21 @@ public sealed partial class NesPlayback : Control
             return;
 
         var escape = input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false };
+        if (_frozen)
+        {
+            GetViewport().SetInputAsHandled();
+            if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true } ||
+                input.IsActionPressed("ui_accept", exactMatch: true))
+            {
+                // StartGame keeps the held button from reaching the game until it is released.
+                _frozen = false;
+                _startBar.Hide();
+                StartGame();
+            }
+            else if (escape || input is InputEventJoypadButton { ButtonIndex: JoyButton.B, Pressed: true })
+                Close();
+            return;
+        }
         if (_menu.Visible)
         {
             if (escape || input is InputEventJoypadButton { ButtonIndex: JoyButton.B, Pressed: true })
@@ -372,7 +394,7 @@ public sealed partial class NesPlayback : Control
 
     public override void _Process(double delta)
     {
-        if (_game is not { } game)
+        if (_game is not { } game || _frozen)
             return;
 
         ulong now = Time.GetTicksMsec();
@@ -419,23 +441,26 @@ public sealed partial class NesPlayback : Control
                 }
             }
             if (!frame.Rgba.IsEmpty)
-            {
-                _picture.Ratio = game.AspectRatio > 0 ? game.AspectRatio : (float)frame.Width / frame.Height;
-                using var image = Image.CreateFromData(frame.Width, frame.Height, false, Image.Format.Rgba8, frame.Rgba.ToArray());
-                if (_texture is null || _texture.GetWidth() != frame.Width || _texture.GetHeight() != frame.Height)
-                {
-                    _texture = ImageTexture.CreateFromImage(image);
-                    _video.Texture = _texture;
-                }
-                else
-                    _texture.Update(image);
-            }
+                ShowFrame(frame.Rgba.Span, frame.Width, frame.Height, game.AspectRatio);
         }
         catch (Exception error) when (IsSessionError(error))
         {
             GD.PushWarning(error.ToString());
             Close("Playback stopped.");
         }
+    }
+
+    private void ShowFrame(ReadOnlySpan<byte> rgba, int width, int height, float aspectRatio)
+    {
+        _picture.Ratio = aspectRatio > 0 ? aspectRatio : (float)width / height;
+        using var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, rgba.ToArray());
+        if (_texture is null || _texture.GetWidth() != width || _texture.GetHeight() != height)
+        {
+            _texture = ImageTexture.CreateFromImage(image);
+            _video.Texture = _texture;
+        }
+        else
+            _texture.Update(image);
     }
 
     private void PlayAudio(ReadOnlySpan<short> samples)
@@ -473,6 +498,8 @@ public sealed partial class NesPlayback : Control
         _controlsFocus = null;
         _menu.Hide();
         _hintPanel.Hide();
+        _startBar.Hide();
+        _frozen = false;
         if (!Stop())
             error = "Could not write the game's battery save.";
         Hide();
