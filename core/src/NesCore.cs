@@ -53,9 +53,7 @@ public sealed partial class NesCore : IDisposable
         return exponent > 24 ? MaxCartridgeBytes + 1UL : (1UL << exponent) * (ulong)((low & 3) * 2 + 1);
     }
 
-    public NesIdentity Import(Stream source, string? fileName = null) => Import(source, fileName, out _);
-
-    private NesIdentity Import(Stream source, string? fileName, out bool added)
+    public NesIdentity Import(Stream source, string? fileName = null)
     {
         using var bytes = new MemoryStream();
         byte[] buffer = new byte[64 * 1024];
@@ -72,7 +70,6 @@ public sealed partial class NesCore : IDisposable
         lock (_libraryLock)
         {
             CheckLibraryDirectory();
-            added = !File.Exists(GamePath(identity.FileSha1));
             StoreCartridge(image, identity, fileName);
         }
         return identity;
