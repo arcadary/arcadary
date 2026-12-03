@@ -19,6 +19,8 @@ public sealed partial class NesPlayback : Control
     private readonly PanelContainer _hintPanel = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ColorRect _menu = new() { Color = new Color(0, 0, 0, 0.58f) };
+    private readonly CenterContainer _menuCenter = new();
+    private readonly NesControlsScreen _controls = new() { Visible = false };
     private readonly Label _menuTitle = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextureRect _menuPicture = new()
     {
@@ -32,6 +34,7 @@ public sealed partial class NesPlayback : Control
     private readonly VBoxContainer _menuButtons = new();
     private readonly Label _menuStatus = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly HBoxContainer _menuHelp = Hints();
+    private Control? _controlsFocus;
     private ImageTexture? _texture;
     private AudioStreamGeneratorPlayback? _audio;
     private NesSession? _game;
@@ -68,11 +71,12 @@ public sealed partial class NesPlayback : Control
         Input.JoyConnectionChanged += OnJoyConnectionChanged;
     }
 
-    public void Open(NesSession game, string title, string fileSha1)
+    public void Open(NesSession game, string title, string fileSha1, IReadOnlyList<NesCatalogControl>? controls)
     {
         _game = game;
         _title = title;
         _fileSha1 = fileSha1;
+        _controls.SetMapping(controls);
         _speaker.Stream = new AudioStreamGenerator
         {
             MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
@@ -109,12 +113,19 @@ public sealed partial class NesPlayback : Control
             if (escape || input is InputEventJoypadButton { ButtonIndex: JoyButton.B, Pressed: true })
             {
                 GetViewport().SetInputAsHandled();
-                if (_pickingStart)
+                if (_controls.Visible)
+                {
+                    _controls.Hide();
+                    _menuCenter.Show();
+                    _controlsFocus?.GrabFocus();
+                    _controlsFocus = null;
+                }
+                else if (_pickingStart)
                     Close();
                 else
                     ResumeGame();
             }
-            else if (input is InputEventJoypadButton { ButtonIndex: JoyButton.A } button)
+            else if (!_controls.Visible && input is InputEventJoypadButton { ButtonIndex: JoyButton.A } button)
             {
                 GetViewport().SetInputAsHandled();
                 if (button.Pressed && GetViewport().GuiGetFocusOwner() is Button focused)
@@ -151,6 +162,8 @@ public sealed partial class NesPlayback : Control
         if (_startHold is { } hold && ((!connected && device == hold.Device) ||
             Input.GetConnectedJoypads().FirstOrDefault(-1) != hold.Device))
             _startHold = null;
+        if (_controls.Visible)
+            _controls.RefreshController();
     }
 
     public override void _Notification(int what)
@@ -211,12 +224,20 @@ public sealed partial class NesPlayback : Control
         _hintPanel.Hide();
         _speaker.Stop();
         _audio = null;
-        ShowMenu("Resume",
-            ("Resume", ResumeGame),
-            ("Save", SaveGame),
-            ("Restart game", RestartGame),
-            ("Quit to library", () => Close()));
+        List<(string Text, Action Activate)> choices = [("Resume", ResumeGame), ("Save", SaveGame)];
+        if (_controls.HasMapping)
+            choices.Add(("Controls", ShowControls));
+        choices.Add(("Restart game", RestartGame));
+        choices.Add(("Quit to library", () => Close()));
+        ShowMenu("Resume", choices.ToArray());
         ShowBatteryChangeWarning();
+    }
+
+    private void ShowControls()
+    {
+        _controlsFocus = GetViewport().GuiGetFocusOwner();
+        _menuCenter.Hide();
+        _controls.Open(_title);
     }
 
     private void ShowBatteryChangeWarning()
@@ -281,16 +302,15 @@ public sealed partial class NesPlayback : Control
     {
         AddChild(_menu);
         _menu.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var center = new CenterContainer();
-        _menu.AddChild(center);
-        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _menu.AddChild(_menuCenter);
+        _menuCenter.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var panel = new PanelContainer();
         var surface = Surface(SurfaceColor);
         surface.ContentMarginLeft = surface.ContentMarginRight = 38;
         surface.ContentMarginTop = surface.ContentMarginBottom = 26;
         panel.AddThemeStyleboxOverride("panel", surface);
-        center.AddChild(panel);
+        _menuCenter.AddChild(panel);
         var content = new VBoxContainer { CustomMinimumSize = new Vector2(338, 0) };
         content.AddThemeConstantOverride("separation", 13);
         panel.AddChild(content);
@@ -306,6 +326,8 @@ public sealed partial class NesPlayback : Control
         content.AddChild(_menuStatus);
         _menuHelp.Alignment = BoxContainer.AlignmentMode.Center;
         content.AddChild(_menuHelp);
+        _menu.AddChild(_controls);
+        _controls.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _menu.Hide();
     }
 
@@ -325,6 +347,8 @@ public sealed partial class NesPlayback : Control
         _menuTitle.Text = _title;
         SetHints(_menuHelp, ("A", "Choose"), ("B", help));
         ShowStatus(string.Empty);
+        _controls.Hide();
+        _menuCenter.Show();
         _menu.Show();
         _menuButtons.GetChild<Button>(0).GrabFocus();
     }
@@ -437,6 +461,8 @@ public sealed partial class NesPlayback : Control
 
     public void Close(string? error = null)
     {
+        _controls.Hide();
+        _controlsFocus = null;
         _menu.Hide();
         _hintPanel.Hide();
         if (!Stop())
