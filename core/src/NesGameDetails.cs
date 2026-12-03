@@ -31,7 +31,8 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
     public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
 
     /// <summary>The recording that recreates the playthrough on the default release's local copy, if there is one.</summary>
-    public string? PlaythroughRecordingId => Default.LocalGame?.System == GameSystem.Nes && Playthrough?.VideoId is { Length: > 0 } video
+    public string? PlaythroughRecordingId => Default.LocalGame?.System == GameSystem.Nes &&
+        Playthrough is { IsSample: false, VideoId: { Length: > 0 } video }
         ? Default.Catalog?.Recordings?.FirstOrDefault(recording => recording?.VideoId == video && recording.Id is { Length: > 0 })?.Id
         : null;
     public AllTimeRank? AllTimeRank => AllTimeRanking.Find(GameId);
