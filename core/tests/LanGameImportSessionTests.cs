@@ -400,6 +400,29 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task AddsNewCartridgeWhenCatalogLookupFails()
+    {
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        browser.Import(1);
+        string token = await browser.PairAsync();
+        int requestsBeforeUpload = catalog.Requests;
+        catalog.Failure = new HttpRequestException("Offline");
+
+        byte[] cartridge = Cartridge(2);
+        string expectedFile = NesCore.Identify(cartridge).FileSha1;
+        using var added = await browser.SendAsync("POST", "/upload?name=Offline.nes", token, bytes: cartridge);
+
+        Assert.True(catalog.Requests > requestsBeforeUpload);
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        var result = await JsonAsync(added);
+        Assert.Equal("Added", result.GetProperty("result").GetString());
+        Assert.Equal(expectedFile, result.GetProperty("fileSha1").GetString());
+        Assert.Contains(browser.Core.ListGames(), file => file.FileSha1 == expectedFile);
+    }
+
+    [Fact]
     public async Task GroupsCatalogReleasesAndProjectsOnlyTheHostResult()
     {
         var catalog = new Catalog();
