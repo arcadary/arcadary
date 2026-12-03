@@ -14,6 +14,11 @@ public sealed record NesGamePage(
     IReadOnlyList<NesCatalogRelease>? Releases, IReadOnlyList<NesCatalogPicture>? Pictures,
     IReadOnlyList<NesCatalogVideo>? Videos, IReadOnlyList<NesCatalogControl>? Controls = null)
 {
+    // Existing controls are game-wide. For multi-system titles the legacy mapping belongs to NES.
+    public IReadOnlyList<NesCatalogControl>? ControlsFor(GameSystem system) =>
+        system == GameSystem.Nes || Releases is { Count: > 0 } && Releases.All(r => r?.System == system.Key())
+            ? Controls : null;
+
     public IEnumerable<NesCatalogPicture> GalleryPicturesFor(GameSystem system) =>
         GalleryPictures.Where(picture => PictureMatchesSystem(picture, system));
 
