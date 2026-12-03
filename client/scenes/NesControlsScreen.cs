@@ -19,7 +19,9 @@ internal sealed partial class NesControlsScreen : Control
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        CustomMinimumSize = new Vector2(480, 270),
+        SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+        SizeFlagsVertical = SizeFlags.ShrinkCenter,
         MouseFilter = MouseFilterEnum.Ignore,
     };
     private readonly Label _action = Text("", 18, bold: true);
@@ -69,6 +71,9 @@ internal sealed partial class NesControlsScreen : Control
         card.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         card.CustomMinimumSize = new Vector2(610, 82);
         layout.AddChild(card);
+        // Reserve both detail lines so changing focus cannot move the artwork above.
+        _explanation.CustomMinimumSize = new Vector2(0,
+            2 * _explanation.GetLineHeight() + _explanation.GetThemeConstant("line_spacing"));
         _startHint.HorizontalAlignment = HorizontalAlignment.Center;
         _startHint.CustomMinimumSize = new Vector2(0, 40);
         layout.AddChild(_startHint);
