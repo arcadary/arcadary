@@ -39,12 +39,15 @@ public sealed partial class NesPlayback : Control
     private ImageTexture? _texture;
     private AudioStreamGeneratorPlayback? _audio;
     private NesSession? _game;
+    private float _audioRate;
     private string _fileSha1 = string.Empty;
     private string _title = string.Empty;
     private double _pendingTime;
     private ulong _hintUntil, _statusUntil;
     private (int Device, ulong PressedAt)? _startHold;
     private int _startTapFrames;
+    private int _selectTapFrames;
+    private bool _keyboardResetDown, _selectDown;
     private bool _pickingStart, _frozen;
     private NesButtons _blockedPlayer1, _blockedPlayer2;
 
@@ -83,12 +86,7 @@ public sealed partial class NesPlayback : Control
         _title = title;
         _fileSha1 = fileSha1;
         _controls.SetMapping(game.System, controls);
-        _speaker.Stream = new AudioStreamGenerator
-        {
-            MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
-            MixRate = (float)game.SampleRate,
-            BufferLength = 0.12f,
-        };
+        ConfigureSpeaker((float)game.SampleRate);
         Show();
         if (savepoint is { } frame)
         {
@@ -170,6 +168,8 @@ public sealed partial class NesPlayback : Control
             GetViewport().SetInputAsHandled();
             Pause();
         }
+        else if (_game.System == GameSystem.Atari2600 && HandleTiaSwitch(input))
+            GetViewport().SetInputAsHandled();
         else if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Start } start &&
             Input.GetConnectedJoypads().FirstOrDefault(start.Device) == start.Device)
         {
@@ -183,17 +183,51 @@ public sealed partial class NesPlayback : Control
                 if (now - hold.PressedAt >= StartHoldMilliseconds)
                     Pause();
                 else
-                    _startTapFrames = _game.System == GameSystem.Atari7800
-                        ? (int)Math.Ceiling(_game.FramesPerSecond / 10) : 1;
+                    _startTapFrames = _game.System == GameSystem.Nes ? 1 : ConsoleTapFrames;
             }
         }
+    }
+
+    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / 10));
+
+    private bool HandleTiaSwitch(InputEvent input)
+    {
+        if (input is InputEventKey key && key.PhysicalKeycode is Key.Enter or Key.Shift)
+        {
+            if (key.PhysicalKeycode == Key.Enter)
+                TrackTap(key.Pressed, ref _keyboardResetDown, ref _startTapFrames);
+            else
+                TrackTap(key.Pressed, ref _selectDown, ref _selectTapFrames);
+            return true;
+        }
+        if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
+            Input.GetConnectedJoypads().FirstOrDefault(select.Device) == select.Device)
+        {
+            TrackTap(select.Pressed, ref _selectDown, ref _selectTapFrames);
+            return true;
+        }
+        return false;
+    }
+
+    private void TrackTap(bool pressed, ref bool held, ref int tapFrames)
+    {
+        if (!pressed && held)
+            tapFrames = ConsoleTapFrames;
+        held = pressed;
+    }
+
+    private void ClearConsoleTaps()
+    {
+        _startHold = null;
+        _startTapFrames = _selectTapFrames = 0;
+        _keyboardResetDown = _selectDown = false;
     }
 
     private void OnJoyConnectionChanged(long device, bool connected)
     {
         if (_startHold is { } hold && ((!connected && device == hold.Device) ||
             Input.GetConnectedJoypads().FirstOrDefault(-1) != hold.Device))
-            _startHold = null;
+            ClearConsoleTaps();
         if (_controls.Visible)
             _controls.RefreshController();
     }
@@ -202,8 +236,7 @@ public sealed partial class NesPlayback : Control
     {
         if (what == NotificationApplicationFocusOut)
         {
-            _startHold = null;
-            _startTapFrames = 0;
+            ClearConsoleTaps();
         }
     }
 
@@ -251,8 +284,7 @@ public sealed partial class NesPlayback : Control
 
     private void Pause()
     {
-        _startHold = null;
-        _startTapFrames = 0;
+        ClearConsoleTaps();
         _hintPanel.Hide();
         _speaker.Stop();
         _audio = null;
@@ -295,9 +327,8 @@ public sealed partial class NesPlayback : Control
         _pendingTime = 0;
         var controllers = Input.GetConnectedJoypads();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!.System);
-        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
-        _speaker.Play();
-        _audio = _speaker.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game.System);
+        StartSpeaker();
     }
 
     private void SaveGame()
@@ -421,7 +452,7 @@ public sealed partial class NesPlayback : Control
         _pendingTime = Math.Min(_pendingTime + delta, frameTime * 4);
         var controllers = Input.GetConnectedJoypads();
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game.System);
-        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game.System);
         _blockedPlayer1 &= player1;
         _blockedPlayer2 &= player2;
         player1 &= ~_blockedPlayer1;
@@ -438,7 +469,18 @@ public sealed partial class NesPlayback : Control
                     buttons |= NesButtons.Start;
                     _startTapFrames--;
                 }
+                if (_selectTapFrames > 0)
+                {
+                    buttons |= NesButtons.Select;
+                    _selectTapFrames--;
+                }
                 frame = game.Step(buttons, player2);
+                frameTime = 1 / game.FramesPerSecond;
+                if ((float)game.SampleRate != _audioRate)
+                {
+                    ConfigureSpeaker((float)game.SampleRate);
+                    StartSpeaker();
+                }
                 PlayAudio(frame.StereoPcm.Span);
                 if (game.ShutdownRequested)
                 {
@@ -477,6 +519,24 @@ public sealed partial class NesPlayback : Control
         StereoAudio.PushFrames(audio, samples[..(2 * frames)]);
     }
 
+    private void ConfigureSpeaker(float mixRate)
+    {
+        _speaker.Stop();
+        _audioRate = mixRate;
+        _speaker.Stream = new AudioStreamGenerator
+        {
+            MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
+            MixRate = mixRate,
+            BufferLength = 0.12f,
+        };
+    }
+
+    private void StartSpeaker()
+    {
+        _speaker.Play();
+        _audio = _speaker.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+    }
+
     private static NesButtons ReadButtons(int controller, bool keyboard, GameSystem system = GameSystem.Nes)
     {
         bool Pressed(JoyButton button, Key key) =>
@@ -485,17 +545,35 @@ public sealed partial class NesPlayback : Control
         float x = controller >= 0 ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
         float y = controller >= 0 ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
         NesButtons buttons = NesButtons.None;
-        if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.A;
-        if (Pressed(JoyButton.X, Key.Z) || Pressed(JoyButton.B, Key.Z)) buttons |= NesButtons.B;
-        // The first controller's Start is handled by the hold gesture.
-        if (keyboard ? Input.IsPhysicalKeyPressed(Key.Enter) : Pressed(JoyButton.Start, Key.None))
-            buttons |= NesButtons.Start;
-        if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
+        if (system == GameSystem.Atari2600)
+        {
+            if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
+            if (keyboard)
+            {
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.TiaLeftDifficultyA;
+                if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.TiaLeftDifficultyB;
+                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f)
+                    buttons |= NesButtons.TiaRightDifficultyA;
+                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f)
+                    buttons |= NesButtons.TiaRightDifficultyB;
+                if (Pressed(JoyButton.LeftStick, Key.None)) buttons |= NesButtons.TiaColour;
+                if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.TiaBlackAndWhite;
+            }
+        }
+        else
+        {
+            if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.A;
+            if (Pressed(JoyButton.X, Key.Z) || Pressed(JoyButton.B, Key.Z)) buttons |= NesButtons.B;
+            // The first controller's Start is handled by the hold gesture.
+            if (keyboard ? Input.IsPhysicalKeyPressed(Key.Enter) : Pressed(JoyButton.Start, Key.None))
+                buttons |= NesButtons.Start;
+            if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
+        }
         if (Pressed(JoyButton.DpadUp, Key.Up) || y < -0.5f) buttons |= NesButtons.Up;
         if (Pressed(JoyButton.DpadDown, Key.Down) || y > 0.5f) buttons |= NesButtons.Down;
         if (Pressed(JoyButton.DpadLeft, Key.Left) || x < -0.5f) buttons |= NesButtons.Left;
         if (Pressed(JoyButton.DpadRight, Key.Right) || x > 0.5f) buttons |= NesButtons.Right;
-        if (system == GameSystem.Atari7800)
+        if (system == GameSystem.Atari7800 && keyboard)
         {
             if (Pressed(JoyButton.Y, Key.R)) buttons |= NesButtons.AtariReset;
             if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.AtariLeftDifficultyB;
@@ -528,8 +606,7 @@ public sealed partial class NesPlayback : Control
     {
         var game = _game;
         _game = null;
-        _startHold = null;
-        _startTapFrames = 0;
+        ClearConsoleTaps();
         _speaker.Stop();
         _audio = null;
         _video.Texture = null;

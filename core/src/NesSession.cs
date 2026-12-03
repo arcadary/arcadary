@@ -19,6 +19,12 @@ public enum NesButtons : ushort
     AtariReset = 1 << 9,
     AtariLeftDifficultyB = 1 << 10,
     AtariRightDifficultyB = 1 << 11,
+    TiaLeftDifficultyA = 1 << 10,
+    TiaLeftDifficultyB = 1 << 11,
+    TiaRightDifficultyA = 1 << 12,
+    TiaRightDifficultyB = 1 << 13,
+    TiaColour = 1 << 14,
+    TiaBlackAndWhite = 1 << 15,
 }
 
 /// <summary>Video and audio buffers are valid until the next session call.</summary>

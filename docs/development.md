@@ -26,11 +26,13 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
 
-Set `ARCADARY_TEST_PROSYSTEM` to the pinned native core to run the synthetic Atari 7800 playback tests. On an arm64 Mac, `mise run run` uses the cached ProSystem dylib when present. Set `ARCADARY_PROSYSTEM` to select a local build for development.
+Set `ARCADARY_TEST_TIA` and `ARCADARY_TEST_PROSYSTEM` to the pinned native cores to run the synthetic Atari 2600 and Atari 7800 playback tests. On an arm64 Mac, `mise run run` uses the cached dylibs when present. Set `ARCADARY_TIA` or `ARCADARY_PROSYSTEM` to select a local build for development.
 
 ProSystem runs without an Atari BIOS. An optional local BIOS goes in `saves/prosystem/system` under the launcher data directory, as `7800 BIOS (U).rom` for NTSC or `7800 BIOS (E).rom` for PAL.
 
 The Linux package checks and includes the ProSystem binary, its licence notices, and the source with build files for revision `8a88014287c7a01cd568067e5a557d0a2b2a051f`. Set `ARCADARY_LINUX_PROSYSTEM` and `ARCADARY_PROSYSTEM_SOURCE` to point packaging at local copies of the pinned artifacts.
+
+The package also checks the Tia core and source for revision `6ae5bf998fe7a7842294089db17fc86fd73db1f0`. The source archive includes the build files and excludes the simulation oracle under `tests/oracle/csim` and the prebuilt unit test fixture at `tests/unit/roms/6502_functional_test.bin`. Set `ARCADARY_LINUX_TIA` and `ARCADARY_TIA_SOURCE` to use local copies of the pinned artifacts.
 
 ```sh
 mise run dav1d -- macos-arm64
@@ -41,9 +43,9 @@ ARCADARY_TEST_DAV1D="$PWD/build/dav1d/macos-arm64/libdav1d.dylib" mise run test
 
 `tools/dav1d.sh` builds from the dav1d 1.5.5 source and Meson. Apple Silicon uses system clang and Ninja on PATH. The Linux build also uses NASM and pulls the digest-pinned Steam Runtime 3 sniper SDK Docker image if it is not installed. The build itself runs with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
 
-Packaging uses the Godot 4.7.1 .NET export templates and pinned Linux x86-64 builds of Mesen, ProSystem and dav1d. `mise run package` fetches what is missing and builds dav1d when `build/dav1d/linux-x64/` lacks the pinned library. Set `GODOT_EXPORT_TEMPLATES`, `ARCADARY_LINUX_MESEN` or `ARCADARY_LINUX_DAV1D` to use a local copy instead. The Mesen and ProSystem binary rows point at libretro nightly builds. A fresh fetch requires a match with the pin. The archive includes the executable, resource pack, .NET runtime, native libraries and their notices.
+Packaging uses the Godot 4.7.1 .NET export templates and pinned Linux x86-64 builds of Mesen, Tia, ProSystem and dav1d. `mise run package` fetches what is missing and builds dav1d when `build/dav1d/linux-x64/` lacks the pinned library. Set `GODOT_EXPORT_TEMPLATES`, `ARCADARY_LINUX_MESEN` or `ARCADARY_LINUX_DAV1D` to use a local copy instead. The core binary rows point at libretro nightly builds. A fresh fetch requires a match with the pin. The archive includes the executable, resource pack, .NET runtime, native libraries and their notices.
 
-Deployment verifies the archive and checks the native libraries and ProSystem source against `SHA256SUMS`. It checks library dependencies and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network. Turn on **Start automatically** there to start the listener on future launches. Opening the upload page can then bring up a pairing code while the Library is visible. **End session** stops the current listener until Add Games opens again or the launcher restarts with automatic start enabled.
+Deployment verifies the archive and checks the native libraries and corresponding source bundles against `SHA256SUMS`. It checks library dependencies and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network. Turn on **Start automatically** there to start the listener on future launches. Opening the upload page can then bring up a pairing code while the Library is visible. **End session** stops the current listener until Add Games opens again or the launcher restarts with automatic start enabled.
 
 The video tab shows **Sample Play** when the catalog marks the selected video with `is_sample: true`. Samples play on tab entry and are watch-only. Full runs and older catalogs use **Playthrough**.
 

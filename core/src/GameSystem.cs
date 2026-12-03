@@ -4,19 +4,40 @@ public enum GameSystem
 {
     Nes,
     Atari7800,
+    Atari2600,
 }
 
 public static class GameSystems
 {
-    public static string Key(this GameSystem system) => system == GameSystem.Atari7800 ? "atari7800" : "nes";
+    public static string Key(this GameSystem system) => system switch
+    {
+        GameSystem.Atari7800 => "atari7800",
+        GameSystem.Atari2600 => "atari2600",
+        _ => "nes",
+    };
 
-    public static string Label(this GameSystem system) => system == GameSystem.Atari7800 ? "Atari 7800" : "NES";
+    public static string Label(this GameSystem system) => system switch
+    {
+        GameSystem.Atari7800 => "Atari 7800",
+        GameSystem.Atari2600 => "Atari 2600",
+        _ => "NES",
+    };
 
-    internal static string CoreName(this GameSystem system) => system == GameSystem.Atari7800 ? "ProSystem" : "Mesen";
+    internal static string CoreName(this GameSystem system) => system switch
+    {
+        GameSystem.Atari7800 => "ProSystem",
+        GameSystem.Atari2600 => "Tia",
+        _ => "Mesen",
+    };
 
-    internal static readonly string[] CartridgeExtensions = [".nes", ".a78", ".bin"];
+    internal static readonly string[] CartridgeExtensions = [".nes", ".a78", ".bin", ".a26"];
 
-    internal static GameSystem ForExtension(string extension) => extension == ".nes" ? GameSystem.Nes : GameSystem.Atari7800;
+    internal static GameSystem ForExtension(string extension) => extension switch
+    {
+        ".a78" or ".bin" => GameSystem.Atari7800,
+        ".a26" => GameSystem.Atari2600,
+        _ => GameSystem.Nes,
+    };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600";
 }
