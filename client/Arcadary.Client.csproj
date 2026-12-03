@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../core/src/Arcadary.Core.csproj" />
+    <EmbeddedResource Include="assets/controllers/*.svg" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

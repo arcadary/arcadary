@@ -738,7 +738,7 @@ public partial class LibraryScreen : Control
         FocusLibrary();
     }
 
-    private void Play(NesLibraryGame game)
+    private void Play(NesLibraryGame game, NesGamePage? catalog)
     {
         _gamePage.ShowError(null);
         var mesen = NativeLibraryPath.BesideExecutable("mesen_libretro.so");
@@ -746,7 +746,8 @@ public partial class LibraryScreen : Control
         {
             var session = _core.Start(mesen, game.FileSha1);
             _gamePage.Close();
-            _playback.Open(session, game.Title, game.FileSha1);
+            string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
+            _playback.Open(session, title, game.FileSha1, catalog?.Controls);
         }
         catch (LibraryFileMissingException)
         {
