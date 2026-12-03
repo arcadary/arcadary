@@ -24,7 +24,7 @@ func run() -> void:
 	if not check(library.scroll_vertical == 24, "the Library can scroll before opening game details"):
 		return
 	await tap(JOY_BUTTON_A)
-	if not check(button_named(launcher, "Game info") != null and button_named(launcher, "Playthrough") == null,
+	if not check(button_named(launcher, "GAME INFO") != null and button_named(launcher, "PLAYTHROUGH") == null,
 			"a game with only an SNES playthrough keeps the Playthrough tab hidden"):
 		return
 
@@ -105,7 +105,7 @@ func run() -> void:
 			"back returns to the Library and D-pad selects the second game"):
 		return
 	await tap(JOY_BUTTON_A)
-	var tab := button_named(launcher, "Playthrough")
+	var tab := button_named(launcher, "PLAYTHROUGH")
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
@@ -126,10 +126,10 @@ func run() -> void:
 	var deadline := Time.get_ticks_msec() + 8000
 	while Time.get_ticks_msec() < deadline:
 		video = visible_video(launcher)
-		if video != null and second.text.begins_with("▶"):
+		if video != null and second.get_meta("playing", false):
 			break
 		await tree.process_frame
-	if not check(video != null and second.text.begins_with("▶"), "the selected chapter decodes a 64 × 48 frame"):
+	if not check(video != null and second.get_meta("playing", false), "the selected chapter decodes a 64 × 48 frame"):
 		return
 	if not OS.get_cmdline_user_args().has("--smoke-headless"):
 		if not check(DisplayServer.get_name() != "headless", "a display is available for framebuffer readback"):
@@ -273,7 +273,8 @@ func label_shown(launcher: Node, text: String) -> bool:
 func button_named(launcher: Node, title: String) -> Button:
 	for node in launcher.find_children("*", "Button", true, false):
 		var button := node as Button
-		if button.is_visible_in_tree() and button.text.contains(title):
+		# Chapter rows carry their title as the accessibility name.
+		if button.is_visible_in_tree() and (button.text.contains(title) or button.accessibility_name.contains(title)):
 			return button
 	return null
 

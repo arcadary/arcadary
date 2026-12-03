@@ -45,7 +45,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly Label _scanLabel = Text("", 18, InkColor);
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
-    private readonly List<(Button Button, string Caption)> _chapters = [];
+    private readonly List<(Button Button, Label Marker, Label Title)> _chapters = [];
     private readonly PanelContainer _savepoint = new() { Name = "SavepointPanel", Visible = false };
     private readonly ProgressBar _savepointBar = new()
     {
@@ -74,6 +74,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private bool _playAfterScan;
     private double? _scanTarget;
     private string _hintText = "";
+    private const int MinChapterListWidth = 240;
     private CancellationTokenSource? _savepointWork;
     // The video time of the picture on screen, while the game can be continued from it.
     private double? _shownSeconds;
@@ -97,6 +98,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         SetInsets(this, PageSideInset, PageVerticalInset);
 
         var columns = _columns;
+        columns.AddThemeConstantOverride("separation", 56);
         AddChild(columns);
         AddChild(SavepointPanel());
         var frame = new AspectRatioContainer
@@ -104,10 +106,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
             Ratio = 4f / 3f,
             AlignmentHorizontal = AspectRatioContainer.AlignmentMode.Begin,
             AlignmentVertical = AspectRatioContainer.AlignmentMode.Begin,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsStretchRatio = 1.1f,
         };
         columns.AddChild(frame);
+        // As in the reference, the 4:3 video takes the full height and the chapter list the remaining width.
+        columns.Resized += () => frame.CustomMinimumSize = new Vector2(
+            Math.Max(0, Math.Min(columns.Size.Y * 4f / 3f, columns.Size.X - columns.GetThemeConstant("separation") - MinChapterListWidth)), 0);
         frame.AddChild(new ColorRect { Color = FooterColor, MouseFilter = MouseFilterEnum.Ignore });
         _video.Material = _conversion;
         frame.AddChild(_video);
@@ -132,10 +135,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
         scroll.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.FollowFocus = true;
         columns.AddChild(scroll);
-        var inset = Inset(6, 6);
+        var inset = Inset(6, 0);
+        inset.AddThemeConstantOverride("margin_left", 0);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(inset);
-        var list = Stack(10);
+        var list = Stack(7);
         inset.AddChild(list);
 
         foreach (var chapter in playthrough.Chapters)
@@ -143,21 +147,34 @@ internal sealed partial class PlaythroughTab : MarginContainer
             int index = _chapters.Count;
             long seconds = (long)chapter.Start;
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {index + 1}" : chapter.Title;
-            string caption = $"{title}  ·  {seconds / 60}:{seconds % 60:00}";
-            var button = new Button
+            // Reference row: number, playing mark, title, start time on the right.
+            var row = Row(0);
+            var number = Text($"{index + 1}", 15, QuietColor);
+            number.CustomMinimumSize = new Vector2(36, 0);
+            var marker = Text("", 13);
+            marker.CustomMinimumSize = new Vector2(30, 0);
+            var name = Text(title, 16);
+            name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            name.ClipText = true;
+            var start = Text($"{seconds / 60}:{seconds % 60:00}", 15, QuietColor);
+            foreach (var label in new[] { number, marker, name, start })
             {
-                Text = "   " + caption,
-                Alignment = HorizontalAlignment.Left,
-                TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-                CustomMinimumSize = new Vector2(0, 52),
-            };
-            button.AddThemeFontSizeOverride("font_size", 17);
-            button.Pressed += () => PlayChapter(index);
+                label.VerticalAlignment = VerticalAlignment.Center;
+                label.SizeFlagsVertical = SizeFlags.Fill;
+                row.AddChild(label);
+            }
+            var button = ListButton(row, 46, () => PlayChapter(index));
+            button.AccessibilityName = title;
+            button.AddThemeStyleboxOverride("normal", Surface(SurfaceColor, 1, 2));
+            button.AddThemeStyleboxOverride("hover", Surface(TileColor, 1, 2));
+            button.AddThemeStyleboxOverride("pressed", Surface(SurfaceColor, 1, 2));
+            button.AddThemeStyleboxOverride("focus", FocusRing(4));
             if (index == 0)
                 button.FocusEntered += () => RevealScrollStart(scroll);
             button.FocusEntered += () => _lastChapter = index;
             list.AddChild(button);
-            _chapters.Add((button, caption));
+            _chapters.Add((button, marker, name));
         }
     }
 
@@ -165,7 +182,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     {
         var self = _videoFocus.GetPathTo(_videoFocus);
         _videoFocus.FocusNeighborLeft = _videoFocus.FocusNeighborTop = _videoFocus.FocusNeighborBottom = self;
-        foreach (var (button, _) in _chapters)
+        foreach (var (button, _, _) in _chapters)
             button.FocusNeighborLeft = button.GetPathTo(_videoFocus);
         UpdateHint();
     }
@@ -583,10 +600,21 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (_playing == index)
             return;
         if (_playing is { } prior)
-            _chapters[prior].Button.Text = "   " + _chapters[prior].Caption;
+            SetPlayingMark(prior, false);
         _playing = index;
         if (index is { } current)
-            _chapters[current].Button.Text = "▶  " + _chapters[current].Caption;
+            SetPlayingMark(current, true);
+    }
+
+    private void SetPlayingMark(int index, bool playing)
+    {
+        var (button, marker, title) = _chapters[index];
+        marker.Text = playing ? "▶" : "";
+        if (playing)
+            title.AddThemeFontOverride("font", BoldFont);
+        else
+            title.RemoveThemeFontOverride("font");
+        button.SetMeta("playing", playing);
     }
 
     private void ShowStatus(string? message)

@@ -52,9 +52,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
         AddThemeConstantOverride("separation", 0);
         var tabs = Row(26);
         tabs.AddChild(Glyph("L1"));
-        _infoTab = Tab("Game info", PageTab.Info);
-        _releasesTab = Tab("Releases", PageTab.Releases);
-        _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
+        _infoTab = Tab("GAME INFO", PageTab.Info);
+        _releasesTab = Tab("RELEASES", PageTab.Releases);
+        _playthroughTab = Tab("PLAYTHROUGH", PageTab.Playthrough);
         tabs.AddChild(_infoTab);
         tabs.AddChild(_releasesTab);
         tabs.AddChild(_playthroughTab);
@@ -350,7 +350,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _body.AddChild(_playthrough);
         }
         _playthroughTab.Visible = _playthrough is not null;
-        _releasesTab.Text = $"Releases ({_owned.Count})";
+        _releasesTab.Text = $"RELEASES ({_owned.Count})";
         SelectTab(_activeTab == PageTab.Playthrough && _playthrough is null ? PageTab.Info : _activeTab);
     }
 
@@ -418,9 +418,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SetHints(_hint, ("B", tab.Hint));
         // The reference lists X first among the actions (game-playthrough).
         else if (tab.OffersContinue)
-            SetHints(_hint, ("X", "Play from here"), ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
+            SetHints(_hint, ("X", "Play from here"), ("L2|R2", "Hold: rewind / fast 4×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint));
         else
-            SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
+            SetHints(_hint, ("L2|R2", "Hold: rewind / fast 4×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint));
     }
 
     private void SetDefaultRelease(NesReleaseDetails release)
