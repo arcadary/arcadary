@@ -163,6 +163,7 @@ public sealed class NesCoreTests : IDisposable
         Assert.Contains("GNU GENERAL PUBLIC LICENSE", licences[0].Text);
         Assert.Contains(licences, part => part.Name == ".NET runtime" && part.Text!.Contains("MIT"));
         Assert.Contains(licences, part => part.Name == "dav1d AV1 decoder" && part.Text!.Contains("VideoLAN"));
+        Assert.Contains(licences, part => part.Name == "Mesen NES emulator" && part.Text!.Contains("GNU GENERAL PUBLIC LICENSE"));
         Assert.Contains(licences, part => part.Name == "Concentus Opus decoder" && part.Text!.Contains("Logan Stromberg"));
     }
 

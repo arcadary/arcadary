@@ -13,7 +13,7 @@ internal static class LauncherLicences
     internal static IReadOnlyList<LauncherLicence> Load(string engineVersion, string engineNotice) =>
     [
         new("Arcadary", ApplicationVersion(), "GPL-3.0", Notice("LICENSE")),
-        new("Mesen NES emulator", "unknown", "unknown", null),
+        new("Mesen NES emulator", "0.9.9", "GPL-3.0-or-later", Notice("mesen-LICENSE.txt")),
         new("Godot Engine", engineVersion, "MIT", engineNotice),
         new(".NET runtime", Environment.Version.ToString(), "MIT",
             Notice("dotnet-LICENSE.txt") + "\n\n" + Notice("dotnet-ThirdPartyNotices.txt")),

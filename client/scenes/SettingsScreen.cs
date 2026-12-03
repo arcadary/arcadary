@@ -8,7 +8,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
 {
     private static readonly (string Title, string Description, string Action)[] Items =
     [
-        ("Arcadary service", "Brings pictures and videos for your games. Your device looks each game up by a checksum of its data, never the file or its name. The service is anonymous: no account, and it does not store your IP address. Without it, games still play.", "Switch"),
+        ("Arcadary service", "Brings pictures and videos for your games. Your device looks each game up by a checksum of its data, never the file or its name. There is no account. The service and its CDN see your IP address with each lookup, but the service does not log it. Without it, games still play.", "Switch"),
         ("Share anonymous usage data", "Helps us see which features are used and where the launcher fails: counts and error reports only, with no account, IP address, file names or checksums. Off unless you turn it on.", "Switch"),
         ("Licences", "Read the licences for Arcadary and the software it includes.", "Open"),
         ("Exit Arcadary", "Closes Arcadary immediately.", "Exit"),
@@ -23,6 +23,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     private readonly HBoxContainer _hint = Hints();
     private Label _heading = null!, _description = null!, _error = null!;
     private bool _saving;
+    private const string ReadFailed = "Could not read settings.";
 
     public override void _Ready()
     {
@@ -61,7 +62,9 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
 
     internal void Open()
     {
-        _error.Text = "";
+        // A save that failed after the player left Settings stays shown until a save succeeds.
+        if (_error.Text == ReadFailed)
+            _error.Text = "";
         try
         {
             _service.Set(core.CatalogConsent is true);
@@ -70,7 +73,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushWarning(error.Message);
-            _error.Text = "Could not read settings.";
+            _error.Text = ReadFailed;
         }
         Show();
         _rows[0].GrabFocus();
