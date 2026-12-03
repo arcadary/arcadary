@@ -10,6 +10,17 @@ internal sealed partial class NesControlsScreen : Control
     private enum Pad { Keyboard, Generic, SteamDeck, SteamController, DualSense }
 
     private static readonly string[] Dpad = ["dpad-up", "dpad-right", "dpad-down", "dpad-left"];
+    private static readonly NesCatalogControl[] AtariControls =
+    [
+        new("a", "Fire button 2", null),
+        new("b", "Fire button 1", null),
+        new("start", "Pause", "Tap to pause the console. Hold to open the launcher menu."),
+        new("select", "Select", null),
+        new("dpad", "Joystick", null),
+        new("reset", "Reset", "Use the console Reset switch to start games that require it."),
+        new("difficulty-left", "Left difficulty B", "Hold to set the switch to B."),
+        new("difficulty-right", "Right difficulty B", "Hold to set the switch to B."),
+    ];
     private readonly Dictionary<string, NesCatalogControl> _mapping = [];
     private readonly HashSet<string> _used = [];
     private readonly Label _title = Text("", 21, QuietColor);
@@ -82,9 +93,15 @@ internal sealed partial class NesControlsScreen : Control
         layout.AddChild(HintBar(_footer));
     }
 
-    internal void SetMapping(IReadOnlyList<NesCatalogControl>? entries)
+    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries)
     {
         _mapping.Clear();
+        if (system == GameSystem.Atari7800)
+        {
+            foreach (var binding in AtariControls)
+                _mapping.Add(binding.Button!, binding);
+            return;
+        }
         foreach (var entry in entries ?? [])
         {
             if (entry?.Button is "a" or "b" or "start" or "select" or "dpad" &&
@@ -130,6 +147,8 @@ internal sealed partial class NesControlsScreen : Control
         AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
         if (!keyboard)
             AddRow(_left, "dpad", "Left stick", "left-stick");
+        AddRow(_left, "difficulty-left", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+        AddRow(_left, "difficulty-right", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
         AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",
             dualSense ? "cross" : "a");
         AddRow(_right, "b", keyboard ? "Z" : dualSense ? "○" : generic ? "East" : "B",
@@ -138,6 +157,7 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
         AddRow(_right, "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
             dualSense ? "options" : "menu");
+        AddRow(_right, "reset", keyboard ? "R" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
 
         _startHint.Visible = !keyboard;
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),

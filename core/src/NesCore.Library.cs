@@ -37,7 +37,8 @@ public sealed partial class NesCore
         if (refresh is null)
             return false;
         bool changed = false;
-        var checkedGames = new HashSet<string>(StringComparer.Ordinal);
+        var checkedGames = new Dictionary<string, NesGamePage>(StringComparer.Ordinal);
+        var checkedPictures = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
             if (refresh.IsCancellationRequested)
@@ -54,16 +55,17 @@ public sealed partial class NesCore
                 NesGamePage? game;
                 if (cached?.Id is { } gameId)
                 {
-                    if (checkedGames.Contains(gameId))
-                        continue;
-                    await _catalogGate.WaitAsync(refresh.Token).ConfigureAwait(false);
-                    try
+                    if (!checkedGames.TryGetValue(gameId, out game))
                     {
-                        var result = await _catalog.RefreshGameAsync(gameId, refresh.Token).ConfigureAwait(false);
-                        game = result.Game;
-                        changed |= result.Changed;
+                        await _catalogGate.WaitAsync(refresh.Token).ConfigureAwait(false);
+                        try
+                        {
+                            var result = await _catalog.RefreshGameAsync(gameId, refresh.Token).ConfigureAwait(false);
+                            game = result.Game;
+                            changed |= result.Changed;
+                        }
+                        finally { _catalogGate.Release(); }
                     }
-                    finally { _catalogGate.Release(); }
                 }
                 else
                 {
@@ -76,12 +78,13 @@ public sealed partial class NesCore
 
                 if (game?.Id is not { } checkedId)
                     continue;
-                if (game.LibraryPicture?.Url is { } picture && _catalog.GetCachedScreenshotPath(picture) is null)
+                checkedGames[checkedId] = game;
+                if (game.LibraryPictureFor(file.System)?.Url is { } picture && checkedPictures.Add(picture) &&
+                    _catalog.GetCachedScreenshotPath(picture) is null)
                 {
                     await _catalog.GetScreenshotPathAsync(picture, refresh.Token).ConfigureAwait(false);
                     changed = true;
                 }
-                checkedGames.Add(checkedId);
             }
             catch (OperationCanceledException) when (refresh.IsCancellationRequested) { return changed; }
             catch (Exception)
@@ -95,30 +98,51 @@ public sealed partial class NesCore
     internal async Task<GameImportResult> ImportForBrowserAsync(ReadOnlyMemory<byte> image, string fileName,
         CancellationToken cancellationToken)
     {
-        var identity = Identify(image.Span);
-        if (TryImportBrowserImage(image.Span, identity, fileName, checkOnline: true) is { } result)
+        string extension = CartridgeExtension(fileName);
+        var identity = IdentifyCartridge(image.Span, extension);
+        if (TryImportBrowserImage(image.Span, identity, extension, fileName, checkOnline: true) is { } result)
             return result;
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(4));
-        try { await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false); }
+        NesCatalog.LookupResult? exactLookup = null;
+        try
+        {
+            if (extension == ".bin")
+                exactLookup = await WithCatalogConsentAsync((token, _) => _catalog.FindExactFileAsync(identity, token), deadline.Token)
+                    .ConfigureAwait(false);
+            else
+                await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false);
+        }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
             InvalidDataException or System.Text.Json.JsonException) { }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return TryImportBrowserImage(image.Span, identity, fileName, checkOnline: false)!;
+        return TryImportBrowserImage(image.Span, identity, extension, fileName, checkOnline: false,
+            lookupUnavailable: exactLookup is null or { Lookup: null, FileNotFound: false })!;
     }
 
-    private GameImportResult? TryImportBrowserImage(ReadOnlySpan<byte> image, NesIdentity identity, string fileName, bool checkOnline)
+    private GameImportResult? TryImportBrowserImage(ReadOnlySpan<byte> image, NesIdentity identity, string extension, string fileName,
+        bool checkOnline, bool lookupUnavailable = false)
     {
         lock (_libraryLock)
         lock (_settingsLock)
         {
             CheckLibraryDirectory();
-            string path = GamePath(identity.FileSha1);
+            string path = GamePath(identity.FileSha1, extension);
+            RejectLink(path);
             bool alreadyStored = File.Exists(path);
-            if (!alreadyStored && CatalogConsent is true)
+            if (!alreadyStored && extension == ".bin" && !KnowsRawAtariFile(identity))
+            {
+                if (checkOnline && CatalogConsent is true)
+                    return null;
+                string reason = CatalogConsent is not true ? "Catalog lookup is required to identify an Atari 7800 .bin" :
+                    lookupUnavailable ? "Atari 7800 catalog lookup failed. Try adding this .bin again." :
+                    "No Atari 7800 catalog match for this .bin";
+                return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
+            }
+            if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)
             {
                 var installed = ReadLibrary();
                 if (FindInstalledEquivalent(installed, _catalog.GetCached(identity)) is { } equivalent)
@@ -127,12 +151,16 @@ public sealed partial class NesCore
                     return null;
             }
 
-            StoreCartridge(image, identity, fileName);
+            StoreCartridge(image, identity, extension, fileName);
             string title = ReadTitle(path) ?? Path.GetFileNameWithoutExtension(fileName);
-            return alreadyStored ? new GameImportResult(title, GameImportStatus.AlreadyInLibrary, "NES")
-                : new GameImportResult(title, GameImportStatus.Added, "NES", identity.FileSha1);
+            string system = identity.System.Label();
+            return alreadyStored ? new GameImportResult(title, GameImportStatus.AlreadyInLibrary, system)
+                : new GameImportResult(title, GameImportStatus.Added, system, identity.FileSha1);
         }
     }
+
+    private bool KnowsRawAtariFile(NesIdentity identity) => CatalogConsent is true &&
+        _catalog.GetCached(identity)?.IsExactFile == true;
 
     private NesLibraryGame? FindInstalledEquivalent(IEnumerable<NesLibraryGame> installed, NesCatalogLookup? lookup)
     {
@@ -140,10 +168,10 @@ public sealed partial class NesCore
             return null;
 
         var equivalentChecksums = files.Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var knownChecksums = NesGameDetails.ReleaseChecksums(releases);
+        var knownChecksums = NesGameDetails.ReleaseChecksums(releases, GameSystem.Nes);
         foreach (var game in installed)
         {
-            if (ReadIdentity(game.FileSha1) is { } identity &&
+            if (game.System == GameSystem.Nes && ReadIdentity(game.FileSha1) is { } identity &&
                 equivalentChecksums.Contains(NesGameDetails.ReleaseChecksum(identity, knownChecksums)))
                 return game;
         }
@@ -202,7 +230,8 @@ public sealed partial class NesCore
         var details = catalog is null
             ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
             : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
-                savedDefault, steamDeck, match.Status == "verified");
+                savedDefault, steamDeck, match.Status == "verified" &&
+                    (opened.System == GameSystem.Nes || opened.FileSha1 == match.Sha1));
         var listed = OwnedFiles(details).Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
         // File matches can survive a missing or older game page. Keep their exact copies accessible.
         var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !listed.Contains(copy.File.FileSha1))
@@ -280,7 +309,8 @@ public sealed partial class NesCore
             // Refuse redirected app-data directories before touching any game or progress.
             string config = Path.Combine(_data, "config");
             foreach (string directory in new[] { _data, LibraryDirectory, SaveDirectory,
-                MesenSaveDirectory, Path.Combine(_data, "played"), config, DefaultReleaseDirectory })
+                CoreSaveDirectory(GameSystem.Nes), CoreSaveDirectory(GameSystem.Atari7800),
+                Path.Combine(_data, "played"), config, DefaultReleaseDirectory })
                 RejectLink(directory);
             RejectLink(SettingsPath);
 
@@ -335,10 +365,10 @@ public sealed partial class NesCore
         string game = GamePath(sha1);
         string save = SavePrefix(sha1);
         // The core names mapper-specific saves after the cartridge basename.
-        var mesen = Directory.Exists(MesenSaveDirectory)
-            ? Directory.EnumerateFiles(MesenSaveDirectory, sha1 + ".*") : [];
+        string corePath = CoreSaveDirectory(GameSystems.ForExtension(Path.GetExtension(game)));
+        var coreSaves = Directory.Exists(corePath) ? Directory.EnumerateFiles(corePath, sha1 + ".*") : [];
         // The resume picture is stored inside the state file.
-        return [.. mesen, NesSession.BatteryPath(save), NesSession.ResumePath(save),
+        return [.. coreSaves, NesSession.BatteryPath(save), NesSession.ResumePath(save),
             PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), game];
     }
 
@@ -350,7 +380,7 @@ public sealed partial class NesCore
 
     private string SaveDirectory => Path.Combine(_data, "saves");
     private string SavePrefix(string sha1) => Path.Combine(SaveDirectory, ValidateSha1(sha1));
-    private string MesenSaveDirectory => Path.Combine(SaveDirectory, "mesen");
+    private string CoreSaveDirectory(GameSystem system) => Path.Combine(SaveDirectory, system.CoreName().ToLowerInvariant());
 
     private void CheckLibraryDirectory()
     {

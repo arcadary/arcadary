@@ -16,6 +16,9 @@ public enum NesButtons : ushort
     Left = 1 << 6,
     Right = 1 << 7,
     A = 1 << 8,
+    AtariReset = 1 << 9,
+    AtariLeftDifficultyB = 1 << 10,
+    AtariRightDifficultyB = 1 << 11,
 }
 
 /// <summary>Video and audio buffers are valid until the next session call.</summary>
@@ -48,6 +51,7 @@ public sealed unsafe class NesSession : IDisposable
     public double FramesPerSecond { get; private set; }
     public double SampleRate { get; private set; }
     public float AspectRatio { get; private set; }
+    public GameSystem System { get; }
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
     internal string CoreVersion => _core.Version;
@@ -56,8 +60,10 @@ public sealed unsafe class NesSession : IDisposable
     internal static string ResumePath(string savePrefix) => savePrefix + ".state";
 
     internal NesSession(string library, string gamePath, byte[] image, string savePrefix, string saveDirectory,
-        Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false)
+        Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
+        GameSystem system = GameSystem.Nes)
     {
+        System = system;
         library = Path.GetFullPath(library);
         try
         {
@@ -66,7 +72,7 @@ public sealed unsafe class NesSession : IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new MesenLoadException("Could not read the Mesen core library.", error);
+            throw EmulatorLoadException.For(System, $"Could not read the {System.CoreName()} core library.", error);
         }
         _batteryPath = BatteryPath(savePrefix);
         _resumePath = ResumePath(savePrefix);
@@ -77,7 +83,7 @@ public sealed unsafe class NesSession : IDisposable
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
-                throw new MesenLoadException("Mesen did not start with usable audio and video timing.");
+                throw EmulatorLoadException.For(System, $"{System.CoreName()} did not start with usable audio and video timing.");
             var ram = SaveRam();
             // A recording starts with empty battery RAM.
             if (!replay && !ram.IsEmpty && ReadSave(_batteryPath, ram.Length) is { } saved)
@@ -95,14 +101,14 @@ public sealed unsafe class NesSession : IDisposable
     {
         EnsureUsable();
         if (ShutdownRequested)
-            throw new InvalidOperationException("Mesen requested shutdown.");
+            throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
         _player1 = player1;
         _player2 = player2;
         _samples = 0;
         _badFrame = false;
         _core.Run();
         if (_badFrame)
-            throw new InvalidDataException("Mesen supplied an unsupported audio or video buffer.");
+            throw new InvalidDataException($"{System.CoreName()} supplied an unsupported audio or video buffer.");
         if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
         {
             FlushBattery();
@@ -181,9 +187,9 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         int size = StateSize();
         if (size == 0)
-            throw new InvalidOperationException("Mesen did not provide a resume state.");
+            throw new InvalidOperationException($"{System.CoreName()} did not provide a resume state.");
         if (_rgba.Length == 0)
-            throw new InvalidOperationException("Mesen did not provide a picture for the resume state.");
+            throw new InvalidOperationException($"{System.CoreName()} did not provide a picture for the resume state.");
 
         // Keep the AN01 snapshot prefix and publish its picture in the same rename.
         byte[] bytes = new byte[StateHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
@@ -191,7 +197,7 @@ public sealed unsafe class NesSession : IDisposable
         fixed (byte* state = payload)
         {
             if (_core.Serialize(state, (nuint)size) == 0)
-                throw new InvalidOperationException("Mesen could not serialize the resume state.");
+                throw new InvalidOperationException($"{System.CoreName()} could not serialize the resume state.");
         }
 
         "AN01"u8.CopyTo(bytes);
@@ -399,7 +405,7 @@ public sealed unsafe class NesSession : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Environment.CurrentManagedThreadId != _thread)
-            throw new InvalidOperationException("Use the NES session on the thread that started it.");
+            throw new InvalidOperationException("Use the game session on the thread that started it.");
     }
 
     public void Dispose()

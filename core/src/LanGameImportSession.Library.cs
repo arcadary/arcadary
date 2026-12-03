@@ -133,9 +133,10 @@ public sealed partial class LanGameImportSession
         var local = game.Default.LocalGame!;
         var owned = NesCore.OwnedFiles(game).ToArray();
         return new LibraryEntry(local.FileSha1, owned.Select(file => file.FileSha1).ToArray(),
-            game.Title, "NES", game.AllTimeRank?.Rank, game.Catalog?.Year ?? game.Default.Catalog?.Year,
-            game.ShowVerifiedChip, NesCore.IsFavorite(game, favorites), game.Releases.Count(release => release.OwnedFiles.Count > 0),
-            owned.Min(_core.AddedAt), PictureRoute(game.Catalog?.CoverPicture));
+            game.Title, game.System.Label(), owned.Select(file => file.System.Label()).Distinct().ToArray(),
+            game.AllTimeRank?.Rank, game.Catalog?.Year ?? game.Default.Catalog?.Year,
+            game.ShowVerifiedChip, NesCore.IsFavorite(game, favorites), game.OwnedReleaseCount,
+            owned.Min(_core.AddedAt), PictureRoute(game.Catalog?.LibraryPictureFor(game.System)));
     }
 
     private async Task<object> ReadDetailsAsync(NesLibraryGame opened, CancellationToken cancellationToken)
@@ -144,6 +145,7 @@ public sealed partial class LanGameImportSession
             cancellationToken).ConfigureAwait(false);
         var summary = Summary(game, _core.ReadFavorites([game]));
         var catalog = game.Catalog;
+        bool mixedSystems = game.Releases.Any(release => release.SystemLabel != game.Default.SystemLabel);
         return new
         {
             game = summary,
@@ -157,16 +159,17 @@ public sealed partial class LanGameImportSession
             about = catalog?.About,
             impact = catalog?.Impact,
             significance = catalog?.Significance,
-            pictures = (catalog?.Pictures ?? []).Select(PictureRoute).ToArray(),
+            pictures = (catalog?.GalleryPicturesFor(game.System) ?? []).Select(PictureRoute).ToArray(),
             releases = game.Releases.Where(release => release.OwnedFiles.Count > 0).Select(release => new
             {
-                label = release.Label,
+                label = mixedSystems
+                    ? $"{release.SystemLabel} · {release.Label}" : release.Label,
                 isDefault = release == game.Default,
                 verification = release.DeviceResult,
                 files = release.OwnedFiles.Select(file => new
                 {
                     id = file.FileSha1,
-                    name = file.Title + ".nes",
+                    name = file.Title + file.Extension,
                     isDefault = release == game.Default && file == release.LocalGame,
                 }),
             }),
@@ -202,7 +205,7 @@ public sealed partial class LanGameImportSession
         await picture.CopyToAsync(context.Response.OutputStream, cancellationToken).ConfigureAwait(false);
     }
 
-    private sealed record LibraryEntry(string Id, string[] Files, string Title, string System, int? AllTimeRank, int? Year,
+    private sealed record LibraryEntry(string Id, string[] Files, string Title, string System, string[] Systems, int? AllTimeRank, int? Year,
         bool Verified, bool Favorite, int Releases, DateTimeOffset Added, string? Thumbnail);
     private sealed record FavoriteCommand(string[]? Games, bool? Favorite);
     private sealed record RemoveCommand(string[]? Files);
