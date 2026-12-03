@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -9,6 +10,8 @@ using Xunit;
 
 namespace Arcadary.Core.Tests;
 
+// Only one NES session can be open in the process at a time.
+[Collection("NES sessions")]
 public sealed class NesCoreTests : IDisposable
 {
     private readonly string _data = Directory.CreateTempSubdirectory("arcadary-nes-tests-").FullName;
@@ -301,7 +304,83 @@ public sealed class NesCoreTests : IDisposable
         Assert.False(File.Exists(saves + ".state"));
     }
 
-    private static byte[] Cartridge()
+    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    public async Task MesenReplaysARecordingAndASavepointSessionKeepsTheBatteryFileUntilSave()
+    {
+        const string recordingId = NesSavepointTests.Id;
+        var cancellation = TestContext.Current.CancellationToken;
+        string mesen = Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!;
+        var documents = new Dictionary<string, string>();
+        using var core = new NesCore(_data, transport: new NesSavepointTests.Transport(request =>
+            NesSavepointTests.Json(documents[Path.GetFileNameWithoutExtension(request.RequestUri!.AbsolutePath)])));
+        await core.SetCatalogConsentAsync(true, cancellation);
+        string file = core.Import(new MemoryStream(Cartridge())).FileSha1;
+        string saves = Path.Combine(_data, "saves", file);
+
+        // The cartridge counts its starts in battery RAM. The player has started it twice and saved.
+        for (int start = 0; start < 2; start++)
+        {
+            using var played = core.Start(mesen, file);
+            for (int i = 0; i < 4; i++)
+                played.Step();
+            played.SaveResume();
+        }
+        byte[] resume = File.ReadAllBytes(saves + ".state");
+
+        string version, picture;
+        using (var recorded = core.Open(mesen, file, ownSaveDirectory: true, replay: true))
+        {
+            for (int i = 0; i < 6; i++)
+                recorded.Step(i < 4 ? NesButtons.None : NesButtons.B);
+            (version, picture) = (recorded.CoreVersion, Convert.ToHexStringLower(recorded.PictureSha1()));
+        }
+        string Recording(string id, string coreVersion, string pictureSha1) => NesSavepointTests.Document("[[0,4],[1,2]]",
+            NesSavepointTests.Checkpoints((6, pictureSha1)), frames: 6, videoStart: 2, version: coreVersion).Replace(recordingId, id);
+        documents["other-core"] = Recording("other-core", version + "-other", picture);
+        documents["other-game"] = Recording("other-game", version, NesSavepointTests.Picture(0));
+        documents[recordingId] = Recording(recordingId, version, picture);
+
+        // A time past the end of the video maps to the last recorded frame, so the checkpoint is compared.
+        async Task<NesSavepointFailure> FailureAsync(string id) => (await Assert.ThrowsAsync<NesSavepointException>(
+            () => core.CreateSavepointAsync(mesen, file, id, 3600, cancellationToken: cancellation))).Failure;
+        Assert.Equal(NesSavepointFailure.CoreMismatch, await FailureAsync("other-core"));
+        Assert.Equal(NesSavepointFailure.GameMismatch, await FailureAsync("other-game"));
+
+        var progress = new LastReport();
+        var savepoint = await core.CreateSavepointAsync(mesen, file, recordingId, 3600, progress, cancellation);
+        Assert.Equal((6, 6), (progress.Value.Frame, progress.Value.TargetFrame));
+        void AssertPlayerSavesUntouched()
+        {
+            Assert.Equal(2, File.ReadAllBytes(saves + ".srm")[0]);
+            Assert.Equal(resume, File.ReadAllBytes(saves + ".state"));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "cache", "savepoint")));
+        }
+        AssertPlayerSavesUntouched();
+
+        using (var session = core.Start(mesen, file, savepoint))
+        {
+            Assert.True(session.HasResume(out bool batteryChanged));
+            Assert.False(batteryChanged);
+            // Play past the periodic battery check.
+            for (int i = 0; i < Math.Ceiling(session.FramesPerSecond * 5); i++)
+                session.Step();
+        }
+        AssertPlayerSavesUntouched();
+
+        using (var session = core.Start(mesen, file, savepoint))
+        {
+            for (int i = 0; i < 4; i++)
+                session.Step();
+            session.SaveResume();
+            // The recording started the cartridge once, with empty battery RAM.
+            Assert.Equal(1, File.ReadAllBytes(saves + ".srm")[0]);
+            Assert.NotEqual(resume, File.ReadAllBytes(saves + ".state"));
+        }
+        using var reopened = core.Start(mesen, file);
+        Assert.True(reopened.HasResume());
+    }
+
+    internal static byte[] Cartridge()
     {
         byte[] image = new byte[16 + 16 * 1024];
         "NES\u001a"u8.CopyTo(image);
@@ -315,6 +394,13 @@ public sealed class NesCoreTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_data, recursive: true);
+
+    private sealed class LastReport : IProgress<NesSavepointProgress>
+    {
+        public NesSavepointProgress Value { get; private set; }
+
+        public void Report(NesSavepointProgress value) => Value = value;
+    }
 
     private sealed class WaitingTransport : HttpMessageHandler
     {

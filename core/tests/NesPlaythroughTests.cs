@@ -52,6 +52,23 @@ public sealed class NesPlaythroughTests
         Assert.Null(NesPlaythrough.Select([video with { Chapters = null }], "nes"));
     }
 
+    [Fact]
+    public void OffersARecordingOnlyForTheShownVideoOnAnOwnedDefaultRelease()
+    {
+        var video = Video("nes", 0, new NesCatalogChapter(0, "Start", Media + "start.webm")) with { Id = "video-1" };
+        var game = new NesGamePage(null, null, null, null, null, null, null, null, null, null, null, null, [video]);
+        var recorded = new NesReleaseDetails(new("nes", "USA", null, null, null, null, null, null,
+            [new("recording-2", "video-2"), new("recording-1", "video-1")]),
+            new NesLibraryGame(new string('a', 40), "Local copy"), true, null, null);
+        var details = new NesGameDetails(game, null, [recorded], recorded, NesCatalogState.Found);
+
+        Assert.Equal("recording-1", details.PlaythroughRecordingId);
+        Assert.Null((details with { Default = recorded with { LocalGame = null } }).PlaythroughRecordingId);
+        var otherVideo = recorded.Catalog! with { Recordings = [new("recording-2", "video-2")] };
+        Assert.Null((details with { Default = recorded with { Catalog = otherVideo } }).PlaythroughRecordingId);
+        Assert.Null((details with { Default = recorded with { Catalog = otherVideo with { Recordings = null } } }).PlaythroughRecordingId);
+    }
+
     private static NesCatalogVideo Video(string system, int position, params NesCatalogChapter[] chapters) =>
         new(null, system, null, null, position, 120, chapters);
 }

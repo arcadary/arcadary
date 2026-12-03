@@ -13,6 +13,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private readonly NesCore _core;
     private readonly NesPlaythrough _playthrough;
+    private readonly NesLibraryGame? _game;
+    private readonly string? _recordingId;
+    private readonly Action<NesLibraryGame, NesSavepoint?> _play;
     private readonly TextureRect _video = new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
@@ -43,6 +46,15 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
     private readonly List<(Button Button, string Caption)> _chapters = [];
+    private readonly PanelContainer _savepoint = new() { Name = "SavepointPanel", Visible = false };
+    private readonly ProgressBar _savepointBar = new()
+    {
+        MaxValue = 1,
+        ShowPercentage = false,
+        CustomMinimumSize = new Vector2(420, 14),
+        SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+    };
+    private readonly Label _savepointStatus = Paragraph("", 17);
     private PlaythroughPlayer? _player;
     private AudioStreamGeneratorPlayback? _audio;
     private ImageTexture? _y, _u, _v;
@@ -54,19 +66,30 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private bool _playAfterScan;
     private double? _scanTarget;
     private string _hintText = "";
+    private CancellationTokenSource? _savepointWork;
+    // The video time of the picture on screen, while the game can be continued from it.
+    private double? _shownSeconds;
 
-    internal event Action<string>? HintChanged;
+    internal event Action? HintChanged;
     internal string Hint => _hintText;
+    internal bool OffersContinue { get; private set; }
+    internal bool SavepointOpen => _savepoint.Visible;
 
-    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough)
+    /// <summary>Continuing from the video needs an owned copy and a recording for its release.</summary>
+    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, NesLibraryGame? game, string? recordingId,
+        Action<NesLibraryGame, NesSavepoint?> play)
     {
         _core = core;
         _playthrough = playthrough;
+        _game = game;
+        _recordingId = recordingId;
+        _play = play;
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SetInsets(this, PageSideInset, PageVerticalInset);
 
         var columns = Row(30);
         AddChild(columns);
+        AddChild(SavepointPanel());
         var frame = new AspectRatioContainer
         {
             Ratio = 4f / 3f,
@@ -166,6 +189,20 @@ internal sealed partial class PlaythroughTab : MarginContainer
         return _scanOverlay;
     }
 
+    private PanelContainer SavepointPanel()
+    {
+        var content = Stack(18);
+        content.Alignment = BoxContainer.AlignmentMode.Center;
+        var title = Text("Creating your savepoint", 27, bold: true);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        content.AddChild(title);
+        content.AddChild(_savepointBar);
+        _savepointStatus.HorizontalAlignment = HorizontalAlignment.Center;
+        content.AddChild(_savepointStatus);
+        _savepoint.AddChild(content);
+        return _savepoint;
+    }
+
     internal void Start()
     {
         _chapters[0].Button.GrabFocus();
@@ -174,6 +211,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     internal void Stop()
     {
+        _savepointWork?.Cancel();
+        CloseSavepoint();
+        _shownSeconds = null;
         StopAudio();
         _player?.Dispose();
         _player = null;
@@ -189,9 +229,90 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     public override void _ExitTree() => Stop();
 
-    // Holding a trigger scans; the trigger axes must not reach focus navigation.
-    internal static bool HandleInput(InputEvent input) =>
-        input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight };
+    internal bool HandleInput(InputEvent input)
+    {
+        if (SavepointOpen)
+        {
+            // B stops the replay, and the screen closes once its game has shut down. After a failure B closes it.
+            if (IsShortcut(input, JoyButton.B, Key.Escape))
+            {
+                if (_savepointWork is { } work)
+                    work.Cancel();
+                else
+                    CloseSavepoint();
+            }
+            return true;
+        }
+        if (OffersContinue && IsShortcut(input, JoyButton.X, Key.X))
+        {
+            _ = ContinueFromHereAsync();
+            return true;
+        }
+        // Holding a trigger scans; the trigger axes must not reach focus navigation.
+        return input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight };
+    }
+
+    private async Task ContinueFromHereAsync()
+    {
+        if (_game is not { } game || _recordingId is not { } recording || _shownSeconds is not { } seconds)
+            return;
+
+        _player?.Pause();
+        _speaker.StreamPaused = true;
+        var work = _savepointWork = new CancellationTokenSource();
+        _savepointBar.Value = 0;
+        _savepointBar.Show();
+        _savepointStatus.Text = "Getting ready…";
+        _savepoint.Show();
+        UpdateHint();
+        try
+        {
+            var progress = new Progress<NesSavepointProgress>(value =>
+            {
+                if (_savepointWork == work)
+                    ShowSavepointProgress(value);
+            });
+            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.Mesen, game.FileSha1, recording, seconds,
+                progress, work.Token);
+            if (_savepointWork == work)
+            {
+                CloseSavepoint();
+                if (!work.IsCancellationRequested)
+                    _play(game, savepoint);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (_savepointWork == work)
+                CloseSavepoint();
+        }
+        catch (NesSavepointException error)
+        {
+            GD.PushWarning(error.ToString());
+            if (_savepointWork == work)
+            {
+                _savepointWork = null;
+                _savepointBar.Hide();
+                _savepointStatus.Text = error.Message;
+            }
+        }
+        finally { work.Dispose(); }
+    }
+
+    private void ShowSavepointProgress(NesSavepointProgress progress)
+    {
+        _savepointBar.Value = progress.Fraction;
+        _savepointStatus.Text = progress.SecondsLeft is not { } seconds ? "Getting ready…"
+            : seconds < 5 ? "A few seconds left"
+            : seconds < 90 ? $"About {Math.Ceiling(seconds / 5) * 5:0} seconds left"
+            : $"About {Math.Round(seconds / 60):0} minutes left";
+    }
+
+    private void CloseSavepoint()
+    {
+        _savepointWork = null;
+        _savepoint.Hide();
+    }
 
     private void TogglePause()
     {
@@ -220,7 +341,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private void Scan(PlaythroughPlayer player, PlaythroughPlayer.PlaybackState state, double delta)
     {
-        int direction = state.Error is null && IsVisibleInTree() ? ScanDirection() : 0;
+        int direction = state.Error is null && IsVisibleInTree() && !SavepointOpen ? ScanDirection() : 0;
         if (direction != _scan)
         {
             if (_scan == 0)
@@ -317,17 +438,22 @@ internal sealed partial class PlaythroughTab : MarginContainer
         }
         else if (state.IsPlaying)
             PlayAudio(player);
+        _shownSeconds = _game is not null && _recordingId is not null && frame is not null && state.Error is null && _scan == 0
+            ? _playthrough.Chapters[0].Start + frame.Timestamp : null;
         UpdateHint();
     }
 
     private void UpdateHint()
     {
         bool paused = _player is { } player && !player.IsPlaying;
-        string hint = _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Go to chapter";
-        if (hint == _hintText)
+        string hint = SavepointOpen ? (_savepointWork is null ? "Back" : "Cancel")
+            : _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Go to chapter";
+        bool offersContinue = !SavepointOpen && _shownSeconds is not null;
+        if (hint == _hintText && offersContinue == OffersContinue)
             return;
         _hintText = hint;
-        HintChanged?.Invoke(hint);
+        OffersContinue = offersContinue;
+        HintChanged?.Invoke();
     }
 
     private void Upload(PlaythroughFrame frame)

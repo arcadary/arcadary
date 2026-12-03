@@ -33,9 +33,13 @@ public sealed record NesCatalogPicture(
 
 public sealed record NesCatalogRelease(
     string? System, string? Region, string? Revision, string? Label, int? Year, string? Publisher,
-    IReadOnlyList<NesCatalogFile>? Files, NesCatalogVerification? Verification);
+    IReadOnlyList<NesCatalogFile>? Files, NesCatalogVerification? Verification,
+    IReadOnlyList<NesCatalogRecording>? Recordings = null);
 
 public sealed record NesCatalogFile(string? Sha1, string? Status);
+
+/// <summary>Published inputs that recreate a playthrough video on this release.</summary>
+public sealed record NesCatalogRecording(string? Id, string? VideoId);
 
 public sealed record NesCatalogVerification(
     NesCatalogVerificationResult? Emulator, NesCatalogVerificationResult? SteamMachine, NesCatalogVerificationResult? SteamDeck);

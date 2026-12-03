@@ -18,7 +18,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     ];
 
     private readonly NesCore _core;
-    private readonly System.Action<NesLibraryGame> _playGame;
+    private readonly System.Action<NesLibraryGame, NesSavepoint?> _playGame;
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
@@ -39,7 +39,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
 
-    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame> playGame, System.Action back)
+    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesSavepoint?> playGame, System.Action back)
     {
         _core = core;
         _playGame = playGame;
@@ -126,6 +126,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         if (IsGalleryOpen)
             return HandleGalleryViewerInput(input);
+        if (_playthrough is { SavepointOpen: true } waiting)
+            return waiting.HandleInput(input);
 
         if (_activeTab == PageTab.Info && input is InputEventJoypadMotion { Axis: JoyAxis.LeftY or JoyAxis.LeftX } motion)
         {
@@ -149,7 +151,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         }
 
         if (_activeTab == PageTab.Playthrough)
-            return PlaythroughTab.HandleInput(input);
+            return _playthrough!.HandleInput(input);
         if (_activeTab == PageTab.Releases && IsShortcut(input, JoyButton.X, Key.X))
         {
             var focus = GetViewport().GuiGetFocusOwner();
@@ -334,11 +336,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _body.AddChild(_releases);
         if (_details.Playthrough is { } playthrough)
         {
-            _playthrough = new PlaythroughTab(_core, playthrough);
-            _playthrough.HintChanged += hint =>
+            _playthrough = new PlaythroughTab(_core, playthrough, _details.Default.LocalGame,
+                _details.PlaythroughRecordingId, _playGame);
+            _playthrough.HintChanged += () =>
             {
                 if (_activeTab == PageTab.Playthrough)
-                    ShowPlaythroughHints(hint);
+                    ShowPlaythroughHints();
             };
             _playthrough.Hide();
             _body.AddChild(_playthrough);
@@ -385,7 +388,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 FocusReleaseStart();
                 break;
             case PageTab.Playthrough:
-                ShowPlaythroughHints(_playthrough!.Hint);
+                ShowPlaythroughHints();
                 break;
         }
         if (tab != PageTab.Playthrough && !IsGalleryOpen)
@@ -403,8 +406,16 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SetHints(_hint, ("B", "Back"), ("A", "Play"));
     }
 
-    private void ShowPlaythroughHints(string action) =>
-        SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", action));
+    private void ShowPlaythroughHints()
+    {
+        var tab = _playthrough!;
+        if (tab.SavepointOpen)
+            SetHints(_hint, ("B", tab.Hint));
+        else if (tab.OffersContinue)
+            SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("X", "Continue playing from here"), ("B", "Back"), ("A", tab.Hint));
+        else
+            SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
+    }
 
     private void SetDefaultRelease(NesReleaseDetails release)
     {
@@ -483,7 +494,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _play.AddThemeStyleboxOverride("normal", Surface(new Color("#2f9e44"), 0));
         _play.AddThemeStyleboxOverride("hover", Surface(new Color("#36a54b"), 0));
         _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#27863a"), 0));
-        _play.Pressed += () => _playGame(_details.Default.LocalGame!);
+        _play.Pressed += () => _playGame(_details.Default.LocalGame!, null);
         actions.AddChild(_play);
 
         _favorite = new Button
@@ -634,7 +645,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                     AccessibilityName = release.Label,
                     AccessibilityDescription = DeviceBadge.StatusText(release.DeviceResult?.Status),
                 };
-                button.Pressed += () => _playGame(release.LocalGame);
+                button.Pressed += () => _playGame(release.LocalGame, null);
                 button.FocusEntered += () => UpdateReleaseHint(release);
                 row.AddChild(button);
                 if (_owned.Count == 0)

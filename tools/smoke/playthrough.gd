@@ -147,6 +147,21 @@ func run() -> void:
 	await tree.process_frame
 	if not check(paused.is_visible_in_tree(), "A on the video pauses and shows the pause icon"):
 		return
+	await tap(JOY_BUTTON_X)
+	var savepoint := launcher.find_child("SavepointPanel", true, false) as Control
+	var unavailable := "The recording for this playthrough isn't available right now."
+	deadline = Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < deadline and not label_shown(launcher, unavailable):
+		await tree.process_frame
+	if not check(savepoint.is_visible_in_tree() and label_shown(launcher, "Creating your savepoint")
+			and label_shown(launcher, unavailable),
+			"X on a recorded playthrough opens the savepoint screen, which reports the unavailable recording"):
+		return
+	await tap(JOY_BUTTON_B)
+	if not check(not savepoint.is_visible_in_tree() and paused.is_visible_in_tree()
+			and viewport.gui_get_focus_owner() == video_focus,
+			"B returns from the savepoint screen to the paused video"):
+		return
 	await tap(JOY_BUTTON_A)
 	await tree.process_frame
 	if not check(not paused.is_visible_in_tree(), "A on the paused video plays again"):
@@ -244,9 +259,13 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 
 
 func scan_failed(launcher: Node) -> bool:
+	return label_shown(launcher, "Not available offline") or label_shown(launcher, "Chapter unavailable")
+
+
+func label_shown(launcher: Node, text: String) -> bool:
 	for node in launcher.find_children("*", "Label", true, false):
 		var label := node as Label
-		if label.is_visible_in_tree() and label.text in ["Not available offline", "Chapter unavailable"]:
+		if label.is_visible_in_tree() and label.text == text:
 			return true
 	return false
 

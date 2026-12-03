@@ -68,7 +68,7 @@ public sealed partial class NesPlayback : Control
         Input.JoyConnectionChanged += OnJoyConnectionChanged;
     }
 
-    public void Open(NesSession game, string title, string fileSha1)
+    public void Open(NesSession game, string title, string fileSha1, bool fromSavepoint = false)
     {
         _game = game;
         _title = title;
@@ -80,6 +80,13 @@ public sealed partial class NesPlayback : Control
             BufferLength = 0.12f,
         };
         Show();
+        if (fromSavepoint)
+        {
+            // The game already stands at the chosen moment, so the saved state is not offered here.
+            StartGame();
+            return;
+        }
+
         bool hasResume;
         NesResumePicture? picture;
         try { hasResume = game.HasResume(out _, out picture); }

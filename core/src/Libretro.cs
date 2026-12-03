@@ -12,6 +12,7 @@ public sealed class MesenLoadException : IOException
 // The Mesen callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
+    internal const string Name = "Mesen";
     private readonly nint _library;
     internal readonly delegate* unmanaged[Cdecl]<void> Run, Reset;
     private readonly delegate* unmanaged[Cdecl]<void> _unloadGame, _deinit;
@@ -20,6 +21,7 @@ internal sealed unsafe class Libretro : IDisposable
     internal readonly delegate* unmanaged[Cdecl]<uint, void*> MemoryData;
     internal readonly delegate* unmanaged[Cdecl]<uint, nuint> MemorySize;
     private readonly NesSession _session;
+    internal string Version { get; } = string.Empty;
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath;
@@ -48,8 +50,9 @@ internal sealed unsafe class Libretro : IDisposable
                 throw new MesenLoadException("Mesen must use libretro API version 1.");
             SystemInfo info = default;
             ((delegate* unmanaged[Cdecl]<SystemInfo*, void>)Export("retro_get_system_info"))(&info);
-            if (Marshal.PtrToStringUTF8(info.Name) != "Mesen")
+            if (Marshal.PtrToStringUTF8(info.Name) != Name)
                 throw new MesenLoadException("Expected the Mesen libretro core.");
+            Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 
             _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
