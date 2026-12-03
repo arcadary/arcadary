@@ -55,6 +55,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
         MouseFilter = MouseFilterEnum.Ignore,
     };
     private readonly Label _savepointStatus = Paragraph("", 18);
+    private readonly Label _savepointNote = Paragraph(
+        "Arcadary plays the game in the background with the button presses from the video to create your savepoint.",
+        16, QuietColor);
+    private string? _savepointLeft;
+    private readonly Control _savepointBarGap = Spacer(30), _savepointNoteGap = Spacer(40);
     private readonly HBoxContainer _columns = Row(30);
     private readonly string _title;
     private Control? _focusBeforeSavepoint;
@@ -211,13 +216,16 @@ internal sealed partial class PlaythroughTab : MarginContainer
         column.AddChild(Text("NES", 18, QuietColor));
         column.AddChild(Spacer(26));
         column.AddChild(Paragraph("Creating your savepoint", 18, InkColor));
-        column.AddChild(Spacer(18));
+        // Spacing follows the reference savepoint screen: the bar and fine print sit apart, a failure message close.
+        column.AddChild(_savepointBarGap);
         _savepointBar.AddThemeStyleboxOverride("background", Surface(ButtonColor));
         _savepointBar.AddThemeStyleboxOverride("fill", Surface(FocusColor, 0));
         column.AddChild(_savepointBar);
         column.AddChild(Spacer(12));
         _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
         column.AddChild(_savepointStatus);
+        column.AddChild(_savepointNoteGap);
+        column.AddChild(_savepointNote);
         return _savepoint;
     }
 
@@ -301,6 +309,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _savepointBar.Show();
         _savepointStatus.Text = "Getting ready…";
         _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
+        _savepointNote.Show();
+        _savepointBarGap.CustomMinimumSize = new Vector2(0, 30);
+        _savepointLeft = null;
         ShowSavepoint(true);
         UpdateHint();
         try
@@ -334,6 +345,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 _savepointBar.Hide();
                 _savepointStatus.Text = error.Message;
                 _savepointStatus.AddThemeColorOverride("font_color", InkColor);
+                // The fine print describes a replay that has stopped, so it goes with the bar.
+                _savepointNote.Hide();
+                _savepointBarGap.CustomMinimumSize = new Vector2(0, 4);
                 UpdateHint();
             }
         }
@@ -343,11 +357,22 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private void ShowSavepointProgress(NesSavepointProgress progress)
     {
         _savepointBar.Value = progress.Fraction;
-        _savepointStatus.Text = progress.SecondsLeft is not { } seconds ? "Getting ready…"
-            : seconds < 5 ? "A few seconds left"
-            : seconds < 90 ? $"About {Math.Ceiling(seconds / 5) * 5:0} seconds left"
-            : $"About {Math.Round(seconds / 60):0} minutes left";
+        if (progress.SecondsLeft is not { } seconds)
+        {
+            _savepointStatus.Text = "Getting ready…";
+            return;
+        }
+        // The estimate only counts down: a value a step above the one shown is noise around a rounding edge.
+        string left = TimeLeft(seconds);
+        if (_savepointLeft is not null && left != _savepointLeft && TimeLeft(Math.Max(0, seconds - 5)) == _savepointLeft)
+            return;
+        _savepointLeft = left;
+        _savepointStatus.Text = left;
     }
+
+    private static string TimeLeft(double seconds) => seconds < 5 ? "A few seconds left"
+        : seconds < 90 ? $"About {Math.Ceiling(seconds / 5) * 5:0} seconds left"
+        : $"About {Math.Round(seconds / 60):0} minutes left";
 
     private void CloseSavepoint()
     {

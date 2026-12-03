@@ -418,7 +418,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SetHints(_hint, ("B", tab.Hint));
         // The reference lists X first among the actions (game-playthrough).
         else if (tab.OffersContinue)
-            SetHints(_hint, ("X", "Continue playing from here"), ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
+            SetHints(_hint, ("X", "Play from here"), ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
         else
             SetHints(_hint, ("L2 / R2", "Hold: rewind / fast 4×"), ("B", "Back"), ("A", tab.Hint));
     }
