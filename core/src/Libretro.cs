@@ -66,7 +66,8 @@ internal sealed unsafe class Libretro : IDisposable
                 throw EmulatorLoadException.For(system, $"{coreName} must use libretro API version 1.");
             SystemInfo info = default;
             ((delegate* unmanaged[Cdecl]<SystemInfo*, void>)Export("retro_get_system_info"))(&info);
-            if (Marshal.PtrToStringUTF8(info.Name) != coreName)
+            string libraryName = system == GameSystem.Atari2600 ? "tia" : coreName;
+            if (Marshal.PtrToStringUTF8(info.Name) != libraryName)
                 throw EmulatorLoadException.For(system, $"Expected the {coreName} libretro core.");
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 

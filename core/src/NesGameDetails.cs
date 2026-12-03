@@ -12,6 +12,7 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
     public string SystemLabel => LocalGame?.System.Label() ?? Catalog?.System switch
     {
         "atari7800" => GameSystem.Atari7800.Label(),
+        "atari2600" => GameSystem.Atari2600.Label(),
         { Length: > 0 } key => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
     };
