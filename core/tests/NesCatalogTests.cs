@@ -340,12 +340,79 @@ public sealed class NesCatalogTests : IDisposable
 
         first.Dispose();
         first.Dispose();
-        await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        string cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        File.SetLastWriteTimeUtc(cover, DateTime.UnixEpoch.AddDays(1));
         Assert.True(File.Exists(second.Path));
 
         second.Dispose();
-        await catalog.GetScreenshotPathAsync(CoverUrl + "?version=2", Cancellation);
         Assert.False(File.Exists(second.Path));
+        Assert.True(File.Exists(cover));
+    }
+
+    [Fact]
+    public async Task WarmCacheTrimsToTheCurrentBudgetOnFirstMediaHit()
+    {
+        var origin = new Uri("https://api.arcadary.org");
+        string cover, chapter;
+        using (var catalog = new NesCatalog(origin, _data, new CatalogTransport(_ => MediaResponse()), mediaCacheBytes: 6))
+        {
+            cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+            chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        }
+        File.SetLastWriteTimeUtc(cover, DateTime.UnixEpoch.AddDays(1));
+
+        using var reopened = new NesCatalog(origin, _data,
+            new CatalogTransport(_ => throw new InvalidOperationException("Unexpected media request.")), mediaCacheBytes: 3);
+
+        Assert.Equal(cover, reopened.GetCachedScreenshotPath(CoverUrl));
+        Assert.True(File.Exists(cover));
+        Assert.False(File.Exists(chapter));
+    }
+
+    [Fact]
+    public async Task KeepsTitleAndCoverWhileGalleryMediaRotatesAfterRestart()
+    {
+        const string titleUrl = "https://media.arcadary.org/catalog/title.png";
+        const string galleryUrl = "https://media.arcadary.org/catalog/gallery.png";
+        var origin = new Uri("https://api.arcadary.org");
+        string game = $$"""
+            {
+              "id":"game-1",
+              "cover_picture":{"kind":"gameplay","url":"{{CoverUrl}}"},
+              "pictures":[{"kind":"title","url":"{{titleUrl}}"},{"kind":"gameplay","url":"{{galleryUrl}}"}]
+            }
+            """;
+        var transport = new CatalogTransport(request => request.RequestUri!.AbsolutePath == GameRoute
+            ? new(HttpStatusCode.OK) { Content = new StringContent(game) }
+            : MediaResponse());
+        string title, cover, gallery, chapter;
+        using (var catalog = new NesCatalog(origin, _data, transport, mediaCacheBytes: 12))
+        {
+            await catalog.RefreshGameAsync("game-1", Cancellation);
+            title = await catalog.GetScreenshotPathAsync(titleUrl, Cancellation);
+            cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+            gallery = await catalog.GetScreenshotPathAsync(galleryUrl, Cancellation);
+            chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
+        }
+        File.SetLastWriteTimeUtc(title, DateTime.UnixEpoch.AddDays(1));
+        File.SetLastWriteTimeUtc(cover, DateTime.UnixEpoch.AddDays(2));
+        File.SetLastWriteTimeUtc(gallery, DateTime.UnixEpoch.AddDays(3));
+
+        var reopenedTransport = new CatalogTransport(request => request.RequestUri!.AbsolutePath == GameRoute
+            ? new(HttpStatusCode.OK) { Content = new StringContent(game) }
+            : MediaResponse());
+        using var reopened = new NesCatalog(origin, _data, reopenedTransport, mediaCacheBytes: 9);
+        Assert.Equal(chapter, await reopened.GetMediaPathAsync(ChapterUrl, Cancellation));
+        Assert.Equal(0, reopenedTransport.Requests);
+        Assert.True(File.Exists(title));
+        Assert.True(File.Exists(cover));
+        Assert.False(File.Exists(gallery));
+
+        game = game.Replace($$"""{"kind":"gameplay","url":"{{CoverUrl}}"}""", "null");
+        await reopened.RefreshGameAsync("game-1", Cancellation);
+        Assert.Equal(gallery, await reopened.GetScreenshotPathAsync(galleryUrl, Cancellation));
+        Assert.False(File.Exists(cover));
+        Assert.True(File.Exists(title));
     }
 
     [Fact]

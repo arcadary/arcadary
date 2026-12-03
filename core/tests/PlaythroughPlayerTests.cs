@@ -226,7 +226,6 @@ public sealed class PlaythroughPlayerTests
 
             player.SeekToChapter(1);
             await Ready(player);
-            await catalog.GetScreenshotPathAsync(coverUrl + "?version=2", Cancellation);
             Assert.False(File.Exists(first));
             Assert.True(File.Exists(next));
 
@@ -236,7 +235,6 @@ public sealed class PlaythroughPlayerTests
             await Until(() => File.Exists(next));
 
             player.Dispose();
-            await catalog.GetScreenshotPathAsync(coverUrl + "?version=3", Cancellation);
             Assert.False(File.Exists(first));
             Assert.False(File.Exists(next));
         }
