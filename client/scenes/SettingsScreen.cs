@@ -10,6 +10,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     [
         ("Arcadary service", "Brings pictures and videos for your games. Your device looks each game up by a checksum of its data, never the file or its name. There is no account. The service and its CDN see your IP address with each lookup, but the service does not log it. Without it, games still play.", "Switch"),
         ("Share anonymous usage data", "Helps us see which features are used and where the launcher fails: counts and error reports only, with no account, IP address, file names or checksums. Off unless you turn it on.", "Switch"),
+        ("Disk usage", "Shows where Arcadary's space goes: games per system, saves, and the videos and pictures downloaded from the Arcadary service, which you can clear.", "Open"),
         ("Licences", "Read the licences for Arcadary and the software it includes.", "Open"),
         ("Exit Arcadary", "Closes Arcadary immediately.", "Exit"),
     ];
@@ -18,6 +19,8 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     private readonly Button[] _rows = new Button[Items.Length];
     private readonly ToggleIndicator _service = new();
     private readonly ToggleIndicator _usage = new();
+    private DiskUsageScreen _diskUsage = null!;
+    private Button _diskUsageRow = null!;
     private LicencesScreen? _licences;
     private Button _licencesRow = null!;
     private readonly HBoxContainer _hint = Hints();
@@ -52,12 +55,22 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
 
         _rows[0] = AddRow(list, 0, () => _ = ToggleServiceAsync(), _service.Track);
         _rows[1] = AddRow(list, 1, ToggleUsage, _usage.Track);
-        _rows[2] = _licencesRow = AddRow(list, 2, OpenLicences);
-        _rows[3] = AddRow(list, 3, () => GetTree().Quit());
+        var diskTotal = Text("—", 16, bold: true);
+        diskTotal.VerticalAlignment = VerticalAlignment.Center;
+        diskTotal.HorizontalAlignment = HorizontalAlignment.Right;
+        _rows[2] = _diskUsageRow = AddRow(list, 2, OpenDiskUsage, diskTotal);
+        _rows[3] = _licencesRow = AddRow(list, 3, OpenLicences);
+        _rows[4] = AddRow(list, 4, () => GetTree().Quit());
         SetVerticalFocus(_rows);
 
         _error = Text("", 16, ErrorColor);
         _settings.AddChild(HintBar(_hint, _error));
+
+        _diskUsage = new DiskUsageScreen(core, total => diskTotal.Text = DiskUsageScreen.FormatSize(total),
+            () => ShowSettings(_diskUsageRow)) { Name = "DiskUsageScreen" };
+        _diskUsage.Hide();
+        AddChild(_diskUsage);
+        _diskUsage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
 
     internal void Open()
@@ -77,10 +90,13 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         }
         Show();
         _rows[0].GrabFocus();
+        _diskUsage.Refresh();
     }
 
     internal bool HandleInput(InputEvent input)
     {
+        if (_diskUsage.Visible)
+            return _diskUsage.HandleInput(input);
         if (_licences is { Visible: true })
             return _licences.HandleInput(input);
         if (!IsShortcut(input, JoyButton.B, Key.Escape))
@@ -149,13 +165,20 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         _error.Text = "Could not save settings.";
     }
 
+    private void OpenDiskUsage()
+    {
+        _settings.Hide();
+        _diskUsage.Open();
+    }
+
     private void OpenLicences()
     {
         // Built on first use: the licence texts are large and most players never open them.
         if (_licences is null)
         {
             var version = Engine.GetVersionInfo()["string"].AsString();
-            _licences = new LicencesScreen(core.GetLicences(version, EngineNotice()), ShowSettings) { Name = "LicencesScreen" };
+            _licences = new LicencesScreen(core.GetLicences(version, EngineNotice()),
+                () => ShowSettings(_licencesRow)) { Name = "LicencesScreen" };
             AddChild(_licences);
             _licences.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
@@ -163,10 +186,10 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         _licences.Open();
     }
 
-    private void ShowSettings()
+    private void ShowSettings(Button row)
     {
         _settings.Show();
-        _licencesRow.GrabFocus();
+        row.GrabFocus();
     }
 
     // Godot's licence plus the copyright and licences of the third-party parts it embeds, such as its fonts.

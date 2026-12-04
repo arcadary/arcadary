@@ -269,10 +269,10 @@ internal static class LauncherLayout
         return row;
     }
 
-    internal static Button ListButton(Control content, int height, System.Action onPressed)
+    internal static Button ListButton(Control content, int height, System.Action? onPressed, int sideInset = 16)
     {
         var button = new Button { CustomMinimumSize = new Vector2(0, height) };
-        var inset = Inset(16, 0);
+        var inset = Inset(sideInset, 0);
         inset.MouseFilter = Control.MouseFilterEnum.Ignore;
         content.MouseFilter = Control.MouseFilterEnum.Ignore;
         inset.AddChild(content);
@@ -280,7 +280,8 @@ internal static class LauncherLayout
         inset.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
         button.AddThemeStyleboxOverride("focus", FocusRing());
-        button.Pressed += onPressed;
+        if (onPressed is not null)
+            button.Pressed += onPressed;
         return button;
     }
 

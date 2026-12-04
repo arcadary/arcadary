@@ -589,6 +589,8 @@ public sealed class LanGameImportSessionTests
         Assert.Equal(3, summary.GetProperty("files").GetArrayLength());
         Assert.True(summary.GetProperty("verified").GetBoolean());
         Assert.True(summary.GetProperty("favorite").GetBoolean());
+        Assert.Equal(Cartridge(1).LongLength + Cartridge(2).LongLength + Cartridge(3).LongLength,
+            summary.GetProperty("sizeBytes").GetInt64());
 
         using var page = await browser.SendAsync("GET", "/api/game?id=" + first, token);
         var details = await JsonAsync(page);

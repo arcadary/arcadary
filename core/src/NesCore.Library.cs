@@ -319,6 +319,16 @@ public sealed partial class NesCore
 
     internal DateTimeOffset AddedAt(NesLibraryGame file) => File.GetLastWriteTimeUtc(GamePath(file.FileSha1));
 
+    internal long LibraryFileSize(NesLibraryGame file)
+    {
+        try
+        {
+            var info = new FileInfo(GamePath(file.FileSha1, file.Extension));
+            return info.LinkTarget is null ? info.Length : 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
     /// <summary>Delete an imported copy and the progress stored for that exact file.</summary>
     public bool RemoveLibraryFile(string fileSha1) => RemoveLibraryFiles([fileSha1]);
 

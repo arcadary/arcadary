@@ -18,6 +18,7 @@ const sorters = {
   allTimeRank: (a, b) => (a.allTimeRank ?? Infinity) - (b.allTimeRank ?? Infinity),
   year: (a, b) => (a.year ?? Infinity) - (b.year ?? Infinity),
   releases: (a, b) => b.releases - a.releases,
+  size: (a, b) => b.sizeBytes - a.sizeBytes,
   added: (a, b) => Date.parse(b.added) - Date.parse(a.added),
 };
 let token;
@@ -188,7 +189,8 @@ async function loadLibrary() {
   $('host').textContent = device + ' · ' + library.host;
   $('auto-start').checked = library.startAutomatically;
   $('library-note').textContent = games.length === 0 ? 'Your library is empty.' :
-    gameCount(games.length) + ' on your ' + device + '. Play them on the TV.';
+    gameCount(games.length) + ' on your ' + device + ', ' +
+    formatSize(games.reduce((sum, game) => sum + game.sizeBytes, 0)) + '. Play them on the TV.';
   $('all-count').textContent = games.length;
   $('favorites-count').textContent = games.filter(game => game.favorite).length;
   $('unverified-count').textContent = games.filter(game => !game.verified).length;
@@ -251,6 +253,10 @@ $('sort-all-time').addEventListener('click', () => {
   $('sort').value = 'allTimeRank';
   renderRows();
 });
+$('sort-size').addEventListener('click', () => {
+  $('sort').value = 'size';
+  renderRows();
+});
 
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
@@ -303,12 +309,25 @@ $('bulk-remove').addEventListener('click', () => confirmGames(selectedGames()));
 
 function gameCount(count) { return count + (count === 1 ? ' game' : ' games'); }
 
+function formatSize(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let unit = 0;
+  while (bytes >= 1000 && unit < units.length - 1) {
+    bytes /= 1000;
+    unit++;
+  }
+  return Number(bytes.toFixed(1)) + ' ' + units[unit];
+}
+
 function renderRows() {
   const shown = shownGames();
   const count = selectedGames().length;
   const sortedByRank = $('sort').value === 'allTimeRank';
   $('all-time-header').setAttribute('aria-sort', sortedByRank ? 'ascending' : 'none');
   $('sort-all-time').lastElementChild.textContent = sortedByRank ? '↑' : '↕';
+  const sortedBySize = $('sort').value === 'size';
+  $('size-header').setAttribute('aria-sort', sortedBySize ? 'descending' : 'none');
+  $('sort-size').lastElementChild.textContent = sortedBySize ? '↓' : '↕';
   $('toolbar').hidden = games.length === 0 || count > 0;
   $('bulk').hidden = count === 0;
   $('selected-count').textContent = count + ' selected';
@@ -368,7 +387,8 @@ function gameRow(game) {
   row.append(cell(checkbox, 'check-cell'), cell(picture(game.thumbnail, '', 'thumbnail'), 'cover-cell'),
     cell(name, 'title-cell'), cell(rank ?? '—', 'meta-cell muted'),
     cell(game.year ?? '—', 'meta-cell'), cell(game.system, 'meta-cell'),
-    status, cell(game.releases, 'release-cell'), cell(formatDate(game.added), 'added-cell'), cell(menu, 'menu-cell'));
+    status, cell(game.releases, 'release-cell'), cell(formatSize(game.sizeBytes), 'size-cell'),
+    cell(formatDate(game.added), 'added-cell'), cell(menu, 'menu-cell'));
   return row;
 }
 

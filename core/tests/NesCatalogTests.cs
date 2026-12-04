@@ -3,6 +3,8 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -347,6 +349,57 @@ public sealed class NesCatalogTests : IDisposable
         second.Dispose();
         Assert.False(File.Exists(second.Path));
         Assert.True(File.Exists(cover));
+    }
+
+    [Fact]
+    public async Task ClearsOnlyUnprotectedFilesInTheSelectedMediaCache()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new CatalogTransport(_ => MediaResponse(), release.Task);
+        using var core = new NesCore(_data, transport: transport);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+
+        string video = Write("cache/videos/old.webm", 2);
+        string picture = Write("cache/media/cover.png", 3);
+        string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ChapterUrl)));
+        string[] retained =
+        [
+            Write("cache/videos/download.tmp", 4),
+            Write("cache/media/download.TMP", 5),
+            Write("library/" + ExactSha1 + ".nes", 6),
+            Write("saves/" + ExactSha1 + ".srm", 7),
+            Write("saves/" + ExactSha1 + ".state", 8),
+            Write("config/default-releases/game", 9),
+            Write("cache/recordings/replay.json", 10),
+        ];
+
+        var request = core.GetMediaPathAsync(ChapterUrl, Cancellation);
+        string protectedVideo = Write($"cache/videos/{key}.webm", 11);
+        try
+        {
+            Assert.Equal(1, transport.Requests);
+            Assert.Equal(2, core.ClearCachedVideos());
+            Assert.False(File.Exists(video));
+            Assert.True(File.Exists(picture));
+            Assert.Equal(3, core.ClearCachedPictures());
+            Assert.False(File.Exists(picture));
+            Assert.True(File.Exists(protectedVideo));
+            Assert.All(retained, path => Assert.True(File.Exists(path), path));
+        }
+        finally { release.SetResult(); }
+
+        Assert.Equal(protectedVideo, await request);
+        Assert.Equal(11, core.ClearCachedVideos());
+        Assert.Equal(0, core.ClearCachedVideos());
+        Assert.Equal(0, core.ClearCachedPictures());
+
+        string Write(string relativePath, int bytes)
+        {
+            string path = Path.Combine(_data, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, new byte[bytes]);
+            return path;
+        }
     }
 
     [Fact]
