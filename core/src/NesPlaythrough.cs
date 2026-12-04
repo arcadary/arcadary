@@ -5,10 +5,11 @@ public sealed record NesPlaythroughChapter(double Start, string Title, string Ur
 public sealed class NesPlaythrough
 {
     public string? VideoId { get; }
+    public bool IsSample { get; }
     public IReadOnlyList<NesPlaythroughChapter> Chapters { get; }
 
-    private NesPlaythrough(string? videoId, IReadOnlyList<NesPlaythroughChapter> chapters) =>
-        (VideoId, Chapters) = (videoId, chapters);
+    private NesPlaythrough(NesCatalogVideo video, IReadOnlyList<NesPlaythroughChapter> chapters) =>
+        (VideoId, IsSample, Chapters) = (video.Id, video.IsSample, chapters);
 
     internal static NesPlaythrough? Select(IReadOnlyList<NesCatalogVideo>? videos, string? system)
     {
@@ -27,7 +28,7 @@ public sealed class NesPlaythrough
                     chapters.Add(new NesPlaythroughChapter(start, chapter.Title ?? string.Empty, url));
             }
             if (chapters.Count != 0)
-                return new NesPlaythrough(video.Id, chapters.OrderBy(chapter => chapter.Start).ToArray());
+                return new NesPlaythrough(video, chapters.OrderBy(chapter => chapter.Start).ToArray());
         }
         return null;
     }

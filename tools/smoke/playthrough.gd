@@ -104,6 +104,23 @@ func run() -> void:
 	if not check(is_instance_valid(second_game) and second_game.text == "B Compatible Fixture",
 			"back returns to the Library and D-pad selects the second game"):
 		return
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	if not check(is_instance_valid(button_named(launcher, "SAMPLE PLAY")), "a sample has its own tab label"):
+		return
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	var sample_deadline := Time.get_ticks_msec() + 8000
+	while visible_video(launcher) == null and Time.get_ticks_msec() < sample_deadline:
+		await tree.process_frame
+	if not check(visible_video(launcher) != null, "selecting Sample Play autoplays the sample"):
+		return
+	await tap(JOY_BUTTON_X)
+	var sample_savepoint := launcher.find_child("SavepointPanel", true, false) as Control
+	if not check(not sample_savepoint.is_visible_in_tree() and not label_shown(launcher, "PLAY FROM HERE"),
+			"a sample with a matching recording offers no savepoint action"):
+		return
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_DPAD_LEFT)
 	await tap(JOY_BUTTON_A)
 	var tab := button_named(launcher, "PLAYTHROUGH")
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):

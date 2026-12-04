@@ -8,7 +8,7 @@ Arcadary launcher
   mise run check              Check scripts and run the core tests
   mise run test               Run the headless core tests
   mise run test:playthrough   Run the Playthrough smoke test
-  mise run package            Build the Linux x86-64 NES preview
+  mise run package            Build the Linux x86-64 preview
   mise run test:deploy        Package and run the deploy checks locally
   mise run deploy             Package and deploy to deck@steammachine
   mise tasks                  List all tasks
@@ -52,7 +52,7 @@ description = "Run the Godot client with isolated development data"
 run = "bash tools/run.sh"
 
 [tasks.package]
-description = "Build the Linux x86-64 NES preview"
+description = "Build the Linux x86-64 preview"
 run = "bash tools/package-linux.sh"
 
 [tasks."test:deploy"]
@@ -61,6 +61,6 @@ depends = ["package"]
 run = "bash tools/test-deploy.sh"
 
 [tasks.deploy]
-description = "Build and deploy the NES preview to [user@host] (default: deck@steammachine)"
+description = "Build and deploy the preview to [user@host] (default: deck@steammachine)"
 depends = ["package"]
 run = "bash tools/deploy.sh"

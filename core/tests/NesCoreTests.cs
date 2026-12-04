@@ -69,8 +69,9 @@ public sealed class NesCoreTests : IDisposable
     [InlineData("""{"expansion_port":"future_value"}""", false, false)]
     [InlineData("""{"expansion_port":"none"}""", false, true)]
     [InlineData("""{"expansion_port":"none","future_setting":"future_value"}""", true, true)]
+    [InlineData("""{"controller_port_2":"zapper"}""", false, false, true)]
     public async Task CachedMatchingReleaseConfiguresControllersBeforeFirstFrameAndResume(
-        string inputOverrides, bool advertisesNone, bool disconnectsExpansion)
+        string inputOverrides, bool advertisesNone, bool disconnectsExpansion, bool zapper = false)
     {
         var cancellation = TestContext.Current.CancellationToken;
         var cartridge = Cartridge();
@@ -123,9 +124,10 @@ public sealed class NesCoreTests : IDisposable
         else
             Assert.Equal(JsonSerializer.Deserialize<Dictionary<string, string>>(inputOverrides), release.InputOverrides);
 
-        byte[] expected = [1, 1, disconnectsExpansion ? (byte)1 : (byte)0, 255];
+        byte[] expected = [1, zapper ? (byte)2 : (byte)1, disconnectsExpansion ? (byte)1 : (byte)0, 255];
         using (var session = offline.Start(library, identity.FileSha1))
         {
+            Assert.Equal(zapper, session.UsesZapper);
             Assert.Equal(expected, session.Step().Rgba.ToArray());
             session.SaveResume();
         }

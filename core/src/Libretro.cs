@@ -3,13 +3,21 @@ using System.Runtime.InteropServices;
 
 namespace Arcadary.Core;
 
-/// <summary>A Mesen startup failure with a message safe to log.</summary>
-public sealed class MesenLoadException : IOException
+/// <summary>A core startup failure with a message safe to log.</summary>
+public class EmulatorLoadException : IOException
+{
+    internal EmulatorLoadException(string message, Exception? inner = null) : base(message, inner) { }
+
+    internal static EmulatorLoadException For(GameSystem system, string message, Exception? inner = null) =>
+        system == GameSystem.Nes ? new MesenLoadException(message, inner) : new EmulatorLoadException(message, inner);
+}
+
+public sealed class MesenLoadException : EmulatorLoadException
 {
     internal MesenLoadException(string message, Exception? inner = null) : base(message, inner) { }
 }
 
-// The Mesen callback order follows the libretro lifecycle.
+// The callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
     internal const string Name = "Mesen";
@@ -26,8 +34,9 @@ internal sealed unsafe class Libretro : IDisposable
     private readonly bool _disableExpansion;
     private static Libretro? s_active;
     private bool _initialized, _loaded;
-    private nint _gamePath, _savePath;
+    private nint _gamePath, _savePath, _systemPath;
     private GCHandle _gameData;
+    private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
 
     internal Libretro(NesSession session, string path, string gamePath, byte[] image, string saveDirectory,
@@ -35,8 +44,10 @@ internal sealed unsafe class Libretro : IDisposable
     {
         _session = session;
         _disableExpansion = inputOverrides?.GetValueOrDefault("expansion_port") == "none";
+        GameSystem system = session.System;
+        string coreName = system.CoreName();
         if (Interlocked.CompareExchange(ref s_active, this, null) is not null)
-            throw new InvalidOperationException("Close the existing NES session first.");
+            throw new InvalidOperationException("Close the existing game session first.");
 
         try
         {
@@ -52,15 +63,21 @@ internal sealed unsafe class Libretro : IDisposable
             MemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Export("retro_get_memory_size");
 
             if (((delegate* unmanaged[Cdecl]<uint>)Export("retro_api_version"))() != 1)
-                throw new MesenLoadException("Mesen must use libretro API version 1.");
+                throw EmulatorLoadException.For(system, $"{coreName} must use libretro API version 1.");
             SystemInfo info = default;
             ((delegate* unmanaged[Cdecl]<SystemInfo*, void>)Export("retro_get_system_info"))(&info);
-            if (Marshal.PtrToStringUTF8(info.Name) != Name)
-                throw new MesenLoadException("Expected the Mesen libretro core.");
+            string libraryName = system == GameSystem.Atari2600 ? "tia" : coreName;
+            if (Marshal.PtrToStringUTF8(info.Name) != libraryName)
+                throw EmulatorLoadException.For(system, $"Expected the {coreName} libretro core.");
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 
             _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
+            if (system == GameSystem.Atari7800)
+            {
+                string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
+                _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
+            }
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
             _initialized = true;
@@ -81,7 +98,7 @@ internal sealed unsafe class Libretro : IDisposable
                 game.Size = (nuint)image.Length;
             }
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
-                throw new MesenLoadException("Mesen could not load this NES cartridge.");
+                throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} cartridge.");
             _loaded = true;
 
             AvInfo av = default;
@@ -89,7 +106,9 @@ internal sealed unsafe class Libretro : IDisposable
             session.SetTiming(av);
             var device = (delegate* unmanaged[Cdecl]<uint, uint, void>)Export("retro_set_controller_port_device");
             device(0, 1);
-            device(1, 1);
+            device(1, session.UsesZapper
+                ? _zapperDevice ?? throw EmulatorLoadException.For(system, "This core does not offer a Zapper on controller port 2.")
+                : 1);
             if (_expansionDisconnect is { } expansion)
                 device(expansion.Port, expansion.Device);
         }
@@ -99,13 +118,13 @@ internal sealed unsafe class Libretro : IDisposable
             // Native loader messages may include file paths.
             var message = error switch
             {
-                DllNotFoundException => "The native loader could not load Mesen or one of its dependencies.",
-                BadImageFormatException => "The Mesen core has an unsupported binary format or architecture.",
-                EntryPointNotFoundException => "The Mesen core is missing a required libretro entry point.",
+                DllNotFoundException => $"The native loader could not load {coreName} or one of its dependencies.",
+                BadImageFormatException => $"The {coreName} core has an unsupported binary format or architecture.",
+                EntryPointNotFoundException => $"The {coreName} core is missing a required libretro entry point.",
                 _ => null,
             };
             if (message is not null)
-                throw new MesenLoadException(message, error);
+                throw EmulatorLoadException.For(system, message, error);
             throw;
         }
     }
@@ -127,7 +146,8 @@ internal sealed unsafe class Libretro : IDisposable
         switch (command)
         {
             case 3: *(byte*)data = 1; return 1; // Can dupe
-            case 9: case 31: *(nint*)data = core._savePath; return 1; // System/save directory
+            case 9: *(nint*)data = core._systemPath != 0 ? core._systemPath : core._savePath; return 1; // System directory
+            case 31: *(nint*)data = core._savePath; return 1; // Save directory
             case 10: // Pixel format
                 int format = *(int*)data;
                 if ((uint)format > 2) return 0;
@@ -136,6 +156,11 @@ internal sealed unsafe class Libretro : IDisposable
             case 17: *(byte*)data = 0; return 1; // Options never changed
             case 32: return core._session.SetTiming(*(AvInfo*)data) ? (byte)1 : (byte)0;
             case 35: // RETRO_ENVIRONMENT_SET_CONTROLLER_INFO
+                if (core._session.UsesZapper)
+                {
+                    var ports = (ControllerInfo*)data;
+                    core._zapperDevice = ports[0].Types is null ? null : FindDevice(ports[1], "Zapper");
+                }
                 if (core._disableExpansion)
                     core._expansionDisconnect = FindExpansionDisconnect((ControllerInfo*)data);
                 return 1;
@@ -143,6 +168,16 @@ internal sealed unsafe class Libretro : IDisposable
             case 52: *(uint*)data = 0; return 1; // Legacy options
             default: return 0;
         }
+    }
+
+    private static uint? FindDevice(ControllerInfo info, string name)
+    {
+        if (info.Types is null)
+            return null;
+        for (uint i = 0; i < info.Count; i++)
+            if (Marshal.PtrToStringUTF8(info.Types[i].Description) == name)
+                return info.Types[i].Id;
+        return null;
     }
 
     private static (uint Port, uint Device)? FindExpansionDisconnect(ControllerInfo* ports)
@@ -194,7 +229,21 @@ internal sealed unsafe class Libretro : IDisposable
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static short InputState(uint port, uint device, uint index, uint id)
-        => device == 1 && index == 0 && id < 16 && port < 2 ? s_active!._session.Input(port, id) : (short)0;
+    {
+        var session = s_active!._session;
+        if (device == 1 && index == 0 && id < 16 && port < 2)
+            return session.Input(port, id);
+        // Mesen polls the frontend pointer and mouse at index zero even for a port-two Zapper.
+        if (!session.UsesZapper || port != 0 || index != 0)
+            return 0;
+        return (device, id) switch
+        {
+            (6, 0) => session.Zapper.X,
+            (6, 1) => session.Zapper.Y,
+            (2, 2) => session.Zapper.Trigger ? (short)1 : (short)0,
+            _ => 0,
+        };
+    }
 
     public void Dispose()
     {
@@ -203,6 +252,7 @@ internal sealed unsafe class Libretro : IDisposable
         if (_gameData.IsAllocated) _gameData.Free();
         Marshal.FreeCoTaskMem(_gamePath);
         Marshal.FreeCoTaskMem(_savePath);
+        Marshal.FreeCoTaskMem(_systemPath);
         if (_library != 0) NativeLibrary.Free(_library);
         Interlocked.CompareExchange(ref s_active, null, this);
     }

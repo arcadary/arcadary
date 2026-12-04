@@ -1,3 +1,4 @@
+using Arcadary.Core;
 using Godot;
 
 namespace Arcadary.Client;
@@ -5,6 +6,17 @@ namespace Arcadary.Client;
 internal static class NativeLibraryPath
 {
     internal static string Mesen => BesideExecutable("mesen_libretro.so");
+
+    internal static string ForSystem(GameSystem system) => system switch
+    {
+        GameSystem.Atari7800 => CoreLibrary("ARCADARY_PROSYSTEM", "prosystem_libretro"),
+        GameSystem.Atari2600 => CoreLibrary("ARCADARY_TIA", "tia_libretro"),
+        _ => Mesen,
+    };
+
+    private static string CoreLibrary(string variable, string name) =>
+        System.Environment.GetEnvironmentVariable(variable) ??
+        BesideExecutable(name + (OS.GetName() == "macOS" ? ".dylib" : ".so"));
 
     internal static string BesideExecutable(string filename) =>
         Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, filename);

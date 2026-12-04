@@ -343,6 +343,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _body.AddChild(_releases);
         if (_details.Playthrough is { } playthrough)
         {
+            _playthroughTab.Text = playthrough.IsSample ? "SAMPLE PLAY" : "PLAYTHROUGH";
             _playthrough = new PlaythroughTab(_core, playthrough, _details.Title, _details.Default.LocalGame,
                 _details.PlaythroughRecordingId, Play);
             _playthrough.HintChanged += () =>
@@ -354,7 +355,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _body.AddChild(_playthrough);
         }
         _playthroughTab.Visible = _playthrough is not null;
-        _releasesTab.Text = $"RELEASES ({_owned.Count})";
+        _releasesTab.Text = $"RELEASES ({_details.OwnedReleaseCount})";
         SelectTab(_activeTab == PageTab.Playthrough && _playthrough is null ? PageTab.Info : _activeTab);
     }
 
@@ -478,7 +479,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var content = Stack(24);
         var header = Row(48);
         content.AddChild(header);
-        var cover = Picture(catalog?.DetailsPicture?.Url, _details.Title, out _, out _);
+        var cover = Picture(catalog?.DetailsPictureFor(_details.System)?.Url, _details.Title, out _, out _);
         cover.CustomMinimumSize = new Vector2(554, 416);
         cover.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         header.AddChild(cover);
@@ -488,7 +489,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         header.AddChild(summary);
         summary.AddChild(Paragraph(_details.Title, 39, bold: true));
         int? year = catalog?.Year ?? _details.Default.Catalog?.Year;
-        summary.AddChild(IdentityLine(year is { } value ? $"NES · {value}" : "NES", _details.AllTimeRank));
+        string system = _details.System.Label();
+        summary.AddChild(IdentityLine(year is { } value ? $"{system} · {value}" : system, _details.AllTimeRank));
 
         var actions = Row(14);
         summary.AddChild(actions);
@@ -566,7 +568,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             content.AddChild(section);
         }
 
-        AddGallery(content, catalog?.GalleryPictures);
+        AddGallery(content, catalog?.GalleryPicturesFor(_details.System));
         return content;
     }
 
@@ -606,7 +608,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private VBoxContainer BuildReleases()
     {
         var content = Stack(11);
-        int ownedReleases = _details.Releases.Count(row => row.LocalGame is not null);
+        int ownedReleases = _details.OwnedReleaseCount;
         int ownedFiles = _details.Releases.Sum(row => row.OwnedFiles.Count);
         var heading = Row(8);
         var ownedTitle = Text("RELEASES YOU OWN", 14, QuietColor);
@@ -619,6 +621,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             new StyleBoxEmpty(), 14, 0));
 
         bool showingOther = false;
+        bool mixedSystems = _details.Releases.Any(release => release.SystemLabel != _details.Default.SystemLabel);
         foreach (var release in _details.Releases)
         {
             if (release.LocalGame is null && !showingOther)
@@ -628,9 +631,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
             }
 
             var catalog = release.Catalog;
+            string releaseLabel = mixedSystems
+                ? $"{release.SystemLabel} · {release.Label}" : release.Label;
             var columns = Columns(
             [
-                release.Label,
+                releaseLabel,
                 catalog?.Year?.ToString() ?? "—",
                 catalog?.Publisher ?? "—",
                 "",
@@ -652,7 +657,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 {
                     Flat = true,
                     CustomMinimumSize = new Vector2(0, 65),
-                    AccessibilityName = release.Label,
+                    AccessibilityName = releaseLabel,
                     AccessibilityDescription = DeviceBadge.StatusText(release.DeviceResult?.Status),
                 };
                 button.Pressed += () => Play(release.LocalGame);

@@ -17,688 +17,1734 @@
     },
     {
       "rank": 3,
+      "game": "pitfall",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 4,
       "game": "super-mario-bros",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 4,
+      "rank": 5,
       "game": "mega-man-2",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 5,
+      "rank": 6,
+      "game": "adventure",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 7,
       "game": "castlevania-iii-dracula-s-curse",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 6,
+      "rank": 8,
+      "game": "river-raid",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 9,
       "game": "metroid",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 7,
+      "rank": 10,
       "game": "mike-tyson-s-punch-out",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 8,
+      "rank": 11,
+      "game": "yars-revenge",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 12,
       "game": "dragon-warrior-dragon-quest",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 9,
+      "rank": 13,
+      "game": "space-invaders",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 14,
       "game": "bionic-commando",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 10,
+      "rank": 15,
+      "game": "kaboom",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 16,
       "game": "ducktales",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 11,
+      "rank": 17,
       "game": "final-fantasy",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 12,
+      "rank": 18,
+      "game": "warlords",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 19,
+      "game": "asteroids",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 20,
       "game": "contra",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 13,
+      "rank": 21,
       "game": "r-c-pro-am",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 14,
+      "rank": 22,
+      "game": "ninja-golf",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 23,
+      "game": "demon-attack",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 24,
       "game": "excitebike",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 15,
+      "rank": 25,
+      "game": "missile-command",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 26,
       "game": "river-city-ransom",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 16,
+      "rank": 27,
+      "game": "ms-pac-man",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 28,
+      "game": "alien-brigade",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 29,
+      "game": "h-e-r-o",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 30,
       "game": "mega-man-3",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 17,
+      "rank": 31,
+      "game": "food-fight",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 32,
+      "game": "joust",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 33,
+      "game": "pitfall-ii-lost-caverns",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 34,
       "game": "ninja-gaiden",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 18,
+      "rank": 35,
+      "game": "centipede",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 36,
+      "game": "solaris",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 37,
       "game": "super-mario-bros-2",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 19,
+      "rank": 38,
+      "game": "robotron-2084",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 39,
+      "game": "berzerk",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 40,
       "game": "castlevania",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 20,
+      "rank": 41,
+      "game": "ballblazer",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 42,
+      "game": "combat",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 43,
       "game": "kid-icarus",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 21,
+      "rank": 44,
+      "game": "frogger",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 45,
       "game": "zelda-ii-the-adventure-of-link",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 22,
+      "rank": 46,
       "game": "blaster-master",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 23,
+      "rank": 47,
+      "game": "enduro",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 48,
       "game": "bubble-bobble",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 24,
+      "rank": 49,
+      "game": "midnight-mutants",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 50,
       "game": "blades-of-steel",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 25,
+      "rank": 51,
+      "game": "keystone-kapers",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 52,
+      "game": "dig-dug",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 53,
       "game": "castlevania-ii-simon-s-quest",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 26,
+      "rank": 54,
+      "game": "megamania",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 55,
       "game": "metal-gear",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 27,
+      "rank": 56,
+      "game": "super-breakout",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 57,
       "game": "kirby-s-adventure",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 28,
+      "rank": 58,
       "game": "baseball-stars",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 29,
+      "rank": 59,
+      "game": "seaquest",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 60,
+      "game": "galaga",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 61,
       "game": "adventure-island-ii",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 30,
+      "rank": 62,
       "game": "mega-man",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 31,
+      "rank": 63,
+      "game": "frostbite",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 64,
       "game": "micro-machines",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 32,
+      "rank": 65,
+      "game": "chopper-command",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 66,
       "game": "snake-rattle-n-roll",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 33,
+      "rank": 67,
+      "game": "battlezone",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 68,
+      "game": "xevious",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 69,
       "game": "batman-the-video-game",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 34,
+      "rank": 70,
+      "game": "starmaster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 71,
       "game": "gradius",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 35,
+      "rank": 72,
       "game": "startropics",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 36,
+      "rank": 73,
+      "game": "spider-fighter",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 74,
       "game": "faxanadu",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 37,
+      "rank": 75,
+      "game": "pole-position-ii",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 76,
+      "game": "dragonfire",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 77,
       "game": "jackal",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 38,
+      "rank": 78,
+      "game": "jungle-hunt",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 79,
       "game": "life-force",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 39,
+      "rank": 80,
+      "game": "commando",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 81,
+      "game": "phoenix",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 82,
       "game": "dragon-warrior-iv",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 40,
+      "rank": 83,
+      "game": "haunted-house",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 84,
+      "game": "crossbow",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 85,
       "game": "battletoads",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 41,
+      "rank": 86,
+      "game": "beamrider",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 87,
       "game": "teenage-mutant-ninja-turtles-ii-the-arcade-game",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 42,
+      "rank": 88,
+      "game": "montezuma-s-revenge",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 89,
+      "game": "choplifter",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 90,
       "game": "crystalis",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 43,
+      "rank": 91,
+      "game": "robot-tank",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 92,
       "game": "ninja-gaiden-ii-the-dark-sword-of-chaos",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 44,
+      "rank": 93,
+      "game": "raiders-of-the-lost-ark",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 94,
+      "game": "mario-bros",
+      "systems": [
+        "nes",
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 95,
+      "game": "dark-chambers",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 96,
       "game": "klax",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 45,
+      "rank": 97,
+      "game": "millipede",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 98,
       "game": "fester-s-quest",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 46,
+      "rank": 99,
+      "game": "desert-falcon",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 100,
+      "game": "star-wars-the-empire-strikes-back",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 101,
       "game": "metal-storm",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 47,
+      "rank": 102,
+      "game": "freeway",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 103,
       "game": "vice-project-doom",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 48,
+      "rank": 104,
+      "game": "turmoil",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 105,
       "game": "tetris",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 49,
+      "rank": 106,
+      "game": "pressure-cooker",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 107,
       "game": "kid-niki-radical-ninja",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 50,
+      "rank": 108,
+      "game": "donkey-kong",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 109,
+      "game": "stargate-defender-ii",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 110,
+      "game": "ikari-warriors",
+      "systems": [
+        "atari7800",
+        "nes"
+      ]
+    },
+    {
+      "rank": 111,
       "game": "shadowgate",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 51,
+      "rank": 112,
+      "game": "mountain-king",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 113,
+      "game": "donkey-kong-junior",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 114,
       "game": "dr-mario",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 52,
+      "rank": 115,
+      "game": "jr-pac-man",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 116,
       "game": "adventures-of-lolo-3",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 53,
+      "rank": 117,
+      "game": "atlantis",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 118,
+      "game": "tower-toppler-nebulus",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 119,
       "game": "tecmo-super-bowl",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 54,
+      "rank": 120,
+      "game": "vanguard",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 121,
       "game": "ghosts-n-goblins",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 55,
+      "rank": 122,
+      "game": "plaque-attack",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 123,
       "game": "double-dragon-iii-the-sacred-stones",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 56,
+      "rank": 124,
+      "game": "q-bert",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 125,
       "game": "wizards-warriors",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 57,
+      "rank": 126,
+      "game": "moon-patrol",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 127,
       "game": "rad-racer",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 58,
+      "rank": 128,
+      "game": "defender",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 129,
       "game": "mega-man-6",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 59,
+      "rank": 130,
+      "game": "scrapyard-dog",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 131,
+      "game": "star-wars-return-of-the-jedi-death-star-battle",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 132,
       "game": "rygar",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 60,
+      "rank": 133,
+      "game": "spy-hunter",
+      "systems": [
+        "nes",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 134,
+      "game": "dragonstomper",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 135,
+      "game": "xenophobe",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 136,
       "game": "super-c",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 61,
+      "rank": 137,
+      "game": "tapper",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 138,
       "game": "maniac-mansion",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 62,
-      "game": "kung-fu",
+      "rank": 139,
+      "game": "basketbrawl",
       "systems": [
-        "nes"
+        "atari7800"
       ]
     },
     {
-      "rank": 63,
+      "rank": 140,
+      "game": "kung-fu",
+      "systems": [
+        "nes",
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 141,
+      "game": "pole-position",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 142,
       "game": "gargoyle-s-quest-ii",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 64,
+      "rank": 143,
+      "game": "motor-psycho",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 144,
+      "game": "crystal-castles",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 145,
       "game": "ironsword-wizards-warriors-ii",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 65,
+      "rank": 146,
+      "game": "gorf",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 147,
       "game": "stinger",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 66,
+      "rank": 148,
+      "game": "impossible-mission",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 149,
+      "game": "galaxian",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 150,
       "game": "cobra-triangle",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 67,
+      "rank": 151,
+      "game": "cosmic-ark",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 152,
       "game": "qix",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 68,
+      "rank": 153,
+      "game": "rampage",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 154,
+      "game": "circus-atari",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 155,
       "game": "little-nemo-the-dream-master",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 69,
+      "rank": 156,
+      "game": "dodge-em",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 157,
       "game": "tecmo-world-wrestling",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 70,
+      "rank": 158,
+      "game": "double-dragon",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 159,
+      "game": "fatal-run",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 160,
+      "game": "indy-500",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 161,
       "game": "legendary-wings",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 71,
+      "rank": 162,
+      "game": "one-on-one-basketball",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 163,
       "game": "chip-n-dale-rescue-rangers",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 72,
-      "game": "ikari-warriors",
+      "rank": 164,
+      "game": "video-olympics",
       "systems": [
-        "nes"
+        "atari2600"
       ]
     },
     {
-      "rank": 73,
-      "game": "spy-hunter",
+      "rank": 165,
+      "game": "superman",
       "systems": [
-        "nes"
+        "atari2600"
       ]
     },
     {
-      "rank": 74,
+      "rank": 166,
+      "game": "hat-trick",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 167,
+      "game": "entombed",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 168,
       "game": "a-boy-and-his-blob-trouble-on-blobolonia",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 75,
+      "rank": 169,
+      "game": "secret-quest",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 170,
+      "game": "mat-mania-challenge",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 171,
       "game": "the-goonies-ii",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 76,
+      "rank": 172,
+      "game": "fathom",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 173,
       "game": "battletoads-double-dragon",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 77,
+      "rank": 174,
+      "game": "escape-from-the-mindmaster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 176,
       "game": "duck-hunt",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 78,
+      "rank": 177,
+      "game": "communist-mutants-from-space",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 178,
       "game": "ring-king",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 79,
+      "rank": 179,
+      "game": "solar-fox",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 180,
+      "game": "mean-18-ultimate-golf",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 181,
+      "game": "ice-hockey",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 182,
       "game": "ice-climber",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 80,
+      "rank": 183,
+      "game": "stampede",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 184,
       "game": "demon-sword",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 81,
+      "rank": 185,
+      "game": "winter-games",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 186,
+      "game": "fishing-derby",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 187,
       "game": "journey-to-silius",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 82,
+      "rank": 188,
+      "game": "frankenstein-s-monster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 189,
+      "game": "summer-games",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 190,
       "game": "power-blade",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 83,
+      "rank": 191,
+      "game": "boxing",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 192,
       "game": "double-dragon-ii-the-revenge",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 84,
+      "rank": 193,
+      "game": "tennis",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 194,
+      "game": "ace-of-aces",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 195,
       "game": "mega-man-5",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 85,
+      "rank": 196,
       "game": "lode-runner",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 86,
+      "rank": 197,
+      "game": "barnstorming",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 198,
+      "game": "f-18-hornet",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 199,
       "game": "mickey-mousecapade",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 87,
+      "rank": 200,
+      "game": "grand-prix",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 201,
       "game": "the-guardian-legend",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 88,
+      "rank": 202,
+      "game": "skiing",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 203,
+      "game": "fight-night",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 204,
       "game": "zombie-nation",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 89,
+      "rank": 205,
+      "game": "crackpots",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 206,
       "game": "willow",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 90,
+      "rank": 207,
+      "game": "karateka",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 208,
+      "game": "oink",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 209,
       "game": "section-z",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 91,
-      "game": "mario-bros",
+      "rank": 210,
+      "game": "dolphin",
       "systems": [
-        "nes"
+        "atari2600"
       ]
     },
     {
-      "rank": 92,
+      "rank": 211,
+      "game": "barnyard-blaster",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 212,
+      "game": "laser-blast",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 213,
       "game": "skate-or-die-2-the-search-for-double-trouble",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 93,
+      "rank": 214,
+      "game": "dragster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 215,
+      "game": "meltdown",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 216,
       "game": "little-samson",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 94,
+      "rank": 217,
+      "game": "dark-cavern",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 218,
       "game": "kickle-cubicle",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 95,
+      "rank": 219,
+      "game": "super-cobra",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 220,
+      "game": "sentinel",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 221,
       "game": "mega-man-4",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 96,
+      "rank": 222,
+      "game": "the-activision-decathlon",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 223,
       "game": "dragon-warrior-iii",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 97,
+      "rank": 224,
+      "game": "planet-smashers",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 225,
+      "game": "night-driver",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 226,
       "game": "astyanax",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 98,
+      "rank": 227,
+      "game": "outlaw",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 228,
       "game": "teenage-mutant-ninja-turtles",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 99,
+      "rank": 229,
+      "game": "radar-lock",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 230,
+      "game": "canyon-bomber",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 231,
       "game": "rush-n-attack",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 100,
-      "game": "ice-hockey",
+      "rank": 232,
+      "game": "video-pinball",
       "systems": [
-        "nes"
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 233,
+      "game": "crack-ed",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 234,
+      "game": "bowling",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 235,
+      "game": "golf",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 236,
+      "game": "super-huey-uh-ix",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 237,
+      "game": "casino",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 238,
+      "game": "super-skateboardin",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 239,
+      "game": "off-the-wall",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 240,
+      "game": "pete-rose-baseball",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 241,
+      "game": "pac-man",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 242,
+      "game": "e-t-the-extra-terrestrial",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 243,
+      "game": "realsports-baseball",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 244,
+      "game": "touchdown-football",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 245,
+      "game": "jinks",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 246,
+      "game": "tomcat-the-f-14-fighter-simulator",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 247,
+      "game": "title-match-pro-wrestling",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 248,
+      "game": "tank-command",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 249,
+      "game": "water-ski",
+      "systems": [
+        "atari7800"
       ]
     }
   ]

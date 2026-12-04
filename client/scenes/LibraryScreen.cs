@@ -616,7 +616,7 @@ public partial class LibraryScreen : Control
         string tileName = TileName(game);
         var tile = Action(game.Title, () => OpenGamePage(file), fontSize, width, height);
         tile.Name = tileName;
-        tile.TooltipText = game.Title;
+        tile.TooltipText = game.System == GameSystem.Nes ? game.Title : $"{game.Title} · {game.System.Label()}";
         tile.AccessibilityName = game.Title;
         string? status = game.Default.DeviceResult?.Status;
         bool favorite = _favoriteEntries.Contains(game);
@@ -635,7 +635,7 @@ public partial class LibraryScreen : Control
                 tile.AddThemeColorOverride(state, QuietColor);
 
         TextureRect? backlight = null;
-        if (TileCover(game.Catalog?.LibraryPicture?.Url) is { } cover)
+        if (TileCover(game.Catalog?.LibraryPictureFor(game.System)?.Url) is { } cover)
         {
             backlight = TileArtwork(cover, glow: true);
             backlight.ShowBehindParent = true;
@@ -743,10 +743,10 @@ public partial class LibraryScreen : Control
         _gamePage.ShowError(null);
         try
         {
-            var session = _core.Start(NativeLibraryPath.Mesen, game.FileSha1, savepoint);
+            var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
             _gamePage.Close();
             string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
-            _playback.Open(session, title, game.FileSha1, catalog?.Controls, savepoint?.Picture);
+            _playback.Open(session, title, game.FileSha1, catalog?.ControlsFor(game.System), savepoint?.Picture);
         }
         catch (LibraryFileMissingException)
         {
@@ -760,7 +760,7 @@ public partial class LibraryScreen : Control
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or InvalidOperationException)
         {
-            GD.PushWarning(error is MesenLoadException ? error.Message : "Could not start this game.");
+            GD.PushWarning(error is EmulatorLoadException ? error.Message : "Could not start this game.");
             if (_gamePage.Visible)
                 _gamePage.ShowError("Could not start this game.");
             else

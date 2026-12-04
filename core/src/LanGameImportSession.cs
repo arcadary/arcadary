@@ -295,7 +295,7 @@ public sealed partial class LanGameImportSession : IDisposable
         }
 
         GameImportResult result;
-        if (!Path.GetExtension(fileName).Equals(".nes", StringComparison.OrdinalIgnoreCase) ||
+        if (!GameSystems.CartridgeExtensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase) ||
             request.ContentLength64 is <= 0 or > UploadLimit)
         {
             result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");

@@ -9,11 +9,11 @@ The file and game responses and their ETags are stored atomically in app data un
 The ranking ships inside `Arcadary.Core.dll`. Regenerate it from the repository root with Python 3 and the reviewed catalog mapping.
 
 ```sh
-python3 tools/generate-all-time-rank.py /path/to/reference-material/rankings/top-100-nes-games.csv \
-  /path/to/reference-material/rankings/catalog-ids.json --default-system nes --supported-systems nes
+python3 tools/generate-all-time-rank.py /path/to/reference-material/rankings/top-1000-retro-games-starter-v2.csv \
+  /path/to/reference-material/rankings/catalog-ids-v2.json --supported-systems nes,atari2600,atari7800
 ```
 
-`--supported-systems` lists the systems this launcher release supports: entries for other systems are left out and the remaining ranks keep their global numbers. The CSV supplies `Rank` and `Game Title`. Each mapping entry in `matched` supplies `rank`, the same source `title`, and the catalog ID as `game`. Add a `systems` array to a match to set its coverage explicitly, for example `["nes", "snes"]`. Use one entry per game across all systems.
+`--supported-systems` selects the systems to ship and keeps the global rank numbers. The mixed CSV supplies `Overall Rank` and `Game Title`. Each row has a `matched` entry with its `rank`, source `title`, catalog ID as `game`, and a `systems` array. If two rows are confirmed ports of one game, use the same catalog ID and set `same_game_as` on the later row to the first global rank. The generator combines their systems at that rank. The original single-system CSV format still uses `Rank` and can supply `--default-system nes` when the mapping omits `systems`.
 
 With catalog consent, `GetCachedScreenshotPath` returns the local path to a stored PNG, and `GetScreenshotPathAsync` fetches it into `cache/media/` if needed. WebM chapters fetched for playback or through `GetMediaPathAsync` are stored in `cache/videos/`. Both folders share a 500,000,000-byte budget. Cache hits refresh last-write time, and after each download the cache evicts the oldest files across both folders as needed while protecting the new file and leased chapters. Downloads from `https://media.arcadary.org` are limited to 480 MiB, allow 60 seconds for response headers and 30 seconds of inactivity per read, and become visible in the cache after the transfer completes.
 

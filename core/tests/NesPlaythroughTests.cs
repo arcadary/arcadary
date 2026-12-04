@@ -16,13 +16,15 @@ public sealed class NesPlaythroughTests
             Video("nes", 5, new NesCatalogChapter(0, "Second NES video", Media + "second.webm")),
             Video("c64", 0, new NesCatalogChapter(0, "C64 video", Media + "c64.webm")),
             Video("nes", 0, new NesCatalogChapter(0, "Earlier document", null)),
-            Video("nes", 2, new NesCatalogChapter(0, "First NES video", Media + "first.webm")),
+            Video("nes", 2, new NesCatalogChapter(0, "First NES video", Media + "first.webm")) with { IsSample = true },
         ];
         var game = new NesGamePage(null, null, null, null, null, null, null, null, null, null, null, null, videos);
         var nes = new NesReleaseDetails(new("nes", "USA", null, null, null, null, null, null), null, false, null, null);
         var c64 = nes with { Catalog = nes.Catalog! with { System = "c64" } };
         var details = new NesGameDetails(game, null, [c64, nes], nes, NesCatalogState.Found);
 
+        Assert.True(details.Playthrough!.IsSample);
+        Assert.False((details with { Default = c64 }).Playthrough!.IsSample);
         Assert.Equal(Media + "first.webm", Assert.Single(details.Playthrough!.Chapters).Url);
         Assert.Equal(Media + "c64.webm", Assert.Single((details with { Default = c64 }).Playthrough!.Chapters).Url);
         Assert.Null((details with { Default = nes with { Catalog = null } }).Playthrough);
@@ -63,6 +65,7 @@ public sealed class NesPlaythroughTests
         var details = new NesGameDetails(game, null, [recorded], recorded, NesCatalogState.Found);
 
         Assert.Equal("recording-1", details.PlaythroughRecordingId);
+        Assert.Null((details with { Catalog = game with { Videos = [video with { IsSample = true }] } }).PlaythroughRecordingId);
         Assert.Null((details with { Default = recorded with { LocalGame = null } }).PlaythroughRecordingId);
         var otherVideo = recorded.Catalog! with { Recordings = [new("recording-2", "video-2")] };
         Assert.Null((details with { Default = recorded with { Catalog = otherVideo } }).PlaythroughRecordingId);

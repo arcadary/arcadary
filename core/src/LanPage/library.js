@@ -10,7 +10,8 @@ const confirmation = $('confirm');
 const selected = new Set();
 const newFiles = new Set();
 const photos = new Map();
-const views = { all: 'All games', favorites: 'Favorites', unverified: 'Unverified', nes: 'NES' };
+const systems = { nes: 'NES', atari7800: 'Atari 7800', atari2600: 'Atari 2600' };
+const views = { all: 'All games', favorites: 'Favorites', unverified: 'Unverified', ...systems };
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sorters = {
   title: (a, b) => a.title.localeCompare(b.title),
@@ -191,7 +192,8 @@ async function loadLibrary() {
   $('all-count').textContent = games.length;
   $('favorites-count').textContent = games.filter(game => game.favorite).length;
   $('unverified-count').textContent = games.filter(game => !game.verified).length;
-  $('nes-count').textContent = games.filter(game => game.system === 'NES').length;
+  for (const [view, name] of Object.entries(systems))
+    $(view + '-count').textContent = games.filter(game => game.systems.includes(name)).length;
   renderRows();
 }
 
@@ -266,11 +268,11 @@ document.addEventListener('keydown', event => {
 
 function shownGames() {
   const query = $('filter').value.trim().toLowerCase();
-  const system = $('system').value || (view === 'nes' ? 'NES' : '');
+  const system = $('system').value || systems[view];
   const status = $('status').value;
   return games.filter(game =>
     game.title.toLowerCase().includes(query) &&
-    (!system || game.system === system) &&
+    (!system || game.systems.includes(system)) &&
     (!status || game.verified === (status === 'verified')) &&
     (view !== 'unverified' || !game.verified) &&
     ((!$('favorite-only').checked && view !== 'favorites') || game.favorite)

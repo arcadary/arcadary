@@ -22,6 +22,16 @@ local_dav1d="$root/build/dav1d/macos-arm64/libdav1d.dylib"
 if [[ -z ${ARCADARY_DAV1D:-} && -f $local_dav1d ]]; then
   export ARCADARY_DAV1D="$local_dav1d"
 fi
+if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
+  local_tia="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/cores/macos-arm64/tia_libretro.dylib"
+  if [[ -z ${ARCADARY_TIA:-} && -f $local_tia ]]; then
+    export ARCADARY_TIA="$local_tia"
+  fi
+  local_prosystem="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/cores/macos-arm64/prosystem_libretro.dylib"
+  if [[ -z ${ARCADARY_PROSYSTEM:-} && -f $local_prosystem ]]; then
+    export ARCADARY_PROSYSTEM="$local_prosystem"
+  fi
+fi
 dotnet build "$root/client/Arcadary.Client.csproj" --nologo
 exec env XDG_DATA_HOME="$data/data" XDG_CONFIG_HOME="$data/config" XDG_CACHE_HOME="$data/cache" \
   "$godot" --path "$root/client" --log-file "$data/godot.log" -- "--data=$data"
