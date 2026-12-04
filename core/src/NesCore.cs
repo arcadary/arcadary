@@ -200,7 +200,7 @@ public sealed partial class NesCore : IDisposable
 
         return Directory.EnumerateFiles(LibraryDirectory)
             .Select(path => (Path: path, Sha1: Path.GetFileNameWithoutExtension(path), Extension: Path.GetExtension(path)))
-            .Where(game => IsSha1(game.Sha1) && GameSystems.CartridgeExtensions.Contains(game.Extension))
+            .Where(game => IsLibraryCartridge(game.Sha1, game.Extension))
             .Select(game => new NesLibraryGame(game.Sha1, ReadTitle(game.Path) ?? game.Sha1, LastPlayed(game.Sha1))
             {
                 Extension = game.Extension,
@@ -209,6 +209,9 @@ public sealed partial class NesCore : IDisposable
             .ThenBy(game => game.FileSha1, StringComparer.Ordinal)
             .ToArray();
     }
+
+    private static bool IsLibraryCartridge(string sha1, string extension) =>
+        IsSha1(sha1) && GameSystems.CartridgeExtensions.Contains(extension);
 
     private static string? ReadTitle(string path)
     {

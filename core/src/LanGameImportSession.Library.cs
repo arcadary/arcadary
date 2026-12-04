@@ -135,7 +135,7 @@ public sealed partial class LanGameImportSession
         return new LibraryEntry(local.FileSha1, owned.Select(file => file.FileSha1).ToArray(),
             game.Title, game.System.Label(), owned.Select(file => file.System.Label()).Distinct().ToArray(),
             game.AllTimeRank?.Rank, game.Catalog?.Year ?? game.Default.Catalog?.Year,
-            game.ShowVerifiedChip, NesCore.IsFavorite(game, favorites), game.OwnedReleaseCount,
+            game.ShowVerifiedChip, NesCore.IsFavorite(game, favorites), game.OwnedReleaseCount, owned.Sum(_core.LibraryFileSize),
             owned.Min(_core.AddedAt), PictureRoute(game.Catalog?.LibraryPictureFor(game.System)));
     }
 
@@ -206,7 +206,7 @@ public sealed partial class LanGameImportSession
     }
 
     private sealed record LibraryEntry(string Id, string[] Files, string Title, string System, string[] Systems, int? AllTimeRank, int? Year,
-        bool Verified, bool Favorite, int Releases, DateTimeOffset Added, string? Thumbnail);
+        bool Verified, bool Favorite, int Releases, long SizeBytes, DateTimeOffset Added, string? Thumbnail);
     private sealed record FavoriteCommand(string[]? Games, bool? Favorite);
     private sealed record RemoveCommand(string[]? Files);
     private sealed record AutoStartCommand(bool? Enabled);
