@@ -10,12 +10,21 @@ if [[ ! -f $archive ]]; then
   exit 1
 fi
 
-mesen=${ARCADARY_LINUX_MESEN:-$(bash "$root/tools/fetch.sh" cores/linux-x64/mesen_libretro.so)}
-mesen_sha256=552f8ab6ac1fd08bd555f589eb999be73a469c79ccfa929f884adb2cf3366b43
-if ! pinned "$mesen" "$mesen_sha256"; then
-  echo 'Missing or unexpected Linux x86-64 Mesen core. Set ARCADARY_LINUX_MESEN to the pinned local build.' >&2
+mesen_commit=$(sed -n 's/^commit=//p' "$root/tools/mesen.sh")
+mesen_source="Mesen-${mesen_commit:0:7}.tar.gz"
+mesen_build="$root/build/mesen/linux-x64"
+mesen="$mesen_build/mesen_libretro.so"
+mesen_built() {
+  grep -qxF "source https://github.com/libretro/Mesen commit $mesen_commit" "$mesen_build/provenance.txt" 2>/dev/null &&
+    pinned "$mesen" "$(awk '$1 == "mesen_libretro.so" {print $2}' "$mesen_build/provenance.txt")" &&
+    [[ -r $mesen_build/$mesen_source ]]
+}
+mesen_built || bash "$root/tools/mesen.sh" linux-x64
+if ! mesen_built; then
+  echo "The Linux x86-64 Mesen core in $mesen_build does not match its provenance.txt." >&2
   exit 1
 fi
+mesen_sha256=$(shasum -a 256 "$mesen" | cut -d' ' -f1)
 
 tia=${ARCADARY_LINUX_TIA:-$(bash "$root/tools/fetch.sh" cores/linux-x64/tia_libretro.so)}
 tia_sha256=0f5af470c52a72113c3d3265d1b95a2974197f02fbc215e4b9b8d375ab61ea21
@@ -120,13 +129,19 @@ tia_archive_sha256=$(shasum -a 256 "$stage/output/$tia_archive" | awk '{ print $
 install -m 755 "$prosystem" "$stage/output/prosystem_libretro.so"
 install -m 644 "$prosystem_source" "$stage/output/prosystem-8a88014-source.tar.gz"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
+mkdir "$stage/output/source"
+cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.so \
   "$tia_archive_sha256" "$tia_archive" \
   "$prosystem_sha256" prosystem_libretro.so \
   "$prosystem_source_sha256" prosystem-8a88014-source.tar.gz \
+  "$(shasum -a 256 "$mesen_build/$mesen_source" | cut -d' ' -f1)" "source/$mesen_source" \
   "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 {
-  printf '%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
+  printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
+    "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
+  cat "$root/docs/licenses/mesen-LICENSE.txt"
+  printf '\n\n%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
   cat "$root/docs/licenses/Concentus.txt"

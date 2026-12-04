@@ -2,7 +2,6 @@
 # Tab-separated: path under ${ARCADARY_CACHE:-~/.cache/arcadary}, source URL, SHA-256.
 # For a .zip URL, the file kept is the zip member named like the last part of the path.
 build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz	https://github.com/godotengine/godot-builds/releases/download/4.7.1-stable/Godot_v4.7.1-stable_mono_export_templates.tpz	ef9a708be51ecd974cd7dccdcafd7a1870da3d3e1c24c072bdbb9818c7a7db63
-cores/linux-x64/mesen_libretro.so	https://buildbot.libretro.com/nightly/linux/x86_64/latest/mesen_libretro.so.zip	552f8ab6ac1fd08bd555f589eb999be73a469c79ccfa929f884adb2cf3366b43
 cores/linux-x64/tia_libretro.so	https://buildbot.libretro.com/nightly/linux/x86_64/latest/tia_libretro.so.zip	0f5af470c52a72113c3d3265d1b95a2974197f02fbc215e4b9b8d375ab61ea21
 cores/macos-arm64/tia_libretro.dylib	https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/tia_libretro.dylib.zip	bb08de5efababf3062b92b8282794b08497e6ae0299c76bc555f90c9a5b90f5e
 build/downloads/tia-6ae5bf9-upstream.tar.gz	https://codeload.github.com/warmenhoven/tia/tar.gz/6ae5bf998fe7a7842294089db17fc86fd73db1f0	734dd3167f48dd011763643401bef46cb6f1c930883ac6bd67933b8983331f12

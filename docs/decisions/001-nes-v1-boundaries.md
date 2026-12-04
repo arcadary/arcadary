@@ -8,4 +8,4 @@ Steam Machine and Steam Deck are the supported targets. The Mac Studio is for de
 
 `arcadary/service` owns the service implementation. Local play works offline. The launcher asks for consent before any service request and persists the choice. Checksums used for lookup must match the rewritten service's contract. Keep its response model and caching behind the core boundary. A 304 reuses the representation associated with the ETag sent in the request.
 
-Arcadary is licensed under GPL-3.0 and loads Mesen in-process. The exact Mesen revision, its provenance, and the precise NES hash rules remain open. Keep exact file identity distinct from a normalized catalog lookup hash if the service adopts headerless NES checksums.
+Arcadary is licensed under GPL-3.0 and loads Mesen in-process. Arcadary builds Mesen from a pinned libretro/Mesen source commit (`tools/mesen.sh`) and ships that source with the core. The precise NES hash rules remain open. Keep exact file identity distinct from a normalized catalog lookup hash if the service adopts headerless NES checksums.
