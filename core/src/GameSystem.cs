@@ -23,6 +23,14 @@ public static class GameSystems
         _ => "NES",
     };
 
+    internal static string LabelForKey(string? key) => key switch
+    {
+        "atari7800" => GameSystem.Atari7800.Label(),
+        "atari2600" => GameSystem.Atari2600.Label(),
+        { Length: > 0 } => key.ToUpperInvariant(),
+        _ => GameSystem.Nes.Label(),
+    };
+
     internal static string CoreName(this GameSystem system) => system switch
     {
         GameSystem.Atari7800 => "ProSystem",

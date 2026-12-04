@@ -4,6 +4,8 @@ Run the client with `mise run run`. The Library starts empty. Press Y or select 
 
 Close or B returns to the Library while a paired browser can finish sending. End session closes the listener and invalidates pairing.
 
-Press A on a Library tile to open the game page. Use L1 and R1 to switch between Game info and Releases, and B to return to the Library. Press A on Play to start the default release. In Releases, A plays the selected installed release and X makes it the default. In Playthrough, X continues playing from the moment the video shows, when the catalog has a recording for the default release and you own a copy of it. B cancels while the savepoint is created.
+Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. In Releases, A plays the selected installed release and X makes it the default.
+
+Playthrough starts with the default release’s system when a video is available for it. Press L2 or R2 to switch between systems with videos. Hold the right stick left or right to rewind or fast-forward at 4–12× without sound. On a keyboard, hold comma or period for 4×. X continues from the moment shown when the default release has a matching recording. When viewing another system, X uses an owned release with a matching recording. B cancels while the savepoint is created.
 
 On first start, choose whether to look up game info using the file's checksum. Local play works with either choice. From the Library, press Menu on a controller or F1 on a keyboard to open Settings. There you can change the service and usage-data preferences, read Licences, or exit Arcadary.

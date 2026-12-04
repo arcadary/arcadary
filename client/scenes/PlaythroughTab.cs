@@ -9,12 +9,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
 {
     private const string Unavailable = "Chapter unavailable";
     private const string Loading = "Loading chapter…";
-    private const double ScanSpeed = 4;
 
     private readonly NesCore _core;
-    private readonly NesPlaythrough _playthrough;
-    private readonly NesLibraryGame? _game;
-    private readonly string? _recordingId;
+    private readonly NesPlaythroughs _systems;
     private readonly Action<NesLibraryGame, NesSavepoint?> _play;
     private readonly TextureRect _video = new()
     {
@@ -45,7 +42,12 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly Label _scanLabel = Text("", 18, InkColor);
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
+    private readonly HFlowContainer _systemChips = new() { MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled };
+    private readonly Label _watchOnly = Paragraph("Not in your library: watch only", 15, QuietColor);
+    private readonly ScrollContainer _chapterScroll = Scroll();
+    private readonly VBoxContainer _chapterList = Stack(7);
     private readonly List<(Button Button, Label Marker, Label Title)> _chapters = [];
+    private readonly HashSet<(int Device, JoyAxis Axis)> _heldTriggers = [];
     private readonly PanelContainer _savepoint = new() { Name = "SavepointPanel", Visible = false };
     private readonly ProgressBar _savepointBar = new()
     {
@@ -70,7 +72,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private long _sequence;
     private int? _playing;
     private Exception? _loggedError;
-    private int _scan, _lastChapter;
+    private int _systemIndex, _scanJoypad, _scan;
     private bool _playAfterScan;
     private double? _scanTarget;
     private string _hintText = "";
@@ -79,20 +81,21 @@ internal sealed partial class PlaythroughTab : MarginContainer
     // The video time of the picture on screen, while the game can be continued from it.
     private double? _shownSeconds;
 
-    internal event Action? HintChanged;
+    private NesPlaythroughSystem CurrentSystem => _systems.Systems[_systemIndex];
+
+    internal event Action? PresentationChanged;
     internal string Hint => _hintText;
+    internal string TabTitle => (Visible ? CurrentSystem : _systems.Systems[_systems.StartIndex]).Video.IsSample
+        ? "SAMPLE PLAY" : "PLAYTHROUGH";
+    internal bool CanSwitchSystem => _systems.Systems.Count > 1;
     internal bool OffersContinue { get; private set; }
     internal bool SavepointOpen => _savepoint.Visible;
 
-    /// <summary>Continuing from the video needs an owned copy and a recording for its release.</summary>
-    internal PlaythroughTab(NesCore core, NesPlaythrough playthrough, string gameTitle, NesLibraryGame? game,
-        string? recordingId, Action<NesLibraryGame, NesSavepoint?> play)
+    internal PlaythroughTab(NesCore core, NesPlaythroughs systems, string gameTitle, Action<NesLibraryGame, NesSavepoint?> play)
     {
         _core = core;
         _title = gameTitle;
-        _playthrough = playthrough;
-        _game = game;
-        _recordingId = recordingId;
+        _systems = systems;
         _play = play;
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SetInsets(this, PageSideInset, PageVerticalInset);
@@ -123,26 +126,53 @@ internal sealed partial class PlaythroughTab : MarginContainer
         foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
             _videoFocus.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
         _videoFocus.Pressed += TogglePause;
-        _videoFocus.FocusEntered += () =>
-        {
-            _videoFocus.FocusNeighborRight = _videoFocus.GetPathTo(_chapters[_lastChapter].Button);
-            UpdateHint();
-        };
+        _videoFocus.FocusEntered += UpdateHint;
         _videoFocus.FocusExited += UpdateHint;
         AddChild(_speaker);
 
-        var scroll = Scroll();
-        scroll.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.FollowFocus = true;
-        columns.AddChild(scroll);
+        var sidebar = Stack(7);
+        sidebar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        columns.AddChild(sidebar);
+        sidebar.AddChild(_systemChips);
+        sidebar.AddChild(_watchOnly);
+        if (systems.MissingDefaultSystemLabel is { } system)
+            sidebar.AddChild(Paragraph($"No {system} video yet", 15, QuietColor));
+
+        _chapterScroll.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _chapterScroll.FollowFocus = true;
+        sidebar.AddChild(_chapterScroll);
         var inset = Inset(6, 0);
         inset.AddThemeConstantOverride("margin_left", 0);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.AddChild(inset);
-        var list = Stack(7);
-        inset.AddChild(list);
+        _chapterScroll.AddChild(inset);
+        inset.AddChild(_chapterList);
+        ShowSystem(systems.StartIndex);
+    }
 
-        foreach (var chapter in playthrough.Chapters)
+    private void ShowSystem(int index)
+    {
+        _systemIndex = index;
+        _watchOnly.Visible = CurrentSystem.IsWatchOnly;
+        Clear(_systemChips);
+        foreach (var system in _systems.Systems)
+        {
+            bool selected = CanSwitchSystem && system == CurrentSystem;
+            var style = Surface(selected ? ButtonColor : SurfaceColor, radius: 4);
+            if (selected)
+                style.BorderColor = FocusColor;
+            _systemChips.AddChild(Panel(Text(system.Label, 14, selected ? InkColor : QuietColor, bold: selected), style, 8, 4));
+        }
+
+        Clear(_chapterList);
+        _chapters.Clear();
+        BuildChapters();
+        _videoFocus.FocusNeighborRight = _videoFocus.GetPathTo(_chapters[0].Button);
+        PresentationChanged?.Invoke();
+    }
+
+    private void BuildChapters()
+    {
+        foreach (var chapter in CurrentSystem.Video.Chapters)
         {
             int index = _chapters.Count;
             long seconds = (long)chapter.Start;
@@ -174,10 +204,14 @@ internal sealed partial class PlaythroughTab : MarginContainer
             button.AddThemeStyleboxOverride("hover", Surface(TileColor, 1, 2));
             button.AddThemeStyleboxOverride("pressed", Surface(SurfaceColor, 1, 2));
             button.AddThemeStyleboxOverride("focus", FocusRing(4));
-            if (index == 0)
-                button.FocusEntered += () => RevealScrollStart(scroll);
-            button.FocusEntered += () => _lastChapter = index;
-            list.AddChild(button);
+            button.FocusEntered += () =>
+            {
+                if (index == 0)
+                    RevealScrollStart(_chapterScroll);
+                _videoFocus.FocusNeighborRight = _videoFocus.GetPathTo(button);
+            };
+            _chapterList.AddChild(button);
+            button.FocusNeighborLeft = button.GetPathTo(_videoFocus);
             _chapters.Add((button, marker, name));
         }
     }
@@ -186,8 +220,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     {
         var self = _videoFocus.GetPathTo(_videoFocus);
         _videoFocus.FocusNeighborLeft = _videoFocus.FocusNeighborTop = _videoFocus.FocusNeighborBottom = self;
-        foreach (var (button, _, _) in _chapters)
-            button.FocusNeighborLeft = button.GetPathTo(_videoFocus);
         UpdateHint();
     }
 
@@ -271,6 +303,23 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     internal void Start()
     {
+        _heldTriggers.Clear();
+        foreach (int device in Input.GetConnectedJoypads())
+        {
+            if (Input.GetJoyAxis(device, JoyAxis.TriggerLeft) >= 0.5f)
+                _heldTriggers.Add((device, JoyAxis.TriggerLeft));
+            if (Input.GetJoyAxis(device, JoyAxis.TriggerRight) >= 0.5f)
+                _heldTriggers.Add((device, JoyAxis.TriggerRight));
+            if (NesPlaythrough.WindSpeed(Input.GetJoyAxis(device, JoyAxis.RightX)) != 0)
+                _scanJoypad = device;
+        }
+        if (_systemIndex != _systems.StartIndex)
+            ShowSystem(_systems.StartIndex);
+        StartFirstChapter();
+    }
+
+    private void StartFirstChapter()
+    {
         _chapters[0].Button.GrabFocus();
         PlayChapter(0);
     }
@@ -278,8 +327,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
     internal void Stop()
     {
         _savepointWork?.Cancel();
-        CloseSavepoint();
         _shownSeconds = null;
+        CloseSavepoint();
         StopAudio();
         _player?.Dispose();
         _player = null;
@@ -297,6 +346,28 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     internal bool HandleInput(InputEvent input)
     {
+        // Consume trigger and right stick motion before it reaches focus navigation.
+        if (input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } motion)
+        {
+            var trigger = (motion.Device, motion.Axis);
+            if (motion.AxisValue >= 0.5f && _heldTriggers.Add(trigger) && CanSwitchSystem && !SavepointOpen)
+            {
+                int step = motion.Axis == JoyAxis.TriggerLeft ? -1 : 1;
+                int count = _systems.Systems.Count;
+                Stop();
+                ShowSystem((_systemIndex + step + count) % count);
+                StartFirstChapter();
+            }
+            else if (motion.AxisValue <= 0.25f)
+                _heldTriggers.Remove(trigger);
+            return true;
+        }
+        if (input is InputEventJoypadMotion { Axis: JoyAxis.RightX or JoyAxis.RightY } stick)
+        {
+            if (stick.Axis == JoyAxis.RightX && NesPlaythrough.WindSpeed(stick.AxisValue) != 0)
+                _scanJoypad = stick.Device;
+            return true;
+        }
         if (SavepointOpen)
         {
             // B stops the replay, and the screen closes once its game has shut down. After a failure B closes it.
@@ -314,13 +385,13 @@ internal sealed partial class PlaythroughTab : MarginContainer
             _ = ContinueFromHereAsync();
             return true;
         }
-        // Holding a trigger scans; the trigger axes must not reach focus navigation.
-        return input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight };
+        return false;
     }
 
     private async Task ContinueFromHereAsync()
     {
-        if (_game is not { } game || _recordingId is not { } recording || _shownSeconds is not { } seconds)
+        if (CurrentSystem is not { RecordingGame: { } game, RecordingId: { } recording } ||
+            _shownSeconds is not { } seconds)
             return;
 
         _player?.Pause();
@@ -416,21 +487,18 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _speaker.StreamPaused = state.IsPlaying;
     }
 
-    private static int ScanDirection()
+    private int ScanSpeed()
     {
         bool rewind = Input.IsKeyPressed(Key.Comma), forward = Input.IsKeyPressed(Key.Period);
-        foreach (int device in Input.GetConnectedJoypads())
-        {
-            rewind |= Input.GetJoyAxis(device, JoyAxis.TriggerLeft) > 0.5f;
-            forward |= Input.GetJoyAxis(device, JoyAxis.TriggerRight) > 0.5f;
-        }
-        return rewind == forward ? 0 : forward ? 1 : -1;
+        if (rewind || forward)
+            return rewind == forward ? 0 : forward ? 4 : -4;
+        return NesPlaythrough.WindSpeed(Input.GetJoyAxis(_scanJoypad, JoyAxis.RightX));
     }
 
     private void Scan(PlaythroughPlayer player, PlaythroughPlayer.PlaybackState state, double delta)
     {
-        int direction = state.Error is null && IsVisibleInTree() && !SavepointOpen ? ScanDirection() : 0;
-        if (direction != _scan)
+        int speed = state.Error is null && IsVisibleInTree() && !SavepointOpen ? ScanSpeed() : 0;
+        if (Math.Sign(speed) != Math.Sign(_scan))
         {
             if (_scan == 0)
             {
@@ -438,27 +506,25 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 StopAudio();
             }
             _scanTarget = null;
-            _scan = direction;
-            if (direction > 0)
+            if (speed > 0 || speed == 0 && _playAfterScan && state.Error is null)
                 player.Play();
-            else if (direction < 0 || !_playAfterScan || state.Error is not null)
-                player.Pause();
             else
-                player.Play();
+                player.Pause();
             _speaker.StreamPaused = false;
         }
+        _scan = speed;
         if (_scan > 0)
         {
-            // The audio clock drives playback, so reading and dropping four times the audio plays at 4× without sound.
-            int frames = Math.Min((int)(ScanSpeed * delta * PlaythroughPlayer.SampleRate), _scanSamples.Length / 2);
+            // Advance the audio clock at the winding speed and drop the samples to keep it muted.
+            int frames = (int)Math.Min(_scan * delta * PlaythroughPlayer.SampleRate, _scanSamples.Length / 2);
             player.ReadAudio(_scanSamples.AsSpan(0, 2 * frames));
         }
         else if (_scan < 0 && (_scanTarget.HasValue || !state.IsBuffering))
         {
             // The position belongs to the selected chapter once its first frame is ready.
-            double target = Math.Max(0, (_scanTarget ?? state.Position) - ScanSpeed * delta);
+            double target = Math.Max(0, (_scanTarget ?? state.Position) + _scan * delta);
             _scanTarget = target;
-            if (!state.IsBuffering && state.Position - target >= 0.25)
+            if (!state.IsBuffering && target < state.Position && (target == 0 || state.Position - target >= 0.25))
                 player.SeekBy(target - state.Position);
         }
     }
@@ -487,7 +553,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
             GD.PushWarning(path is null ? "No dav1d library path configured." : $"Missing dav1d library at {path}.");
         else
         {
-            try { return _core.OpenPlaythrough(path, _playthrough); }
+            try { return _core.OpenPlaythrough(path, CurrentSystem.Video); }
             catch (ArgumentException error) { GD.PushWarning(error.ToString()); }
         }
         ShowStatus(Unavailable);
@@ -522,12 +588,13 @@ internal sealed partial class PlaythroughTab : MarginContainer
             long seconds = (long)(_scan < 0 ? _scanTarget ?? state.Position : state.Position);
             var chapter = player.Chapters[state.ChapterIndex];
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {state.ChapterIndex + 1}" : chapter.Title;
-            _scanLabel.Text = $"{title}  ·  {seconds / 60}:{seconds % 60:00}  ·  4× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
+            _scanLabel.Text = $"{title}  ·  {seconds / 60}:{seconds % 60:00}  ·  {Math.Abs(_scan)}× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
         }
         else if (state.IsPlaying)
             PlayAudio(player);
-        _shownSeconds = _game is not null && _recordingId is not null && frame is not null && state.Error is null && _scan == 0
-            ? _playthrough.Chapters[0].Start + frame.Timestamp : null;
+        _shownSeconds = CurrentSystem is { IsWatchOnly: false, RecordingGame: not null, RecordingId: not null } &&
+            frame is not null && state.Error is null && _scan == 0
+            ? CurrentSystem.Video.Chapters[0].Start + frame.Timestamp : null;
         UpdateHint();
     }
 
@@ -541,7 +608,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
             return;
         _hintText = hint;
         OffersContinue = offersContinue;
-        HintChanged?.Invoke();
+        PresentationChanged?.Invoke();
     }
 
     private void Upload(PlaythroughFrame frame)

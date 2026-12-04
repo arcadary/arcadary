@@ -71,11 +71,15 @@ def seed(data):
                  "position": 1, "duration": len(chapters), "chapters": chapters}
         if pattern == 3:
             video["is_sample"] = True
+        videos = [video]
+        if pattern == 1:
+            videos.insert(0, {**video, "id": "fixture-atari7800", "system": "atari7800", "duration": 1,
+                              "chapters": [{"start": 0, "title": "Atari opening", "url": chapters[1]["url"]}]})
         write_document(docs, f"games/{game_id}", {
             "id": game_id,
             "title": title,
             "releases": releases,
-            "videos": [video],
+            "videos": videos,
         })
 
     for pattern in range(4, 27):
