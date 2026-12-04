@@ -14,8 +14,11 @@ internal sealed class NesCatalog : IDisposable
     private const int MaxMediaBytes = 480 * 1024 * 1024;
     private const long DefaultMediaCacheBytes = 500_000_000;
     private const string MediaHost = "media.arcadary.org";
-    private const string MediaDirectory = "media";
-    private const string VideoDirectory = "videos";
+    internal const string MediaDirectory = "media";
+    internal const string VideoDirectory = "videos";
+    internal const string DocumentsDirectory = "documents";
+    internal const string RecordingsDirectory = "recordings";
+    internal const string GameFilesDirectory = "game-files";
     private static readonly JsonSerializerOptions DocumentJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly Uri _origin;
     private readonly string _cacheDirectory;
@@ -117,7 +120,7 @@ internal sealed class NesCatalog : IDisposable
         GetCachedDocument<NesGamePage>(GameRoute(gameId)) is { } game && game.Id == gameId ? game : null;
 
     // A game document can identify the other owned releases even after the copy that fetched it is removed.
-    private string GameFileIndexPath(string sha1) => Path.Combine(_cacheDirectory, "game-files", sha1);
+    private string GameFileIndexPath(string sha1) => Path.Combine(_cacheDirectory, GameFilesDirectory, sha1);
 
     private void IndexGameFiles(string gameId, NesGamePage game, bool overwrite)
     {
@@ -178,7 +181,7 @@ internal sealed class NesCatalog : IDisposable
     internal async Task<NesRecording> GetRecordingAsync(string id, CancellationToken cancellationToken)
     {
         var uri = new Uri(_origin, $"/v1/recordings/{Uri.EscapeDataString(id)}.json");
-        string path = Path.Combine(_cacheDirectory, "recordings", CacheKey(uri) + ".json");
+        string path = Path.Combine(_cacheDirectory, RecordingsDirectory, CacheKey(uri) + ".json");
         // A recording never changes under its ID, so a stored copy needs no request.
         try { return NesRecording.Parse(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false), id); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
@@ -311,39 +314,62 @@ internal sealed class NesCatalog : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private void TrimMediaCache(string? releasedPath = null)
+    internal long MediaCacheLimitBytes => _mediaCacheBytes;
+
+    internal long ClearCachedVideos() => ClearMediaCache(VideoDirectory);
+
+    internal long ClearCachedPictures() => ClearMediaCache(MediaDirectory);
+
+    private long ClearMediaCache(string directory)
     {
-        var cache = new DirectoryInfo(_cacheDirectory);
-        try
+        lock (_mediaGate)
         {
-            if (cache.LinkTarget is not null || cache.Parent?.LinkTarget is not null)
-                return;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
-
-        long bytes = 0;
-        var entries = new List<(string Path, long Length, DateTime LastUsed)>();
-        foreach (var directory in new[] { MediaDirectory, VideoDirectory })
-        {
-            FileInfo[] files;
-            try
+            long freed = 0;
+            foreach (var file in CachedMediaFiles(directory))
             {
-                var media = new DirectoryInfo(Path.Combine(_cacheDirectory, directory));
-                if (media.LinkTarget is not null)
-                    continue;
-                files = media.GetFiles();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
-
-            foreach (var file in files)
-            {
-                // Other downloads can still be writing their temporary files.
-                if (file.Extension == ".tmp")
+                if (_protectedMedia.ContainsKey(file.FullName))
                     continue;
                 try
                 {
                     long length = file.Length;
-                    if ((releasedPath is null || file.FullName == releasedPath) && !_protectedMedia.ContainsKey(file.FullName))
+                    file.Delete();
+                    freed += length;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+
+            TrimMediaCache(evict: false);
+            return freed;
+        }
+    }
+
+    private IEnumerable<FileInfo> CachedMediaFiles(string directory)
+    {
+        var cache = new DirectoryInfo(_cacheDirectory);
+        var media = new DirectoryInfo(Path.Combine(_cacheDirectory, directory));
+        try
+        {
+            if (cache.LinkTarget is not null || cache.Parent?.LinkTarget is not null || media.LinkTarget is not null)
+                return [];
+            // Other downloads can still be writing their temporary files.
+            return media.GetFiles("*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint })
+                .Where(file => !file.Extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private void TrimMediaCache(string? releasedPath = null, bool evict = true)
+    {
+        long bytes = 0;
+        var entries = new List<(string Path, long Length, DateTime LastUsed)>();
+        foreach (var directory in new[] { MediaDirectory, VideoDirectory })
+        {
+            foreach (var file in CachedMediaFiles(directory))
+            {
+                try
+                {
+                    long length = file.Length;
+                    if (evict && (releasedPath is null || file.FullName == releasedPath) && !_protectedMedia.ContainsKey(file.FullName))
                         entries.Add((file.FullName, length, file.LastWriteTimeUtc));
                     bytes += length;
                 }
@@ -352,7 +378,7 @@ internal sealed class NesCatalog : IDisposable
         }
 
         _mediaNeedsTrim = bytes > _mediaCacheBytes;
-        if (!_mediaNeedsTrim)
+        if (!_mediaNeedsTrim || !evict)
             return;
         _retainedArtwork ??= ReadRetainedArtwork();
         foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
@@ -515,7 +541,7 @@ internal sealed class NesCatalog : IDisposable
         }
     }
 
-    private string DocumentsPath => Path.Combine(_cacheDirectory, "documents");
+    private string DocumentsPath => Path.Combine(_cacheDirectory, DocumentsDirectory);
 
     private string DocumentCachePath(Uri uri) => Path.Combine(DocumentsPath, CacheKey(uri) + ".cache");
 

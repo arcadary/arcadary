@@ -18,6 +18,59 @@ public sealed class NesCoreTests : IDisposable
     private readonly string _data = Directory.CreateTempSubdirectory("arcadary-nes-tests-").FullName;
 
     [Fact]
+    public void ReportsDiskUsageForEveryInstalledRelease()
+    {
+        string data = Path.Combine(_data, "app");
+        using var core = new NesCore(data);
+        var empty = core.GetDiskUsage();
+        Assert.Empty(empty.GameFiles);
+        Assert.Equal(0, empty.TotalBytes);
+        Assert.True(empty.AvailableFreeSpaceBytes > 0);
+
+        string first = new string('a', 40);
+        Write($"library/{first}.nes", 1);
+        Write($"library/{new string('b', 40)}.nes", 2);
+        Write($"library/{new string('c', 40)}.a78", 3);
+        Write($"library/{new string('d', 40)}.bin", 4);
+        Write($"library/{new string('e', 40)}.a26", 5);
+        Write($"library/{first}.nes.title", 6);
+        Write($"saves/{first}.srm", 7);
+        Write($"saves/{first}.state", 8);
+        Write($"saves/mesen/{first}.eeprom128", 9);
+        Write("cache/videos/chapter.webm", 10);
+        Write("cache/media/cover.png", 11);
+        Write("cache/documents/game.cache", 12);
+        Write("cache/recordings/replay.json", 13);
+        Write($"cache/game-files/{first}", 14);
+        Write("config/default-releases/game", 15);
+        Write("cache/savepoint/session/scratch", 16);
+        Write("settings.json", 17);
+
+        var usage = core.GetDiskUsage();
+        Assert.Equal(new[]
+        {
+            new GameSystemDiskUsage(GameSystem.Nes, 2, 3),
+            new GameSystemDiskUsage(GameSystem.Atari7800, 2, 7),
+            new GameSystemDiskUsage(GameSystem.Atari2600, 1, 5),
+        }, usage.GameFiles);
+        Assert.Equal(16, usage.SavesBytes);
+        Assert.Equal(8, usage.ResumeStatesBytes);
+        Assert.Equal(10, usage.PlaythroughVideosBytes);
+        Assert.Equal(11, usage.PicturesBytes);
+        Assert.Equal(39, usage.GameInfoBytes);
+        Assert.Equal(500_000_000, usage.MediaCacheLimitBytes);
+        Assert.True(usage.AvailableFreeSpaceBytes > 0);
+        Assert.Equal(99, usage.TotalBytes);
+
+        void Write(string relativePath, int bytes)
+        {
+            string path = Path.Combine(data, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, new byte[bytes]);
+        }
+    }
+
+    [Fact]
     public void ImportDeduplicatesExactBytesAndKeepsCatalogIdentitySeparate()
     {
         using var core = new NesCore(_data);
