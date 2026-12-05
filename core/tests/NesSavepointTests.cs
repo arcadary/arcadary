@@ -60,6 +60,13 @@ public sealed class NesSavepointTests : IDisposable
     }
 
     [Fact]
+    public void ARecordingWithoutPrerollStartsAtTheFirstVisibleEmulatedFrame()
+    {
+        var recording = Parse(Document(videoStart: 0));
+        Assert.Equal(1, recording.TargetFrame(0, 60));
+    }
+
+    [Fact]
     public void TimeLeftComesFromTheMeasuredReplaySpeedOnceThereIsOne()
     {
         Assert.Null(NesSavepointProgress.At(300, 3600, TimeSpan.FromSeconds(0.5)).SecondsLeft);
@@ -139,9 +146,9 @@ public sealed class NesSavepointTests : IDisposable
         checkpoints.Select(checkpoint => $$"""{"frame":{{checkpoint.Frame}},"picture_sha1":"{{checkpoint.Sha1}}"}""")) + "]";
 
     internal static string Document(string inputs = Inputs, string checkpoints = null, int frames = 9, int videoStart = 3,
-        string version = "0.9.9") => $$"""
+        string version = "0.9.9", string coreName = "Mesen") => $$"""
         {
-          "id":"{{Id}}", "video_id":"video-1", "core":{"name":"Mesen","version":"{{version}}"},
+          "id":"{{Id}}", "video_id":"video-1", "core":{"name":"{{coreName}}","version":"{{version}}"},
           "video_start":{{videoStart}}, "frames":{{frames}}, "inputs":{{inputs}},
           "checkpoints":{{checkpoints ?? Checkpoints((3, Picture(3)), (9, Picture(9)))}}
         }

@@ -9,7 +9,7 @@ public sealed class NesPlaythroughTests
     private const string Media = "https://media.arcadary.org/";
 
     [Fact]
-    public void SelectsTheFirstPlayableVideoByPositionForTheDefaultReleaseSystem()
+    public void ListsEveryPlayableVideoByPositionWithinEachOwnedSystem()
     {
         NesCatalogVideo[] videos =
         [
@@ -26,17 +26,18 @@ public sealed class NesPlaythroughTests
         var details = new NesGameDetails(game, null, [atari, nes], nes, NesCatalogState.Found);
 
         var choices = (details with { Default = atari }).GetPlaythroughs();
-        Assert.Equal(new[] { "nes", "atari7800" }, choices.Systems.Select(system => system.Key));
+        Assert.Equal(new[] { "nes", "nes", "atari7800" }, choices.Systems.Select(system => system.Key));
         Assert.Equal(0, details.GetPlaythroughs().StartIndex);
-        Assert.Equal(1, choices.StartIndex);
+        Assert.Equal(2, choices.StartIndex);
         Assert.True(choices.Systems[0].Video.IsSample);
         Assert.False(choices.Systems[1].Video.IsSample);
         Assert.Equal(Media + "first.webm", Assert.Single(choices.Systems[0].Video.Chapters).Url);
-        Assert.Equal(Media + "atari.webm", Assert.Single(choices.Systems[1].Video.Chapters).Url);
+        Assert.Equal(Media + "second.webm", Assert.Single(choices.Systems[1].Video.Chapters).Url);
+        Assert.Equal(Media + "atari.webm", Assert.Single(choices.Systems[2].Video.Chapters).Url);
         Assert.Null(choices.MissingDefaultSystemLabel);
 
         var nesOnly = (details with { Releases = [atari with { LocalGame = null }, nes] }).GetPlaythroughs();
-        Assert.Equal("nes", Assert.Single(nesOnly.Systems).Key);
+        Assert.Equal(new[] { "nes", "nes" }, nesOnly.Systems.Select(system => system.Key));
     }
 
     [Fact]
@@ -49,7 +50,7 @@ public sealed class NesPlaythroughTests
             new(20, "Wrong host", "https://example.org/clip.webm"),
             new(0, "Start", Media + "start.WEBM?version=2"));
 
-        var playthrough = Assert.IsType<NesPlaythrough>(NesPlaythrough.Select([video], "nes"));
+        var playthrough = Assert.IsType<NesPlaythrough>(NesPlaythrough.FromVideo(video));
         Assert.Equal(new[] { Media + "start.WEBM?version=2", Media + "end.webm" }, playthrough.Chapters.Select(chapter => chapter.Url));
         Assert.Equal(new double[] { 0, 60 }, playthrough.Chapters.Select(chapter => chapter.Start));
         Assert.Equal(new[] { "Start", string.Empty }, playthrough.Chapters.Select(chapter => chapter.Title));
@@ -59,8 +60,8 @@ public sealed class NesPlaythroughTests
     public void HidesLegacyPlaythroughsWithoutAChapterFile()
     {
         var video = Video("nes", 0, new NesCatalogChapter(0, "Legacy chapter", null));
-        Assert.Null(NesPlaythrough.Select([video], "nes"));
-        Assert.Null(NesPlaythrough.Select([video with { Chapters = null }], "nes"));
+        Assert.Null(NesPlaythrough.FromVideo(video));
+        Assert.Null(NesPlaythrough.FromVideo(video with { Chapters = null }));
     }
 
     [Fact]
@@ -121,8 +122,51 @@ public sealed class NesPlaythroughTests
         Assert.Equal("recording-1", alternate.RecordingId);
 
         var otherVideo = recorded.Catalog! with { Recordings = [new("recording-2", "video-2")] };
-        var noMatch = details with { Default = recorded with { Catalog = otherVideo } };
+        var noRecording = recorded with { Catalog = otherVideo };
+        var noMatch = details with { Releases = [noRecording], Default = noRecording };
         Assert.Null(Assert.Single(noMatch.GetPlaythroughs().Systems).RecordingId);
+    }
+
+    [Theory]
+    [InlineData("nes", ".nes")]
+    [InlineData("atari2600", ".a26")]
+    [InlineData("atari7800", ".a78")]
+    [InlineData("snes", ".sfc")]
+    public void EachVideoFindsItsOwnRecordingAcrossInstalledReleases(string system, string extension)
+    {
+        var video = Video(system, 0, new NesCatalogChapter(0, "Start", Media + "start.webm")) with { Id = "v1", Title = "Game 1" };
+        var other = video with { Id = "v2", Title = "Game 2", Position = 1 };
+        var catalog = new NesGamePage(null, null, null, null, null, null, null, null, null, null, null, null, [other, video]);
+        var file = new NesLibraryGame(new string('a', 40), "US game") { Extension = extension };
+        var usa = new NesReleaseDetails(new(system, "USA", null, null, null, null, [new(file.FileSha1, "verified")], null,
+            [new("us-game-one", "v1"), new("us-game-two", "v2")]), file, true, null, null);
+        var europe = new NesReleaseDetails(usa.Catalog! with { Region = "Europe", Files = [new(new string('b', 40), "verified")], Recordings = [new("eu-game-two", "v2")] },
+            file with { FileSha1 = new string('b', 40) }, true, null, null);
+
+        var choices = new NesGameDetails(catalog, null, [usa, europe], europe, NesCatalogState.Found).GetPlaythroughs();
+        Assert.Collection(choices.Systems,
+            first =>
+            {
+                Assert.EndsWith("Game 1", first.Label);
+                Assert.Equal(("us-game-one", file), (first.RecordingId, first.RecordingGame));
+            },
+            second =>
+            {
+                Assert.EndsWith("Game 2", second.Label);
+                Assert.Equal(("eu-game-two", europe.LocalGame), (second.RecordingId, second.RecordingGame));
+            });
+    }
+
+    [Fact]
+    public void Atari7800PayloadMatchesWithAnUnlistedHeaderRemainWatchable()
+    {
+        var video = Video("atari7800", 0, new NesCatalogChapter(0, "Start", Media + "start.webm")) with { Id = "v1" };
+        var game = new NesGamePage(null, null, null, null, null, null, null, null, null, null, null, null, [video]);
+        var file = new NesLibraryGame(new string('a', 40), "Header variant") { Extension = ".a78" };
+        var release = new NesReleaseDetails(new("atari7800", "USA", null, null, null, null,
+            [new(new string('b', 40), "verified")], null, [new("r1", "v1")]), file, false, null, null);
+        var choices = new NesGameDetails(game, null, [release], release, NesCatalogState.Found).GetPlaythroughs();
+        Assert.Null(Assert.Single(choices.Systems).RecordingGame);
     }
 
     [Theory]

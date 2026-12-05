@@ -15,7 +15,7 @@ internal sealed class WebmReader
     private ulong _timestampScale = 1_000_000;
     private double? _duration;
 
-    internal readonly record struct VideoTrack(ulong Number, byte[] CodecPrivate);
+    internal readonly record struct VideoTrack(ulong Number, byte[] CodecPrivate, double? FramesPerSecond);
     internal readonly record struct AudioTrack(ulong Number, int Channels, byte[] CodecPrivate, long SeekPreRoll);
     internal readonly record struct Packet(ulong Track, long Timestamp, bool Keyframe, long DiscardPadding,
         long Offset, int Length);
@@ -155,7 +155,7 @@ internal sealed class WebmReader
             if (entry.Id != 0xAE)
                 continue;
 
-            ulong number = 0, type = 0;
+            ulong number = 0, type = 0, defaultDuration = 0;
             string? codec = null;
             byte[]? codecPrivate = null;
             ulong preRoll = 80_000_000, channels = 1;
@@ -165,6 +165,7 @@ internal sealed class WebmReader
                 switch (child.Id)
                 {
                     case 0xD7: number = ReadUnsigned(child); break;
+                    case 0x23E383: defaultDuration = ReadUnsigned(child); break;
                     case 0x83: type = ReadUnsigned(child); break;
                     case 0x86: codec = ReadText(child); break;
                     case 0x63A2: codecPrivate = ReadBytes(child, 64 * 1024); break;
@@ -186,7 +187,8 @@ internal sealed class WebmReader
                 if (Video.Number != 0 || codec != "V_AV1" ||
                     codecPrivate is not { Length: >= 4 } || codecPrivate[0] != 0x81)
                     throw Invalid("Invalid WebM AV1 track.");
-                Video = new VideoTrack(number, codecPrivate);
+                Video = new VideoTrack(number, codecPrivate,
+                    defaultDuration == 0 ? null : 1 / WebmTime.SecondsFromNanoseconds(defaultDuration));
             }
             else if (type == 2)
             {

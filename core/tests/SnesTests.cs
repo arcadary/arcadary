@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -72,6 +73,47 @@ public sealed class SnesTests
         for (int i = 0; i < 12; i++)
             frame = session.Step(buttons);
         return frame;
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 60)]
+    public async Task ReplaysTheLastRecordedSnesInputBeforeAcceptingLiveInput(double seconds, int target)
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_BSNES");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_BSNES to the pinned native bsnes build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-snes-playthrough-");
+        try
+        {
+            string document = "";
+            using var core = new NesCore(data.FullName, transport: new NesSavepointTests.Transport(_ => NesSavepointTests.Json(document)));
+            string file = core.Import(new MemoryStream(Cartridge()), "Synthetic.sfc").FileSha1;
+            var token = TestContext.Current.CancellationToken;
+            await core.SetCatalogConsentAsync(true, token);
+            using (var recording = core.Open(library!, file, ownSaveDirectory: true, replay: true))
+            {
+                for (int i = 1; i < target; i++)
+                    recording.Step();
+                recording.Step(NesButtons.Y);
+                document = NesSavepointTests.Document($"[[0,{target - 1}],[2,1]]",
+                    NesSavepointTests.Checkpoints((target, Convert.ToHexStringLower(recording.PictureSha1()))),
+                    frames: target, videoStart: 0, version: recording.CoreVersion, coreName: recording.CoreName);
+            }
+            var savepoint = await core.CreateSavepointAsync(library!, file, NesSavepointTests.Id, seconds, cancellationToken: token);
+            byte[][] live = new byte[3][];
+            using (var reference = core.Start(library!, file))
+            {
+                for (int i = 1; i < target; i++)
+                    reference.Step();
+                Assert.Equal(reference.Step(NesButtons.Y).Rgba.ToArray(), savepoint.Picture.Rgba.ToArray());
+                for (int i = 0; i < live.Length; i++)
+                    live[i] = SHA256.HashData(reference.Step().Rgba.Span);
+            }
+            using var resumed = core.Start(library!, file, savepoint);
+            foreach (var expected in live)
+                Assert.Equal(expected, SHA256.HashData(resumed.Step().Rgba.Span));
+        }
+        finally { data.Delete(recursive: true); }
     }
 
     internal static byte[] Cartridge()

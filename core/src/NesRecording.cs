@@ -72,7 +72,7 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
 
     /// <summary>The number of frames from power-on after which the game shows the video's picture at that time.</summary>
     internal int TargetFrame(double videoSeconds, double framesPerSecond) =>
-        (int)Math.Clamp(VideoStart + Math.Round(videoSeconds * framesPerSecond), VideoStart, Frames);
+        (int)Math.Clamp(VideoStart + Math.Round(videoSeconds * framesPerSecond), Math.Max(1, VideoStart), Frames);
 
     /// <summary>Run the recorded frames up to the target and compare the picture at each checkpoint on the way.</summary>
     internal void Replay(int target, Action<NesButtons> step, Func<byte[]> pictureSha1, Action<int> report,

@@ -68,6 +68,7 @@ public sealed unsafe class NesSession : IDisposable
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
+    internal string CoreName => _core.Name;
     internal string CoreVersion => _core.Version;
 
     internal static string BatteryPath(string savePrefix) => savePrefix + ".srm";
@@ -163,7 +164,7 @@ public sealed unsafe class NesSession : IDisposable
             return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
     }
 
-    internal NesSavepoint CreateSavepoint(string fileSha1)
+    internal byte[] CaptureState()
     {
         EnsureUsable();
         int size = StateSize();
@@ -171,28 +172,37 @@ public sealed unsafe class NesSession : IDisposable
         fixed (byte* bytes = state)
         {
             if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
-                throw new InvalidOperationException("Mesen did not provide a state for the savepoint.");
+                throw new InvalidOperationException($"{System.CoreName()} did not provide a state for the savepoint.");
         }
+        return state;
+    }
+
+    internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame)
+    {
+        EnsureUsable();
         if (_raw.Length == 0)
-            throw new InvalidOperationException("Mesen did not provide a picture for the savepoint.");
+            throw new InvalidOperationException($"{System.CoreName()} did not provide a picture for the savepoint.");
         // A replay keeps only the core's pixels. Convert the last one so the player sees where the savepoint stands.
         fixed (byte* raw = _raw)
             ConvertPicture(raw, (nuint)(_raw.Length / _height));
-        return new NesSavepoint(fileSha1, _coreHash, state, new NesResumePicture(_rgba.ToArray(), _width, _height));
+        return new NesSavepoint(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(),
+            new NesResumePicture(_rgba.ToArray(), _width, _height), beforeFinalFrame?.Input);
     }
 
     internal void Load(NesSavepoint savepoint)
     {
         EnsureUsable();
         if (!savepoint.CoreHash.AsSpan().SequenceEqual(_coreHash))
-            throw new InvalidOperationException("The savepoint was created with a different Mesen core.");
+            throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
         fixed (byte* state = savepoint.State)
         {
             if (_core.Unserialize(state, (nuint)savepoint.State.Length) == 0)
-                throw new InvalidOperationException("Mesen could not load the savepoint.");
+                throw new InvalidOperationException($"{System.CoreName()} could not load the savepoint.");
         }
+        if (savepoint.FinalInput is { } buttons)
+            Step(buttons);
     }
 
     /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
@@ -311,7 +321,7 @@ public sealed unsafe class NesSession : IDisposable
     {
         nuint bytes = _core.MemorySize(0); // RETRO_MEMORY_SAVE_RAM
         if (bytes > MaxSaveBytes)
-            throw new InvalidDataException("Mesen supplied an unsupported battery RAM size.");
+            throw new InvalidDataException($"{System.CoreName()} supplied an unsupported battery RAM size.");
         void* data = _core.MemoryData(0);
         return data is not null ? new Span<byte>(data, (int)bytes) : Span<byte>.Empty;
     }

@@ -658,7 +658,7 @@ public sealed class NesCatalogTests : IDisposable
         new(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
 
     private static NesPlaythrough Playthrough() =>
-        NesPlaythrough.Select([new(null, "nes", null, null, 0, null, [new(0, "Opening", ChapterUrl)])], "nes")!;
+        NesPlaythrough.FromVideo(new(null, "nes", null, null, 0, null, [new(0, "Opening", ChapterUrl)]))!;
 
     private static async Task<PlaythroughPlayer.PlaybackState> StartAndWaitForError(PlaythroughPlayer player)
     {

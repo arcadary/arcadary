@@ -31,6 +31,7 @@ bsnes_source="bsnes-${bsnes_commit:0:7}.tar.gz"
 bsnes_build="$root/build/bsnes/linux-x64"
 bsnes="$bsnes_build/bsnes_libretro.so"
 bsnes_built() {
+  grep -qxF "recipe $(shasum -a 256 "$root/tools/bsnes.sh" | cut -d' ' -f1)" "$bsnes_build/provenance.txt" 2>/dev/null &&
   grep -qxF "source https://github.com/libretro/bsnes-libretro.git commit $bsnes_commit" "$bsnes_build/provenance.txt" 2>/dev/null &&
     pinned "$bsnes" "$(awk '$1 == "bsnes_libretro.so" {print $2}' "$bsnes_build/provenance.txt")" &&
     pinned "$bsnes_build/$bsnes_source" "$(awk -v source="$bsnes_source" '$1 == source {print $2}' "$bsnes_build/provenance.txt")"
@@ -161,7 +162,7 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
   printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
     "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
   cat "$root/docs/licenses/mesen-LICENSE.txt"
-  printf '\n\n%s\n%s\n' "bsnes 115+${bsnes_commit:0:7} (GPL-3.0-or-later, ISC, MIT)" \
+  printf '\n\n%s\n%s\n' "bsnes $(sed -n 's/^version //p' "$bsnes_build/provenance.txt") (GPL-3.0-or-later, ISC, MIT)" \
     "The corresponding source and build instructions are in source/$bsnes_source, source/bsnes.sh and source/bsnes-provenance.txt."
   for notice in bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE; do
     printf '\n\n'

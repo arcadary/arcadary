@@ -1,7 +1,10 @@
 namespace Arcadary.Core;
 
 public sealed record PlaythroughFrame(int Width, int Height, long Sequence, double Timestamp, bool Bt709, bool FullRange,
-    ReadOnlyMemory<byte> Y, ReadOnlyMemory<byte> U, ReadOnlyMemory<byte> V);
+    ReadOnlyMemory<byte> Y, ReadOnlyMemory<byte> U, ReadOnlyMemory<byte> V)
+{
+    public double? FramesPerSecond { get; init; }
+}
 
 public sealed class PlaythroughPlayer : IDisposable
 {
@@ -220,7 +223,7 @@ public sealed class PlaythroughPlayer : IDisposable
             var frame = item.Frame;
             _frame = new PlaythroughFrame(frame.Width, frame.Height, ++_sequence,
                 WebmTime.SecondsFromFrames(chapter.Start) + WebmTime.SecondsFromNanoseconds(frame.Timestamp),
-                frame.Bt709, frame.FullRange, frame.Y, frame.U, frame.V);
+                frame.Bt709, frame.FullRange, frame.Y, frame.U, frame.V) { FramesPerSecond = chapter.Decoder.FramesPerSecond };
             advanced = true;
         }
         return advanced;

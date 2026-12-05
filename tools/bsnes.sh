@@ -10,14 +10,21 @@ die() { echo "bsnes: $*" >&2; exit 1; }
 hash_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 build() {
-    local target="$1" source="$2" work="$3" library compiler highest
+    local target="$1" source="$2" work="$3" library compiler highest suffix="+${commit:0:7}"
+    local recipe_hash
+    recipe_hash="$(hash_of "${BASH_SOURCE[0]}")"
     cd "$work"
     tar -xzf "$source"
     cd "bsnes-${commit:0:7}"
     if [ "$target" = linux-x64 ]; then
         library=bsnes_libretro.so
         compiler=g++
-        make -j"$(nproc)" platform=unix GIT_VERSION="+${commit:0:7}" CC=gcc CXX="$compiler" \
+        # bsnes calls the managed frontend on its coroutine stack. A 32 KiB stack
+        # can overflow during .NET JIT compilation on Linux x86-64.
+        grep -Fq 'Size = 4_KiB * sizeof(void*)' bsnes/sfc/sfc.hpp || die "unexpected bsnes coroutine stack definition"
+        sed -i 's/Size = 4_KiB \* sizeof(void\*)/Size = 64_KiB * sizeof(void*)/' bsnes/sfc/sfc.hpp
+        suffix+=".arc1"
+        make -j"$(nproc)" platform=unix GIT_VERSION="$suffix" CC=gcc CXX="$compiler" \
             LIBS="-static-libstdc++ -static-libgcc" > ../make.log 2>&1 ||
             { tail -30 ../make.log >&2; die "could not build bsnes"; }
         objdump -T "$library" > ../symbols.txt
@@ -29,7 +36,7 @@ build() {
     else
         library=bsnes_libretro.dylib
         compiler=/usr/bin/clang++
-        make -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 2)" platform=osx GIT_VERSION="+${commit:0:7}" \
+        make -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 2)" platform=osx GIT_VERSION="$suffix" \
             CC=/usr/bin/clang CXX="$compiler" fpic=-fPIC > ../make.log 2>&1 ||
             { tail -30 ../make.log >&2; die "could not build bsnes"; }
     fi
@@ -38,6 +45,8 @@ build() {
     {
         echo "target $target"
         echo "source $repository commit $commit"
+        echo "version 115$suffix"
+        echo "recipe $recipe_hash"
         echo "compiler $("$compiler" --version | sed -n '1p')"
         [ "$target" != linux-x64 ] || echo "image $image"
         echo "$source_archive $(hash_of "$source")"
@@ -46,7 +55,10 @@ build() {
 }
 
 if [ "${1:-}" = --container ]; then
-    build linux-x64 "/inputs/$source_archive" /work
+    # Compile on the container filesystem. The bind mount receives only the finished artifacts.
+    build_dir="$(mktemp -d)"
+    build linux-x64 "/inputs/$source_archive" "$build_dir"
+    cp -R "$build_dir/output" /work/output
     exit
 fi
 

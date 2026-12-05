@@ -20,7 +20,7 @@ public sealed class MesenLoadException : EmulatorLoadException
 // The callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
-    internal const string Name = "Mesen";
+    internal string Name { get; }
     private const uint RetroDeviceNone = 0;
     private readonly nint _library;
     internal readonly delegate* unmanaged[Cdecl]<void> Run, Reset;
@@ -67,7 +67,8 @@ internal sealed unsafe class Libretro : IDisposable
             SystemInfo info = default;
             ((delegate* unmanaged[Cdecl]<SystemInfo*, void>)Export("retro_get_system_info"))(&info);
             string libraryName = system == GameSystem.Atari2600 ? "tia" : coreName;
-            if (Marshal.PtrToStringUTF8(info.Name) != libraryName)
+            Name = Marshal.PtrToStringUTF8(info.Name) ?? string.Empty;
+            if (Name != libraryName)
                 throw EmulatorLoadException.For(system, $"Expected the {coreName} libretro core.");
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 
