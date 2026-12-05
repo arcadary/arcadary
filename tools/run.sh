@@ -23,6 +23,10 @@ if [[ -z ${ARCADARY_DAV1D:-} && -f $local_dav1d ]]; then
   export ARCADARY_DAV1D="$local_dav1d"
 fi
 if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
+  local_bsnes="$root/build/bsnes/macos-arm64/bsnes_libretro.dylib"
+  if [[ -z ${ARCADARY_BSNES:-} && -f $local_bsnes ]]; then
+    export ARCADARY_BSNES="$local_bsnes"
+  fi
   local_tia="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/cores/macos-arm64/tia_libretro.dylib"
   if [[ -z ${ARCADARY_TIA:-} && -f $local_tia ]]; then
     export ARCADARY_TIA="$local_tia"

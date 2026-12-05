@@ -26,6 +26,21 @@ if ! mesen_built; then
 fi
 mesen_sha256=$(shasum -a 256 "$mesen" | cut -d' ' -f1)
 
+bsnes_commit=$(sed -n 's/^commit=//p' "$root/tools/bsnes.sh")
+bsnes_source="bsnes-${bsnes_commit:0:7}.tar.gz"
+bsnes_build="$root/build/bsnes/linux-x64"
+bsnes="$bsnes_build/bsnes_libretro.so"
+bsnes_built() {
+  grep -qxF "source https://github.com/libretro/bsnes-libretro.git commit $bsnes_commit" "$bsnes_build/provenance.txt" 2>/dev/null &&
+    pinned "$bsnes" "$(awk '$1 == "bsnes_libretro.so" {print $2}' "$bsnes_build/provenance.txt")" &&
+    pinned "$bsnes_build/$bsnes_source" "$(awk -v source="$bsnes_source" '$1 == source {print $2}' "$bsnes_build/provenance.txt")"
+}
+bsnes_built || bash "$root/tools/bsnes.sh" linux-x64
+if ! bsnes_built; then
+  echo "The Linux x86-64 bsnes core and source in $bsnes_build do not match provenance.txt." >&2
+  exit 1
+fi
+
 tia=${ARCADARY_LINUX_TIA:-$(bash "$root/tools/fetch.sh" cores/linux-x64/tia_libretro.so)}
 tia_sha256=0f5af470c52a72113c3d3265d1b95a2974197f02fbc215e4b9b8d375ab61ea21
 if ! pinned "$tia" "$tia_sha256"; then
@@ -109,6 +124,7 @@ for file in Arcadary.Client.dll Arcadary.Core.dll Concentus.dll libhostfxr.so li
 done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
+install -m 755 "$bsnes" "$stage/output/bsnes_libretro.so"
 install -m 755 "$tia" "$stage/output/tia_libretro.so"
 tia_root=tia-6ae5bf998fe7a7842294089db17fc86fd73db1f0
 tia_oracle="$tia_root/tests/oracle/csim"
@@ -131,16 +147,26 @@ install -m 644 "$prosystem_source" "$stage/output/prosystem-8a88014-source.tar.g
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
 mkdir "$stage/output/source"
 cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
+cp "$bsnes_build/$bsnes_source" "$root/tools/bsnes.sh" "$stage/output/source/"
+cp "$bsnes_build/provenance.txt" "$stage/output/source/bsnes-provenance.txt"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.so \
   "$tia_archive_sha256" "$tia_archive" \
   "$prosystem_sha256" prosystem_libretro.so \
   "$prosystem_source_sha256" prosystem-8a88014-source.tar.gz \
   "$(shasum -a 256 "$mesen_build/$mesen_source" | cut -d' ' -f1)" "source/$mesen_source" \
+  "$(shasum -a 256 "$bsnes" | cut -d' ' -f1)" bsnes_libretro.so \
+  "$(shasum -a 256 "$bsnes_build/$bsnes_source" | cut -d' ' -f1)" "source/$bsnes_source" \
   "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 {
   printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
     "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
   cat "$root/docs/licenses/mesen-LICENSE.txt"
+  printf '\n\n%s\n%s\n' "bsnes 115+${bsnes_commit:0:7} (GPL-3.0-or-later, ISC, MIT)" \
+    "The corresponding source and build instructions are in source/$bsnes_source, source/bsnes.sh and source/bsnes-provenance.txt."
+  for notice in bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE; do
+    printf '\n\n'
+    cat "$root/docs/licenses/$notice.txt"
+  done
   printf '\n\n%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
