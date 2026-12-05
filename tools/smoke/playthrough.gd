@@ -20,6 +20,18 @@ func run() -> void:
 		return
 	var library := scroll_ancestor(first)
 	var first_tile := first.name
+	var all_games := launcher.find_child("AllGames", true, false)
+	var original_count := all_games.get_child_count()
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(all_games.get_child_count() < original_count and all_games.is_ancestor_of(viewport.gui_get_focus_owner()),
+			"R1 filters the All Games shelf to its first installed system and retains tile focus"):
+		return
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	if not check(all_games.get_child_count() == original_count, "L1 restores All systems"):
+		return
+	all_games.get_node(NodePath(String(first_tile))).grab_focus()
+	await tree.process_frame
+	await tree.process_frame
 	library.scroll_vertical = 24
 	if not check(library.scroll_vertical == 24, "the Library can scroll before opening game details"):
 		return
@@ -271,10 +283,11 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(tile), "B returns to the Library after Playthrough"):
 		return false
 	var tile_name := tile.name
+	button_named(launcher, "LIBRARY").grab_focus()
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var tab := button_named(launcher, "FAVORITES")
-	if not check(is_instance_valid(tab) and tab.button_pressed and viewport.gui_get_focus_owner() == null,
-			"R1 opens the empty Favorites tab without focusing a tile"):
+	if not check(is_instance_valid(tab) and tab.button_pressed and viewport.gui_get_focus_owner() == tab,
+			"R1 on the tab bar opens and focuses the empty Favorites tab"):
 		return false
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	await tap(JOY_BUTTON_A)
@@ -291,6 +304,7 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(tile) and tile.name == tile_name and tile.has_node("FavoriteStar"),
 			"the Library restores the focused tile with its star"):
 		return false
+	button_named(launcher, "LIBRARY").grab_focus()
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	tile = viewport.gui_get_focus_owner()
 	if not check(is_instance_valid(tile) and tile.name == tile_name and tile.has_node("FavoriteStar"),
@@ -305,7 +319,7 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_B)
-	return check(tab.button_pressed and viewport.gui_get_focus_owner() == null,
+	return check(tab.button_pressed and viewport.gui_get_focus_owner() == tab,
 			"unfavoriting the only game returns to empty Favorites")
 
 

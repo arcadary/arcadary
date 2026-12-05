@@ -1,3 +1,4 @@
+using Arcadary.Core;
 using Godot;
 using static Arcadary.Client.LauncherLayout;
 
@@ -16,6 +17,10 @@ public partial class LibraryScreen
     private (int Device, Side Direction, bool FromStick)? _heldLibraryDirection;
     private double _directionRepeatRemaining;
     private LibraryTab _activeTab;
+    private GameSystem? _systemFilter;
+    private GameSystem[] _installedSystems = [];
+    private Control _systemPicker = null!;
+    private Label _systemName = null!;
     private Button _libraryTab = null!, _favoritesTab = null!, _bestTab = null!;
 
     private bool CanNavigateLibrary => _library.IsVisibleInTree() && !_pairingPrompt.Visible;
@@ -28,6 +33,8 @@ public partial class LibraryScreen
         _libraryTab = TabButton("LIBRARY", () => SelectLibraryTab(LibraryTab.Library));
         _favoritesTab = TabButton("FAVORITES", () => SelectLibraryTab(LibraryTab.Favorites));
         _bestTab = TabButton("ALL-TIME BEST", () => SelectLibraryTab(LibraryTab.Best));
+        foreach (var tab in new[] { _libraryTab, _favoritesTab, _bestTab })
+            tab.FocusMode = FocusModeEnum.All;
         tabs.AddChild(Glyph("L1"));
         tabs.AddChild(_libraryTab);
         tabs.AddChild(_favoritesTab);
@@ -38,9 +45,15 @@ public partial class LibraryScreen
 
     private bool HandleLibraryTabInput(InputEvent input)
     {
-        if (IsShortcut(input, JoyButton.RightShoulder, Key.E))
+        bool next = IsShortcut(input, JoyButton.RightShoulder, Key.E);
+        bool previous = IsShortcut(input, JoyButton.LeftShoulder, Key.Q);
+        var focus = GetViewport().GuiGetFocusOwner();
+        if ((next || previous) && _activeTab == LibraryTab.Library && _installedSystems.Length > 1 &&
+            focus is not null && (_games.IsAncestorOf(focus) || _systemPicker.IsAncestorOf(focus)))
+            CycleSystem(next ? 1 : -1);
+        else if (next)
             SelectLibraryTab(BestSelected ? LibraryTab.Best : _activeTab + 1);
-        else if (IsShortcut(input, JoyButton.LeftShoulder, Key.Q))
+        else if (previous)
             SelectLibraryTab(_activeTab == LibraryTab.Library ? LibraryTab.Library : _activeTab - 1);
         else if (_activeTab != LibraryTab.Library && IsShortcut(input, JoyButton.B, Key.Escape))
             SelectLibraryTab(LibraryTab.Library);
@@ -49,6 +62,30 @@ public partial class LibraryScreen
         else
             return false;
         return true;
+    }
+
+    private void CycleSystem(int step)
+    {
+        int count = _installedSystems.Length + 1;
+        int index = _systemFilter is { } system ? Array.IndexOf(_installedSystems, system) + 1 : 0;
+        index = (index + step + count) % count;
+        _systemFilter = index == 0 ? null : _installedSystems[index - 1];
+        var focus = GetViewport().GuiGetFocusOwner();
+        string? tile = focus is not null && _games.IsAncestorOf(focus) ? focus.Name.ToString() : null;
+        BuildAllGames();
+        if (tile is not null)
+            (_games.GetNodeOrNull<Button>(tile) ?? _games.GetChild<Button>(0)).GrabFocus();
+    }
+
+    private void BuildAllGames()
+    {
+        var games = _listedGames;
+        if (_systemFilter is { } system)
+            games = games.Where(game => NesCore.OwnedFiles(game).Any(file => file.System == system)).ToArray();
+        _gameCount.Text = $"ALL GAMES ({games.Count})";
+        _systemName.Text = _systemFilter?.Label() ?? "All systems";
+        _systemPicker.Visible = _installedSystems.Length > 1;
+        BuildGameGrid(_games, games);
     }
 
     private void SelectLibraryTab(LibraryTab tab)

@@ -291,7 +291,16 @@ public partial class LibraryScreen : Control
 
         var all = Stack(10);
         _gameCount = Text(string.Empty, 13, QuietColor);
-        all.AddChild(_gameCount);
+        var allHeader = Row(16);
+        allHeader.AddChild(_gameCount);
+        var picker = Row(8);
+        _systemName = Text("All systems", 13);
+        picker.AddChild(FooterHint("L1", Text("PREVIOUS", 12), () => CycleSystem(-1)));
+        picker.AddChild(_systemName);
+        picker.AddChild(FooterHint("R1", Text("NEXT", 12), () => CycleSystem(1)));
+        _systemPicker = picker;
+        allHeader.AddChild(picker);
+        all.AddChild(allHeader);
         _games = GamesGrid("AllGames");
         all.AddChild(_games);
         content.AddChild(all);
@@ -556,12 +565,15 @@ public partial class LibraryScreen : Control
             GD.PushWarning(error.Message);
             _favoriteEntries.Clear();
         }
-        _gameCount.Text = $"ALL GAMES ({library.Count})";
+        _installedSystems = library.SelectMany(NesCore.OwnedFiles).Select(file => file.System)
+            .Distinct().OrderBy(system => system.Label(), StringComparer.Ordinal).ToArray();
+        if (_installedSystems.Length <= 1 || _systemFilter is { } system && !_installedSystems.Contains(system))
+            _systemFilter = null;
         _favoritesCount.Text = $"FAVORITES ({_favoriteEntries.Count})";
         _listedGames = library.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(TileName, StringComparer.Ordinal).ToArray();
         _tileCovers.Clear();
-        BuildGameGrid(_games, _listedGames);
+        BuildAllGames();
 
         var recent = library.Where(game => game.LastPlayed.HasValue)
             .OrderByDescending(game => game.LastPlayed).ThenBy(TileName, StringComparer.Ordinal)
@@ -612,30 +624,33 @@ public partial class LibraryScreen : Control
 
     private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize, bool featured = false)
     {
-        var file = game.Default.LocalGame!;
+        var release = game.Default;
+        if (parent == _games && _systemFilter is { } system && release.LocalGame?.System != system)
+            release = game.Releases.First(row => row.LocalGame?.System == system);
+        var file = release.LocalGame!;
         string tileName = TileName(game);
         var tile = Action(game.Title, () => OpenGamePage(file), fontSize, width, height);
         tile.Name = tileName;
-        tile.TooltipText = game.System == GameSystem.Nes ? game.Title : $"{game.Title} · {game.System.Label()}";
+        tile.TooltipText = file.System == GameSystem.Nes ? game.Title : $"{game.Title} · {file.System.Label()}";
         tile.AccessibilityName = game.Title;
-        string? status = game.Default.DeviceResult?.Status;
+        string? status = release.DeviceResult?.Status;
         bool favorite = _favoriteEntries.Contains(game);
-        tile.AccessibilityDescription = $"{(game.Default.VerifiedCopy ? "Verified copy" : "Unverified copy")}. " +
+        tile.AccessibilityDescription = $"{(release.VerifiedCopy ? "Verified copy" : "Unverified copy")}. " +
             $"{DeviceBadge.Name}: {DeviceBadge.StatusText(status)}." + (favorite ? " Favorite." : string.Empty);
         tile.ClipText = true;
         tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        var fill = game.Default.VerifiedCopy ? Surface(TileColor) : Surface(new Color("#161c24"), 0);
+        var fill = release.VerifiedCopy ? Surface(TileColor) : Surface(new Color("#161c24"), 0);
         fill.ContentMarginLeft = 8;
         fill.ContentMarginRight = 8;
         tile.AddThemeStyleboxOverride("normal", fill);
         tile.AddThemeStyleboxOverride("hover", fill);
         tile.AddThemeStyleboxOverride("pressed", fill);
-        if (!game.Default.VerifiedCopy)
+        if (!release.VerifiedCopy)
             foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
                 tile.AddThemeColorOverride(state, QuietColor);
 
         TextureRect? backlight = null;
-        if (TileCover(game.Catalog?.LibraryPictureFor(game.System)?.Url) is { } cover)
+        if (TileCover(game.Catalog?.LibraryPictureFor(file.System)?.Url) is { } cover)
         {
             backlight = TileArtwork(cover, glow: true);
             backlight.ShowBehindParent = true;
@@ -821,6 +836,8 @@ public partial class LibraryScreen : Control
         }
         else if (_favorites.Visible)
             FocusGameGrid(_favoritesFocus, _favoritesGrid.GetChild<Button>(0), _favoritesScroll, _favoritesScrollOffset);
+        else if (_emptyFavorites.Visible)
+            _favoritesTab.GrabFocus();
     }
 
     private void FocusGameGrid(TileFocus? focus, Button first, ScrollContainer scroll, int offset)

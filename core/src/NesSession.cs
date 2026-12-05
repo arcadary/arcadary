@@ -64,6 +64,7 @@ public sealed unsafe class NesSession : IDisposable
     public double SampleRate { get; private set; }
     public float AspectRatio { get; private set; }
     public GameSystem System { get; }
+    public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
@@ -79,6 +80,7 @@ public sealed unsafe class NesSession : IDisposable
         GameSystem system = GameSystem.Nes)
     {
         System = system;
+        SnesBindings = new(inputOverrides);
         UsesZapper = system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
         library = Path.GetFullPath(library);
         try

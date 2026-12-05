@@ -279,9 +279,9 @@ public sealed partial class NesCore : IDisposable
             }
             var system = cartridge.Identity.System;
 
-            // Recordings replay from power-on with core defaults. NES play sessions get the release's overrides.
+            // Recordings replay from power-on with core defaults. Interactive sessions get the release's overrides.
             IReadOnlyDictionary<string, string>? inputOverrides = null;
-            if (!replay && system == GameSystem.Nes)
+            if (!replay && system is GameSystem.Nes or GameSystem.Snes)
             {
                 try { inputOverrides = GetCachedGame(cartridge.Identity)?.MatchedRelease?.InputOverrides; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
