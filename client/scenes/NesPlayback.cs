@@ -95,7 +95,7 @@ public sealed partial class NesPlayback : Control
         _sight.Hide();
         _title = title;
         _fileSha1 = fileSha1;
-        _controls.SetMapping(game.System, controls, game.UsesZapper);
+        _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings);
         ConfigureSpeaker((float)game.SampleRate);
         Show();
         if (savepoint is { } frame)
@@ -363,8 +363,8 @@ public sealed partial class NesPlayback : Control
         _sight.Visible = _game!.UsesZapper;
         if (_game.UsesZapper)
             ReadAimOnConnect();
-        _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!.System);
-        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game.System);
+        _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!);
+        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game);
         StartSpeaker();
     }
 
@@ -489,8 +489,8 @@ public sealed partial class NesPlayback : Control
         double frameTime = 1 / game.FramesPerSecond;
         _pendingTime = Math.Min(_pendingTime + delta, frameTime * 4);
         var controllers = Input.GetConnectedJoypads();
-        var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game.System);
-        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game.System);
+        var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
+        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
         _blockedPlayer1 &= player1;
         _blockedPlayer2 &= player2;
         player1 &= ~_blockedPlayer1;
@@ -609,8 +609,9 @@ public sealed partial class NesPlayback : Control
         _audio = _speaker.GetStreamPlayback() as AudioStreamGeneratorPlayback;
     }
 
-    private static NesButtons ReadButtons(int controller, bool keyboard, GameSystem system = GameSystem.Nes)
+    private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
+        var system = game.System;
         bool Pressed(JoyButton button, Key key) =>
             controller >= 0 && Input.IsJoyButtonPressed(controller, button) || keyboard && Input.IsPhysicalKeyPressed(key);
 
@@ -636,12 +637,27 @@ public sealed partial class NesPlayback : Control
         {
             if (system == GameSystem.Snes)
             {
-                if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
-                if (Pressed(JoyButton.B, Key.X)) buttons |= NesButtons.A;
-                if (Pressed(JoyButton.X, Key.A)) buttons |= NesButtons.Y;
-                if (Pressed(JoyButton.Y, Key.S)) buttons |= NesButtons.X;
-                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
-                if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.R;
+                var map = game.SnesBindings;
+                if (controller >= 0)
+                {
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.A)) buttons |= map.South.Input;
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.B)) buttons |= map.East.Input;
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.X)) buttons |= map.West.Input;
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.Y)) buttons |= map.North.Input;
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.LeftShoulder)) buttons |= map.LeftBumper.Input;
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.RightShoulder)) buttons |= map.RightBumper.Input;
+                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= map.LeftTrigger.Input;
+                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= map.RightTrigger.Input;
+                }
+                if (keyboard)
+                {
+                    if (Input.IsPhysicalKeyPressed(Key.Z)) buttons |= NesButtons.B;
+                    if (Input.IsPhysicalKeyPressed(Key.X)) buttons |= NesButtons.A;
+                    if (Input.IsPhysicalKeyPressed(Key.A)) buttons |= NesButtons.Y;
+                    if (Input.IsPhysicalKeyPressed(Key.S)) buttons |= NesButtons.X;
+                    if (Input.IsPhysicalKeyPressed(Key.Q)) buttons |= NesButtons.L;
+                    if (Input.IsPhysicalKeyPressed(Key.W)) buttons |= NesButtons.R;
+                }
             }
             else
             {

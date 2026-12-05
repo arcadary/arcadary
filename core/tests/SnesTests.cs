@@ -35,6 +35,59 @@ public sealed class SnesTests
     }
 
     [Fact]
+    public void ReleaseAssignmentsFollowTheMatchedCartridgeInBsnes()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_BSNES");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_BSNES to the pinned native bsnes build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-snes-bindings-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            byte[] rom = Cartridge();
+            // Report the SNES A bit alone through the fixture's backdrop colour.
+            Array.Fill(rom, (byte)0xEA, Array.IndexOf(rom, (byte)0x0D), 3);
+            rom[Array.IndexOf(rom, (byte)0x29) + 1] = 0x80;
+            var mapped = core.Import(new MemoryStream(rom), "Mapped.sfc");
+            rom[0x1000] = 1;
+            var ordinary = core.Import(new MemoryStream(rom), "Ordinary.sfc");
+            File.WriteAllText(Path.Combine(data.FullName, "settings.json"), """{"CatalogConsent":true}""");
+
+            void Cache(string route, object value)
+            {
+                string key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                    $"https://api.arcadary.org/v1/{route}.json")));
+                var dir = Directory.CreateDirectory(Path.Combine(data.FullName, "cache", "documents"));
+                File.WriteAllText(Path.Combine(dir.FullName, key + ".cache"), "\"test\"\n" + System.Text.Json.JsonSerializer.Serialize(value));
+            }
+
+            var bindings = new { pad_south = "a", pad_east = "b", pad_lt = "l", pad_rt = "r" };
+            Cache("files/" + mapped.FileSha1, new { sha1 = mapped.FileSha1, system = "snes", game_id = "mapped" });
+            Cache("games/mapped", new { id = "mapped", title = "Mapped", releases = new[] {
+                new { system = "snes", input_overrides = bindings, files = new[] { new { sha1 = mapped.FileSha1 } } }
+            } });
+            using (var session = core.Start(library!, mapped.FileSha1))
+            {
+                var pad = session.SnesBindings;
+                Assert.Equal(NesButtons.A, pad.South.Input);
+                Assert.Equal(NesButtons.B, pad.East.Input);
+                Assert.Equal(NesButtons.L, pad.LeftTrigger.Input);
+                Assert.Equal(pad.LeftBumper.Input, pad.LeftTrigger.Input);
+                Assert.Equal(NesButtons.R, pad.RightTrigger.Input);
+                Assert.Equal(pad.RightBumper.Input, pad.RightTrigger.Input);
+                var idle = RunFrames(session, NesButtons.None).Rgba.ToArray();
+                Assert.NotEqual(idle, RunFrames(session, pad.South.Input).Rgba.ToArray());
+                Assert.Equal(idle, RunFrames(session, pad.East.Input).Rgba.ToArray());
+            }
+            using var standard = core.Start(library!, ordinary.FileSha1);
+            Assert.Equal(NesButtons.B, standard.SnesBindings.South.Input);
+            Assert.Equal(NesButtons.A, standard.SnesBindings.East.Input);
+            Assert.Equal(NesButtons.None, standard.SnesBindings.LeftTrigger.Input);
+            Assert.Equal(NesButtons.None, standard.SnesBindings.RightTrigger.Input);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void PlaysWithSnesButtonsAndResumesAcrossSessions()
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_BSNES");

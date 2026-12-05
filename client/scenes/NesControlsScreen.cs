@@ -32,6 +32,7 @@ internal sealed partial class NesControlsScreen : Control
     private XDocument? _art;
     private GameSystem _system;
     private bool _usesZapper;
+    private SnesPadBindings _snesBindings = new();
 
     internal bool HasMapping => _mapping.Count > 0;
 
@@ -84,14 +85,16 @@ internal sealed partial class NesControlsScreen : Control
         layout.AddChild(HintBar(_footer));
     }
 
-    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper)
+    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper, SnesPadBindings snesBindings)
     {
         _system = system;
+        _snesBindings = snesBindings;
         _usesZapper = usesZapper;
         _mapping.Clear();
         foreach (var entry in entries ?? [])
         {
-            if (entry?.Button is "a" or "b" or "start" or "select" or "dpad" &&
+            if ((entry?.Button is "a" or "b" or "start" or "select" or "dpad" ||
+                system == GameSystem.Snes && entry?.Button is "x" or "y" or "l" or "r") &&
                 !string.IsNullOrWhiteSpace(entry.Action))
                 _mapping.TryAdd(entry.Button, entry);
         }
@@ -152,8 +155,13 @@ internal sealed partial class NesControlsScreen : Control
         }
         else if (_system == GameSystem.Snes)
         {
-            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, "a", keyboard ? "X" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
+            var map = keyboard ? new SnesPadBindings() : _snesBindings;
+            AddRow(_right, map.South.Key, keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+            AddRow(_right, map.East.Key, keyboard ? "X" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
+            AddRow(_right, map.West.Key, keyboard ? "A" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+            AddRow(_right, map.North.Key, keyboard ? "S" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
+            AddShoulderRows(map.LeftBumper.Key, map.LeftTrigger.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", dualSense ? "L2" : "LT", "l");
+            AddShoulderRows(map.RightBumper.Key, map.RightTrigger.Key, keyboard ? "W" : dualSense ? "R1" : "RB", dualSense ? "R2" : "RT", "r");
         }
         else
         {
@@ -171,6 +179,18 @@ internal sealed partial class NesControlsScreen : Control
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
         var first = _right.GetChildren().OfType<Button>().FirstOrDefault() ?? _left.GetChildren().OfType<Button>().FirstOrDefault();
         first?.GrabFocus();
+    }
+
+    private void AddShoulderRows(string bumper, string trigger, string bumperName, string triggerName, string side)
+    {
+        if (trigger == bumper)
+            AddRow(_left, bumper, $"{bumperName} / {triggerName}", side + "1", side + "2");
+        else
+        {
+            AddRow(_left, bumper, bumperName, side + "1");
+            if (trigger.Length > 0)
+                AddRow(_left, trigger, triggerName, side + "2");
+        }
     }
 
     private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)
