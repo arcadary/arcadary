@@ -255,7 +255,7 @@ public sealed partial class NesCore
             ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
             : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
                 savedDefault, steamDeck, match.Status == "verified" &&
-                    (opened.System == GameSystem.Nes || opened.FileSha1 == match.Sha1));
+                    (opened.System != GameSystem.Atari7800 || opened.FileSha1 == match.Sha1));
         var listed = OwnedFiles(details).Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
         // File matches can survive a missing or older game page. Keep their exact copies accessible.
         var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !listed.Contains(copy.File.FileSha1))
@@ -343,8 +343,8 @@ public sealed partial class NesCore
             // Refuse redirected app-data directories before touching any game or progress.
             string config = Path.Combine(_data, "config");
             foreach (string directory in new[] { _data, LibraryDirectory, SaveDirectory,
-                CoreSaveDirectory(GameSystem.Nes), CoreSaveDirectory(GameSystem.Atari7800), CoreSaveDirectory(GameSystem.Atari2600),
-                Path.Combine(_data, "played"), config, DefaultReleaseDirectory })
+                Path.Combine(_data, "played"), config, DefaultReleaseDirectory }
+                .Concat(Enum.GetValues<GameSystem>().Select(CoreSaveDirectory)))
                 RejectLink(directory);
             RejectLink(SettingsPath);
 

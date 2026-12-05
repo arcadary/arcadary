@@ -45,7 +45,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
         var release = match is null ? null : new NesCatalogRelease(match.System, match.Region, match.Revision,
             string.IsNullOrWhiteSpace(match.Region) && string.IsNullOrWhiteSpace(match.Revision) ? game.Title : null,
             null, null, null, null);
-        bool verified = match?.Status == "verified" && (game.System == GameSystem.Nes || game.FileSha1 == match.Sha1);
+        bool verified = match?.Status == "verified" && (game.System != GameSystem.Atari7800 || game.FileSha1 == match.Sha1);
         var row = new NesReleaseDetails(release, game, verified, null, game.LastPlayed);
         string? gameId = string.IsNullOrWhiteSpace(match?.GameId) ? null : match.GameId;
         return new NesGameDetails(null, gameId, [row], row, state);

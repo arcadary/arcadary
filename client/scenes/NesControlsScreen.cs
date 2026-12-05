@@ -150,6 +150,11 @@ internal sealed partial class NesControlsScreen : Control
         {
             AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
         }
+        else if (_system == GameSystem.Snes)
+        {
+            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+            AddRow(_right, "a", keyboard ? "X" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
+        }
         else
         {
             AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",

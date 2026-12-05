@@ -537,6 +537,38 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task AddsSnesOfflineAndMatchesTheHeaderlessCatalogEntryAfterOptIn()
+    {
+        byte[] rom = SnesTests.Cartridge();
+        byte[] headered = new byte[512 + rom.Length];
+        rom.CopyTo(headered, 512);
+        string checksum = GameChecksum.Sha1(rom);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("example", "SNES catalog title", null, null, null, null, null, null, null, null,
+                [CatalogRelease("USA", checksum) with { System = "snes" }], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
+        string token = await browser.PairAsync();
+
+        using var upload = await browser.SendAsync("POST", "/upload?name=Game.SMC", token, bytes: headered);
+        var result = await JsonAsync(upload);
+        Assert.Equal("Added", result.GetProperty("result").GetString());
+        string fileSha1 = result.GetProperty("fileSha1").GetString()!;
+        Assert.Equal(0, catalog.Requests);
+
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        var match = await browser.Core.LookupAsync(fileSha1, Cancellation);
+        Assert.Equal(checksum, match?.File.Sha1);
+        Assert.Equal("snes", match?.File.System);
+
+        using var list = await browser.SendAsync("GET", "/api/library", token);
+        var game = Assert.Single((await JsonAsync(list)).GetProperty("games").EnumerateArray());
+        Assert.Equal("SNES catalog title", game.GetProperty("title").GetString());
+        Assert.Equal("SNES", Assert.Single(game.GetProperty("systems").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task AddsNewCartridgeWhenCatalogLookupFails()
     {
         var catalog = new Catalog();

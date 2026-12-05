@@ -212,7 +212,8 @@ public sealed partial class NesPlayback : Control
                 else if (_game.UsesZapper)
                     _triggerFrames = ConsoleTapFrames;
                 else
-                    _startTapFrames = _game.System == GameSystem.Nes ? 1 : ConsoleTapFrames;
+                    _startTapFrames = _game.System == GameSystem.Atari7800 || _game.System == GameSystem.Atari2600
+                        ? ConsoleTapFrames : 1;
             }
         }
     }
@@ -633,8 +634,20 @@ public sealed partial class NesPlayback : Control
         }
         else
         {
-            if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.A;
-            if (Pressed(JoyButton.X, Key.Z) || Pressed(JoyButton.B, Key.Z)) buttons |= NesButtons.B;
+            if (system == GameSystem.Snes)
+            {
+                if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.B, Key.X)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.A)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.Y, Key.S)) buttons |= NesButtons.X;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
+                if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.R;
+            }
+            else
+            {
+                if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.Z) || Pressed(JoyButton.B, Key.Z)) buttons |= NesButtons.B;
+            }
             // The first controller's Start is handled by the hold gesture.
             if (keyboard ? Input.IsPhysicalKeyPressed(Key.Enter) : Pressed(JoyButton.Start, Key.None))
                 buttons |= NesButtons.Start;

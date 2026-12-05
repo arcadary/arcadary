@@ -11,6 +11,7 @@ internal static class NativeLibraryPath
     {
         GameSystem.Atari7800 => CoreLibrary("ARCADARY_PROSYSTEM", "prosystem_libretro"),
         GameSystem.Atari2600 => CoreLibrary("ARCADARY_TIA", "tia_libretro"),
+        GameSystem.Snes => CoreLibrary("ARCADARY_BSNES", "bsnes_libretro"),
         _ => Mesen,
     };
 

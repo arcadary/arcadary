@@ -68,6 +68,9 @@ public sealed partial class NesCore : IDisposable
         if (extension == ".nes")
             return Identify(image);
 
+        if (GameSystems.ForExtension(extension) == GameSystem.Snes)
+            return IdentifySnes(image);
+
         bool headered = image.Length >= A78HeaderBytes && image[1..10].SequenceEqual("ATARI7800"u8);
         bool expectsHeader = extension == ".a78";
         int headerBytes = expectsHeader ? A78HeaderBytes : 0;
@@ -90,6 +93,20 @@ public sealed partial class NesCore : IDisposable
         };
     }
 
+    private static NesIdentity IdentifySnes(ReadOnlySpan<byte> image)
+    {
+        const int cartridgeBank = 32 * 1024;
+        const int copierHeader = 512;
+        int headerBytes = image.Length % cartridgeBank == copierHeader ? copierHeader : 0;
+        var rom = image[headerBytes..];
+        if (rom.Length < cartridgeBank || image.Length > MaxCartridgeBytes ||
+            image.StartsWith("NES\u001a"u8) || image[1..10].SequenceEqual("ATARI7800"u8))
+            throw new InvalidDataException("Expected a complete SNES cartridge image.");
+
+        string full = GameChecksum.Sha1(image);
+        return new NesIdentity(full, headerBytes == 0 ? full : GameChecksum.Sha1(rom)) { System = GameSystem.Snes };
+    }
+
     private static int MaxBytesFor(string extension) => extension switch
     {
         ".a78" => MaxAtariPayloadBytes + A78HeaderBytes,
@@ -108,7 +125,7 @@ public sealed partial class NesCore : IDisposable
     {
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
         return GameSystems.CartridgeExtensions.Contains(extension)
-            ? extension : throw new InvalidDataException("Expected a .nes, .a26, .a78 or known Atari .bin cartridge.");
+            ? extension : throw new InvalidDataException("Expected a .nes, .sfc, .smc, .a26, .a78 or known Atari .bin cartridge.");
     }
 
     public NesIdentity Import(Stream source, string? fileName = null)
@@ -125,7 +142,7 @@ public sealed partial class NesCore : IDisposable
 
         var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
-        if (extension is not (".a26" or ".a78" or ".bin") || image.StartsWith("NES\u001a"u8))
+        if (!GameSystems.CartridgeExtensions.Contains(extension) || image.StartsWith("NES\u001a"u8))
             extension = ".nes";
         var identity = IdentifyCartridge(image, extension);
         lock (_libraryLock)

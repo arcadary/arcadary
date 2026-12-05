@@ -14,6 +14,8 @@ internal static class LauncherLicences
     [
         new("Arcadary", ApplicationVersion(), "GPL-3.0", Notice("LICENSE")),
         new("Mesen NES emulator", "0.9.9 (db07fcf)", "GPL-3.0-or-later", Notice("mesen-LICENSE.txt")),
+        new("bsnes SNES emulator", "115+f9344df", "GPL-3.0-or-later, ISC, MIT",
+            Notice("bsnes-LICENSE.txt") + "\n\n" + Notice("bsnes-GPLv3.txt") + "\n\n" + Notice("bsnes-SameBoy-LICENSE.txt")),
         new("Tia Atari 2600 emulator", "20+6ae5bf9", "GPL-2.0-or-later",
             Notice("tia-NOTICE.txt") + "\n\n" + Notice("tia-COPYING.txt")),
         new("ProSystem Atari 7800 emulator", "1.3e 8a88014", "GPL-2.0-or-later",
