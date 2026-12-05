@@ -57,6 +57,23 @@ def seed(data):
         })
         return {"system": "nes", "region": region, "files": [{"sha1": checksum, "status": "verified"}]}
 
+    def owned_atari_release(pattern, title, game_id):
+        # A headered Atari 7800 image that identifies a file and is never executed.
+        payload = bytes([pattern]) * (16 * 1024)
+        header = bytearray(128)
+        header[0] = 1
+        header[1:10] = b"ATARI7800"
+        header[49:53] = len(payload).to_bytes(4, "big")
+        cartridge = bytes(header) + payload
+        checksum = hashlib.sha1(cartridge).hexdigest()
+        rom = library / f"{checksum}.a78"
+        rom.write_bytes(cartridge)
+        rom.with_suffix(".a78.title").write_text(title, encoding="utf-8")
+        write_document(docs, f"files/{checksum}", {
+            "sha1": checksum, "status": "verified", "system": "atari7800", "game_id": game_id,
+        })
+        return {"system": "atari7800", "region": "USA", "files": [{"sha1": checksum, "status": "verified"}]}
+
     for pattern, title, video_system in ((0, "A Incompatible Fixture", "snes"),
                                          (1, "B Compatible Fixture", "nes"),
                                          (3, "C Sample Fixture", "nes")):
@@ -73,6 +90,7 @@ def seed(data):
             video["is_sample"] = True
         videos = [video]
         if pattern == 1:
+            releases.append(owned_atari_release(pattern, title, game_id))
             videos.insert(0, {**video, "id": "fixture-atari7800", "system": "atari7800", "duration": 1,
                               "chapters": [{"start": 0, "title": "Atari opening", "url": chapters[1]["url"]}]})
         write_document(docs, f"games/{game_id}", {

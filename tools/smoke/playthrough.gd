@@ -24,15 +24,9 @@ func run() -> void:
 	if not check(library.scroll_vertical == 24, "the Library can scroll before opening game details"):
 		return
 	await tap(JOY_BUTTON_A)
-	if not check(button_named(launcher, "GAME INFO") != null and button_named(launcher, "PLAYTHROUGH") != null,
-			"an SNES playthrough is visible with an owned NES release"):
+	if not check(button_named(launcher, "GAME INFO") != null and button_named(launcher, "PLAYTHROUGH") == null,
+			"a game with only an SNES playthrough and no owned SNES release keeps the Playthrough tab hidden"):
 		return
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
-	if not check(label_shown(launcher, "SNES") and label_shown(launcher, "No NES video yet")
-			and label_shown(launcher, "Not in your library: watch only") and not label_shown(launcher, "SYSTEM"),
-			"the single system shows the missing default and watch-only notices without a switch hint"):
-		return
-	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	await tap(JOY_BUTTON_DPAD_DOWN)
@@ -139,7 +133,7 @@ func run() -> void:
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	var atari_opening := button_named(launcher, "Atari opening")
 	if not check(atari_opening != null and viewport.gui_get_focus_owner() == atari_opening
-			and label_shown(launcher, "Not in your library: watch only") and not label_shown(launcher, "PLAY FROM HERE"),
+			and not label_shown(launcher, "PLAY FROM HERE"),
 			"one trigger press switches once and focuses the new system's first chapter"):
 		return
 	var atari_deadline := Time.get_ticks_msec() + 8000

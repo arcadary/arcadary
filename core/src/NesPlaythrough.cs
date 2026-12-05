@@ -2,8 +2,7 @@ namespace Arcadary.Core;
 
 public sealed record NesPlaythroughChapter(double Start, string Title, string Url);
 
-public sealed record NesPlaythroughSystem(string Key, NesPlaythrough Video, bool IsWatchOnly,
-    NesLibraryGame? RecordingGame, string? RecordingId)
+public sealed record NesPlaythroughSystem(string Key, NesPlaythrough Video, NesLibraryGame? RecordingGame, string? RecordingId)
 {
     public string Label => GameSystems.LabelForKey(Key);
 }
@@ -21,11 +20,15 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
             if (entry?.System is not { } key || !seen.Add(key) || NesPlaythrough.Select(videos, key) is not { } video)
                 continue;
 
+            // A system's video is offered only when a release for that system is on this machine.
             var owned = details.Releases.Where(release => release.LocalGame?.System.Key() == key).ToArray();
+            if (owned.Length == 0)
+                continue;
+
             // Keep the default release's recording rule. For another system, use an owned release with a matching recording.
             var recording = key == defaultSystem ? FindRecording(details.Default, video)
                 : owned.Select(release => FindRecording(release, video)).FirstOrDefault(match => match.Id is not null);
-            systems.Add(new NesPlaythroughSystem(key, video, owned.Length == 0, recording.Game, recording.Id));
+            systems.Add(new NesPlaythroughSystem(key, video, recording.Game, recording.Id));
         }
 
         int preferred = systems.FindIndex(system => system.Key == defaultSystem);

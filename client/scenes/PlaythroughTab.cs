@@ -43,7 +43,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
     private readonly HFlowContainer _systemChips = new() { MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled };
-    private readonly Label _watchOnly = Paragraph("Not in your library: watch only", 15, QuietColor);
     private readonly ScrollContainer _chapterScroll = Scroll();
     private readonly VBoxContainer _chapterList = Stack(7);
     private readonly List<(Button Button, Label Marker, Label Title)> _chapters = [];
@@ -134,7 +133,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
         sidebar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         columns.AddChild(sidebar);
         sidebar.AddChild(_systemChips);
-        sidebar.AddChild(_watchOnly);
         if (systems.MissingDefaultSystemLabel is { } system)
             sidebar.AddChild(Paragraph($"No {system} video yet", 15, QuietColor));
 
@@ -152,7 +150,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private void ShowSystem(int index)
     {
         _systemIndex = index;
-        _watchOnly.Visible = CurrentSystem.IsWatchOnly;
         Clear(_systemChips);
         foreach (var system in _systems.Systems)
         {
@@ -592,7 +589,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         }
         else if (state.IsPlaying)
             PlayAudio(player);
-        _shownSeconds = CurrentSystem is { IsWatchOnly: false, RecordingGame: not null, RecordingId: not null } &&
+        _shownSeconds = CurrentSystem is { RecordingGame: not null, RecordingId: not null } &&
             frame is not null && state.Error is null && _scan == 0
             ? CurrentSystem.Video.Chapters[0].Start + frame.Timestamp : null;
         UpdateHint();
