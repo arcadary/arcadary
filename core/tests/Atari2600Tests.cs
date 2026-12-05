@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -9,6 +10,54 @@ namespace Arcadary.Core.Tests;
 [Collection("NES sessions")]
 public sealed class Atari2600Tests
 {
+    [Fact]
+    public async Task PalPlaythroughHandsOffOnTheDisplayedFrameEvenBeforeTiaDetectsItsTiming()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_TIA");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_TIA to the pinned native Tia build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-pal-replay-");
+        try
+        {
+            string document = "";
+            using var core = new NesCore(data.FullName, transport: new NesSavepointTests.Transport(_ => NesSavepointTests.Json(document)));
+            string file = core.Import(new MemoryStream(Cartridge(pal: true)), "PAL.a26").FileSha1;
+            await core.SetCatalogConsentAsync(true, TestContext.Current.CancellationToken);
+
+            using (var recording = core.Open(library!, file, ownSaveDirectory: true, replay: true))
+            {
+                Assert.Equal(60, recording.FramesPerSecond);
+                // The video begins on frame 10. Its first second ends on frame 60 of the 120-frame recording.
+                string checkpoint = "";
+                for (int frame = 1; frame <= 120; frame++)
+                {
+                    recording.Step();
+                    if (frame == 60)
+                        checkpoint = Convert.ToHexStringLower(recording.PictureSha1());
+                }
+                Assert.Equal(50, recording.FramesPerSecond);
+                document = NesSavepointTests.Document("[[0,120]]",
+                    NesSavepointTests.Checkpoints((60, checkpoint), (120, Convert.ToHexStringLower(recording.PictureSha1()))),
+                    frames: 120, videoStart: 10, version: recording.CoreVersion, coreName: recording.CoreName);
+            }
+            Assert.False(GameSystem.Atari2600.CanReplayAtVideoRate(null));
+            Assert.False(GameSystem.Atari2600.CanReplayAtVideoRate(30));
+            var savepoint = await core.CreateSavepointAsync(library!, file, NesSavepointTests.Id, 1,
+                cancellationToken: TestContext.Current.CancellationToken, videoFramesPerSecond: 50);
+            byte[] following;
+            using (var reference = core.Start(library!, file))
+            {
+                NesFrame shown = default;
+                for (int frame = 1; frame <= 60; frame++)
+                    shown = reference.Step();
+                Assert.Equal(shown.Rgba.ToArray(), savepoint.Picture.Rgba.ToArray());
+                following = reference.Step(NesButtons.B).Rgba.ToArray();
+            }
+            using var handoff = core.Start(library!, file, savepoint);
+            Assert.Equal(following, handoff.Step(NesButtons.B).Rgba.ToArray());
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(false, 60)]
     [InlineData(true, 50)]

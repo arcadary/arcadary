@@ -34,6 +34,11 @@ public static class GameSystems
         _ => GameSystem.Nes.Label(),
     };
 
+    // Tia starts at 60 Hz even on PAL, until it has seen enough scanlines to detect the
+    // region. A Tia recording uses the fixed 50 or 60 Hz clock of its captured video.
+    public static bool CanReplayAtVideoRate(this GameSystem system, double? framesPerSecond) =>
+        system != GameSystem.Atari2600 || framesPerSecond is >= 49.5 and < 50.5 or >= 59.5 and < 60.5;
+
     internal static string CoreName(this GameSystem system) => system switch
     {
         GameSystem.Atari7800 => "ProSystem",

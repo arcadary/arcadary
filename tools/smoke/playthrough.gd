@@ -126,8 +126,8 @@ func run() -> void:
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
-	if not check(button_named(launcher, "Opening") != null and label_shown(launcher, "SYSTEM"),
-			"the Playthrough starts on the owned default system with a switch hint"):
+	if not check(button_named(launcher, "Opening") != null and label_shown(launcher, "VIDEO"),
+			"the Playthrough starts on the owned default system with a video switch hint"):
 		return
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.6)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -142,8 +142,19 @@ func run() -> void:
 	if not check(atari_opening.get_meta("playing", false), "switching systems autoplays the new video"):
 		return
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
-	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var second_quest := button_named(launcher, "Atari second quest")
+	if not check(second_quest != null and viewport.gui_get_focus_owner() == second_quest,
+			"the second recording on the same Atari system has its own selectable video"):
+		return
+	atari_deadline = Time.get_ticks_msec() + 8000
+	while not label_shown(launcher, "PLAY FROM HERE") and Time.get_ticks_msec() < atari_deadline:
+		await tree.process_frame
+	if not check(label_shown(launcher, "PLAY FROM HERE"), "the second Atari video offers its matching recording"):
+		return
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var opening := button_named(launcher, "Opening")
 	var chapter_viewport := scroll_ancestor(opening)
 	if not check(chapter_viewport != null and chapter_viewport.get_v_scroll_bar().visible

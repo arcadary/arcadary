@@ -4,7 +4,7 @@ public sealed record NesPlaythroughChapter(double Start, string Title, string Ur
 
 public sealed record NesPlaythroughSystem(string Key, NesPlaythrough Video, NesLibraryGame? RecordingGame, string? RecordingId)
 {
-    public string Label => GameSystems.LabelForKey(Key);
+    public string Label { get; init; } = GameSystems.LabelForKey(Key);
 }
 
 public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems, int StartIndex, string? MissingDefaultSystemLabel)
@@ -13,33 +13,48 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
     {
         var videos = details.Catalog?.Videos ?? [];
         string defaultSystem = details.Default.LocalGame?.System.Key() ?? details.Default.Catalog?.System ?? details.System.Key();
-        var seen = new HashSet<string>();
         var systems = new List<NesPlaythroughSystem>();
-        foreach (var entry in videos)
+        foreach (var group in videos.Where(video => video?.System is not null).GroupBy(video => video.System!))
         {
-            if (entry?.System is not { } key || !seen.Add(key) || NesPlaythrough.Select(videos, key) is not { } video)
-                continue;
-
-            // A system's video is offered only when a release for that system is on this machine.
-            var owned = details.Releases.Where(release => release.LocalGame?.System.Key() == key).ToArray();
+            string key = group.Key;
+            var owned = details.Releases.Where(release => release.LocalGame?.System.Key() == key)
+                .OrderByDescending(release => release == details.Default).ToArray();
             if (owned.Length == 0)
                 continue;
 
-            // Keep the default release's recording rule. For another system, use an owned release with a matching recording.
-            var recording = key == defaultSystem ? FindRecording(details.Default, video)
-                : owned.Select(release => FindRecording(release, video)).FirstOrDefault(match => match.Id is not null);
-            systems.Add(new NesPlaythroughSystem(key, video, recording.Game, recording.Id));
+            var playable = group.OrderBy(video => video.Position ?? int.MaxValue)
+                .Select(NesPlaythrough.FromVideo).OfType<NesPlaythrough>().ToArray();
+            for (int index = 0; index < playable.Length; index++)
+            {
+                var video = playable[index];
+                var recording = owned.Select(release => FindRecording(release, video))
+                    .FirstOrDefault(match => match.Id is not null);
+                string label = GameSystems.LabelForKey(key);
+                if (playable.Length > 1)
+                {
+                    string title = string.IsNullOrWhiteSpace(video.Title) ? $"Video {index + 1}" : video.Title;
+                    label = $"{label} · {title}";
+                }
+                systems.Add(new NesPlaythroughSystem(key, video, recording.Game, recording.Id) { Label = label });
+            }
         }
 
         int preferred = systems.FindIndex(system => system.Key == defaultSystem);
-        string? missing = preferred < 0 && systems.Count == 1 ? GameSystems.LabelForKey(defaultSystem) : null;
+        string? missing = preferred < 0 && systems.Count > 0 && systems.All(choice => choice.Key == systems[0].Key)
+            ? GameSystems.LabelForKey(defaultSystem) : null;
         return new NesPlaythroughs(systems.AsReadOnly(), systems.Count == 0 ? -1 : Math.Max(0, preferred), missing);
     }
 
     private static (NesLibraryGame? Game, string? Id) FindRecording(NesReleaseDetails release, NesPlaythrough video)
     {
-        if (release.LocalGame is not { System: GameSystem.Nes } game ||
+        if (release.LocalGame is not { } game ||
             video is not { IsSample: false, VideoId.Length: > 0 })
+            return default;
+
+        // A 7800 header controls the mapper and timing. A payload-only match can identify the
+        // game for browsing, but the file used for replay must be one listed on the release.
+        if (game.System == GameSystem.Atari7800 && release.Catalog?.Files?.Any(file =>
+            string.Equals(file?.Sha1, game.FileSha1, StringComparison.OrdinalIgnoreCase)) != true)
             return default;
 
         var recording = release.Catalog?.Recordings?.FirstOrDefault(recording =>
@@ -51,11 +66,12 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
 public sealed class NesPlaythrough
 {
     public string? VideoId { get; }
+    public string? Title { get; }
     public bool IsSample { get; }
     public IReadOnlyList<NesPlaythroughChapter> Chapters { get; }
 
     private NesPlaythrough(NesCatalogVideo video, IReadOnlyList<NesPlaythroughChapter> chapters) =>
-        (VideoId, IsSample, Chapters) = (video.Id, video.IsSample, chapters);
+        (VideoId, Title, IsSample, Chapters) = (video.Id, video.Title, video.IsSample, chapters);
 
     public static int WindSpeed(float deflection)
     {
@@ -70,25 +86,17 @@ public sealed class NesPlaythrough
         return deflection < 0 ? -speed : speed;
     }
 
-    internal static NesPlaythrough? Select(IReadOnlyList<NesCatalogVideo>? videos, string? system)
+    internal static NesPlaythrough? FromVideo(NesCatalogVideo video)
     {
-        if (videos is null || string.IsNullOrWhiteSpace(system))
-            return null;
-
-        foreach (var video in videos.Where(video => video?.System == system)
-            .OrderBy(video => video.Position ?? int.MaxValue))
+        var chapters = new List<NesPlaythroughChapter>();
+        foreach (var chapter in video.Chapters ?? [])
         {
-            var chapters = new List<NesPlaythroughChapter>();
-            foreach (var chapter in video.Chapters ?? [])
-            {
-                if (chapter is { Start: >= 0 and <= int.MaxValue and var start, Url: { } url } &&
-                    NesCatalog.TryGetMediaUri(url, out var uri) &&
-                    uri.AbsolutePath.EndsWith(".webm", StringComparison.OrdinalIgnoreCase))
-                    chapters.Add(new NesPlaythroughChapter(start, chapter.Title ?? string.Empty, url));
-            }
-            if (chapters.Count != 0)
-                return new NesPlaythrough(video, chapters.OrderBy(chapter => chapter.Start).ToArray());
+            if (chapter is { Start: >= 0 and <= int.MaxValue and var start, Url: { } url } &&
+                NesCatalog.TryGetMediaUri(url, out var uri) &&
+                uri.AbsolutePath.EndsWith(".webm", StringComparison.OrdinalIgnoreCase))
+                chapters.Add(new NesPlaythroughChapter(start, chapter.Title ?? string.Empty, url));
         }
-        return null;
+        return chapters.Count == 0 ? null
+            : new NesPlaythrough(video, chapters.OrderBy(chapter => chapter.Start).ToArray());
     }
 }

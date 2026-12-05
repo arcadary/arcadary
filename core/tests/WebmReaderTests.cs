@@ -18,6 +18,7 @@ public sealed class WebmReaderTests
         var reader = new WebmReader(stream);
         Assert.Equal(0x81, reader.Video.CodecPrivate[0]);
         Assert.True(reader.Video.CodecPrivate.Length > 4);
+        Assert.Equal(12, reader.Video.FramesPerSecond!.Value, 5);
         Assert.Equal(2, reader.Audio.Channels);
         Assert.Equal("OpusHead", Encoding.ASCII.GetString(reader.Audio.CodecPrivate, 0, 8));
         Assert.Equal(80_000_000, reader.Audio.SeekPreRoll);
@@ -31,6 +32,22 @@ public sealed class WebmReaderTests
         Assert.True(packets[1].Keyframe);
         Assert.Equal(0, packets[1].Timestamp);
         Assert.Equal(13_500_000, packets[^1].DiscardPadding);
+    }
+
+    [Fact]
+    public void LegacyChaptersCanSupplyTheirReplayClockFromPacketTimestamps()
+    {
+        byte[] cluster = Element(0x1F43B675, Element(0xE7, new byte[] { 0 }),
+            Element(0xA3, new byte[] { 0x81, 0, 0, 0x80, 11 }),
+            Element(0xA3, new byte[] { 0x81, 0, 20, 0x80, 22 }));
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, Container("webm", Tracks(), cluster));
+            using var chapter = new WebmChapter(path, TestContext.Current.CancellationToken);
+            Assert.Equal(50, chapter.FramesPerSecond);
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

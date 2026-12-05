@@ -78,7 +78,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private const int MinChapterListWidth = 240;
     private CancellationTokenSource? _savepointWork;
     // The video time of the picture on screen, while the game can be continued from it.
-    private double? _shownSeconds;
+    private double? _shownSeconds, _shownFramesPerSecond;
 
     private NesPlaythroughSystem CurrentSystem => _systems.Systems[_systemIndex];
 
@@ -86,7 +86,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
     internal string Hint => _hintText;
     internal string TabTitle => (Visible ? CurrentSystem : _systems.Systems[_systems.StartIndex]).Video.IsSample
         ? "SAMPLE PLAY" : "PLAYTHROUGH";
-    internal bool CanSwitchSystem => _systems.Systems.Count > 1;
+    internal string SelectorHint => _systems.Systems.DistinctBy(choice => choice.Key).Count() == _systems.Systems.Count ? "System" : "Video";
+    internal bool CanSwitchVideo => _systems.Systems.Count > 1;
     internal bool OffersContinue { get; private set; }
     internal bool SavepointOpen => _savepoint.Visible;
 
@@ -153,7 +154,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         Clear(_systemChips);
         foreach (var system in _systems.Systems)
         {
-            bool selected = CanSwitchSystem && system == CurrentSystem;
+            bool selected = CanSwitchVideo && system == CurrentSystem;
             var style = Surface(selected ? ButtonColor : SurfaceColor, radius: 4);
             if (selected)
                 style.BorderColor = FocusColor;
@@ -347,7 +348,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } motion)
         {
             var trigger = (motion.Device, motion.Axis);
-            if (motion.AxisValue >= 0.5f && _heldTriggers.Add(trigger) && CanSwitchSystem && !SavepointOpen)
+            if (motion.AxisValue >= 0.5f && _heldTriggers.Add(trigger) && CanSwitchVideo && !SavepointOpen)
             {
                 int step = motion.Axis == JoyAxis.TriggerLeft ? -1 : 1;
                 int count = _systems.Systems.Count;
@@ -410,8 +411,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 if (_savepointWork == work)
                     ShowSavepointProgress(value);
             });
-            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.Mesen, game.FileSha1, recording, seconds,
-                progress, work.Token);
+            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
+                progress, work.Token, _shownFramesPerSecond);
             if (_savepointWork == work)
             {
                 CloseSavepoint();
@@ -589,8 +590,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
         }
         else if (state.IsPlaying)
             PlayAudio(player);
-        _shownSeconds = CurrentSystem is { RecordingGame: not null, RecordingId: not null } &&
-            frame is not null && state.Error is null && _scan == 0
+        _shownFramesPerSecond = frame?.FramesPerSecond;
+        _shownSeconds = CurrentSystem is { RecordingGame: { } game, RecordingId: not null } && frame is not null &&
+            game.System.CanReplayAtVideoRate(frame.FramesPerSecond) && state.Error is null && _scan == 0
             ? CurrentSystem.Video.Chapters[0].Start + frame.Timestamp : null;
         UpdateHint();
     }

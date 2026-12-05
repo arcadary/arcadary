@@ -90,9 +90,13 @@ def seed(data):
             video["is_sample"] = True
         videos = [video]
         if pattern == 1:
-            releases.append(owned_atari_release(pattern, title, game_id))
+            atari = owned_atari_release(pattern, title, game_id)
+            atari["recordings"] = [{"id": "second-recording", "video_id": "atari-game-2"}]
+            releases.append(atari)
             videos.insert(0, {**video, "id": "fixture-atari7800", "system": "atari7800", "duration": 1,
                               "chapters": [{"start": 0, "title": "Atari opening", "url": chapters[1]["url"]}]})
+            videos.append({**videos[0], "id": "atari-game-2", "title": "Game 2", "position": 2,
+                           "chapters": [{"start": 0, "title": "Atari second quest", "url": chapters[1]["url"]}]})
         write_document(docs, f"games/{game_id}", {
             "id": game_id,
             "title": title,

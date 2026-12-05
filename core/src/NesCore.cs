@@ -247,14 +247,14 @@ public sealed partial class NesCore : IDisposable
     }
 
     /// <summary>Start a game from power-on or the saved battery, or from a savepoint created for the same file.</summary>
-    public NesSession Start(string mesenLibrary, string fileSha1, NesSavepoint? savepoint = null)
+    public NesSession Start(string coreLibrary, string fileSha1, NesSavepoint? savepoint = null)
     {
         if (savepoint is null)
-            return Open(mesenLibrary, fileSha1);
+            return Open(coreLibrary, fileSha1);
         if (savepoint.FileSha1 != fileSha1)
             throw new ArgumentException("The savepoint belongs to a different game file.", nameof(savepoint));
 
-        var session = Open(mesenLibrary, fileSha1, ownSaveDirectory: true, nesOnly: true);
+        var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true);
         try { session.Load(savepoint); }
         catch
         {
@@ -264,8 +264,7 @@ public sealed partial class NesCore : IDisposable
         return session;
     }
 
-    internal NesSession Open(string coreLibrary, string fileSha1, bool ownSaveDirectory = false, bool replay = false,
-        bool nesOnly = false)
+    internal NesSession Open(string coreLibrary, string fileSha1, bool ownSaveDirectory = false, bool replay = false)
     {
         lock (_libraryLock)
         {
@@ -279,10 +278,8 @@ public sealed partial class NesCore : IDisposable
                 throw new LibraryFileMissingException();
             }
             var system = cartridge.Identity.System;
-            if ((replay || nesOnly) && system != GameSystem.Nes)
-                throw new InvalidOperationException("Playthrough recordings are available for NES cartridges.");
 
-            // A replay runs with Mesen's defaults, as the recording did. NES play sessions get the release's overrides.
+            // Recordings replay from power-on with core defaults. NES play sessions get the release's overrides.
             IReadOnlyDictionary<string, string>? inputOverrides = null;
             if (!replay && system == GameSystem.Nes)
             {
@@ -319,8 +316,9 @@ public sealed partial class NesCore : IDisposable
     /// Replay a published recording on the player's own file, up to the picture its playthrough video shows at
     /// <paramref name="videoSeconds"/>. A <see cref="NesSavepointException"/> carries a message for the player.
     /// </summary>
-    public async Task<NesSavepoint> CreateSavepointAsync(string mesenLibrary, string fileSha1, string recordingId,
-        double videoSeconds, IProgress<NesSavepointProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task<NesSavepoint> CreateSavepointAsync(string coreLibrary, string fileSha1, string recordingId,
+        double videoSeconds, IProgress<NesSavepointProgress>? progress = null, CancellationToken cancellationToken = default,
+        double? videoFramesPerSecond = null)
     {
         NesRecording? recording;
         try
@@ -341,7 +339,7 @@ public sealed partial class NesCore : IDisposable
         {
             // A session belongs to the thread that creates it, so the replay opens, runs and closes on one thread.
             return await Task.Factory.StartNew(
-                () => Replay(mesenLibrary, fileSha1, recording, videoSeconds, progress, cancellationToken),
+                () => Replay(coreLibrary, fileSha1, recording, videoSeconds, videoFramesPerSecond, progress, cancellationToken),
                 CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
@@ -351,18 +349,33 @@ public sealed partial class NesCore : IDisposable
         }
     }
 
-    private NesSavepoint Replay(string mesenLibrary, string fileSha1, NesRecording recording, double videoSeconds,
-        IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
+    private NesSavepoint Replay(string coreLibrary, string fileSha1, NesRecording recording, double videoSeconds,
+        double? videoFramesPerSecond, IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
     {
-        using var session = Open(mesenLibrary, fileSha1, ownSaveDirectory: true, replay: true);
-        if (recording.CoreName != Libretro.Name || recording.CoreVersion != session.CoreVersion)
+        using var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true);
+        if (!string.Equals(recording.CoreName, session.CoreName, StringComparison.OrdinalIgnoreCase) ||
+            recording.CoreVersion != session.CoreVersion)
             throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
 
-        int target = recording.TargetFrame(videoSeconds, session.FramesPerSecond);
+        if (!session.System.CanReplayAtVideoRate(videoFramesPerSecond))
+            throw new NesSavepointException(NesSavepointFailure.Unavailable);
+        double rate = session.System == GameSystem.Atari2600
+            ? Math.Round(videoFramesPerSecond!.Value) : session.FramesPerSecond;
+        int target = recording.TargetFrame(videoSeconds, rate);
         var clock = Stopwatch.StartNew();
-        recording.Replay(target, buttons => session.Step(buttons), session.PictureSha1,
+        (byte[] State, NesButtons Input)? beforeFinalFrame = null;
+        int remaining = target;
+        void Step(NesButtons buttons)
+        {
+            // bsnes omits transient renderer state. Replaying the final input after loading
+            // restores it before the first live input, while the verified target picture is shown.
+            if (session.System == GameSystem.Snes && --remaining == 0)
+                beforeFinalFrame = (session.CaptureState(), buttons);
+            session.Step(buttons);
+        }
+        recording.Replay(target, Step, session.PictureSha1,
             frame => progress?.Report(NesSavepointProgress.At(frame, target, clock.Elapsed)), cancellationToken);
-        return session.CreateSavepoint(fileSha1);
+        return session.CreateSavepoint(fileSha1, beforeFinalFrame);
     }
 
     private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)

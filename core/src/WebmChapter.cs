@@ -16,7 +16,11 @@ internal sealed class WebmChapter : IDisposable
     internal WebmChapter(string path, CancellationToken token)
     {
         _file = File.OpenRead(path);
-        try { _reader = new WebmReader(_file, token); }
+        try
+        {
+            _reader = new WebmReader(_file, token);
+            FramesPerSecond = _reader.Video.FramesPerSecond ?? MeasureVideoRate();
+        }
         catch
         {
             _file.Dispose();
@@ -25,6 +29,17 @@ internal sealed class WebmChapter : IDisposable
     }
 
     internal double? Duration => _reader.Duration;
+    internal double? FramesPerSecond { get; }
+
+    private double? MeasureVideoRate()
+    {
+        // Older files can omit the track's DefaultDuration. Average several presentation
+        // timestamps because WebM usually rounds individual frame times to milliseconds.
+        var times = _reader.ReadPackets().Take(64).Where(packet => packet.Track == _reader.Video.Number)
+            .Take(8).Select(packet => packet.Timestamp).ToArray();
+        return times.Length > 1 && times[^1] > times[0]
+            ? (times.Length - 1) / WebmTime.SecondsFromNanoseconds(times[^1] - times[0]) : null;
+    }
 
     internal void Start(long target)
     {

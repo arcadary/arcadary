@@ -432,8 +432,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var hints = new List<(string Mark, string Action)>();
         if (tab.OffersContinue)
             hints.Add(("X", "Play from here"));
-        if (tab.CanSwitchSystem)
-            hints.Add(("L2|R2", "System"));
+        if (tab.CanSwitchVideo)
+            hints.Add(("L2|R2", tab.SelectorHint));
         hints.AddRange([("RS", "Hold ◀ ▶: rewind / fast 4–12×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint)]);
         SetHints(_hint, hints.ToArray());
     }
