@@ -25,7 +25,7 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_A)
 	if not check(button_named(launcher, "GAME INFO") != null and button_named(launcher, "PLAYTHROUGH") == null,
-			"a game with only an SNES playthrough keeps the Playthrough tab hidden"):
+			"a game with only an SNES playthrough and no owned SNES release keeps the Playthrough tab hidden"):
 		return
 
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
@@ -126,6 +126,24 @@ func run() -> void:
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	if not check(button_named(launcher, "Opening") != null and label_shown(launcher, "SYSTEM"),
+			"the Playthrough starts on the owned default system with a switch hint"):
+		return
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.6)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	var atari_opening := button_named(launcher, "Atari opening")
+	if not check(atari_opening != null and viewport.gui_get_focus_owner() == atari_opening
+			and not label_shown(launcher, "PLAY FROM HERE"),
+			"one trigger press switches once and focuses the new system's first chapter"):
+		return
+	var atari_deadline := Time.get_ticks_msec() + 8000
+	while not atari_opening.get_meta("playing", false) and Time.get_ticks_msec() < atari_deadline:
+		await tree.process_frame
+	if not check(atari_opening.get_meta("playing", false), "switching systems autoplays the new video"):
+		return
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	var opening := button_named(launcher, "Opening")
 	var chapter_viewport := scroll_ancestor(opening)
 	if not check(chapter_viewport != null and chapter_viewport.get_v_scroll_bar().visible
@@ -135,6 +153,12 @@ func run() -> void:
 	var second := button_named(launcher, "Second chapter")
 	if not check(is_instance_valid(second), "the Playthrough tab lists the fixture chapters"):
 		return
+	await move_axis(JOY_AXIS_RIGHT_X, 1.0)
+	var scan := launcher.find_child("ScanOverlay", true, false) as Control
+	if not check(scan.is_visible_in_tree() and (scan.get_child(0) as Label).text.contains("12× ▶▶  ·  muted")
+			and viewport.gui_get_focus_owner() == opening, "the right stick winds at 12× without moving focus"):
+		return
+	await move_axis(JOY_AXIS_RIGHT_X, 0.0)
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	if not check(viewport.gui_get_focus_owner() == second, "D-pad selects the second chapter"):
 		return
@@ -187,7 +211,6 @@ func run() -> void:
 	if not check(viewport.gui_get_focus_owner() == second, "D-pad right returns to the chapter list"):
 		return
 	await hold_key(KEY_PERIOD, true)
-	var scan := launcher.find_child("ScanOverlay", true, false) as Control
 	if not check(scan.is_visible_in_tree() and (scan.get_child(0) as Label).text.contains("4× ▶▶  ·  muted"),
 			"holding fast-forward shows the muted 4× overlay"):
 		return
@@ -317,6 +340,15 @@ func tap(index: JoyButton) -> void:
 		event.button_index = index
 		event.pressed = pressed
 		Input.parse_input_event(event)
+		await get_tree().process_frame
+
+
+func move_axis(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+	for frame in 3:
 		await get_tree().process_frame
 
 

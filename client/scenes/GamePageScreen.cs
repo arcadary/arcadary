@@ -341,12 +341,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releases.FollowFocus = true;
         _body.AddChild(_info);
         _body.AddChild(_releases);
-        if (_details.Playthrough is { } playthrough)
+        var playthroughs = _details.GetPlaythroughs();
+        if (playthroughs.Systems.Count > 0)
         {
-            _playthroughTab.Text = playthrough.IsSample ? "SAMPLE PLAY" : "PLAYTHROUGH";
-            _playthrough = new PlaythroughTab(_core, playthrough, _details.Title, _details.Default.LocalGame,
-                _details.PlaythroughRecordingId, Play);
-            _playthrough.HintChanged += () =>
+            _playthrough = new PlaythroughTab(_core, playthroughs, _details.Title, Play);
+            _playthroughTab.Text = _playthrough.TabTitle;
+            _playthrough.PresentationChanged += () =>
             {
                 if (_activeTab == PageTab.Playthrough)
                     ShowPlaythroughHints();
@@ -384,7 +384,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
             if (playthrough.Visible)
                 playthrough.Start();
             else
+            {
                 playthrough.Stop();
+                _playthroughTab.Text = playthrough.TabTitle;
+            }
         }
         switch (tab)
         {
@@ -417,15 +420,22 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private void ShowPlaythroughHints()
     {
         var tab = _playthrough!;
+        _playthroughTab.Text = tab.TabTitle;
         // The savepoint page is full screen like Continue / Start over, so the tab row steps aside.
         _tabBar.Visible = !tab.SavepointOpen;
         if (tab.SavepointOpen)
+        {
             SetHints(_hint, ("B", tab.Hint));
+            return;
+        }
         // The reference lists X first among the actions (game-playthrough).
-        else if (tab.OffersContinue)
-            SetHints(_hint, ("X", "Play from here"), ("L2|R2", "Hold: rewind / fast 4×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint));
-        else
-            SetHints(_hint, ("L2|R2", "Hold: rewind / fast 4×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint));
+        var hints = new List<(string Mark, string Action)>();
+        if (tab.OffersContinue)
+            hints.Add(("X", "Play from here"));
+        if (tab.CanSwitchSystem)
+            hints.Add(("L2|R2", "System"));
+        hints.AddRange([("RS", "Hold ◀ ▶: rewind / fast 4–12×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint)]);
+        SetHints(_hint, hints.ToArray());
     }
 
     private void SetDefaultRelease(NesReleaseDetails release)

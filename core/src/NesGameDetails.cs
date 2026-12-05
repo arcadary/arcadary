@@ -9,13 +9,7 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
     public string Label => string.Join(" · ", new[] { Catalog?.Region, Catalog?.Revision, Catalog?.Label, CopyLabel }
         .Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } label ? label : "Local copy";
 
-    public string SystemLabel => LocalGame?.System.Label() ?? Catalog?.System switch
-    {
-        "atari7800" => GameSystem.Atari7800.Label(),
-        "atari2600" => GameSystem.Atari2600.Label(),
-        { Length: > 0 } key => key.ToUpperInvariant(),
-        _ => GameSystem.Nes.Label(),
-    };
+    public string SystemLabel => LocalGame?.System.Label() ?? GameSystems.LabelForKey(Catalog?.System);
 }
 
 public enum NesCatalogState { NotLookedUp, NotFound, Unavailable, Found }
@@ -29,13 +23,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
     public int OwnedReleaseCount => Releases.Where(row => row.LocalGame is not null)
         .DistinctBy<NesReleaseDetails, (NesCatalogRelease?, string?)>(row =>
             row.Catalog is { Files: not null } catalog ? (catalog, null) : (null, row.LocalGame!.FileSha1)).Count();
-    public NesPlaythrough? Playthrough => NesPlaythrough.Select(Catalog?.Videos, Default.Catalog?.System);
-
-    /// <summary>The recording that recreates the playthrough on the default release's local copy, if there is one.</summary>
-    public string? PlaythroughRecordingId => Default.LocalGame?.System == GameSystem.Nes &&
-        Playthrough is { IsSample: false, VideoId: { Length: > 0 } video }
-        ? Default.Catalog?.Recordings?.FirstOrDefault(recording => recording?.VideoId == video && recording.Id is { Length: > 0 })?.Id
-        : null;
+    public NesPlaythroughs GetPlaythroughs() => NesPlaythroughs.For(this);
     public AllTimeRank? AllTimeRank => AllTimeRanking.Find(GameId);
     public DateTimeOffset? LastPlayed => Releases.Max(release => release.LastPlayed);
 
