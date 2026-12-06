@@ -293,29 +293,43 @@ internal sealed partial class GamePageScreen
         QueueRedraw();
     }
 
-    // The service's landscape picture fills the page behind the Game info tab, softened so the text stays readable.
+    // The game's landscape picture fills the page behind the Game info tab, softened and darkened so the text stays readable.
     public override void _Draw()
     {
         if (_activeTab != PageTab.Info || _backdrop is not { } backdrop || Size.X <= 0 || Size.Y <= 0)
             return;
+        // The artwork has a printed frame, so its edges are left out. The crop keeps the top and, of a wide picture, the right side:
+        // the left holds its printed title and sits behind the poster.
         var source = backdrop.GetSize();
-        var shown = Size / Math.Max(Size.X / source.X, Size.Y / source.Y);
-        DrawTextureRectRegion(backdrop, new Rect2(Vector2.Zero, Size), new Rect2((source - shown) / 2, shown));
-        var top = new Color(FooterColor, 0.6f);
-        var bottom = new Color(FooterColor, 0.94f);
-        DrawPolygon([Vector2.Zero, new Vector2(Size.X, 0), Size, new Vector2(0, Size.Y)], [top, top, bottom, bottom]);
+        float frame = source.Y * 0.05f;
+        var scene = source - new Vector2(frame, frame) * 2;
+        var shown = Size / Math.Max(Size.X / scene.X, Size.Y / scene.Y);
+        var origin = new Vector2(frame + scene.X - shown.X, frame);
+        DrawTextureRectRegion(backdrop, new Rect2(Vector2.Zero, Size), new Rect2(origin, shown));
+        // What is left of the printed title ends up in the solid lower part.
+        for (int i = 1; i < BackdropShade.Length; i++)
+        {
+            var (from, fromAlpha) = BackdropShade[i - 1];
+            var (to, toAlpha) = BackdropShade[i];
+            var top = new Color(FooterColor, fromAlpha);
+            var bottom = new Color(FooterColor, toAlpha);
+            DrawPolygon([new(0, Size.Y * from), new(Size.X, Size.Y * from), new(Size.X, Size.Y * to), new(0, Size.Y * to)],
+                [top, top, bottom, bottom]);
+        }
     }
+
+    private static readonly (float Y, float Alpha)[] BackdropShade = [(0, 0.45f), (0.55f, 0.9f), (0.7f, 1), (1, 1)];
 
     private static Image? LoadPicture(string path, bool backdrop)
     {
         var image = Image.LoadFromFile(path);
         if (backdrop && image is not null && !image.IsEmpty())
         {
-            // Shrinking to a few dozen pixels and scaling back up blurs the picture cheaply.
-            const int Small = 48;
+            // Shrinking and scaling back up softens the picture cheaply and keeps the scene recognisable.
+            const int Small = 480;
             int height = Math.Max(1, (int)Math.Round((double)Small * image.GetHeight() / image.GetWidth()));
             image.Resize(Small, height, Image.Interpolation.Lanczos);
-            image.Resize(Small * 8, height * 8, Image.Interpolation.Cubic);
+            image.Resize(Small * 4, height * 4, Image.Interpolation.Cubic);
         }
         return image;
     }
@@ -358,15 +372,6 @@ internal sealed partial class GamePageScreen
         var button = TabButton(name, () => SelectTab(tab));
         button.CustomMinimumSize = new Vector2(0, 32);
         button.AddThemeFontSizeOverride("font_size", 15);
-        var idle = new StyleBoxEmpty { ContentMarginLeft = 17, ContentMarginRight = 17 };
-        var pill = Surface(InkColor, 0, 16);
-        pill.ContentMarginLeft = pill.ContentMarginRight = 17;
-        button.AddThemeStyleboxOverride("normal", idle);
-        button.AddThemeStyleboxOverride("hover", idle);
-        button.AddThemeStyleboxOverride("pressed", pill);
-        button.AddThemeStyleboxOverride("hover_pressed", pill);
-        button.AddThemeColorOverride("font_pressed_color", FooterColor);
-        button.AddThemeColorOverride("font_hover_pressed_color", FooterColor);
         return button;
     }
 
