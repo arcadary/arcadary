@@ -56,7 +56,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _pageTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _pageTitle.VerticalAlignment = VerticalAlignment.Center;
         bar.AddChild(_pageTitle);
-        var tabs = Row(10);
+        var tabs = Row(26);
         tabs.AddChild(Glyph("L1"));
         _infoTab = Tab("Game info", PageTab.Info);
         _releasesTab = Tab("Releases", PageTab.Releases);

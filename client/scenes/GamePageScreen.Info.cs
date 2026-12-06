@@ -358,15 +358,6 @@ internal sealed partial class GamePageScreen
         var button = TabButton(name, () => SelectTab(tab));
         button.CustomMinimumSize = new Vector2(0, 32);
         button.AddThemeFontSizeOverride("font_size", 15);
-        var idle = new StyleBoxEmpty { ContentMarginLeft = 17, ContentMarginRight = 17 };
-        var pill = Surface(InkColor, 0, 16);
-        pill.ContentMarginLeft = pill.ContentMarginRight = 17;
-        button.AddThemeStyleboxOverride("normal", idle);
-        button.AddThemeStyleboxOverride("hover", idle);
-        button.AddThemeStyleboxOverride("pressed", pill);
-        button.AddThemeStyleboxOverride("hover_pressed", pill);
-        button.AddThemeColorOverride("font_pressed_color", FooterColor);
-        button.AddThemeColorOverride("font_hover_pressed_color", FooterColor);
         return button;
     }
 
