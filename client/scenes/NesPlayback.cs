@@ -212,7 +212,7 @@ public sealed partial class NesPlayback : Control
                 else if (_game.UsesZapper)
                     _triggerFrames = ConsoleTapFrames;
                 else
-                    _startTapFrames = _game.System == GameSystem.Atari7800 || _game.System == GameSystem.Atari2600
+                    _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or GameSystem.N64
                         ? ConsoleTapFrames : 1;
             }
         }
