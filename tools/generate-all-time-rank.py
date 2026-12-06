@@ -45,7 +45,7 @@ def build_entries(ranking, catalog_map, default_system, supported_systems):
         elif "same_game_as" in match:
             raise ValueError(f"Rank {rank} must reference an earlier rank with the same game ID")
         else:
-            by_game[game] = {"rank": rank, "game": game, "systems": systems}
+            by_game[game] = {"rank": rank, "game": game, "title": title, "systems": systems}
 
         if supported_systems is None:
             entries.append({"rank": rank, "game": game, "title": title, "systems": systems})

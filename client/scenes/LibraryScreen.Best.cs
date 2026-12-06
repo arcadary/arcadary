@@ -246,12 +246,13 @@ public partial class LibraryScreen
 
     private async Task RefreshBestPagesAsync(CancellationTokenSource request)
     {
+        var attempted = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             while (!request.IsCancellationRequested)
             {
                 var batch = VisibleBestRanks().Where(entry => !_bestChecked.Contains(entry.Game))
-                    .Select(entry => entry.Game).Distinct().Take(4).ToArray();
+                    .Select(entry => entry.Game).Where(attempted.Add).Take(4).ToArray();
                 if (batch.Length == 0)
                     break;
                 await Task.WhenAll(batch.Select(RefreshOneAsync));
@@ -260,7 +261,13 @@ public partial class LibraryScreen
         finally
         {
             if (_bestRefresh == request)
+            {
                 _bestRefresh = null;
+                if (VisibleBestRanks().Any(entry => attempted.Contains(entry.Game) && !_bestPages.ContainsKey(entry.Game)))
+                    SetBestStatus("Some game details are unavailable.");
+                else
+                    UpdateBestStatus();
+            }
             request.Dispose();
         }
 
@@ -268,23 +275,28 @@ public partial class LibraryScreen
         {
             try
             {
+                if (!_bestPages.ContainsKey(id) && _core.GetCachedRankedGame(id) is { } cached)
+                    ShowPage(id, cached);
                 var page = await _core.LookupRankedGameAsync(id, request.Token);
                 if (request.IsCancellationRequested)
                     return;
                 if (page is not null)
-                    _bestPages[id] = page;
-                foreach (var entry in _displayedRanks.Where(entry => entry.Game == id))
-                    if (_bestButtons.TryGetValue(entry.Rank, out var row))
-                        SetBestRow(row, page);
+                {
+                    _bestChecked.Add(id);
+                    ShowPage(id, page);
+                }
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested) { }
             catch (Exception error) when (error is IOException or HttpRequestException or
                 UnauthorizedAccessException or InvalidDataException or JsonException) { }
-            finally
-            {
-                if (!request.IsCancellationRequested)
-                    _bestChecked.Add(id);
-            }
+        }
+
+        void ShowPage(string id, NesGamePage page)
+        {
+            _bestPages[id] = page;
+            foreach (var entry in _displayedRanks.Where(entry => entry.Game == id))
+                if (_bestButtons.TryGetValue(entry.Rank, out var row))
+                    SetBestRow(row, page);
         }
     }
 
