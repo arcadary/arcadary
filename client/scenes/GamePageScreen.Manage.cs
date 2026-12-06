@@ -44,6 +44,8 @@ internal sealed partial class GamePageScreen
         _manageScrim.AddChild(_managePopup);
 
         _removePage = new PanelContainer { Name = "RemoveGame", Visible = false };
+        // A CanvasLayer does not pass on the launcher's theme.
+        _controls.Theme = _manageScrim.Theme = _removePage.Theme = CreateTheme();
         _removePage.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("#121820") });
         layer.AddChild(_removePage);
         _removePage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -121,7 +123,8 @@ internal sealed partial class GamePageScreen
     {
         int files = NesCore.OwnedFiles(_details).Count();
         _removeTitle.Text = _details.Title;
-        _removeSystem.Text = _details.System.Label();
+        _removeSystem.Text = string.Join(" · ", _details.Releases.Where(release => release.OwnedFiles.Count > 0)
+            .Select(release => release.SystemLabel).Distinct());
         _removeDetail.Text = (files == 1 ? "The game file and its" : $"All {files} files of this game and their") +
             $" saved progress will be deleted from your {DeviceBadge.Name}. This can't be undone.";
         _manageScrim.Hide();

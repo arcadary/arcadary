@@ -10,9 +10,6 @@ internal sealed partial class GamePageScreen
     private static readonly Color ProseColor = new("#b8c2cf");
     private static readonly Color OwnedSystemBorder = new("#8995a6");
     private static readonly Color UnownedSystemColor = new("#7d8898");
-    private static readonly Texture2D PlayIcon = LoadIcon("""
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 3.5v17l14-8.5z" fill="#ffffff"/></svg>
-        """);
     private static readonly Texture2D StarIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z" fill="none" stroke="#eef2f7" stroke-width="1.8" stroke-linejoin="round"/></svg>
         """);
@@ -168,13 +165,11 @@ internal sealed partial class GamePageScreen
         _play = new Button
         {
             Name = "PlayGame",
-            Text = _lookingUp ? "Play local copy" : "Play",
-            Icon = PlayIcon,
+            Text = _lookingUp ? "▶  Play local copy" : "▶  Play",
+            AccessibilityName = _lookingUp ? "Play local copy" : "Play",
             CustomMinimumSize = new Vector2(160, 44),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        _play.AddThemeConstantOverride("icon_max_width", 18);
-        _play.AddThemeConstantOverride("h_separation", 10);
         _play.AddThemeFontSizeOverride("font_size", 20);
         _play.AddThemeColorOverride("font_color", Colors.White);
         _play.AddThemeColorOverride("font_focus_color", Colors.White);

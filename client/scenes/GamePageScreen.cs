@@ -362,7 +362,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releaseLegend = BuildReleaseLegend();
         _body.AddChild(_releaseLegend);
         var playthroughs = _details.GetPlaythroughs();
-        _pageTitle.Text = _details.Title;
         _releasesTab.Text = $"Releases ({_details.OwnedReleaseCount})";
         if (playthroughs.Systems.Count > 0)
         {
@@ -398,7 +397,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
         _info.Visible = tab == PageTab.Info;
-        _pageTitle.Visible = tab != PageTab.Info;
+        _pageTitle.Text = tab == PageTab.Info ? "" : _details.Title;
         QueueRedraw();
         _releases.Visible = _releaseLegend.Visible = tab == PageTab.Releases;
         if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
