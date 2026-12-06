@@ -23,6 +23,7 @@ def build_entries(ranking, catalog_map, default_system, supported_systems):
         raise ValueError("Supply exactly one catalog match per CSV rank")
 
     by_game = {}
+    entries = []
     for rank, title in rows:
         match = by_rank[rank]
         if match["title"] != title:
@@ -39,13 +40,18 @@ def build_entries(ranking, catalog_map, default_system, supported_systems):
             first = by_game[game]
             if match.get("same_game_as") != first["rank"]:
                 raise ValueError(f"Rank {rank} duplicates {game!r}; confirm its first rank in 'same_game_as'")
-            first["systems"].extend(system for system in systems if system not in first["systems"])
+            if supported_systems is not None:
+                first["systems"].extend(system for system in systems if system not in first["systems"])
         elif "same_game_as" in match:
             raise ValueError(f"Rank {rank} must reference an earlier rank with the same game ID")
         else:
-            by_game[game] = {"rank": rank, "game": game, "systems": systems}
+            by_game[game] = {"rank": rank, "game": game, "title": title, "systems": systems}
 
-    entries = []
+        if supported_systems is None:
+            entries.append({"rank": rank, "game": game, "title": title, "systems": systems})
+
+    if supported_systems is None:
+        return entries
     for entry in by_game.values():
         shipped = [system for system in entry["systems"] if system in supported_systems]
         if shipped:
@@ -59,14 +65,15 @@ def main():
     parser.add_argument("catalog_map", type=Path,
                         help="JSON matches with rank, title, game, optional systems and same_game_as for confirmed ports")
     parser.add_argument("--default-system", help="System to use when a match omits systems")
-    parser.add_argument("--supported-systems", required=True,
+    parser.add_argument("--supported-systems",
                         help="Comma-separated systems this launcher release supports; other entries are left out and ranks stay global")
     parser.add_argument("--output", type=Path,
                         default=Path(__file__).resolve().parents[1] / "core/src/data/all-time-rank.json")
     args = parser.parse_args()
     try:
         entries = build_entries(args.ranking, args.catalog_map, args.default_system,
-                                {system.strip() for system in args.supported_systems.split(',') if system.strip()})
+                                {system.strip() for system in args.supported_systems.split(',') if system.strip()}
+                                if args.supported_systems else None)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps({"version": 1, "entries": entries}, indent=2) + "\n", encoding="utf-8")
     except (KeyError, OSError, TypeError, ValueError) as error:

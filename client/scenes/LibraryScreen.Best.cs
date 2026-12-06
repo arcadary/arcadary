@@ -7,10 +7,9 @@ namespace Arcadary.Client;
 
 public partial class LibraryScreen
 {
-    private static readonly KeyValuePair<string, AllTimeRank>[] BestRanks = AllTimeRanking.Entries
-        .OrderBy(entry => entry.Value.Rank).ToArray();
-
-    private readonly Dictionary<string, BestRow> _bestButtons = new(StringComparer.Ordinal);
+    private static readonly IReadOnlyList<RankedGame> BestRanks = AllTimeRanking.Entries;
+    private readonly Dictionary<int, BestRow> _bestButtons = [];
+    private RankedGame[] _displayedRanks = [];
     private readonly Dictionary<string, NesGamePage> _bestPages = new(StringComparer.Ordinal);
     private readonly HashSet<string> _bestChecked = new(StringComparer.Ordinal);
     private MarginContainer _best = null!;
@@ -20,7 +19,7 @@ public partial class LibraryScreen
     private VBoxContainer _bestRows = null!;
     private ScrollContainer _bestScroll = null!;
     private CancellationTokenSource? _bestRefresh;
-    private string? _bestFocus;
+    private int? _bestFocus;
     private bool _bestOwnedOnly;
 
     private sealed record BestRow(Button Button, Label Title, Label Year, Label Players, NesGameDetails? Owned);
@@ -32,6 +31,7 @@ public partial class LibraryScreen
         viewport.AddChild(_best);
         _bestScroll = Scroll();
         _bestScroll.FollowFocus = true;
+        _bestScroll.GetVScrollBar().ValueChanged += _ => Callable.From(StartBestRefresh).CallDeferred();
         _bestScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _best.AddChild(_bestScroll);
         var inset = Inset(focusGutter, 16);
@@ -45,8 +45,8 @@ public partial class LibraryScreen
         var description = Stack(4);
         description.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         summary.AddChild(description);
-        description.AddChild(Text($"The {BestRanks.Length} all-time best games", 24, bold: true));
-        description.AddChild(Paragraph("Across NES, Atari 2600 and Atari 7800.", 14, QuietColor));
+        description.AddChild(Text($"The {BestRanks.Count} all-time best games", 24, bold: true));
+
         var progress = Stack(6);
         progress.CustomMinimumSize = new Vector2(240, 0);
         progress.SizeFlagsVertical = SizeFlags.ShrinkEnd;
@@ -54,7 +54,7 @@ public partial class LibraryScreen
         _bestCount = Text(string.Empty, 16, bold: true);
         _bestCount.HorizontalAlignment = HorizontalAlignment.Right;
         progress.AddChild(_bestCount);
-        _bestProgress = new ProgressBar { MaxValue = BestRanks.Length, ShowPercentage = false,
+        _bestProgress = new ProgressBar { MaxValue = BestRanks.Count, ShowPercentage = false,
             CustomMinimumSize = new Vector2(0, 8), MouseFilter = MouseFilterEnum.Ignore };
         _bestProgress.AddThemeStyleboxOverride("background", Surface(ButtonColor));
         _bestProgress.AddThemeStyleboxOverride("fill", Surface(FocusColor, 0));
@@ -100,6 +100,7 @@ public partial class LibraryScreen
     {
         Clear(_bestRows);
         _bestButtons.Clear();
+        _displayedRanks = [];
         _bestOpenHint.Hide();
         if (_core.CatalogConsent is not true)
         {
@@ -121,22 +122,19 @@ public partial class LibraryScreen
         _bestTable.Show();
         var owned = _listedGames.Where(game => game.GameId is not null).ToDictionary(game => game.GameId!, StringComparer.Ordinal);
         var buttons = new List<Button>();
-        int count = BestRanks.Count(entry => owned.ContainsKey(entry.Key));
-        _bestCount.Text = $"You have {count} of {BestRanks.Length} ranked games";
+        int count = BestRanks.Count(entry => owned.ContainsKey(entry.Game));
+        _bestCount.Text = $"You have {count} of {BestRanks.Count} ranked games";
         _bestProgress.Value = count;
         _bestFilterLabel.Text = $"In library only: {(_bestOwnedOnly ? "on" : "off")}";
         _bestFilterHint.Text = _bestOwnedOnly ? "SHOW ALL" : "IN LIBRARY";
 
-        foreach (var (id, rank) in BestRanks)
+        _displayedRanks = BestRanks.Where(entry => !_bestOwnedOnly || owned.ContainsKey(entry.Game)).ToArray();
+        foreach (var rank in _displayedRanks)
         {
+            var id = rank.Game;
             var game = owned.GetValueOrDefault(id);
-            if (_bestOwnedOnly && game is null)
-                continue;
-            if (!_bestPages.ContainsKey(id) && _core.GetCachedRankedGame(id) is { } cached)
-                _bestPages[id] = cached;
-
             Color color = game is null ? QuietColor : InkColor;
-            var title = Text(string.Empty, 15, color, bold: game is not null);
+            var title = Text(rank.Title, 15, color, bold: game is not null);
             var year = Text(string.Empty, 14, color);
             var players = Text(string.Empty, 14, color);
             var state = game is null ? "Not in your library" : game.ShowVerifiedChip ? "Verified" : "Unverified";
@@ -155,7 +153,7 @@ public partial class LibraryScreen
             button.AddThemeStyleboxOverride("pressed", BestRowStyle(ButtonColor));
             button.FocusEntered += () =>
             {
-                _bestFocus = id;
+                _bestFocus = rank.Rank;
                 _bestOpenHint.Visible = game is not null;
                 if (button.GetIndex() == 0)
                     RevealScrollStart(_bestScroll);
@@ -163,12 +161,13 @@ public partial class LibraryScreen
             button.FocusExited += () => _bestOpenHint.Hide();
             _bestRows.AddChild(button);
             var row = new BestRow(button, title, year, players, game);
-            _bestButtons[id] = row;
+            _bestButtons[rank.Rank] = row;
             SetBestRow(row, _bestPages.GetValueOrDefault(id));
             buttons.Add(button);
         }
         SetVerticalFocus(buttons);
         UpdateBestStatus();
+        Callable.From(StartBestRefresh).CallDeferred();
     }
 
     private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, Label state)
@@ -200,10 +199,9 @@ public partial class LibraryScreen
     private static void SetBestRow(BestRow row, NesGamePage? page)
     {
         page ??= row.Owned?.Catalog;
-        row.Title.Text = string.IsNullOrWhiteSpace(page?.Title) ? row.Owned?.Title ?? "—" : page.Title;
         row.Year.Text = page?.Year?.ToString() ?? "—";
         row.Players.Text = page?.Players switch { > 1 => $"1–{page.Players}", 1 => "1", _ => "—" };
-        row.Button.AccessibilityName = row.Title.Text == "—" ? "Game details unavailable" : row.Title.Text;
+        row.Button.AccessibilityName = row.Title.Text;
     }
 
     private void FocusBestTab()
@@ -223,7 +221,7 @@ public partial class LibraryScreen
     private void StartBestRefresh()
     {
         if (!BestSelected || _libraryUnavailable || _bestRefresh is not null ||
-            _bestChecked.Count == BestRanks.Length || _core.CatalogConsent is not true)
+            _displayedRanks.Length == 0 || _core.CatalogConsent is not true || !_library.IsVisibleInTree())
             return;
         _bestRefresh = new CancellationTokenSource();
         _ = RefreshBestPagesAsync(_bestRefresh);
@@ -235,65 +233,78 @@ public partial class LibraryScreen
         _bestRefresh = null;
     }
 
+    private IEnumerable<RankedGame> VisibleBestRanks()
+    {
+        if (_displayedRanks.Length == 0 || !_bestButtons.TryGetValue(_displayedRanks[0].Rank, out var first))
+            return [];
+        float height = Math.Max(1f, first.Button.Size.Y);
+        float offset = _bestScroll.GlobalPosition.Y - _bestRows.GlobalPosition.Y;
+        int start = Math.Clamp((int)Math.Floor(offset / height) - 2, 0, _displayedRanks.Length);
+        int end = Math.Clamp((int)Math.Ceiling((offset + _bestScroll.Size.Y) / height) + 2, start, _displayedRanks.Length);
+        return _displayedRanks[start..end];
+    }
+
     private async Task RefreshBestPagesAsync(CancellationTokenSource request)
     {
-        UpdateBestStatus();
+        var attempted = new HashSet<string>(StringComparer.Ordinal);
         try
         {
-            await Task.WhenAll(Enumerable.Range(0, 4).Select(RefreshLaneAsync));
+            while (!request.IsCancellationRequested)
+            {
+                var batch = VisibleBestRanks().Where(entry => !_bestChecked.Contains(entry.Game))
+                    .Select(entry => entry.Game).Where(attempted.Add).Take(4).ToArray();
+                if (batch.Length == 0)
+                    break;
+                await Task.WhenAll(batch.Select(RefreshOneAsync));
+            }
         }
         finally
         {
             if (_bestRefresh == request)
             {
                 _bestRefresh = null;
-                UpdateBestStatus();
+                if (VisibleBestRanks().Any(entry => attempted.Contains(entry.Game) && !_bestPages.ContainsKey(entry.Game)))
+                    SetBestStatus("Some game details are unavailable.");
+                else
+                    UpdateBestStatus();
             }
             request.Dispose();
         }
 
-        async Task RefreshLaneAsync(int first)
+        async Task RefreshOneAsync(string id)
         {
-            for (int i = first; i < BestRanks.Length && !request.IsCancellationRequested; i += 4)
+            try
             {
-                var id = BestRanks[i].Key;
-                if (_bestChecked.Contains(id))
-                    continue;
-                try
+                if (!_bestPages.ContainsKey(id) && _core.GetCachedRankedGame(id) is { } cached)
+                    ShowPage(id, cached);
+                var page = await _core.LookupRankedGameAsync(id, request.Token);
+                if (request.IsCancellationRequested)
+                    return;
+                if (page is not null)
                 {
-                    var page = await _core.LookupRankedGameAsync(id, request.Token);
-                    if (request.IsCancellationRequested)
-                        return;
-                    if (page is null)
-                        _bestPages.Remove(id);
-                    else
-                    {
-                        _bestPages[id] = page;
-                        _bestChecked.Add(id);
-                    }
-                    if (_bestButtons.TryGetValue(id, out var row))
-                        SetBestRow(row, page);
-                }
-                catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
-                catch (Exception error) when (error is IOException or HttpRequestException or
-                    UnauthorizedAccessException or InvalidDataException or JsonException)
-                {
-                    // A single unavailable game must not prevent browsing the rest.
+                    _bestChecked.Add(id);
+                    ShowPage(id, page);
                 }
             }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+            catch (Exception error) when (error is IOException or HttpRequestException or
+                UnauthorizedAccessException or InvalidDataException or JsonException) { }
+        }
+
+        void ShowPage(string id, NesGamePage page)
+        {
+            _bestPages[id] = page;
+            foreach (var entry in _displayedRanks.Where(entry => entry.Game == id))
+                if (_bestButtons.TryGetValue(entry.Rank, out var row))
+                    SetBestRow(row, page);
         }
     }
 
     private void UpdateBestStatus()
     {
-        if (_bestOwnedOnly && _bestButtons.Count == 0)
-            SetBestStatus(_libraryCatalogRefresh is not null ? "Matching games in your library…" : "No ranked games in your library yet.");
-        else if (_bestRefresh is not null)
-            SetBestStatus("Refreshing game details…");
-        else if (_bestPages.Count < BestRanks.Length)
-            SetBestStatus("Some game details are unavailable.");
-        else
-            SetBestStatus(null);
+        SetBestStatus(_bestOwnedOnly && _bestButtons.Count == 0
+            ? _libraryCatalogRefresh is not null ? "Matching games in your library…" : "No ranked games in your library yet."
+            : null);
     }
 
     private void SetBestStatus(string? status)
