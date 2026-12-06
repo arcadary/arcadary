@@ -276,7 +276,7 @@ public sealed class NesGameDetailsTests : IDisposable
 
         var page = await core.GetGameDetailsAsync(opened, false, Cancellation);
         Assert.Equal(gameFailure is null ? NesCatalogState.Found : NesCatalogState.Unavailable, page.CatalogState);
-        Assert.Equal(33, page.AllTimeRank?.Rank);
+        Assert.Equal(63, page.AllTimeRank?.Rank);
         Assert.Equal(page.AllTimeRank, Assert.Single(core.ListGames()).AllTimeRank);
         Assert.Equal(page.AllTimeRank, Assert.Single(core.ListLibraryGames(false)).AllTimeRank);
         Assert.Equal(3, transport.Requests);

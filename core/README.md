@@ -9,8 +9,8 @@ The file and game responses and their ETags are stored atomically in app data un
 The ranking ships inside `Arcadary.Core.dll`. Regenerate it from the repository root with Python 3 and the reviewed catalog mapping.
 
 ```sh
-python3 tools/generate-all-time-rank.py /path/to/reference-material/rankings/top-1000-retro-games-master.csv \
-  /path/to/reference-material/rankings/catalog-ids-master.json
+python3 tools/generate-all-time-rank.py /path/to/reference-material/rankings/top-1000-games.csv \
+  /path/to/reference-material/rankings/catalog-ids.json
 ```
 
 All 1,000 positions ship with their display title, source systems and matched catalog ID. A confirmed port may share an ID with another ranked position. The game page displays its earliest rank. The optional `--supported-systems` filter reproduces older system-limited lists.

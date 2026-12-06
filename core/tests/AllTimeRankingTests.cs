@@ -11,21 +11,20 @@ public sealed class AllTimeRankingTests
     {
         var ranks = AllTimeRanking.Entries;
         Assert.Equal(Enumerable.Range(1, 1000), ranks.Select(entry => entry.Rank));
-        Assert.Equal("n64", Assert.Single(ranks[0].Systems));
-        Assert.Equal("The Legend of Zelda: Ocarina of Time", ranks[0].Title);
+        Assert.Equal("Tetris", ranks[0].Title);
+        Assert.Equal("gb", ranks[0].Systems[0]);
         Assert.Equal("E.T. the Extra-Terrestrial", ranks[^1].Title);
-        Assert.Equal(new[] { 602, 935 }, ranks.Where(entry => entry.Game == "kung-fu").Select(entry => entry.Rank));
-        Assert.Equal(7, AllTimeRanking.Find("super-mario-bros-3")?.Rank);
-        Assert.Equal(new[] { "atari2600" }, AllTimeRanking.Find("pitfall")?.Systems);
+        Assert.Equal(13, AllTimeRanking.Find("super-mario-bros-3")?.Rank);
+        Assert.Equal("atari2600", AllTimeRanking.Find("pitfall")?.Systems[0]);
         Assert.Equal(new[] { "atari7800" }, AllTimeRanking.Find("ninja-golf")?.Systems);
 
         var kungFu = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("kung-fu"));
-        Assert.Equal(602, kungFu.Rank);
-        Assert.Equal(new[] { "nes", "atari7800" }, kungFu.Systems);
+        Assert.Equal(810, kungFu.Rank);
+        Assert.Equal(new[] { "nes" }, kungFu.Systems);
 
-        var iceHockey = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("ice-hockey"));
-        Assert.Equal(953, iceHockey.Rank);
-        Assert.Equal(new[] { "nes" }, iceHockey.Systems);
+        var halo = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("halo-combat-evolved"));
+        Assert.Equal(14, halo.Rank);
+        Assert.Equal(new[] { "xbox" }, halo.Systems);
         Assert.Null(AllTimeRanking.Find("unranked-game"));
         Assert.Null(AllTimeRanking.Find(null));
     }
