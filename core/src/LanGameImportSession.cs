@@ -17,7 +17,6 @@ public sealed record GameImportResult(string Title, GameImportStatus Status, str
 /// <summary>A paired library session available only on this device's local network.</summary>
 public sealed partial class LanGameImportSession : IDisposable
 {
-    private const int UploadLimit = 16 * 1024 * 1024;
     private const int PairingAttempts = 5;
     private const int Port = 8080;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -295,8 +294,9 @@ public sealed partial class LanGameImportSession : IDisposable
         }
 
         GameImportResult result;
-        if (!GameSystems.CartridgeExtensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase) ||
-            request.ContentLength64 is <= 0 or > UploadLimit)
+        string extension = Path.GetExtension(fileName).ToLowerInvariant();
+        if (!GameSystems.CartridgeExtensions.Contains(extension) ||
+            request.ContentLength64 <= 0 || request.ContentLength64 > NesCore.UploadLimitFor(extension))
         {
             result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");
         }

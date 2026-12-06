@@ -98,6 +98,16 @@ internal sealed partial class NesControlsScreen : Control
                 !string.IsNullOrWhiteSpace(entry.Action))
                 _mapping.TryAdd(entry.Button, entry);
         }
+        if (system == GameSystem.N64)
+        {
+            foreach (var (button, label) in new (string, string)[]
+            {
+                ("a", "A button"), ("b", "B button"), ("start", "Start"), ("dpad", "D-pad"),
+                ("stick", "Analog stick"), ("c-buttons", "C buttons"), ("l", "L button"),
+                ("r", "R button"), ("z", "Z trigger"),
+            })
+                _mapping.TryAdd(button, new(button, label, null));
+        }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
@@ -139,10 +149,11 @@ internal sealed partial class NesControlsScreen : Control
         bool keyboard = pad == Pad.Keyboard;
         bool dualSense = pad == Pad.DualSense;
         bool generic = pad == Pad.Generic;
-        AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
-            dualSense ? "create" : "view");
+        if (_system != GameSystem.N64)
+            AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
+                dualSense ? "create" : "view");
         AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
-        if (!keyboard)
+        if (!keyboard && _system != GameSystem.N64)
             AddRow(_left, "dpad", "Left stick", "left-stick");
         if (_usesZapper && !keyboard)
         {
@@ -152,6 +163,16 @@ internal sealed partial class NesControlsScreen : Control
         if (_system == GameSystem.Atari2600)
         {
             AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+        }
+        else if (_system == GameSystem.N64)
+        {
+            AddRow(_left, "stick", keyboard ? "WASD" : "Left stick", "left-stick");
+            AddRow(_left, "l", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+            AddRow(_left, "z", keyboard ? "C" : dualSense ? "L2" : "LT", "l2");
+            AddRow(_right, "c-buttons", keyboard ? "IJKL" : "Right stick", "right-stick");
+            AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+            AddRow(_right, "r", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
         }
         else if (_system == GameSystem.Snes)
         {

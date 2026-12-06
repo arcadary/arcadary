@@ -20,6 +20,7 @@ public enum NesButtons : ushort
     X = 1 << 9,
     L = 1 << 10,
     R = 1 << 11,
+    L2 = 1 << 12,
     AtariReset = 1 << 9,
     AtariLeftDifficultyB = 1 << 10,
     AtariRightDifficultyB = 1 << 11,
@@ -36,12 +37,15 @@ public readonly record struct NesFrame(ReadOnlyMemory<byte> Rgba, int Width, int
 
 public readonly record struct ZapperInput(short X, short Y, bool Trigger);
 
+public readonly record struct N64Axes(short StickX, short StickY, short CStickX, short CStickY);
+
 public readonly record struct NesResumePicture(ReadOnlyMemory<byte> Rgba, int Width, int Height);
 
 /// <summary>A single game running in-process. Use and dispose on the thread that starts it.</summary>
 public sealed unsafe class NesSession : IDisposable
 {
     private const int MaxSaveBytes = 16 * 1024 * 1024;
+    private const int MaxN64StateBytes = 32 * 1024 * 1024;
     private const int StateHeaderBytes = 4 + 32 + 32 + 32;
     private const int PictureHeaderBytes = 32 + 4 + 4;
     private const int MaxFrameDimension = 1024;
@@ -54,8 +58,9 @@ public sealed unsafe class NesSession : IDisposable
     private readonly bool _replay;
     private byte[] _lastBattery;
     private int _framesSinceBatteryCheck;
-    private bool _disposed, _badFrame, _holdBattery;
+    private bool _disposed, _badFrame, _holdBattery, _hasRun;
     private NesButtons _player1, _player2;
+    private N64Axes _player1Axes, _player2Axes;
     private byte[] _rgba = [], _raw = [];
     private readonly short[] _pcm = new short[32 * 1024];
     private int _width, _height, _samples;
@@ -115,7 +120,8 @@ public sealed unsafe class NesSession : IDisposable
         }
     }
 
-    public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default)
+    public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
+        N64Axes player1Axes = default, N64Axes player2Axes = default)
     {
         EnsureUsable();
         if (ShutdownRequested)
@@ -123,9 +129,12 @@ public sealed unsafe class NesSession : IDisposable
         Zapper = zapper;
         _player1 = player1;
         _player2 = player2;
+        _player1Axes = player1Axes;
+        _player2Axes = player2Axes;
         _samples = 0;
         _badFrame = false;
         _core.Run();
+        _hasRun = true;
         if (_badFrame)
             throw new InvalidDataException($"{System.CoreName()} supplied an unsupported audio or video buffer.");
         if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
@@ -162,6 +171,9 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
+        // Mupen64Plus-Next completes initialization on its first frame and rejects earlier loads.
+        if (System == GameSystem.N64 && !_hasRun)
+            Step();
         fixed (byte* state = bytes.AsSpan(StateHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
     }
@@ -316,7 +328,8 @@ public sealed unsafe class NesSession : IDisposable
     private int StateSize()
     {
         nuint size = _core.SerializeSize();
-        return size <= MaxSaveBytes ? (int)size : 0;
+        int limit = System == GameSystem.N64 ? MaxN64StateBytes : MaxSaveBytes;
+        return size <= (nuint)limit ? (int)size : 0;
     }
 
     private Span<byte> SaveRam()
@@ -353,6 +366,18 @@ public sealed unsafe class NesSession : IDisposable
     internal void SetAspect(float aspect) => AspectRatio = float.IsFinite(aspect) && aspect > 0 ? aspect : 0;
 
     internal short Input(uint port, uint id) => (short)(((ushort)(port == 0 ? _player1 : _player2) >> (int)id) & 1);
+
+    internal short AnalogInput(uint port, uint stick, uint axis)
+    {
+        var value = port == 0 ? _player1Axes : _player2Axes;
+        return (stick, axis) switch
+        {
+            (0, 0) => value.StickX,
+            (0, 1) => value.StickY,
+            (1, 0) => value.CStickX,
+            _ => value.CStickY,
+        };
+    }
 
     internal void ReceiveVideo(void* data, uint width, uint height, nuint pitch)
     {

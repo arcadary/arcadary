@@ -35,6 +35,7 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
+    private nint _n64Renderer, _n64SignalProcessor;
     private GCHandle _gameData;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
@@ -74,10 +75,15 @@ internal sealed unsafe class Libretro : IDisposable
 
             _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
-            if (system == GameSystem.Atari7800)
+            if (system is GameSystem.Atari7800 or GameSystem.N64)
             {
                 string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
                 _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
+            }
+            if (system == GameSystem.N64)
+            {
+                _n64Renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
+                _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
             }
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
@@ -112,6 +118,11 @@ internal sealed unsafe class Libretro : IDisposable
                 : 1);
             if (_expansionDisconnect is { } expansion)
                 device(expansion.Port, expansion.Device);
+            if (system == GameSystem.N64)
+            {
+                device(2, RetroDeviceNone);
+                device(3, RetroDeviceNone);
+            }
         }
         catch (Exception error)
         {
@@ -154,7 +165,20 @@ internal sealed unsafe class Libretro : IDisposable
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
+            case 15 when core._session.System == GameSystem.N64: // Core option
+                var variable = (Variable*)data;
+                variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
+                {
+                    "mupen64plus-rdp-plugin" => core._n64Renderer,
+                    "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
+                    _ => 0,
+                };
+                return variable->Value != 0 ? (byte)1 : (byte)0;
             case 17: *(byte*)data = 0; return 1; // Options never changed
+            case 27 when core._session.System == GameSystem.N64:
+                // The core may call its printf-style logger without checking for null.
+                *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
+                return 1;
             case 32: return core._session.SetTiming(*(AvInfo*)data) ? (byte)1 : (byte)0;
             case 35: // RETRO_ENVIRONMENT_SET_CONTROLLER_INFO
                 if (core._session.UsesZapper)
@@ -229,11 +253,16 @@ internal sealed unsafe class Libretro : IDisposable
     private static void InputPoll() { }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void DiscardLog(int level, nint format) { }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static short InputState(uint port, uint device, uint index, uint id)
     {
         var session = s_active!._session;
         if (device == 1 && index == 0 && id < 16 && port < 2)
             return session.Input(port, id);
+        if (session.System == GameSystem.N64 && device == 5 && port < 2 && index < 2 && id < 2)
+            return session.AnalogInput(port, index, id);
         // Mesen polls the frontend pointer and mouse at index zero even for a port-two Zapper.
         if (!session.UsesZapper || port != 0 || index != 0)
             return 0;
@@ -254,12 +283,17 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_gamePath);
         Marshal.FreeCoTaskMem(_savePath);
         Marshal.FreeCoTaskMem(_systemPath);
+        Marshal.FreeCoTaskMem(_n64Renderer);
+        Marshal.FreeCoTaskMem(_n64SignalProcessor);
         if (_library != 0) NativeLibrary.Free(_library);
         Interlocked.CompareExchange(ref s_active, null, this);
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct SystemInfo { internal nint Name, Version, Extensions; internal byte NeedFullPath, BlockExtract; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Variable { internal nint Key, Value; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct GameInfo { internal nint Path; internal void* Data; internal nuint Size; internal nint Meta; }
