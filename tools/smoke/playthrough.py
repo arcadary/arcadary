@@ -92,7 +92,9 @@ def seed(data):
         if pattern == 1:
             atari = owned_atari_release(pattern, title, game_id)
             atari["recordings"] = [{"id": "second-recording", "video_id": "atari-game-2"}]
+            atari["recorded_video_ids"] = ["fixture-atari7800"]
             releases.append(atari)
+            releases.extend({"system": system, "region": "Europe"} for system in ("nes", "atari7800"))
             videos.insert(0, {**video, "id": "fixture-atari7800", "system": "atari7800", "duration": 1,
                               "chapters": [{"start": 0, "title": "Atari opening", "url": chapters[1]["url"]}]})
             videos.append({**videos[0], "id": "atari-game-2", "title": "Game 2", "position": 2,

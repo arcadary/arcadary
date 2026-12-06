@@ -9,6 +9,49 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
     public string Label => string.Join(" · ", new[] { Catalog?.Region, Catalog?.Revision, Catalog?.Label, CopyLabel }
         .Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } label ? label : "Local copy";
 
+    public string DisplayName => new[] { Catalog?.Region, Catalog?.Label, Catalog?.Revision }
+        .FirstOrDefault(part => !string.IsNullOrWhiteSpace(part)) ?? "Local copy";
+
+    public string Subtitle
+    {
+        get
+        {
+            string? revision = Catalog?.Revision;
+            if (revision == DisplayName)
+                revision = null;
+            else if (int.TryParse(revision, out _))
+                revision = $"Revision {revision}";
+            return string.Join(" · ", new[] { Catalog?.Label, revision, CopyLabel }
+                .Where(part => !string.IsNullOrWhiteSpace(part) && part != DisplayName).Distinct());
+        }
+    }
+
+    public (bool RecordedHere, bool PlayFromHere) VideoIndicators(IReadOnlyList<NesCatalogVideo>? videos)
+    {
+        bool source = false, replay = false;
+        foreach (var video in videos ?? [])
+        {
+            if (video?.System is null || video.System != Catalog?.System)
+                continue;
+            source |= video.Id is { Length: > 0 } id && Catalog.RecordedVideoIds?.Contains(id) == true;
+            if (!replay && RecordingFor(video.Id, video.IsSample) is not null)
+                replay = NesPlaythrough.FromVideo(video) is not null;
+        }
+        return (source, replay);
+    }
+
+    internal string? RecordingFor(string? videoId, bool isSample)
+    {
+        if (isSample || string.IsNullOrEmpty(videoId))
+            return null;
+        // A 7800 header sets the mapper and timing. A payload-only match cannot establish replay compatibility.
+        if (LocalGame?.System == GameSystem.Atari7800 && Catalog?.Files?.Any(file =>
+            string.Equals(file?.Sha1, LocalGame.FileSha1, StringComparison.OrdinalIgnoreCase)) != true)
+            return null;
+        return Catalog?.Recordings?.FirstOrDefault(recording =>
+            recording is { Id.Length: > 0 } && recording.VideoId == videoId)?.Id;
+    }
+
     public string SystemLabel => LocalGame?.System.Label() ?? GameSystems.LabelForKey(Catalog?.System);
 }
 

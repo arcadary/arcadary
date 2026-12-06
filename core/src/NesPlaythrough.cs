@@ -27,7 +27,7 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
             for (int index = 0; index < playable.Length; index++)
             {
                 var video = playable[index];
-                var recording = owned.Select(release => FindRecording(release, video))
+                var recording = owned.Select(release => (Game: release.LocalGame, Id: release.RecordingFor(video.VideoId, video.IsSample)))
                     .FirstOrDefault(match => match.Id is not null);
                 string label = GameSystems.LabelForKey(key);
                 if (playable.Length > 1)
@@ -43,23 +43,6 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
         string? missing = preferred < 0 && systems.Count > 0 && systems.All(choice => choice.Key == systems[0].Key)
             ? GameSystems.LabelForKey(defaultSystem) : null;
         return new NesPlaythroughs(systems.AsReadOnly(), systems.Count == 0 ? -1 : Math.Max(0, preferred), missing);
-    }
-
-    private static (NesLibraryGame? Game, string? Id) FindRecording(NesReleaseDetails release, NesPlaythrough video)
-    {
-        if (release.LocalGame is not { } game ||
-            video is not { IsSample: false, VideoId.Length: > 0 })
-            return default;
-
-        // A 7800 header controls the mapper and timing. A payload-only match can identify the
-        // game for browsing, but the file used for replay must be one listed on the release.
-        if (game.System == GameSystem.Atari7800 && release.Catalog?.Files?.Any(file =>
-            string.Equals(file?.Sha1, game.FileSha1, StringComparison.OrdinalIgnoreCase)) != true)
-            return default;
-
-        var recording = release.Catalog?.Recordings?.FirstOrDefault(recording =>
-            recording is { Id.Length: > 0 } && recording.VideoId == video.VideoId);
-        return recording is null ? default : (game, recording.Id);
     }
 }
 

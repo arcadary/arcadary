@@ -169,6 +169,27 @@ public sealed class NesPlaythroughTests
         Assert.Null(Assert.Single(choices.Systems).RecordingGame);
     }
 
+    [Fact]
+    public void FootageAndReplayUseIndependentSameSystemEvidenceForInstalledAndCatalogReleases()
+    {
+        var video = Video("snes", 0, new NesCatalogChapter(0, "Opening", Media + "start.webm")) with { Id = "v1" };
+        var file = new NesLibraryGame(new string('a', 40), "Japan copy") { Extension = ".sfc" };
+        var catalog = new NesCatalogRelease("snes", "Japan", null, "Regional title", null, null, null, null);
+        var japan = new NesReleaseDetails(catalog, file, true, null, null);
+        Assert.Equal(("Japan", "Regional title"), (japan.DisplayName, japan.Subtitle));
+        Assert.Equal((false, false), japan.VideoIndicators([video]));
+        var compatible = japan with { Catalog = catalog with { Recordings = [new("r1", "v1")] } };
+        Assert.Equal((false, true), compatible.VideoIndicators([video]));
+
+        var source = new NesReleaseDetails(compatible.Catalog! with { Region = "USA", RecordedVideoIds = ["v1"] },
+            null, false, null, null);
+        Assert.Equal((true, true), source.VideoIndicators([video]));
+        Assert.Equal((true, false), source.VideoIndicators([video with { IsSample = true }]));
+        Assert.Equal((false, false), source.VideoIndicators([video with { System = "nes" }]));
+        Assert.Equal((false, false), source.VideoIndicators([video with { Id = "v2" }]));
+        Assert.Equal((false, false), source.VideoIndicators(null));
+    }
+
     [Theory]
     [InlineData(0.24f, 0)]
     [InlineData(0.25f, 4)]

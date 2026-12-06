@@ -11,16 +11,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private const float ScrollStickDeadZone = 0.2f;
     private const float ScrollSpeed = 720;
-    private static readonly (string Label, int Width, bool Expand)[] ReleaseColumns =
-    [
-        ("Release", 175, true), ("Year", 55, false), ("Publisher", 140, true),
-        ($"On {DeviceBadge.Name}", 212, true), ("Your copy", 122, false), ("Last played", 117, false), ("", 72, false),
-    ];
-
     private readonly NesCore _core;
     private readonly System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> _playGame;
     private readonly System.Action _back;
-    private readonly List<(Button Button, NesReleaseDetails Release)> _owned = [];
+    private readonly List<(Button Button, NesReleaseDetails Release)> _releaseRows = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
     private readonly Dictionary<string, Texture2D> _pictureTextures = [];
     private readonly HashSet<string> _pictureLoads = [];
@@ -162,7 +156,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (_activeTab == PageTab.Releases && IsShortcut(input, JoyButton.X, Key.X))
         {
             var focus = GetViewport().GuiGetFocusOwner();
-            if (_owned.FirstOrDefault(row => row.Button == focus).Release is { } release)
+            if (_releaseRows.FirstOrDefault(row => row.Button == focus).Release is { } release)
                 SetDefaultRelease(release);
             return true;
         }
@@ -179,16 +173,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return true;
         }
 
-        // Scroll past the final owned row so other releases can be read without taking focus.
-        if (down && GetViewport().GuiGetFocusOwner() == _owned[^1].Button)
+        if (up && _releases.ScrollVertical > 0 && GetViewport().GuiGetFocusOwner() == _releaseRows[0].Button)
         {
-            _releases.ScrollVertical += 105;
-            return true;
-        }
-        if (up && (_owned[^1].Button.GetGlobalRect().End.Y < _releases.GlobalPosition.Y ||
-            (_releases.ScrollVertical > 0 && GetViewport().GuiGetFocusOwner() == _owned[0].Button)))
-        {
-            _releases.ScrollVertical -= 105;
+            RevealScrollStart(_releases);
             return true;
         }
         return false;
@@ -247,7 +234,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var focus = GetViewport().GuiGetFocusOwner();
         bool favoriteFocused = focus == _favorite;
         var screenshot = _galleryPictures.FirstOrDefault(picture => picture.Button == focus).Url;
-        var release = _owned.FirstOrDefault(row => row.Button == focus).Release?.LocalGame?.FileSha1;
+        var release = _releaseRows.FirstOrDefault(row => row.Button == focus).Release;
         // A lookup started earlier in this visit can still carry the previous default.
         if (_chosenDefault is { } chosen && details.GameId == chosen.GameId &&
             details.Releases.FirstOrDefault(row => row.LocalGame?.FileSha1 == chosen.FileSha1) is { } selected)
@@ -257,7 +244,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _lookingUp = false;
         Render();
         if (releasesActive && release is not null)
-            _owned.FirstOrDefault(row => row.Release.LocalGame?.FileSha1 == release).Button?.GrabFocus();
+            _releaseRows.FirstOrDefault(row => release.LocalGame is { } file
+                ? row.Release.LocalGame?.FileSha1 == file.FileSha1
+                : row.Release.LocalGame is null && row.Release.SystemLabel == release.SystemLabel &&
+                    row.Release.Label == release.Label).Button?.GrabFocus();
         else if (!releasesActive && favoriteFocused)
             _favorite.GrabFocus();
         else if (!releasesActive && screenshot is not null)
@@ -341,6 +331,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releases.FollowFocus = true;
         _body.AddChild(_info);
         _body.AddChild(_releases);
+        _releaseLegend = BuildReleaseLegend();
+        _body.AddChild(_releaseLegend);
         var playthroughs = _details.GetPlaythroughs();
         if (playthroughs.Systems.Count > 0)
         {
@@ -355,7 +347,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _body.AddChild(_playthrough);
         }
         _playthroughTab.Visible = _playthrough is not null;
-        _releasesTab.Text = $"RELEASES ({_details.OwnedReleaseCount})";
         SelectTab(_activeTab == PageTab.Playthrough && _playthrough is null ? PageTab.Info : _activeTab);
     }
 
@@ -364,7 +355,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         CloseGallery(restoreFocus: false);
         Clear(_body);
         _playthrough = null;
-        _owned.Clear();
+        _releaseRows.Clear();
         _pictures.Clear();
         _galleryPictures.Clear();
     }
@@ -377,7 +368,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
         _info.Visible = tab == PageTab.Info;
-        _releases.Visible = tab == PageTab.Releases;
+        _releases.Visible = _releaseLegend.Visible = tab == PageTab.Releases;
         if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
         {
             playthrough.Visible = tab == PageTab.Playthrough;
@@ -411,10 +402,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void UpdateReleaseHint(NesReleaseDetails release)
     {
-        if (CanSetDefaultRelease(release))
-            SetHints(_hint, ("X", "Set as default"), ("B", "Back"), ("A", "Play"));
+        if (release.LocalGame is null)
+            SetHints(_hint, ("L1|R1", "Tabs"), ("B", "Back"));
+        else if (CanSetDefaultRelease(release))
+            SetHints(_hint, ("L1|R1", "Tabs"), ("X", "Set as default"), ("B", "Back"), ("A", "Play"));
         else
-            SetHints(_hint, ("B", "Back"), ("A", "Play"));
+            SetHints(_hint, ("L1|R1", "Tabs"), ("B", "Back"), ("A", "Play"));
     }
 
     private void ShowPlaythroughHints()
@@ -466,21 +459,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void FocusReleaseStart()
     {
-        var preferred = _owned.First(pair => pair.Release == _details.Default).Button;
+        var preferred = _releaseRows.First(pair => pair.Release == _details.Default).Button;
         preferred.GrabFocus();
-        UpdateReleaseHint(_details.Default);
-        var scroll = _releases;
-        Callable.From(() =>
-        {
-            if (!GodotObject.IsInstanceValid(preferred) || !preferred.HasFocus())
-                return;
-
-            // Keep a saved default outside the initial viewport in view.
-            float bottomAtStart = preferred.GetGlobalRect().End.Y - scroll.GlobalPosition.Y + scroll.ScrollVertical;
-            // ApplyDetails queues its saved offset after this callback.
-            if (bottomAtStart <= scroll.Size.Y)
-                scroll.ScrollVertical = 0;
-        }).CallDeferred();
     }
 
     private VBoxContainer BuildInfo()
@@ -615,98 +595,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _favorite.AccessibilityName = favorite ? "Remove from Favorites" : "Add to Favorites";
     }
 
-    private VBoxContainer BuildReleases()
-    {
-        var content = Stack(11);
-        int ownedReleases = _details.OwnedReleaseCount;
-        int ownedFiles = _details.Releases.Sum(row => row.OwnedFiles.Count);
-        var heading = Row(8);
-        var ownedTitle = Text("RELEASES YOU OWN", 14, QuietColor);
-        ownedTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        heading.AddChild(ownedTitle);
-        heading.AddChild(Text($"{ownedReleases} {(ownedReleases == 1 ? "release" : "releases")} · " +
-            $"{ownedFiles} {(ownedFiles == 1 ? "file" : "files")}", 14, QuietColor));
-        content.AddChild(heading);
-        content.AddChild(Panel(Columns(ReleaseColumns.Select(column => column.Label).ToArray(), true),
-            new StyleBoxEmpty(), 14, 0));
-
-        bool showingOther = false;
-        bool mixedSystems = _details.Releases.Any(release => release.SystemLabel != _details.Default.SystemLabel);
-        foreach (var release in _details.Releases)
-        {
-            if (release.LocalGame is null && !showingOther)
-            {
-                showingOther = true;
-                content.AddChild(Text("OTHER RELEASES", 14, QuietColor));
-            }
-
-            var catalog = release.Catalog;
-            string releaseLabel = mixedSystems
-                ? $"{release.SystemLabel} · {release.Label}" : release.Label;
-            var columns = Columns(
-            [
-                releaseLabel,
-                catalog?.Year?.ToString() ?? "—",
-                catalog?.Publisher ?? "—",
-                "",
-                release.LocalGame is null ? "—" : release.VerifiedCopy ? "Verified copy" : "Unverified copy",
-                release.LocalGame is null ? "—" : Played(release.LastPlayed),
-                !_lookingUp && release == _details.Default ? "Default" : "",
-            ], false, release);
-            var row = new PanelContainer();
-            var padding = Inset(14, 11);
-            padding.MouseFilter = MouseFilterEnum.Ignore;
-            padding.AddChild(columns);
-
-            if (release.LocalGame is not null)
-            {
-                var style = Surface(SurfaceColor);
-                style.SetContentMarginAll(0);
-                row.AddThemeStyleboxOverride("panel", style);
-                var button = new Button
-                {
-                    Flat = true,
-                    CustomMinimumSize = new Vector2(0, 65),
-                    AccessibilityName = releaseLabel,
-                    AccessibilityDescription = DeviceBadge.StatusText(release.DeviceResult?.Status),
-                };
-                button.Pressed += () => Play(release.LocalGame);
-                button.FocusEntered += () => UpdateReleaseHint(release);
-                row.AddChild(button);
-                if (_owned.Count == 0)
-                    button.FocusEntered += () => RevealScrollStart(_releases);
-                _owned.Add((button, release));
-            }
-            else
-            {
-                row.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-                DashedOutline(row, 3);
-                columns.Modulate = new Color(1, 1, 1, 0.72f);
-            }
-
-            row.AddChild(padding);
-            content.AddChild(row);
-        }
-        return content;
-    }
-
     internal void ShowError(string? message)
     {
         _error.Text = message ?? "";
         ((Control)_error.GetParent()).Visible = message is not null;
-    }
-
-    private static Control DeviceStatus(NesCatalogVerificationResult? result)
-    {
-        var column = Stack(2);
-        var verdict = Row(6);
-        verdict.AddChild(DeviceBadge.StatusIcon(result?.Status));
-        verdict.AddChild(Text(DeviceBadge.StatusText(result?.Status), 16));
-        column.AddChild(verdict);
-        if (!string.IsNullOrWhiteSpace(result?.Reason))
-            column.AddChild(Paragraph(result.Reason, 13, QuietColor));
-        column.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        return column;
     }
 
     private static string Played(DateTimeOffset? lastPlayed)
@@ -734,50 +626,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
             line.AddChild(Panel(verification, Surface(ButtonColor, radius: 4), 8, 4));
         }
         return line;
-    }
-
-    private HBoxContainer Columns(string[] values, bool headings, NesReleaseDetails? release = null)
-    {
-        var line = Row(12);
-        line.MouseFilter = MouseFilterEnum.Ignore;
-        for (int index = 0; index < ReleaseColumns.Length; index++)
-        {
-            var column = ReleaseColumns[index];
-            var cell = ReleaseCell(index, values[index], headings, release?.DeviceResult);
-            cell.CustomMinimumSize = new Vector2(column.Width, 0);
-            if (column.Expand)
-                cell.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            line.AddChild(cell);
-        }
-        line.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-        return line;
-    }
-
-    private static Control ReleaseCell(int index, string value, bool heading, NesCatalogVerificationResult? result)
-    {
-        if (index == 3 && !heading)
-            return DeviceStatus(result);
-        if (index == 6 && value.Length > 0)
-        {
-            var badge = Panel(Text(value.ToUpperInvariant(), 12), Surface(ButtonColor, radius: 3), 7, 2);
-            badge.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
-            badge.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            var column = new MarginContainer();
-            column.AddChild(badge);
-            return column;
-        }
-
-        var label = Paragraph(heading ? value.ToUpperInvariant() : value, heading ? 12 : 16,
-            heading ? QuietColor : null, bold: !heading && index == 0);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        if (index != 3)
-            return label;
-
-        var device = Row(5);
-        device.AddChild(DeviceBadge.DeviceIcon());
-        label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        device.AddChild(label);
-        return device;
     }
 
     private void AddFact(VBoxContainer facts, string name, string? value)
