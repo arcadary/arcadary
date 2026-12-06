@@ -18,9 +18,9 @@ public partial class LibraryScreen
     private double _directionRepeatRemaining;
     private LibraryTab _activeTab;
     private GameSystem? _systemFilter;
-    private GameSystem[] _installedSystems = [];
-    private Control _systemPicker = null!;
-    private Label _systemName = null!;
+    private GameSystem?[] _systemChoices = [];
+    private readonly TriggerPresses _systemTriggers = new();
+    private HFlowContainer _systemPicker = null!;
     private Button _libraryTab = null!, _favoritesTab = null!, _bestTab = null!;
 
     private bool CanNavigateLibrary => _library.IsVisibleInTree() && !_pairingPrompt.Visible;
@@ -45,15 +45,9 @@ public partial class LibraryScreen
 
     private bool HandleLibraryTabInput(InputEvent input)
     {
-        bool next = IsShortcut(input, JoyButton.RightShoulder, Key.E);
-        bool previous = IsShortcut(input, JoyButton.LeftShoulder, Key.Q);
-        var focus = GetViewport().GuiGetFocusOwner();
-        if ((next || previous) && _activeTab == LibraryTab.Library && _installedSystems.Length > 1 &&
-            focus is not null && (_games.IsAncestorOf(focus) || _systemPicker.IsAncestorOf(focus)))
-            CycleSystem(next ? 1 : -1);
-        else if (next)
+        if (IsShortcut(input, JoyButton.RightShoulder, Key.E))
             SelectLibraryTab(BestSelected ? LibraryTab.Best : _activeTab + 1);
-        else if (previous)
+        else if (IsShortcut(input, JoyButton.LeftShoulder, Key.Q))
             SelectLibraryTab(_activeTab == LibraryTab.Library ? LibraryTab.Library : _activeTab - 1);
         else if (_activeTab != LibraryTab.Library && IsShortcut(input, JoyButton.B, Key.Escape))
             SelectLibraryTab(LibraryTab.Library);
@@ -64,12 +58,74 @@ public partial class LibraryScreen
         return true;
     }
 
+    private void ResizeSystemPicker() => _systemPicker.CustomMaximumSize =
+        new Vector2(Math.Max(1, GetViewportRect().Size.X - 2 * PageSideInset), -1);
+
+    private bool PickerFocused() => _systemPicker.IsVisibleInTree() &&
+        GetViewport().GuiGetFocusOwner() is { } focus && _systemPicker.IsAncestorOf(focus);
+
+    private bool HandleLibrarySystemTrigger(InputEvent input)
+    {
+        if (input is not InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } motion)
+            return false;
+
+        // Track releases on other screens so returning mid-press never changes the filter.
+        int step = _systemTriggers.Step(motion);
+        if (!CanNavigateLibrary || !_systemPicker.IsVisibleInTree())
+            return false;
+        if (step != 0)
+            CycleSystem(step);
+        return true;
+    }
+
+    private void UpdateSystemChoices(IReadOnlyList<NesGameDetails> library)
+    {
+        GameSystem?[] choices = [null, .. library.SelectMany(NesCore.OwnedFiles).Select(file => file.System)
+            .Distinct().OrderBy(system => system.Label(), StringComparer.Ordinal)];
+        if (_systemChoices.SequenceEqual(choices))
+            return;
+
+        bool hadFocus = PickerFocused();
+        _systemChoices = choices;
+        if (!choices.Contains(_systemFilter))
+            _systemFilter = null;
+        Clear(_systemPicker);
+        var normal = Surface(ButtonColor, 1, 17);
+        normal.ContentMarginLeft = normal.ContentMarginRight = 16;
+        var selected = (StyleBoxFlat)normal.Duplicate();
+        selected.BgColor = new Color("#aadfff");
+        selected.BorderColor = selected.BgColor;
+        foreach (var system in choices)
+        {
+            var pill = Action(system?.Label() ?? "All systems", () => SelectSystem(system), 15, 0, 34);
+            pill.ToggleMode = true;
+            foreach (var state in new[] { "normal", "hover" })
+                pill.AddThemeStyleboxOverride(state, normal);
+            foreach (var state in new[] { "pressed", "hover_pressed" })
+            {
+                pill.AddThemeStyleboxOverride(state, selected);
+                pill.AddThemeColorOverride($"font_{state}_color", FooterColor);
+            }
+            pill.FocusEntered += () => _acceptHint.Text = "SELECT SYSTEM";
+            pill.FocusExited += () => _acceptHint.Text = "OPEN GAME";
+            _systemPicker.AddChild(pill);
+        }
+        if (hadFocus)
+            _systemPicker.GetChild<Button>(Array.IndexOf(choices, _systemFilter)).GrabFocus();
+    }
+
     private void CycleSystem(int step)
     {
-        int count = _installedSystems.Length + 1;
-        int index = _systemFilter is { } system ? Array.IndexOf(_installedSystems, system) + 1 : 0;
-        index = (index + step + count) % count;
-        _systemFilter = index == 0 ? null : _installedSystems[index - 1];
+        int count = _systemChoices.Length;
+        int next = (Array.IndexOf(_systemChoices, _systemFilter) + step + count) % count;
+        SelectSystem(_systemChoices[next]);
+        if (PickerFocused())
+            _systemPicker.GetChild<Button>(next).GrabFocus();
+    }
+
+    private void SelectSystem(GameSystem? system)
+    {
+        _systemFilter = system;
         var focus = GetViewport().GuiGetFocusOwner();
         string? tile = focus is not null && _games.IsAncestorOf(focus) ? focus.Name.ToString() : null;
         BuildAllGames();
@@ -83,8 +139,8 @@ public partial class LibraryScreen
         if (_systemFilter is { } system)
             games = games.Where(game => NesCore.OwnedFiles(game).Any(file => file.System == system)).ToArray();
         _gameCount.Text = $"ALL GAMES ({games.Count})";
-        _systemName.Text = _systemFilter?.Label() ?? "All systems";
-        _systemPicker.Visible = _installedSystems.Length > 1;
+        for (int i = 0; i < _systemChoices.Length; i++)
+            _systemPicker.GetChild<Button>(i).SetPressedNoSignal(_systemChoices[i] == _systemFilter);
         BuildGameGrid(_games, games);
     }
 
@@ -121,7 +177,8 @@ public partial class LibraryScreen
         _favorites.Visible = favorites && _favoriteEntries.Count != 0;
         _emptyFavorites.Visible = favorites && _favoriteEntries.Count == 0;
         _libraryFooter.Visible = !BestSelected;
-        _acceptHint.Text = _empty.Visible ? "ADD GAMES" : "OPEN GAME";
+        _acceptHint.Text = _empty.Visible ? "ADD GAMES" :
+            PickerFocused() ? "SELECT SYSTEM" : "OPEN GAME";
         _acceptHintGroup.Visible = library || _favorites.Visible;
         _best.Visible = BestSelected && !_libraryUnavailable;
         _bestFooter.Visible = BestSelected;
@@ -226,6 +283,7 @@ public partial class LibraryScreen
         if (connected)
             return;
         _librarySticks.Remove((int)device);
+        _systemTriggers.Forget((int)device);
         if (_heldLibraryDirection is { } held && held.Device == device)
             _heldLibraryDirection = null;
     }

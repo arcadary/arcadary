@@ -104,6 +104,7 @@ public partial class LibraryScreen : Control
         _playback.Started += RecordPlay;
         BuildPairingPrompt();
         _pairingPrompt.VisibilityChanged += () => _heldLibraryDirection = null;
+        _systemTriggers.Sync();
         Input.JoyConnectionChanged += OnLibraryJoyConnectionChanged;
         if (!RefreshLibrary())
             return;
@@ -124,7 +125,7 @@ public partial class LibraryScreen : Control
 
     public override void _Input(InputEvent input)
     {
-        if (HandleLibraryDirection(input))
+        if (HandleLibraryDirection(input) || HandleLibrarySystemTrigger(input))
         {
             GetViewport().SetInputAsHandled();
             return;
@@ -225,6 +226,7 @@ public partial class LibraryScreen : Control
 
     public override void _ExitTree()
     {
+        GetViewport().SizeChanged -= ResizeSystemPicker;
         Input.JoyConnectionChanged -= OnLibraryJoyConnectionChanged;
         _terminationSignal?.Dispose();
         _session?.Dispose();
@@ -293,14 +295,15 @@ public partial class LibraryScreen : Control
         _gameCount = Text(string.Empty, 13, QuietColor);
         var allHeader = Row(16);
         allHeader.AddChild(_gameCount);
-        var picker = Row(8);
-        _systemName = Text("All systems", 13);
-        picker.AddChild(FooterHint("L1", Text("PREVIOUS", 12), () => CycleSystem(-1)));
-        picker.AddChild(_systemName);
-        picker.AddChild(FooterHint("R1", Text("NEXT", 12), () => CycleSystem(1)));
-        _systemPicker = picker;
-        allHeader.AddChild(picker);
+        allHeader.AddChild(Hint("L2|R2", Text("SYSTEM", 12)));
         all.AddChild(allHeader);
+        _systemPicker = new HFlowContainer { Name = "SystemPicker" };
+        _systemPicker.AddThemeConstantOverride("h_separation", 10);
+        _systemPicker.AddThemeConstantOverride("v_separation", 8);
+        all.AddChild(_systemPicker);
+        // The fixed-width game grid can be wider than the scroll viewport.
+        GetViewport().SizeChanged += ResizeSystemPicker;
+        ResizeSystemPicker();
         _games = GamesGrid("AllGames");
         all.AddChild(_games);
         content.AddChild(all);
@@ -565,10 +568,7 @@ public partial class LibraryScreen : Control
             GD.PushWarning(error.Message);
             _favoriteEntries.Clear();
         }
-        _installedSystems = library.SelectMany(NesCore.OwnedFiles).Select(file => file.System)
-            .Distinct().OrderBy(system => system.Label(), StringComparer.Ordinal).ToArray();
-        if (_installedSystems.Length <= 1 || _systemFilter is { } system && !_installedSystems.Contains(system))
-            _systemFilter = null;
+        UpdateSystemChoices(library);
         _favoritesCount.Text = $"FAVORITES ({_favoriteEntries.Count})";
         _listedGames = library.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(TileName, StringComparer.Ordinal).ToArray();
@@ -684,6 +684,15 @@ public partial class LibraryScreen : Control
         corner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         parent.AddChild(tile);
+        // Keep horizontal moves within the tile row when a nearby pill is closer.
+        int index = tile.GetIndex();
+        tile.FocusNeighborLeft = tile.FocusNeighborRight = tile.GetPathTo(tile);
+        if (index % GridColumns != 0)
+        {
+            var previous = parent.GetChild<Button>(index - 1);
+            previous.FocusNeighborRight = previous.GetPathTo(tile);
+            tile.FocusNeighborLeft = tile.GetPathTo(previous);
+        }
         tile.FocusEntered += () =>
         {
             backlight?.Show();
@@ -873,7 +882,7 @@ public partial class LibraryScreen : Control
         var focused = GetViewport().GuiGetFocusOwner();
         bool restoreFocus = focused is not null && (_owned.IsAncestorOf(focused) ||
             _favorites.IsAncestorOf(focused) || _bestRows.IsAncestorOf(focused));
-        if (RefreshLibrary(refreshCatalog: false) && restoreFocus)
+        if (RefreshLibrary(refreshCatalog: false) && restoreFocus && !PickerFocused())
             FocusLibrary();
     }
 
