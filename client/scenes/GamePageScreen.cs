@@ -294,7 +294,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 ShowPicture(url, texture);
             else if (_core.GetCachedScreenshotPath(url) is { } path)
             {
-                using var image = Image.LoadFromFile(path);
+                using var image = LoadPicture(path, url == _backdropUrl);
                 ShowPicture(url, ArtworkTexture(image));
             }
             else if (_pictureLoads.Add(url))
@@ -310,7 +310,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
             var path = await _core.GetScreenshotPathAsync(url, token);
             if (path is not null && !token.IsCancellationRequested)
             {
-                using var picture = await Task.Run(() => Image.LoadFromFile(path), token);
+                bool backdrop = url == _backdropUrl;
+                using var picture = await Task.Run(() => LoadPicture(path, backdrop), token);
                 if (!token.IsCancellationRequested)
                     texture = ArtworkTexture(picture);
             }

@@ -293,18 +293,18 @@ internal sealed partial class GamePageScreen
         QueueRedraw();
     }
 
-    // The game's landscape picture fills the page behind the Game info tab, darkened so the text stays readable.
+    // The game's landscape picture fills the page behind the Game info tab, softened and darkened so the text stays readable.
     public override void _Draw()
     {
         if (_activeTab != PageTab.Info || _backdrop is not { } backdrop || Size.X <= 0 || Size.Y <= 0)
             return;
-        // The artwork has a printed frame, so its edges are left out. A wide picture keeps its right side:
+        // The artwork has a printed frame, so its edges are left out. The crop keeps the top and, of a wide picture, the right side:
         // the left holds its printed title and sits behind the poster.
         var source = backdrop.GetSize();
         float frame = source.Y * 0.05f;
         var scene = source - new Vector2(frame, frame) * 2;
         var shown = Size / Math.Max(Size.X / scene.X, Size.Y / scene.Y);
-        var origin = new Vector2(frame + scene.X - shown.X, frame + (scene.Y - shown.Y) / 2);
+        var origin = new Vector2(frame + scene.X - shown.X, frame);
         DrawTextureRectRegion(backdrop, new Rect2(Vector2.Zero, Size), new Rect2(origin, shown));
         // What is left of the printed title ends up in the solid lower part.
         for (int i = 1; i < BackdropShade.Length; i++)
@@ -318,7 +318,21 @@ internal sealed partial class GamePageScreen
         }
     }
 
-    private static readonly (float Y, float Alpha)[] BackdropShade = [(0, 0.45f), (0.35f, 0.73f), (0.8f, 1), (1, 1)];
+    private static readonly (float Y, float Alpha)[] BackdropShade = [(0, 0.45f), (0.55f, 0.9f), (0.7f, 1), (1, 1)];
+
+    private static Image? LoadPicture(string path, bool backdrop)
+    {
+        var image = Image.LoadFromFile(path);
+        if (backdrop && image is not null && !image.IsEmpty())
+        {
+            // Shrinking and scaling back up softens the picture cheaply and keeps the scene recognisable.
+            const int Small = 480;
+            int height = Math.Max(1, (int)Math.Round((double)Small * image.GetHeight() / image.GetWidth()));
+            image.Resize(Small, height, Image.Interpolation.Lanczos);
+            image.Resize(Small * 4, height * 4, Image.Interpolation.Cubic);
+        }
+        return image;
+    }
 
     internal void RefreshFavorite()
     {
