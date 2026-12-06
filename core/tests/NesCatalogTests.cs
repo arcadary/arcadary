@@ -457,41 +457,45 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task KeepsTitleAndCoverWhileGalleryMediaRotatesAfterRestart()
+    public async Task KeepsTitlePosterAndCoverWhileGalleryMediaRotatesAfterRestart()
     {
         const string titleUrl = "https://media.arcadary.org/catalog/title.png";
+        const string posterUrl = "https://media.arcadary.org/catalog/poster.webp";
         const string galleryUrl = "https://media.arcadary.org/catalog/gallery.png";
         var origin = new Uri("https://api.arcadary.org");
         string game = $$"""
             {
               "id":"game-1",
               "cover_picture":{"kind":"gameplay","url":"{{CoverUrl}}"},
-              "pictures":[{"kind":"title","url":"{{titleUrl}}"},{"kind":"gameplay","url":"{{galleryUrl}}"}]
+              "pictures":[{"kind":"title","url":"{{titleUrl}}"},{"kind":"poster","url":"{{posterUrl}}"},{"kind":"gameplay","url":"{{galleryUrl}}"}]
             }
             """;
         var transport = new CatalogTransport(request => request.RequestUri!.AbsolutePath == GameRoute
             ? new(HttpStatusCode.OK) { Content = new StringContent(game) }
             : MediaResponse());
-        string title, cover, gallery, chapter;
-        using (var catalog = new NesCatalog(origin, _data, transport, mediaCacheBytes: 12))
+        string title, poster, cover, gallery, chapter;
+        using (var catalog = new NesCatalog(origin, _data, transport, mediaCacheBytes: 15))
         {
             await catalog.RefreshGameAsync("game-1", Cancellation);
             title = await catalog.GetScreenshotPathAsync(titleUrl, Cancellation);
+            poster = await catalog.GetScreenshotPathAsync(posterUrl, Cancellation);
             cover = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
             gallery = await catalog.GetScreenshotPathAsync(galleryUrl, Cancellation);
             chapter = await catalog.GetMediaPathAsync(ChapterUrl, Cancellation);
         }
         File.SetLastWriteTimeUtc(title, DateTime.UnixEpoch.AddDays(1));
+        File.SetLastWriteTimeUtc(poster, DateTime.UnixEpoch.AddDays(1));
         File.SetLastWriteTimeUtc(cover, DateTime.UnixEpoch.AddDays(2));
         File.SetLastWriteTimeUtc(gallery, DateTime.UnixEpoch.AddDays(3));
 
         var reopenedTransport = new CatalogTransport(request => request.RequestUri!.AbsolutePath == GameRoute
             ? new(HttpStatusCode.OK) { Content = new StringContent(game) }
             : MediaResponse());
-        using var reopened = new NesCatalog(origin, _data, reopenedTransport, mediaCacheBytes: 9);
+        using var reopened = new NesCatalog(origin, _data, reopenedTransport, mediaCacheBytes: 12);
         Assert.Equal(chapter, await reopened.GetMediaPathAsync(ChapterUrl, Cancellation));
         Assert.Equal(0, reopenedTransport.Requests);
         Assert.True(File.Exists(title));
+        Assert.True(File.Exists(poster));
         Assert.True(File.Exists(cover));
         Assert.False(File.Exists(gallery));
 
@@ -499,6 +503,7 @@ public sealed class NesCatalogTests : IDisposable
         await reopened.RefreshGameAsync("game-1", Cancellation);
         Assert.Equal(gallery, await reopened.GetScreenshotPathAsync(galleryUrl, Cancellation));
         Assert.False(File.Exists(cover));
+        Assert.True(File.Exists(poster));
         Assert.True(File.Exists(title));
     }
 
