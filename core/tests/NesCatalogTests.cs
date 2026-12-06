@@ -255,29 +255,36 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Fact]
-    public void PosterAndLandscapeArtworkFollowTheSystemAndStayOutOfTheGallery()
+    public void PosterAndLandscapeArtworkBelongToTheGameAndStayOutOfTheGallery()
     {
-        NesCatalogPicture Picture(string? system, string kind, int position) =>
-            new(system, kind, position, 1, 1, null, $"https://media.arcadary.org/{system}-{kind}-{position}.webp");
-        var title = Picture("nes", "title", 1);
-        var nesPoster = Picture("nes", "poster", 1);
-        var snesLandscape = Picture("snes", "landscape", 1);
-        var game = new NesGamePage("game-1", "Game", null, null, null, null, null, null, null, null, null,
-            [Picture("nes", "poster", 2), nesPoster, Picture("nes", "landscape", 1), snesLandscape, title], null);
+        NesCatalogPicture Picture(string? system, string kind, int width, int height) =>
+            new(system, kind, 0, width, height, null, $"https://media.arcadary.org/{system}-{kind}.webp");
+        var title = Picture("nes", "title", 256, 240);
+        var poster = Picture(null, "poster", 848, 1264);
+        var landscape = Picture(null, "landscape", 1584, 672);
+        var game = new NesGamePage("game-1", "Game", null, null, null, null, null, null, null, poster, null,
+            [landscape, poster, title], null);
 
-        Assert.Equal(nesPoster, game.PosterPictureFor(GameSystem.Nes));
-        Assert.Equal(snesLandscape, game.LandscapePictureFor(GameSystem.Snes));
-        Assert.Null(game.PosterPictureFor(GameSystem.Snes));
+        Assert.Equal(landscape, game.LandscapePicture);
+        foreach (var system in new[] { GameSystem.Nes, GameSystem.Snes })
+        {
+            Assert.Equal(poster, game.PosterPictureFor(system));
+            Assert.Equal(poster, game.LibraryPictureFor(system));
+        }
         Assert.Equal(title, Assert.Single(game.GalleryPicturesFor(GameSystem.Nes)));
         Assert.Empty(game.GalleryPicturesFor(GameSystem.Snes));
         Assert.Equal(title, game.DetailsPictureFor(GameSystem.Nes));
-        Assert.Null(game.LibraryPictureFor(GameSystem.Snes));
 
-        var portraitCover = Picture("snes", "gameplay", 1) with { Width = 552, Height = 828 };
-        var wideCover = portraitCover with { Width = 256, Height = 224 };
-        Assert.Equal(portraitCover, (game with { CoverPicture = portraitCover }).PosterPictureFor(GameSystem.Snes));
-        Assert.Null((game with { CoverPicture = wideCover }).PosterPictureFor(GameSystem.Snes));
-        Assert.Equal(nesPoster, (game with { CoverPicture = portraitCover with { System = "nes" } }).PosterPictureFor(GameSystem.Nes));
+        var withoutPoster = game with { CoverPicture = title, Pictures = [landscape, title] };
+        Assert.Null(withoutPoster.PosterPictureFor(GameSystem.Nes));
+        Assert.Equal(title, withoutPoster.LibraryPictureFor(GameSystem.Nes));
+        Assert.Null(withoutPoster.LibraryPictureFor(GameSystem.Snes));
+
+        // A cached page may still carry a portrait cover for one system.
+        var cover = Picture("snes", "gameplay", 552, 828);
+        var cached = withoutPoster with { CoverPicture = cover };
+        Assert.Equal(cover, cached.PosterPictureFor(GameSystem.Snes));
+        Assert.Null(cached.PosterPictureFor(GameSystem.Nes));
     }
 
     [Theory]
