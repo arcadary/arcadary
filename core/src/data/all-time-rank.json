@@ -3,1748 +3,8083 @@
   "entries": [
     {
       "rank": 1,
-      "game": "super-mario-bros-3",
+      "game": "the-legend-of-zelda-ocarina-of-time",
+      "title": "The Legend of Zelda: Ocarina of Time",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 2,
-      "game": "the-legend-of-zelda",
+      "game": "super-mario-64",
+      "title": "Super Mario 64",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 3,
-      "game": "pitfall",
+      "game": "super-metroid",
+      "title": "Super Metroid",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 4,
-      "game": "super-mario-bros",
+      "game": "castlevania-symphony-of-the-night",
+      "title": "Castlevania: Symphony of the Night",
       "systems": [
-        "nes"
+        "ps1",
+        "saturn"
       ]
     },
     {
       "rank": 5,
-      "game": "mega-man-2",
+      "game": "metal-gear-solid",
+      "title": "Metal Gear Solid",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 6,
-      "game": "adventure",
+      "game": "final-fantasy-vii",
+      "title": "Final Fantasy VII",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 7,
-      "game": "castlevania-iii-dracula-s-curse",
+      "game": "super-mario-bros-3",
+      "title": "Super Mario Bros. 3",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 8,
-      "game": "river-raid",
+      "game": "pokemon-red-and-blue",
+      "title": "Pok\u00e9mon Red and Blue",
       "systems": [
-        "atari2600"
+        "gb"
       ]
     },
     {
       "rank": 9,
-      "game": "metroid",
+      "game": "sonic-the-hedgehog-2",
+      "title": "Sonic the Hedgehog 2",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 10,
-      "game": "mike-tyson-s-punch-out",
+      "game": "the-legend-of-zelda-majora-s-mask",
+      "title": "The Legend of Zelda: Majora's Mask",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 11,
-      "game": "yars-revenge",
+      "game": "goldeneye-007",
+      "title": "GoldenEye 007",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 12,
-      "game": "dragon-warrior-dragon-quest",
+      "game": "the-legend-of-zelda-a-link-to-the-past",
+      "title": "The Legend of Zelda: A Link to the Past",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 13,
-      "game": "space-invaders",
+      "game": "resident-evil-2",
+      "title": "Resident Evil 2",
       "systems": [
-        "atari2600"
+        "ps1",
+        "n64"
       ]
     },
     {
       "rank": 14,
-      "game": "bionic-commando",
+      "game": "the-legend-of-zelda",
+      "title": "The Legend of Zelda",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 15,
-      "game": "kaboom",
+      "game": "castlevania-rondo-of-blood-akumajo-dracula-x",
+      "title": "Castlevania: Rondo of Blood (Akumaj\u014d Dracula X)",
       "systems": [
-        "atari2600"
+        "pcengine"
       ]
     },
     {
       "rank": 16,
-      "game": "ducktales",
+      "game": "streets-of-rage-2",
+      "title": "Streets of Rage 2",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 17,
-      "game": "final-fantasy",
+      "game": "turrican-ii-the-final-fight",
+      "title": "Turrican II: The Final Fight",
       "systems": [
-        "nes"
+        "amiga"
       ]
     },
     {
       "rank": 18,
-      "game": "warlords",
+      "game": "gran-turismo-2",
+      "title": "Gran Turismo 2",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 19,
-      "game": "asteroids",
+      "game": "chrono-trigger",
+      "title": "Chrono Trigger",
       "systems": [
-        "atari7800",
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 20,
-      "game": "contra",
+      "game": "panzer-dragoon-saga",
+      "title": "Panzer Dragoon Saga",
       "systems": [
-        "nes"
+        "saturn"
       ]
     },
     {
       "rank": 21,
-      "game": "r-c-pro-am",
+      "game": "metal-slug",
+      "title": "Metal Slug",
       "systems": [
-        "nes"
+        "neogeo"
       ]
     },
     {
       "rank": 22,
-      "game": "ninja-golf",
+      "game": "banjo-kazooie",
+      "title": "Banjo-Kazooie",
       "systems": [
-        "atari7800"
+        "n64"
       ]
     },
     {
       "rank": 23,
-      "game": "demon-attack",
+      "game": "super-mario-bros",
+      "title": "Super Mario Bros.",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 24,
-      "game": "excitebike",
+      "game": "pokemon-gold-and-silver",
+      "title": "Pok\u00e9mon Gold and Silver",
       "systems": [
-        "nes"
+        "gbc"
       ]
     },
     {
       "rank": 25,
-      "game": "missile-command",
+      "game": "the-last-ninja",
+      "title": "The Last Ninja",
       "systems": [
-        "atari2600"
+        "c64"
       ]
     },
     {
       "rank": 26,
-      "game": "river-city-ransom",
+      "game": "tekken-3",
+      "title": "Tekken 3",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 27,
-      "game": "ms-pac-man",
+      "game": "gunstar-heroes",
+      "title": "Gunstar Heroes",
       "systems": [
-        "atari7800",
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 28,
-      "game": "alien-brigade",
+      "game": "super-smash-bros",
+      "title": "Super Smash Bros.",
       "systems": [
-        "atari7800"
+        "n64"
       ]
     },
     {
       "rank": 29,
-      "game": "h-e-r-o",
+      "game": "super-mario-world",
+      "title": "Super Mario World",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 30,
-      "game": "mega-man-3",
+      "game": "the-legend-of-zelda-link-s-awakening",
+      "title": "The Legend of Zelda: Link's Awakening",
       "systems": [
-        "nes"
+        "gb"
       ]
     },
     {
       "rank": 31,
-      "game": "food-fight",
+      "game": "phantasy-star",
+      "title": "Phantasy Star",
       "systems": [
-        "atari7800"
+        "mastersystem"
       ]
     },
     {
       "rank": 32,
-      "game": "joust",
+      "game": "ys-book-i-ii",
+      "title": "Ys Book I & II",
       "systems": [
-        "atari7800",
-        "atari2600"
+        "pcengine"
       ]
     },
     {
       "rank": 33,
-      "game": "pitfall-ii-lost-caverns",
+      "game": "mega-man-2",
+      "title": "Mega Man 2",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 34,
-      "game": "ninja-gaiden",
+      "game": "final-fantasy-ix",
+      "title": "Final Fantasy IX",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 35,
-      "game": "centipede",
+      "game": "metal-gear-2-solid-snake",
+      "title": "Metal Gear 2: Solid Snake",
       "systems": [
-        "atari7800",
-        "atari2600"
+        "msx"
       ]
     },
     {
       "rank": 36,
-      "game": "solaris",
+      "game": "star-fox-64-lylat-wars",
+      "title": "Star Fox 64 (Lylat Wars)",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 37,
-      "game": "super-mario-bros-2",
+      "game": "phantasy-star-iv-the-end-of-the-millennium",
+      "title": "Phantasy Star IV: The End of the Millennium",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 38,
-      "game": "robotron-2084",
+      "game": "pokemon-crystal",
+      "title": "Pok\u00e9mon Crystal",
       "systems": [
-        "atari7800"
+        "gbc"
       ]
     },
     {
       "rank": 39,
-      "game": "berzerk",
+      "game": "silent-hill",
+      "title": "Silent Hill",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 40,
-      "game": "castlevania",
+      "game": "metal-slug-x",
+      "title": "Metal Slug X",
       "systems": [
-        "nes"
+        "neogeo"
       ]
     },
     {
       "rank": 41,
-      "game": "ballblazer",
+      "game": "final-fantasy-vi-final-fantasy-iii",
+      "title": "Final Fantasy VI (Final Fantasy III)",
       "systems": [
-        "atari7800"
+        "snes"
       ]
     },
     {
       "rank": 42,
-      "game": "combat",
+      "game": "paper-mario",
+      "title": "Paper Mario",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 43,
-      "game": "kid-icarus",
+      "game": "sensible-world-of-soccer",
+      "title": "Sensible World of Soccer",
       "systems": [
-        "nes"
+        "amiga"
       ]
     },
     {
       "rank": 44,
-      "game": "frogger",
+      "game": "tony-hawk-s-pro-skater-2",
+      "title": "Tony Hawk's Pro Skater 2",
       "systems": [
-        "atari2600"
+        "ps1",
+        "n64"
       ]
     },
     {
       "rank": 45,
-      "game": "zelda-ii-the-adventure-of-link",
+      "game": "pitfall",
+      "title": "Pitfall!",
       "systems": [
-        "nes"
+        "atari2600"
       ]
     },
     {
       "rank": 46,
-      "game": "blaster-master",
+      "game": "mario-kart-64",
+      "title": "Mario Kart 64",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 47,
-      "game": "enduro",
+      "game": "the-last-ninja-2-back-with-a-vengeance",
+      "title": "The Last Ninja 2: Back with a Vengeance",
       "systems": [
-        "atari2600"
+        "c64"
       ]
     },
     {
       "rank": 48,
-      "game": "bubble-bobble",
+      "game": "super-mario-land-2-6-golden-coins",
+      "title": "Super Mario Land 2: 6 Golden Coins",
       "systems": [
-        "nes"
+        "gb"
       ]
     },
     {
       "rank": 49,
-      "game": "midnight-mutants",
+      "game": "castlevania-iii-dracula-s-curse",
+      "title": "Castlevania III: Dracula's Curse",
       "systems": [
-        "atari7800"
+        "nes"
       ]
     },
     {
       "rank": 50,
-      "game": "blades-of-steel",
+      "game": "crash-bandicoot-3-warped",
+      "title": "Crash Bandicoot 3: Warped",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 51,
-      "game": "keystone-kapers",
+      "game": "nights-into-dreams",
+      "title": "NiGHTS into Dreams",
       "systems": [
-        "atari2600"
+        "saturn"
       ]
     },
     {
       "rank": 52,
-      "game": "dig-dug",
+      "game": "perfect-dark",
+      "title": "Perfect Dark",
       "systems": [
-        "atari7800",
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 53,
-      "game": "castlevania-ii-simon-s-quest",
+      "game": "shinobi-iii-return-of-the-ninja-master",
+      "title": "Shinobi III: Return of the Ninja Master",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 54,
-      "game": "megamania",
+      "game": "metal-slug-3",
+      "title": "Metal Slug 3",
       "systems": [
-        "atari2600"
+        "neogeo"
       ]
     },
     {
       "rank": 55,
-      "game": "metal-gear",
+      "game": "akumajo-dracula-castlevania-chronicles-x68k",
+      "title": "Akumaj\u014d Dracula (Castlevania Chronicles X68k)",
       "systems": [
-        "nes"
+        "x68000",
+        "ps1"
       ]
     },
     {
       "rank": 56,
-      "game": "super-breakout",
+      "game": "spyro-year-of-the-dragon",
+      "title": "Spyro: Year of the Dragon",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 57,
-      "game": "kirby-s-adventure",
+      "game": "super-mario-world-2-yoshi-s-island",
+      "title": "Super Mario World 2: Yoshi's Island",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 58,
-      "game": "baseball-stars",
+      "game": "wario-land-super-mario-land-3",
+      "title": "Wario Land: Super Mario Land 3",
       "systems": [
-        "nes"
+        "gb"
       ]
     },
     {
       "rank": 59,
-      "game": "seaquest",
+      "game": "bonk-s-revenge",
+      "title": "Bonk's Revenge",
       "systems": [
-        "atari2600"
+        "pcengine"
       ]
     },
     {
       "rank": 60,
-      "game": "galaga",
+      "game": "utopia",
+      "title": "Utopia",
       "systems": [
-        "atari7800"
+        "intellivision"
       ]
     },
     {
       "rank": 61,
-      "game": "adventure-island-ii",
+      "game": "metroid",
+      "title": "Metroid",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 62,
-      "game": "mega-man",
+      "game": "chrono-cross",
+      "title": "Chrono Cross",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 63,
-      "game": "frostbite",
+      "game": "turrican-c64",
+      "title": "Turrican (C64)",
       "systems": [
-        "atari2600"
+        "c64"
       ]
     },
     {
       "rank": 64,
-      "game": "micro-machines",
+      "game": "super-mario-kart",
+      "title": "Super Mario Kart",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 65,
-      "game": "chopper-command",
+      "game": "radiant-silvergun",
+      "title": "Radiant Silvergun",
       "systems": [
-        "atari2600"
+        "saturn"
       ]
     },
     {
       "rank": 66,
-      "game": "snake-rattle-n-roll",
+      "game": "final-fantasy-tactics",
+      "title": "Final Fantasy Tactics",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 67,
-      "game": "battlezone",
+      "game": "sonic-the-hedgehog-3-knuckles",
+      "title": "Sonic the Hedgehog 3 & Knuckles",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 68,
-      "game": "xevious",
+      "game": "wario-land-ii",
+      "title": "Wario Land II",
       "systems": [
-        "atari7800"
+        "gbc"
       ]
     },
     {
       "rank": 69,
-      "game": "batman-the-video-game",
+      "game": "banjo-tooie",
+      "title": "Banjo-Tooie",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 70,
-      "game": "starmaster",
+      "game": "the-king-of-fighters-98-the-slugfest",
+      "title": "The King of Fighters '98: The Slugfest",
       "systems": [
-        "atari2600"
+        "neogeo"
       ]
     },
     {
       "rank": 71,
-      "game": "gradius",
+      "game": "vagrant-story",
+      "title": "Vagrant Story",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 72,
-      "game": "startropics",
+      "game": "frontier-elite-ii",
+      "title": "Frontier: Elite II",
       "systems": [
-        "nes"
+        "amiga"
       ]
     },
     {
       "rank": 73,
-      "game": "spider-fighter",
+      "game": "adventure",
+      "title": "Adventure",
       "systems": [
         "atari2600"
       ]
     },
     {
       "rank": 74,
-      "game": "faxanadu",
+      "game": "military-madness-nectaris",
+      "title": "Military Madness (Nectaris)",
       "systems": [
-        "nes"
+        "pcengine"
       ]
     },
     {
       "rank": 75,
-      "game": "pole-position-ii",
+      "game": "wario-land-3",
+      "title": "Wario Land 3",
       "systems": [
-        "atari7800"
+        "gbc"
       ]
     },
     {
       "rank": 76,
-      "game": "dragonfire",
+      "game": "alex-kidd-in-miracle-world",
+      "title": "Alex Kidd in Miracle World",
       "systems": [
-        "atari2600"
+        "mastersystem"
       ]
     },
     {
       "rank": 77,
-      "game": "jackal",
+      "game": "mike-tyson-s-punch-out",
+      "title": "Mike Tyson's Punch-Out!!",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 78,
-      "game": "jungle-hunt",
+      "game": "suikoden-ii",
+      "title": "Suikoden II",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 79,
-      "game": "life-force",
+      "game": "sega-rally-championship",
+      "title": "Sega Rally Championship",
       "systems": [
-        "nes"
+        "saturn"
       ]
     },
     {
       "rank": 80,
-      "game": "commando",
+      "game": "mega-man-x",
+      "title": "Mega Man X",
       "systems": [
-        "atari7800"
+        "snes"
       ]
     },
     {
       "rank": 81,
-      "game": "phoenix",
+      "game": "xenogears",
+      "title": "Xenogears",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 82,
-      "game": "dragon-warrior-iv",
+      "game": "castlevania-bloodlines",
+      "title": "Castlevania: Bloodlines",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 83,
-      "game": "haunted-house",
+      "game": "blazing-lazers-gunhed",
+      "title": "Blazing Lazers (Gunhed)",
       "systems": [
-        "atari2600"
+        "pcengine"
       ]
     },
     {
       "rank": 84,
-      "game": "crossbow",
+      "game": "space-manbow",
+      "title": "Space Manbow",
       "systems": [
-        "atari7800"
+        "msx"
       ]
     },
     {
       "rank": 85,
-      "game": "battletoads",
+      "game": "samurai-shodown-ii",
+      "title": "Samurai Shodown II",
       "systems": [
-        "nes"
+        "neogeo"
       ]
     },
     {
       "rank": 86,
-      "game": "beamrider",
+      "game": "conker-s-bad-fur-day",
+      "title": "Conker's Bad Fur Day",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 87,
-      "game": "teenage-mutant-ninja-turtles-ii-the-arcade-game",
+      "game": "dragon-warrior-dragon-quest",
+      "title": "Dragon Warrior (Dragon Quest)",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 88,
-      "game": "montezuma-s-revenge",
+      "game": "mayhem-in-monsterland",
+      "title": "Mayhem in Monsterland",
       "systems": [
-        "atari2600"
+        "c64"
       ]
     },
     {
       "rank": 89,
-      "game": "choplifter",
+      "game": "virtua-fighter-2",
+      "title": "Virtua Fighter 2",
       "systems": [
-        "atari7800"
+        "saturn"
       ]
     },
     {
       "rank": 90,
-      "game": "crystalis",
+      "game": "earthbound",
+      "title": "EarthBound",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 91,
-      "game": "robot-tank",
+      "game": "soldier-blade",
+      "title": "Soldier Blade",
       "systems": [
-        "atari2600"
+        "pcengine"
       ]
     },
     {
       "rank": 92,
-      "game": "ninja-gaiden-ii-the-dark-sword-of-chaos",
+      "game": "wonder-boy-iii-the-dragon-s-trap",
+      "title": "Wonder Boy III: The Dragon's Trap",
       "systems": [
-        "nes"
+        "mastersystem"
       ]
     },
     {
       "rank": 93,
-      "game": "raiders-of-the-lost-ark",
+      "game": "garou-mark-of-the-wolves",
+      "title": "Garou: Mark of the Wolves",
       "systems": [
-        "atari2600"
+        "neogeo"
       ]
     },
     {
       "rank": 94,
-      "game": "mario-bros",
+      "game": "shining-force-ii",
+      "title": "Shining Force II",
       "systems": [
-        "nes",
-        "atari7800"
+        "megadrive"
       ]
     },
     {
       "rank": 95,
-      "game": "dark-chambers",
+      "game": "resident-evil",
+      "title": "Resident Evil",
       "systems": [
-        "atari7800"
+        "ps1",
+        "saturn"
       ]
     },
     {
       "rank": 96,
-      "game": "klax",
+      "game": "air-zonk-pc-denjin",
+      "title": "Air Zonk (PC Denjin)",
       "systems": [
-        "nes"
+        "pcengine"
       ]
     },
     {
       "rank": 97,
-      "game": "millipede",
+      "game": "river-raid",
+      "title": "River Raid",
       "systems": [
         "atari2600"
       ]
     },
     {
       "rank": 98,
-      "game": "fester-s-quest",
+      "game": "saturn-bomberman",
+      "title": "Saturn Bomberman",
       "systems": [
-        "nes"
+        "saturn"
       ]
     },
     {
       "rank": 99,
-      "game": "desert-falcon",
+      "game": "the-secret-of-monkey-island-amiga",
+      "title": "The Secret of Monkey Island (Amiga)",
       "systems": [
-        "atari7800"
+        "amiga",
+        "pc"
       ]
     },
     {
       "rank": 100,
-      "game": "star-wars-the-empire-strikes-back",
+      "game": "metroid-ii-return-of-samus",
+      "title": "Metroid II: Return of Samus",
       "systems": [
-        "atari2600"
+        "gb"
       ]
     },
     {
       "rank": 101,
-      "game": "metal-storm",
+      "game": "cho-ren-sha-68k",
+      "title": "Cho Ren Sha 68K",
       "systems": [
-        "nes"
+        "x68000"
       ]
     },
     {
       "rank": 102,
-      "game": "freeway",
+      "game": "bionic-commando",
+      "title": "Bionic Commando",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 103,
-      "game": "vice-project-doom",
+      "game": "f-zero-x",
+      "title": "F-Zero X",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 104,
-      "game": "turmoil",
+      "game": "donkey-kong-country-2-diddy-s-kong-quest",
+      "title": "Donkey Kong Country 2: Diddy's Kong Quest",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 105,
-      "game": "tetris",
+      "game": "resident-evil-3-nemesis",
+      "title": "Resident Evil 3: Nemesis",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 106,
-      "game": "pressure-cooker",
+      "game": "disney-s-aladdin",
+      "title": "Disney's Aladdin",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 107,
-      "game": "kid-niki-radical-ninja",
+      "game": "ducktales",
+      "title": "DuckTales",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 108,
-      "game": "donkey-kong",
+      "game": "zaxxon-colecovision",
+      "title": "Zaxxon (ColecoVision)",
       "systems": [
-        "atari7800"
+        "colecovision"
       ]
     },
     {
       "rank": 109,
-      "game": "stargate-defender-ii",
+      "game": "street-fighter-ii-turbo-hyper-fighting",
+      "title": "Street Fighter II (Turbo / Special Champion Edition)",
       "systems": [
-        "atari2600"
+        "snes",
+        "megadrive"
       ]
     },
     {
       "rank": 110,
-      "game": "ikari-warriors",
+      "game": "paradroid",
+      "title": "Paradroid",
       "systems": [
-        "atari7800",
-        "nes"
+        "c64"
       ]
     },
     {
       "rank": 111,
-      "game": "shadowgate",
+      "game": "the-legend-of-zelda-oracle-of-seasons",
+      "title": "The Legend of Zelda: Oracle of Seasons",
       "systems": [
-        "nes"
+        "gbc"
       ]
     },
     {
       "rank": 112,
-      "game": "mountain-king",
+      "game": "contra-hard-corps",
+      "title": "Contra: Hard Corps",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 113,
-      "game": "donkey-kong-junior",
+      "game": "ape-escape",
+      "title": "Ape Escape",
       "systems": [
-        "atari7800"
+        "ps1"
       ]
     },
     {
       "rank": 114,
-      "game": "dr-mario",
+      "game": "wave-race-64",
+      "title": "Wave Race 64",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 115,
-      "game": "jr-pac-man",
+      "game": "super-castlevania-iv",
+      "title": "Super Castlevania IV",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 116,
-      "game": "adventures-of-lolo-3",
+      "game": "nemesis-90-kai",
+      "title": "Nemesis '90 Kai",
       "systems": [
-        "nes"
+        "x68000"
       ]
     },
     {
       "rank": 117,
-      "game": "atlantis",
+      "game": "monkey-island-2-lechuck-s-revenge-amiga",
+      "title": "Monkey Island 2: LeChuck's Revenge (Amiga)",
       "systems": [
-        "atari2600"
+        "amiga",
+        "pc"
       ]
     },
     {
       "rank": 118,
-      "game": "tower-toppler-nebulus",
-      "systems": [
-        "atari7800"
-      ]
-    },
-    {
-      "rank": 119,
-      "game": "tecmo-super-bowl",
+      "game": "final-fantasy",
+      "title": "Final Fantasy",
       "systems": [
         "nes"
       ]
     },
     {
+      "rank": 119,
+      "game": "splatterhouse",
+      "title": "Splatterhouse",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
       "rank": 120,
-      "game": "vanguard",
+      "game": "yars-revenge",
+      "title": "Yars' Revenge",
       "systems": [
         "atari2600"
       ]
     },
     {
       "rank": 121,
-      "game": "ghosts-n-goblins",
+      "game": "the-last-blade-2",
+      "title": "The Last Blade 2",
       "systems": [
-        "nes"
+        "neogeo"
       ]
     },
     {
       "rank": 122,
-      "game": "plaque-attack",
+      "game": "vampire-killer-akumajo-dracula-msx",
+      "title": "Vampire Killer (Akumaj\u014d Dracula MSX)",
       "systems": [
-        "atari2600"
+        "msx"
       ]
     },
     {
       "rank": 123,
-      "game": "double-dragon-iii-the-sacred-stones",
+      "game": "wipeout-2097-wipeout-xl",
+      "title": "Wipeout 2097 (Wipeout XL)",
       "systems": [
-        "nes"
+        "ps1",
+        "saturn"
       ]
     },
     {
       "rank": 124,
-      "game": "q-bert",
+      "game": "the-legend-of-dragoon",
+      "title": "The Legend of Dragoon",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 125,
-      "game": "wizards-warriors",
+      "game": "sonic-the-hedgehog",
+      "title": "Sonic the Hedgehog",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 126,
-      "game": "moon-patrol",
+      "game": "guardian-heroes",
+      "title": "Guardian Heroes",
       "systems": [
-        "atari2600"
+        "saturn"
       ]
     },
     {
       "rank": 127,
-      "game": "rad-racer",
+      "game": "diddy-kong-racing",
+      "title": "Diddy Kong Racing",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 128,
-      "game": "defender",
+      "game": "castle-of-illusion-starring-mickey-mouse-sms",
+      "title": "Castle of Illusion Starring Mickey Mouse (SMS)",
       "systems": [
-        "atari2600"
+        "mastersystem"
       ]
     },
     {
       "rank": 129,
-      "game": "mega-man-6",
+      "game": "contra-iii-the-alien-wars",
+      "title": "Contra III: The Alien Wars",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 130,
-      "game": "scrapyard-dog",
+      "game": "the-legend-of-zelda-oracle-of-ages",
+      "title": "The Legend of Zelda: Oracle of Ages",
       "systems": [
-        "atari7800"
+        "gbc"
       ]
     },
     {
       "rank": 131,
-      "game": "star-wars-return-of-the-jedi-death-star-battle",
+      "game": "contra",
+      "title": "Contra",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 132,
-      "game": "rygar",
+      "game": "gran-turismo",
+      "title": "Gran Turismo",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 133,
-      "game": "spy-hunter",
+      "game": "tactics-ogre-let-us-cling-together",
+      "title": "Tactics Ogre: Let Us Cling Together",
       "systems": [
-        "nes",
-        "atari2600"
+        "ps1",
+        "snes"
       ]
     },
     {
       "rank": 134,
-      "game": "dragonstomper",
+      "game": "secret-of-mana",
+      "title": "Secret of Mana",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 135,
-      "game": "xenophobe",
+      "game": "uridium",
+      "title": "Uridium",
       "systems": [
-        "atari7800"
+        "c64"
       ]
     },
     {
       "rank": 136,
-      "game": "super-c",
+      "game": "rocket-knight-adventures",
+      "title": "Rocket Knight Adventures",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 137,
-      "game": "tapper",
+      "game": "r-c-pro-am",
+      "title": "R.C. Pro-Am",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 138,
-      "game": "maniac-mansion",
+      "game": "1080-snowboarding",
+      "title": "1080\u00b0 Snowboarding",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 139,
-      "game": "basketbrawl",
+      "game": "another-world-out-of-this-world",
+      "title": "Another World (Out of This World)",
       "systems": [
-        "atari7800"
+        "amiga"
       ]
     },
     {
       "rank": 140,
-      "game": "kung-fu",
+      "game": "space-invaders",
+      "title": "Space Invaders",
       "systems": [
-        "nes",
-        "atari7800"
+        "atari2600"
       ]
     },
     {
       "rank": 141,
-      "game": "pole-position",
+      "game": "devil-s-crush-makai-prince",
+      "title": "Devil's Crush (Makai Prince)",
       "systems": [
-        "atari2600"
+        "pcengine"
       ]
     },
     {
       "rank": 142,
-      "game": "gargoyle-s-quest-ii",
+      "game": "legacy-of-kain-soul-reaver",
+      "title": "Legacy of Kain: Soul Reaver",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 143,
-      "game": "motor-psycho",
+      "game": "wild-arms-2",
+      "title": "Wild Arms 2",
       "systems": [
-        "atari7800"
+        "ps1"
       ]
     },
     {
       "rank": 144,
-      "game": "crystal-castles",
+      "game": "the-legend-of-zelda-link-s-awakening-dx",
+      "title": "The Legend of Zelda: Link's Awakening DX",
       "systems": [
-        "atari2600"
+        "gbc"
       ]
     },
     {
       "rank": 145,
-      "game": "ironsword-wizards-warriors-ii",
+      "game": "ninja-golf",
+      "title": "Ninja Golf",
       "systems": [
-        "nes"
+        "atari7800"
       ]
     },
     {
       "rank": 146,
-      "game": "gorf",
+      "game": "donkey-kong-country",
+      "title": "Donkey Kong Country",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 147,
-      "game": "stinger",
+      "game": "ristar",
+      "title": "Ristar",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 148,
-      "game": "impossible-mission",
+      "game": "the-last-blade",
+      "title": "The Last Blade",
       "systems": [
-        "atari7800"
+        "neogeo"
       ]
     },
     {
       "rank": 149,
-      "game": "galaxian",
+      "game": "blast-corps",
+      "title": "Blast Corps",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 150,
-      "game": "cobra-triangle",
+      "game": "r4-ridge-racer-type-4",
+      "title": "R4: Ridge Racer Type 4",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 151,
-      "game": "cosmic-ark",
+      "game": "brigandine-the-legend-of-forsena",
+      "title": "Brigandine: The Legend of Forsena",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 152,
-      "game": "qix",
+      "game": "dragon-force",
+      "title": "Dragon Force",
       "systems": [
-        "nes"
+        "saturn"
       ]
     },
     {
       "rank": 153,
-      "game": "rampage",
+      "game": "excitebike",
+      "title": "Excitebike",
       "systems": [
-        "atari7800"
+        "nes"
       ]
     },
     {
       "rank": 154,
-      "game": "circus-atari",
+      "game": "super-mario-rpg-legend-of-the-seven-stars",
+      "title": "Super Mario RPG: Legend of the Seven Stars",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 155,
-      "game": "little-nemo-the-dream-master",
+      "game": "gradius-ii-sharp-x68000",
+      "title": "Gradius II (Sharp X68000)",
       "systems": [
-        "nes"
+        "x68000"
       ]
     },
     {
       "rank": 156,
-      "game": "dodge-em",
+      "game": "thunder-force-iv-lightening-force",
+      "title": "Thunder Force IV (Lightening Force)",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 157,
-      "game": "tecmo-world-wrestling",
+      "game": "pokemon-yellow-special-pikachu-edition",
+      "title": "Pok\u00e9mon Yellow: Special Pikachu Edition",
       "systems": [
-        "nes"
+        "gb"
       ]
     },
     {
       "rank": 158,
-      "game": "double-dragon",
+      "game": "m-u-l-e",
+      "title": "M.U.L.E.",
       "systems": [
-        "atari7800"
+        "c64",
+        "atari8bit"
       ]
     },
     {
       "rank": 159,
-      "game": "fatal-run",
+      "game": "penguin-adventure",
+      "title": "Penguin Adventure",
       "systems": [
-        "atari7800",
-        "atari2600"
+        "msx"
       ]
     },
     {
       "rank": 160,
-      "game": "indy-500",
+      "game": "master-of-darkness-vampire-master-of-darkness",
+      "title": "Master of Darkness (Vampire: Master of Darkness)",
       "systems": [
-        "atari2600"
+        "mastersystem"
       ]
     },
     {
       "rank": 161,
-      "game": "legendary-wings",
+      "game": "river-city-ransom",
+      "title": "River City Ransom",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 162,
-      "game": "one-on-one-basketball",
+      "game": "medievil",
+      "title": "MediEvil",
       "systems": [
-        "atari7800"
+        "ps1"
       ]
     },
     {
       "rank": 163,
-      "game": "chip-n-dale-rescue-rangers",
+      "game": "tail-concerto",
+      "title": "Tail Concerto",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 164,
-      "game": "video-olympics",
+      "game": "final-fantasy-iv-final-fantasy-ii",
+      "title": "Final Fantasy IV (Final Fantasy II)",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 165,
-      "game": "superman",
+      "game": "rayman-2-the-great-escape",
+      "title": "Rayman 2: The Great Escape",
       "systems": [
-        "atari2600"
+        "n64",
+        "ps1"
       ]
     },
     {
       "rank": 166,
-      "game": "hat-trick",
+      "game": "alien-crush",
+      "title": "Alien Crush",
       "systems": [
-        "atari7800"
+        "pcengine"
       ]
     },
     {
       "rank": 167,
-      "game": "entombed",
+      "game": "kaboom",
+      "title": "Kaboom!",
       "systems": [
         "atari2600"
       ]
     },
     {
       "rank": 168,
-      "game": "a-boy-and-his-blob-trouble-on-blobolonia",
+      "game": "mega-man-3",
+      "title": "Mega Man 3",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 169,
-      "game": "secret-quest",
+      "game": "crash-team-racing",
+      "title": "Crash Team Racing",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 170,
-      "game": "mat-mania-challenge",
+      "game": "omega-boost",
+      "title": "Omega Boost",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 171,
+      "game": "streets-of-rage",
+      "title": "Streets of Rage",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 172,
+      "game": "kirby-s-dream-land",
+      "title": "Kirby's Dream Land",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 173,
+      "game": "star-fox",
+      "title": "Star Fox",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 174,
+      "game": "donkey-kong-64",
+      "title": "Donkey Kong 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 175,
+      "game": "alien-brigade",
+      "title": "Alien Brigade",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 171,
-      "game": "the-goonies-ii",
-      "systems": [
-        "nes"
-      ]
-    },
-    {
-      "rank": 172,
-      "game": "fathom",
-      "systems": [
-        "atari2600"
-      ]
-    },
-    {
-      "rank": 173,
-      "game": "battletoads-double-dragon",
-      "systems": [
-        "nes"
-      ]
-    },
-    {
-      "rank": 174,
-      "game": "escape-from-the-mindmaster",
-      "systems": [
-        "atari2600"
-      ]
-    },
-    {
       "rank": 176,
-      "game": "duck-hunt",
+      "game": "shining-force-iii-scenario-1",
+      "title": "Shining Force III (Scenario 1)",
       "systems": [
-        "nes"
+        "saturn"
       ]
     },
     {
       "rank": 177,
-      "game": "communist-mutants-from-space",
+      "game": "windjammers-flying-power-disc",
+      "title": "Windjammers (Flying Power Disc)",
       "systems": [
-        "atari2600"
+        "neogeo"
       ]
     },
     {
       "rank": 178,
-      "game": "ring-king",
+      "game": "ninja-gaiden",
+      "title": "Ninja Gaiden",
       "systems": [
         "nes"
       ]
     },
     {
       "rank": 179,
-      "game": "solar-fox",
+      "game": "parappa-the-rapper",
+      "title": "PaRappa the Rapper",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 180,
-      "game": "mean-18-ultimate-golf",
+      "game": "alien-breed",
+      "title": "Alien Breed",
       "systems": [
-        "atari7800"
+        "amiga"
       ]
     },
     {
       "rank": 181,
-      "game": "ice-hockey",
+      "game": "silent-bomber",
+      "title": "Silent Bomber",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 182,
-      "game": "ice-climber",
+      "game": "archon-the-light-and-the-dark",
+      "title": "Archon: The Light and the Dark",
       "systems": [
-        "nes"
+        "c64"
       ]
     },
     {
       "rank": 183,
-      "game": "stampede",
+      "game": "beyond-oasis-the-story-of-thor",
+      "title": "Beyond Oasis (The Story of Thor)",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 184,
-      "game": "demon-sword",
+      "game": "f-zero",
+      "title": "F-Zero",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 185,
-      "game": "winter-games",
+      "game": "neutopia-ii",
+      "title": "Neutopia II",
       "systems": [
-        "atari7800"
+        "pcengine"
       ]
     },
     {
       "rank": 186,
-      "game": "fishing-derby",
+      "game": "kirby-s-dream-land-2",
+      "title": "Kirby's Dream Land 2",
       "systems": [
-        "atari2600"
+        "gb"
       ]
     },
     {
       "rank": 187,
-      "game": "journey-to-silius",
+      "game": "warlords",
+      "title": "Warlords",
       "systems": [
-        "nes"
+        "atari2600"
       ]
     },
     {
       "rank": 188,
-      "game": "frankenstein-s-monster",
+      "game": "mario-tennis",
+      "title": "Mario Tennis",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 189,
-      "game": "summer-games",
+      "game": "syphon-filter",
+      "title": "Syphon Filter",
       "systems": [
-        "atari7800"
+        "ps1"
       ]
     },
     {
       "rank": 190,
-      "game": "power-blade",
+      "game": "point-blank-gunbullet",
+      "title": "Point Blank (Gunbullet)",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 191,
-      "game": "boxing",
+      "game": "super-mario-bros-2",
+      "title": "Super Mario Bros. 2",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 192,
-      "game": "double-dragon-ii-the-revenge",
+      "game": "sonic-the-hedgehog-8-bit",
+      "title": "Sonic the Hedgehog (8-bit)",
       "systems": [
-        "nes"
+        "mastersystem",
+        "gamegear"
       ]
     },
     {
       "rank": 193,
-      "game": "tennis",
+      "game": "crusader-of-centy-soleil",
+      "title": "Crusader of Centy (Soleil)",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 194,
-      "game": "ace-of-aces",
+      "game": "aleste",
+      "title": "Aleste",
       "systems": [
-        "atari7800"
+        "msx"
       ]
     },
     {
       "rank": 195,
-      "game": "mega-man-5",
+      "game": "lady-bug",
+      "title": "Lady Bug",
       "systems": [
-        "nes"
+        "colecovision"
       ]
     },
     {
       "rank": 196,
-      "game": "lode-runner",
+      "game": "actraiser",
+      "title": "ActRaiser",
       "systems": [
-        "nes"
+        "snes"
       ]
     },
     {
       "rank": 197,
-      "game": "barnstorming",
+      "game": "castlevania",
+      "title": "Castlevania",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 198,
-      "game": "f-18-hornet",
+      "game": "driver",
+      "title": "Driver",
       "systems": [
-        "atari7800"
+        "ps1"
       ]
     },
     {
       "rank": 199,
-      "game": "mickey-mousecapade",
+      "game": "point-blank-2",
+      "title": "Point Blank 2",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 200,
-      "game": "grand-prix",
+      "game": "alien-breed-ii-the-horror-continues",
+      "title": "Alien Breed II: The Horror Continues",
       "systems": [
-        "atari2600"
+        "amiga"
       ]
     },
     {
       "rank": 201,
-      "game": "the-guardian-legend",
+      "game": "mario-golf",
+      "title": "Mario Golf",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 202,
-      "game": "skiing",
+      "game": "teenage-mutant-ninja-turtles-iv-turtles-in-time",
+      "title": "Teenage Mutant Ninja Turtles IV: Turtles in Time",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 203,
-      "game": "fight-night",
+      "game": "kirby-s-pinball-land",
+      "title": "Kirby's Pinball Land",
       "systems": [
-        "atari7800"
+        "gb"
       ]
     },
     {
       "rank": 204,
-      "game": "zombie-nation",
+      "game": "international-karate-ik",
+      "title": "International Karate + (IK+)",
       "systems": [
-        "nes"
+        "c64"
       ]
     },
     {
       "rank": 205,
-      "game": "crackpots",
+      "game": "kid-icarus",
+      "title": "Kid Icarus",
       "systems": [
-        "atari2600"
+        "nes"
       ]
     },
     {
       "rank": 206,
-      "game": "willow",
+      "game": "panzer-dragoon-ii-zwei",
+      "title": "Panzer Dragoon II Zwei",
       "systems": [
-        "nes"
+        "saturn"
       ]
     },
     {
       "rank": 207,
-      "game": "karateka",
+      "game": "fatal-fury-special",
+      "title": "Fatal Fury Special",
       "systems": [
-        "atari7800"
+        "neogeo"
       ]
     },
     {
       "rank": 208,
-      "game": "oink",
+      "game": "super-punch-out",
+      "title": "Super Punch-Out!!",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 209,
-      "game": "section-z",
+      "game": "twisted-metal-2",
+      "title": "Twisted Metal 2",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 210,
-      "game": "dolphin",
+      "game": "time-crisis",
+      "title": "Time Crisis",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 211,
-      "game": "barnyard-blaster",
+      "game": "neutopia",
+      "title": "Neutopia",
       "systems": [
-        "atari7800"
+        "pcengine"
       ]
     },
     {
       "rank": 212,
-      "game": "laser-blast",
+      "game": "food-fight",
+      "title": "Food Fight",
       "systems": [
-        "atari2600"
+        "atari7800"
       ]
     },
     {
       "rank": 213,
-      "game": "skate-or-die-2-the-search-for-double-trouble",
+      "game": "monster-world-iv",
+      "title": "Monster World IV",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 214,
-      "game": "dragster",
+      "game": "star-wars-rogue-squadron",
+      "title": "Star Wars: Rogue Squadron",
       "systems": [
-        "atari2600"
+        "n64"
       ]
     },
     {
       "rank": 215,
-      "game": "meltdown",
+      "game": "earthworm-jim",
+      "title": "Earthworm Jim",
       "systems": [
-        "atari7800"
+        "megadrive",
+        "snes"
       ]
     },
     {
       "rank": 216,
-      "game": "little-samson",
+      "game": "shantae",
+      "title": "Shantae",
       "systems": [
-        "nes"
+        "gbc"
       ]
     },
     {
       "rank": 217,
-      "game": "dark-cavern",
+      "game": "oddworld-abe-s-oddysee",
+      "title": "Oddworld: Abe's Oddysee",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 218,
-      "game": "kickle-cubicle",
+      "game": "g-police",
+      "title": "G-Police",
       "systems": [
-        "nes"
+        "ps1"
       ]
     },
     {
       "rank": 219,
-      "game": "super-cobra",
+      "game": "super-mario-all-stars",
+      "title": "Super Mario All-Stars",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 220,
-      "game": "sentinel",
+      "game": "zelda-ii-the-adventure-of-link",
+      "title": "Zelda II: The Adventure of Link",
       "systems": [
-        "atari7800"
+        "nes"
       ]
     },
     {
       "rank": 221,
-      "game": "mega-man-4",
+      "game": "moonstone-a-hard-days-knight",
+      "title": "Moonstone: A Hard Days Knight",
       "systems": [
-        "nes"
+        "amiga"
       ]
     },
     {
       "rank": 222,
-      "game": "the-activision-decathlon",
+      "game": "venture-colecovision",
+      "title": "Venture (ColecoVision)",
       "systems": [
-        "atari2600"
+        "colecovision"
       ]
     },
     {
       "rank": 223,
-      "game": "dragon-warrior-iii",
+      "game": "landstalker-the-treasures-of-king-nole",
+      "title": "Landstalker: The Treasures of King Nole",
       "systems": [
-        "nes"
+        "megadrive"
       ]
     },
     {
       "rank": 224,
-      "game": "planet-smashers",
+      "game": "sonic-the-hedgehog-2-8-bit",
+      "title": "Sonic the Hedgehog 2 (8-bit)",
       "systems": [
-        "atari7800"
+        "mastersystem"
       ]
     },
     {
       "rank": 225,
-      "game": "night-driver",
+      "game": "tetris-attack",
+      "title": "Tetris Attack",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 226,
-      "game": "astyanax",
+      "game": "star-wars-episode-i-racer",
+      "title": "Star Wars Episode I: Racer",
       "systems": [
-        "nes"
+        "n64"
       ]
     },
     {
       "rank": 227,
-      "game": "outlaw",
+      "game": "oddworld-abe-s-exoddus",
+      "title": "Oddworld: Abe's Exoddus",
       "systems": [
-        "atari2600"
+        "ps1"
       ]
     },
     {
       "rank": 228,
-      "game": "teenage-mutant-ninja-turtles",
+      "game": "wizball",
+      "title": "Wizball",
       "systems": [
-        "nes"
+        "c64"
       ]
     },
     {
       "rank": 229,
-      "game": "radar-lock",
+      "game": "rollcage",
+      "title": "Rollcage",
       "systems": [
-        "atari7800"
+        "ps1"
       ]
     },
     {
       "rank": 230,
-      "game": "canyon-bomber",
-      "systems": [
-        "atari2600"
-      ]
-    },
-    {
-      "rank": 231,
-      "game": "rush-n-attack",
+      "game": "blaster-master",
+      "title": "Blaster Master",
       "systems": [
         "nes"
       ]
     },
     {
-      "rank": 232,
-      "game": "video-pinball",
+      "rank": 231,
+      "game": "aleste-2",
+      "title": "Aleste 2",
       "systems": [
-        "atari2600"
+        "msx"
+      ]
+    },
+    {
+      "rank": 232,
+      "game": "ninja-spirit-saigo-no-nindo",
+      "title": "Ninja Spirit (Saigo no Nind\u014d)",
+      "systems": [
+        "pcengine"
       ]
     },
     {
       "rank": 233,
-      "game": "crack-ed",
+      "game": "super-mario-land",
+      "title": "Super Mario Land",
       "systems": [
-        "atari7800"
+        "gb"
       ]
     },
     {
       "rank": 234,
-      "game": "bowling",
+      "game": "demon-attack",
+      "title": "Demon Attack",
       "systems": [
         "atari2600"
       ]
     },
     {
       "rank": 235,
-      "game": "golf",
+      "game": "fighters-megamix",
+      "title": "Fighters Megamix",
       "systems": [
-        "atari2600"
+        "saturn"
       ]
     },
     {
       "rank": 236,
-      "game": "super-huey-uh-ix",
+      "game": "ghouls-n-ghosts-sharp-x68000",
+      "title": "Ghouls 'n Ghosts (Sharp X68000)",
       "systems": [
-        "atari7800"
+        "x68000"
       ]
     },
     {
       "rank": 237,
-      "game": "casino",
+      "game": "nhl-94",
+      "title": "NHL '94",
       "systems": [
-        "atari2600"
+        "megadrive"
       ]
     },
     {
       "rank": 238,
-      "game": "super-skateboardin",
+      "game": "real-bout-fatal-fury-special",
+      "title": "Real Bout Fatal Fury Special",
       "systems": [
-        "atari7800"
+        "neogeo"
       ]
     },
     {
       "rank": 239,
-      "game": "off-the-wall",
+      "game": "grandia",
+      "title": "Grandia",
       "systems": [
-        "atari2600"
+        "ps1",
+        "saturn"
       ]
     },
     {
       "rank": 240,
-      "game": "pete-rose-baseball",
+      "game": "theme-hospital",
+      "title": "Theme Hospital",
       "systems": [
-        "atari7800"
+        "ps1",
+        "pc"
       ]
     },
     {
       "rank": 241,
-      "game": "pac-man",
+      "game": "secret-of-evermore",
+      "title": "Secret of Evermore",
       "systems": [
-        "atari2600"
+        "snes"
       ]
     },
     {
       "rank": 242,
-      "game": "e-t-the-extra-terrestrial",
+      "game": "excitebike-64",
+      "title": "Excitebike 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 243,
+      "game": "asteroids",
+      "title": "Asteroids",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 244,
+      "game": "beneath-a-steel-sky",
+      "title": "Beneath a Steel Sky",
+      "systems": [
+        "amiga",
+        "pc"
+      ]
+    },
+    {
+      "rank": 245,
+      "game": "bubble-bobble",
+      "title": "Bubble Bobble",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 246,
+      "game": "defenders-of-oasis",
+      "title": "Defenders of Oasis",
+      "systems": [
+        "gamegear"
+      ]
+    },
+    {
+      "rank": 247,
+      "game": "the-revenge-of-shinobi",
+      "title": "The Revenge of Shinobi",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 248,
+      "game": "mega-man-v",
+      "title": "Mega Man V",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 249,
+      "game": "star-ocean-the-second-story",
+      "title": "Star Ocean: The Second Story",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 250,
+      "game": "worms-armageddon",
+      "title": "Worms Armageddon",
+      "systems": [
+        "ps1",
+        "n64",
+        "pc"
+      ]
+    },
+    {
+      "rank": 251,
+      "game": "robotron-2084",
+      "title": "Robotron: 2084",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 252,
+      "game": "boulder-dash-c64",
+      "title": "Boulder Dash (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 253,
+      "game": "frenzy",
+      "title": "Frenzy",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 254,
+      "game": "lufia-ii-rise-of-the-sinistrals",
+      "title": "Lufia II: Rise of the Sinistrals",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 255,
+      "game": "turok-2-seeds-of-evil",
+      "title": "Turok 2: Seeds of Evil",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 256,
+      "game": "mortal-kombat-trilogy",
+      "title": "Mortal Kombat Trilogy",
+      "systems": [
+        "n64",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 257,
+      "game": "ginga-fukei-densetsu-sapphire",
+      "title": "Ginga Fukei Densetsu Sapphire",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 258,
+      "game": "blades-of-steel",
+      "title": "Blades of Steel",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 259,
+      "game": "lunar-silver-star-story-complete",
+      "title": "Lunar: Silver Star Story Complete",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 260,
+      "game": "speed-punks-speed-freaks",
+      "title": "Speed Punks (Speed Freaks)",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 261,
+      "game": "missile-command",
+      "title": "Missile Command",
       "systems": [
         "atari2600"
       ]
     },
     {
-      "rank": 243,
+      "rank": 262,
+      "game": "fighting-vipers",
+      "title": "Fighting Vipers",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 263,
+      "game": "golvellius-valley-of-doom",
+      "title": "Golvellius: Valley of Doom",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 264,
+      "game": "alien-soldier",
+      "title": "Alien Soldier",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 265,
+      "game": "mario-golf-gbc",
+      "title": "Mario Golf (GBC)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 266,
+      "game": "populous-amiga",
+      "title": "Populous (Amiga)",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 267,
+      "game": "illusion-of-gaia",
+      "title": "Illusion of Gaia",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 268,
+      "game": "shock-troopers",
+      "title": "Shock Troopers",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 269,
+      "game": "sin-and-punishment",
+      "title": "Sin and Punishment",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 270,
+      "game": "turok-3-shadow-of-oblivion",
+      "title": "Turok 3: Shadow of Oblivion",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 271,
+      "game": "castlevania-ii-simon-s-quest",
+      "title": "Castlevania II: Simon's Quest",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 272,
+      "game": "lunar-2-eternal-blue-complete",
+      "title": "Lunar 2: Eternal Blue Complete",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 273,
+      "game": "golvellius-msx",
+      "title": "Golvellius (MSX)",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 274,
+      "game": "shadowrun",
+      "title": "Shadowrun",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 275,
+      "game": "golden-axe",
+      "title": "Golden Axe",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 276,
+      "game": "metal-gear",
+      "title": "Metal Gear",
+      "systems": [
+        "nes",
+        "msx"
+      ]
+    },
+    {
+      "rank": 277,
+      "game": "bruce-lee",
+      "title": "Bruce Lee",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 278,
+      "game": "valkyrie-profile",
+      "title": "Valkyrie Profile",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 279,
+      "game": "mario-tennis-gbc",
+      "title": "Mario Tennis (GBC)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 280,
+      "game": "h-e-r-o",
+      "title": "H.E.R.O.",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 281,
+      "game": "lords-of-thunder-winds-of-thunder",
+      "title": "Lords of Thunder (Winds of Thunder)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 282,
+      "game": "ogre-battle-64-person-of-lordly-caliber",
+      "title": "Ogre Battle 64: Person of Lordly Caliber",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 283,
+      "game": "pepper-ii",
+      "title": "Pepper II",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 284,
+      "game": "mega-man-x2",
+      "title": "Mega Man X2",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 285,
+      "game": "comix-zone",
+      "title": "Comix Zone",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 286,
+      "game": "syndicate-amiga",
+      "title": "Syndicate (Amiga)",
+      "systems": [
+        "amiga",
+        "pc"
+      ]
+    },
+    {
+      "rank": 287,
+      "game": "ballblazer",
+      "title": "Ballblazer",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 288,
+      "game": "parasite-eve",
+      "title": "Parasite Eve",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 289,
+      "game": "last-bronx",
+      "title": "Last Bronx",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 290,
+      "game": "kirby-s-adventure",
+      "title": "Kirby's Adventure",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 291,
+      "game": "beetle-adventure-racing",
+      "title": "Beetle Adventure Racing!",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 292,
+      "game": "kirby-super-star",
+      "title": "Kirby Super Star",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 293,
+      "game": "pokemon-pinball",
+      "title": "Pok\u00e9mon Pinball",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 294,
+      "game": "shock-troopers-2nd-squad",
+      "title": "Shock Troopers: 2nd Squad",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 295,
+      "game": "vectorman",
+      "title": "Vectorman",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 296,
+      "game": "ninja-gaiden-sms",
+      "title": "Ninja Gaiden (SMS)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 297,
+      "game": "dino-crisis",
+      "title": "Dino Crisis",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 298,
+      "game": "baseball-stars",
+      "title": "Baseball Stars",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 299,
+      "game": "ms-pac-man",
+      "title": "Ms. Pac-Man",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 300,
+      "game": "gate-of-thunder",
+      "title": "Gate of Thunder",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 301,
+      "game": "pitfall-ii-lost-caverns",
+      "title": "Pitfall II: Lost Caverns",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 302,
+      "game": "gradius-2-msx",
+      "title": "Gradius 2 (MSX)",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 303,
+      "game": "space-station-silicon-valley",
+      "title": "Space Station Silicon Valley",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 304,
+      "game": "pinball-dreams",
+      "title": "Pinball Dreams",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 305,
+      "game": "dino-crisis-2",
+      "title": "Dino Crisis 2",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 306,
+      "game": "toejam-earl",
+      "title": "ToeJam & Earl",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 307,
+      "game": "pokemon-trading-card-game",
+      "title": "Pok\u00e9mon Trading Card Game",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 308,
+      "game": "adventure-island-ii",
+      "title": "Adventure Island II",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 309,
+      "game": "cosmic-avenger",
+      "title": "Cosmic Avenger",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 310,
+      "game": "breath-of-fire-ii",
+      "title": "Breath of Fire II",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 311,
+      "game": "street-fighter-ii-dash-sharp-x68000",
+      "title": "Street Fighter II Dash (Sharp X68000)",
+      "systems": [
+        "x68000"
+      ]
+    },
+    {
+      "rank": 312,
+      "game": "mega-man",
+      "title": "Mega Man",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 313,
+      "game": "alundra",
+      "title": "Alundra",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 314,
+      "game": "burning-rangers",
+      "title": "Burning Rangers",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 315,
+      "game": "body-harvest",
+      "title": "Body Harvest",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 316,
+      "game": "shinobi-game-gear",
+      "title": "Shinobi (Game Gear)",
+      "systems": [
+        "gamegear"
+      ]
+    },
+    {
+      "rank": 317,
+      "game": "super-ghouls-n-ghosts",
+      "title": "Super Ghouls 'n Ghosts",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 318,
+      "game": "solaris",
+      "title": "Solaris",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 319,
+      "game": "blazing-star",
+      "title": "Blazing Star",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 320,
+      "game": "dragon-warrior-monsters-dragon-quest-monsters",
+      "title": "Dragon Warrior Monsters (Dragon Quest Monsters)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 321,
+      "game": "elite-c64",
+      "title": "Elite (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 322,
+      "game": "phantasy-star-ii",
+      "title": "Phantasy Star II",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 323,
+      "game": "cadash",
+      "title": "Cadash",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 324,
+      "game": "klonoa-door-to-phantomile",
+      "title": "Klonoa: Door to Phantomile",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 325,
+      "game": "micro-machines",
+      "title": "Micro Machines",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 326,
+      "game": "pinball-fantasies",
+      "title": "Pinball Fantasies",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 327,
+      "game": "donkey-kong-country-3-dixie-kong-s-double-trouble",
+      "title": "Donkey Kong Country 3: Dixie Kong's Double Trouble!",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 328,
+      "game": "fantasy-zone",
+      "title": "Fantasy Zone",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 329,
+      "game": "mischief-makers",
+      "title": "Mischief Makers",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 330,
+      "game": "shining-force",
+      "title": "Shining Force",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 331,
+      "game": "flashback-the-quest-for-identity",
+      "title": "Flashback: The Quest for Identity",
+      "systems": [
+        "megadrive",
+        "snes"
+      ]
+    },
+    {
+      "rank": 332,
+      "game": "snake-rattle-n-roll",
+      "title": "Snake Rattle 'n' Roll",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 333,
+      "game": "dragon-warrior-monsters-2",
+      "title": "Dragon Warrior Monsters 2",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 334,
+      "game": "jumpman-junior",
+      "title": "Jumpman Junior",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 335,
+      "game": "pilotwings",
+      "title": "Pilotwings",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 336,
+      "game": "salamander-msx",
+      "title": "Salamander (MSX)",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 337,
+      "game": "berzerk",
+      "title": "Berzerk",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 338,
+      "game": "turok-dinosaur-hunter",
+      "title": "Turok: Dinosaur Hunter",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 339,
+      "game": "albert-odyssey-legend-of-eldean",
+      "title": "Albert Odyssey: Legend of Eldean",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 340,
+      "game": "spider-man",
+      "title": "Spider-Man",
+      "systems": [
+        "ps1",
+        "n64"
+      ]
+    },
+    {
+      "rank": 341,
+      "game": "road-rash-ii",
+      "title": "Road Rash II",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 342,
+      "game": "the-great-giana-sisters",
+      "title": "The Great Giana Sisters",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 343,
+      "game": "parasol-stars-the-story-of-bubble-bobble-iii",
+      "title": "Parasol Stars: The Story of Bubble Bobble III",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 344,
+      "game": "pinball-illusions",
+      "title": "Pinball Illusions",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 345,
+      "game": "batman-the-video-game",
+      "title": "Batman: The Video Game",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 346,
+      "game": "midnight-mutants",
+      "title": "Midnight Mutants",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 347,
+      "game": "pulstar",
+      "title": "Pulstar",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 348,
+      "game": "sol-feace-sharp-x68000",
+      "title": "Sol-Feace (Sharp X68000)",
+      "systems": [
+        "x68000",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 349,
+      "game": "dragon-warrior-i-ii",
+      "title": "Dragon Warrior I & II",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 350,
+      "game": "demon-s-crest",
+      "title": "Demon's Crest",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 351,
+      "game": "crash-bandicoot-2-cortex-strikes-back",
+      "title": "Crash Bandicoot 2: Cortex Strikes Back",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 352,
+      "game": "pilotwings-64",
+      "title": "Pilotwings 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 353,
+      "game": "zombies-ate-my-neighbors",
+      "title": "Zombies Ate My Neighbors",
+      "systems": [
+        "snes",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 354,
+      "game": "gradius",
+      "title": "Gradius",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 355,
+      "game": "thunder-force-iii",
+      "title": "Thunder Force III",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 356,
+      "game": "fantasy-zone-ii-the-tears-of-opa-opa",
+      "title": "Fantasy Zone II: The Tears of Opa-Opa",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 357,
+      "game": "spyro-the-dragon",
+      "title": "Spyro the Dragon",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 358,
+      "game": "r-type-iii-the-third-lightning",
+      "title": "R-Type III: The Third Lightning",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 359,
+      "game": "fortune-builder",
+      "title": "Fortune Builder",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 360,
+      "game": "dragon-warrior-iii-gbc",
+      "title": "Dragon Warrior III (GBC)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 361,
+      "game": "startropics",
+      "title": "StarTropics",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 362,
+      "game": "super-cars-ii",
+      "title": "Super Cars II",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 363,
+      "game": "ridge-racer-64",
+      "title": "Ridge Racer 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 364,
+      "game": "star-parodier",
+      "title": "Star Parodier",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 365,
+      "game": "skate-or-die-c64",
+      "title": "Skate or Die! (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 366,
+      "game": "combat",
+      "title": "Combat",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 367,
+      "game": "shining-the-holy-ark",
+      "title": "Shining the Holy Ark",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 368,
+      "game": "mega-man-legends",
+      "title": "Mega Man Legends",
+      "systems": [
+        "ps1",
+        "n64"
+      ]
+    },
+    {
+      "rank": 369,
+      "game": "m-u-s-h-a",
+      "title": "M.U.S.H.A.",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 370,
+      "game": "axelay",
+      "title": "Axelay",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 371,
+      "game": "parodius-msx",
+      "title": "Parodius (MSX)",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 372,
+      "game": "faxanadu",
+      "title": "Faxanadu",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 373,
+      "game": "neo-turf-masters-big-tournament-golf",
+      "title": "Neo Turf Masters (Big Tournament Golf)",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 374,
+      "game": "resident-evil-2-n64",
+      "title": "Resident Evil 2 (N64)",
+      "systems": [
+        "n64",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 375,
+      "game": "dr-robotnik-s-mean-bean-machine",
+      "title": "Dr. Robotnik's Mean Bean Machine",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 376,
+      "game": "final-fantasy-adventure-seiken-densetsu",
+      "title": "Final Fantasy Adventure (Seiken Densetsu)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 377,
+      "game": "mega-man-x4",
+      "title": "Mega Man X4",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 378,
+      "game": "joust",
+      "title": "Joust",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 379,
+      "game": "space-megaforce-super-aleste",
+      "title": "Space Megaforce (Super Aleste)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 380,
+      "game": "sonic-the-hedgehog-triple-trouble",
+      "title": "Sonic the Hedgehog: Triple Trouble",
+      "systems": [
+        "gamegear"
+      ]
+    },
+    {
+      "rank": 381,
+      "game": "stunt-car-racer",
+      "title": "Stunt Car Racer",
+      "systems": [
+        "amiga",
+        "c64"
+      ]
+    },
+    {
+      "rank": 382,
+      "game": "jackal",
+      "title": "Jackal",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 383,
+      "game": "mad-stalker-full-metal-force",
+      "title": "Mad Stalker: Full Metal Force",
+      "systems": [
+        "x68000"
+      ]
+    },
+    {
+      "rank": 384,
+      "game": "dungeon-explorer",
+      "title": "Dungeon Explorer",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 385,
+      "game": "breath-of-fire-iii",
+      "title": "Breath of Fire III",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 386,
+      "game": "california-games-c64",
+      "title": "California Games (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 387,
+      "game": "quackshot-starring-donald-duck",
+      "title": "QuackShot Starring Donald Duck",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 388,
+      "game": "doom-64",
+      "title": "Doom 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 389,
+      "game": "wargames",
+      "title": "WarGames",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 390,
+      "game": "frogger",
+      "title": "Frogger",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 391,
+      "game": "power-strike-aleste",
+      "title": "Power Strike (Aleste)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 392,
+      "game": "final-fantasy-legend-ii-saga-2",
+      "title": "Final Fantasy Legend II (SaGa 2)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 393,
+      "game": "shining-wisdom",
+      "title": "Shining Wisdom",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 394,
+      "game": "uniracers-unirally",
+      "title": "Uniracers (Unirally)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 395,
+      "game": "life-force",
+      "title": "Life Force",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 396,
+      "game": "breath-of-fire-iv",
+      "title": "Breath of Fire IV",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 397,
+      "game": "sunset-riders",
+      "title": "Sunset Riders",
+      "systems": [
+        "snes",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 398,
+      "game": "quake-64",
+      "title": "Quake 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 399,
+      "game": "ogre-battle-the-march-of-the-black-queen",
+      "title": "Ogre Battle: The March of the Black Queen",
+      "systems": [
+        "snes",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 400,
+      "game": "magical-drop-iii",
+      "title": "Magical Drop III",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 401,
+      "game": "castle-of-illusion-starring-mickey-mouse",
+      "title": "Castle of Illusion Starring Mickey Mouse",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 402,
+      "game": "benefactor",
+      "title": "Benefactor",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 403,
+      "game": "wild-arms",
+      "title": "Wild Arms",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 404,
+      "game": "final-fantasy-legend-iii-saga-3",
+      "title": "Final Fantasy Legend III (SaGa 3)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 405,
+      "game": "dragon-warrior-iv",
+      "title": "Dragon Warrior IV",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 406,
+      "game": "zanac-ex",
+      "title": "Zanac-Ex",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 407,
+      "game": "ghouls-n-ghosts-supergrafx",
+      "title": "Ghouls 'n Ghosts (SuperGrafx)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 408,
+      "game": "harvest-moon",
+      "title": "Harvest Moon",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 409,
+      "game": "summer-games-ii",
+      "title": "Summer Games II",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 410,
+      "game": "world-of-illusion-starring-mickey-mouse-and-donald-duck",
+      "title": "World of Illusion Starring Mickey Mouse and Donald Duck",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 411,
+      "game": "quake-ii-n64",
+      "title": "Quake II (N64)",
+      "systems": [
+        "n64",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 412,
+      "game": "centipede",
+      "title": "Centipede",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 413,
+      "game": "tales-of-destiny",
+      "title": "Tales of Destiny",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 414,
+      "game": "battletoads",
+      "title": "Battletoads",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 415,
+      "game": "cabbage-patch-kids-adventures-in-the-park",
+      "title": "Cabbage Patch Kids: Adventures in the Park",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 416,
+      "game": "deep-fear",
+      "title": "Deep Fear",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 417,
+      "game": "wild-guns",
+      "title": "Wild Guns",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 418,
+      "game": "gargoyle-s-quest",
+      "title": "Gargoyle's Quest",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 419,
+      "game": "wonder-boy-in-monster-world",
+      "title": "Wonder Boy in Monster World",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 420,
+      "game": "wings",
+      "title": "Wings",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 421,
+      "game": "power-strike-ii",
+      "title": "Power Strike II",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 422,
+      "game": "tenchu-stealth-assassins",
+      "title": "Tenchu: Stealth Assassins",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 423,
+      "game": "teenage-mutant-ninja-turtles-ii-the-arcade-game",
+      "title": "Teenage Mutant Ninja Turtles II: The Arcade Game",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 424,
+      "game": "duke-nukem-64",
+      "title": "Duke Nukem 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 425,
+      "game": "herzog-zwei",
+      "title": "Herzog Zwei",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 426,
+      "game": "twinkle-star-sprites",
+      "title": "Twinkle Star Sprites",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 427,
+      "game": "nba-jam-tournament-edition",
+      "title": "NBA Jam: Tournament Edition",
+      "systems": [
+        "snes",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 428,
+      "game": "bonk-s-adventure-pc-genjin",
+      "title": "Bonk's Adventure (PC Genjin)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 429,
+      "game": "enduro",
+      "title": "Enduro",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 430,
+      "game": "tenchu-2-birth-of-the-stealth-assassins",
+      "title": "Tenchu 2: Birth of the Stealth Assassins",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 431,
+      "game": "bionic-commando-game-boy",
+      "title": "Bionic Commando (Game Boy)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 432,
+      "game": "killer-instinct",
+      "title": "Killer Instinct",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 433,
+      "game": "shadow-man",
+      "title": "Shadow Man",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 434,
+      "game": "crystalis",
+      "title": "Crystalis",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 435,
+      "game": "international-superstar-soccer-deluxe",
+      "title": "International Superstar Soccer Deluxe",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 436,
+      "game": "ys-i-ancient-ys-vanished-msx2",
+      "title": "Ys I: Ancient Ys Vanished (MSX2)",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 437,
+      "game": "soul-blade-soul-edge",
+      "title": "Soul Blade (Soul Edge)",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 438,
+      "game": "it-came-from-the-desert",
+      "title": "It Came from the Desert",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 439,
+      "game": "ninja-gaiden-ii-the-dark-sword-of-chaos",
+      "title": "Ninja Gaiden II: The Dark Sword of Chaos",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 440,
+      "game": "enemy-zero",
+      "title": "Enemy Zero",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 441,
+      "game": "gateway-to-apshai",
+      "title": "Gateway to Apshai",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 442,
+      "game": "mortal-kombat-ii",
+      "title": "Mortal Kombat II",
+      "systems": [
+        "snes",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 443,
+      "game": "kid-dracula",
+      "title": "Kid Dracula",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 444,
+      "game": "galaga",
+      "title": "Galaga",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 445,
+      "game": "castlevania-legacy-of-darkness",
+      "title": "Castlevania: Legacy of Darkness",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 446,
+      "game": "dead-or-alive",
+      "title": "Dead or Alive",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 447,
+      "game": "keystone-kapers",
+      "title": "Keystone Kapers",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 448,
+      "game": "bonk-3-bonk-s-big-adventure",
+      "title": "Bonk 3: Bonk's Big Adventure",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 449,
+      "game": "tails-adventure",
+      "title": "Tails Adventure",
+      "systems": [
+        "gamegear"
+      ]
+    },
+    {
+      "rank": 450,
+      "game": "ken-griffey-jr-presents-major-league-baseball",
+      "title": "Ken Griffey Jr. Presents Major League Baseball",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 451,
+      "game": "world-games-c64",
+      "title": "World Games (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 452,
+      "game": "golden-axe-warrior",
+      "title": "Golden Axe Warrior",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 453,
+      "game": "klax",
+      "title": "Klax",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 454,
+      "game": "the-king-of-fighters-97",
+      "title": "The King of Fighters '97",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 455,
+      "game": "super-bomberman-2",
+      "title": "Super Bomberman 2",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 456,
+      "game": "rival-schools-united-by-fate",
+      "title": "Rival Schools: United by Fate",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 457,
+      "game": "snowboard-kids-2",
+      "title": "Snowboard Kids 2",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 458,
+      "game": "fester-s-quest",
+      "title": "Fester's Quest",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 459,
+      "game": "castlevania-ii-belmont-s-revenge",
+      "title": "Castlevania II: Belmont's Revenge",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 460,
+      "game": "zeewolf",
+      "title": "Zeewolf",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 461,
+      "game": "strider",
+      "title": "Strider",
+      "systems": [
+        "megadrive",
+        "x68000"
+      ]
+    },
+    {
+      "rank": 462,
+      "game": "megamania",
+      "title": "Megamania",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 463,
+      "game": "street-fighter-alpha-3",
+      "title": "Street Fighter Alpha 3",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 464,
+      "game": "metal-storm",
+      "title": "Metal Storm",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 465,
+      "game": "d-sega-saturn",
+      "title": "D (Sega Saturn)",
+      "systems": [
+        "saturn",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 466,
+      "game": "time-pilot-colecovision",
+      "title": "Time Pilot (ColecoVision)",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 467,
+      "game": "super-star-wars-the-empire-strikes-back",
+      "title": "Super Star Wars: The Empire Strikes Back",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 468,
+      "game": "snowboard-kids",
+      "title": "Snowboard Kids",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 469,
+      "game": "super-star-soldier",
+      "title": "Super Star Soldier",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 470,
+      "game": "ghouls-n-ghosts",
+      "title": "Ghouls 'n Ghosts",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 471,
+      "game": "airborne-ranger",
+      "title": "Airborne Ranger",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 472,
+      "game": "ys-ii-ancient-ys-vanished-the-final-chapter-msx2",
+      "title": "Ys II: Ancient Ys Vanished - The Final Chapter (MSX2)",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 473,
+      "game": "operation-c-probotector",
+      "title": "Operation C (Probotector)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 474,
+      "game": "vice-project-doom",
+      "title": "Vice: Project Doom",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 475,
+      "game": "capcom-vs-snk-pro",
+      "title": "Capcom vs. SNK Pro",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 476,
+      "game": "terranigma",
+      "title": "Terranigma",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 477,
+      "game": "zeewolf-2-wild-justice",
+      "title": "Zeewolf 2: Wild Justice",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 478,
+      "game": "desert-strike-return-to-the-gulf",
+      "title": "Desert Strike: Return to the Gulf",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 479,
+      "game": "the-king-of-fighters-2000",
+      "title": "The King of Fighters 2000",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 480,
+      "game": "hydro-thunder",
+      "title": "Hydro Thunder",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 481,
+      "game": "tetris",
+      "title": "Tetris",
+      "systems": [
+        "nes",
+        "gb"
+      ]
+    },
+    {
+      "rank": 482,
+      "game": "shinobi-sms",
+      "title": "Shinobi (SMS)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 483,
+      "game": "bushido-blade",
+      "title": "Bushido Blade",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 484,
+      "game": "super-breakout",
+      "title": "Super Breakout",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 485,
+      "game": "cybernator-assault-suits-valken",
+      "title": "Cybernator (Assault Suits Valken)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 486,
+      "game": "mole-mania",
+      "title": "Mole Mania",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 487,
+      "game": "dynamite-headdy",
+      "title": "Dynamite Headdy",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 488,
+      "game": "final-soldier",
+      "title": "Final Soldier",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 489,
+      "game": "die-hard-arcade-dynamite-deka",
+      "title": "Die Hard Arcade (Dynamite Deka)",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 490,
+      "game": "kid-niki-radical-ninja",
+      "title": "Kid Niki: Radical Ninja",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 491,
+      "game": "bushido-blade-2",
+      "title": "Bushido Blade 2",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 492,
+      "game": "san-francisco-rush-extreme-racing",
+      "title": "San Francisco Rush: Extreme Racing",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 493,
+      "game": "armalyte",
+      "title": "Armalyte",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 494,
+      "game": "tarzan",
+      "title": "Tarzan",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 495,
+      "game": "super-star-wars",
+      "title": "Super Star Wars",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 496,
+      "game": "xevious",
+      "title": "Xevious",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 497,
+      "game": "hunter",
+      "title": "Hunter",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 498,
+      "game": "ranger-x",
+      "title": "Ranger X",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 499,
+      "game": "picross-2",
+      "title": "Picross 2",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 500,
+      "game": "tobal-2",
+      "title": "Tobal 2",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 501,
+      "game": "shadowgate",
+      "title": "Shadowgate",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 502,
+      "game": "rush-2-extreme-racing-usa",
+      "title": "Rush 2: Extreme Racing USA",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 503,
+      "game": "breath-of-fire",
+      "title": "Breath of Fire",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 504,
+      "game": "samurai-shodown-iv-amakusa-s-revenge",
+      "title": "Samurai Shodown IV: Amakusa's Revenge",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 505,
+      "game": "fray-in-magical-adventure",
+      "title": "Fray in Magical Adventure",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 506,
+      "game": "dig-dug",
+      "title": "Dig Dug",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 507,
+      "game": "dr-mario",
+      "title": "Dr. Mario",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 508,
+      "game": "einhander",
+      "title": "Einh\u00e4nder",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 509,
+      "game": "legendary-axe",
+      "title": "Legendary Axe",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 510,
+      "game": "pulseman",
+      "title": "Pulseman",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 511,
+      "game": "mario-s-picross",
+      "title": "Mario's Picross",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 512,
+      "game": "gg-shinobi-ii-the-silent-fury",
+      "title": "GG Shinobi II: The Silent Fury",
+      "systems": [
+        "gamegear"
+      ]
+    },
+    {
+      "rank": 513,
+      "game": "r-type-sms",
+      "title": "R-Type (SMS)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 514,
+      "game": "the-lost-vikings",
+      "title": "The Lost Vikings",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 515,
+      "game": "delta",
+      "title": "Delta",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 516,
+      "game": "san-francisco-rush-2049",
+      "title": "San Francisco Rush 2049",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 517,
+      "game": "baku-baku-animal",
+      "title": "Baku Baku Animal",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 518,
+      "game": "hired-guns",
+      "title": "Hired Guns",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 519,
+      "game": "adventures-of-lolo-3",
+      "title": "Adventures of Lolo 3",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 520,
+      "game": "r-type-delta",
+      "title": "R-Type Delta",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 521,
+      "game": "micro-machines-2-turbo-tournament",
+      "title": "Micro Machines 2: Turbo Tournament",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 522,
+      "game": "the-heist",
+      "title": "The Heist",
+      "systems": [
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 523,
+      "game": "seaquest",
+      "title": "Seaquest",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 524,
+      "game": "mega-man-x3",
+      "title": "Mega Man X3",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 525,
+      "game": "thunder-force-v-perfect-system",
+      "title": "Thunder Force V: Perfect System",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 526,
+      "game": "madden-nfl-94",
+      "title": "Madden NFL '94",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 527,
+      "game": "world-driver-championship",
+      "title": "World Driver Championship",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 528,
+      "game": "dr-mario-game-boy",
+      "title": "Dr. Mario (Game Boy)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 529,
+      "game": "tecmo-super-bowl",
+      "title": "Tecmo Super Bowl",
+      "systems": [
+        "nes",
+        "snes"
+      ]
+    },
+    {
+      "rank": 530,
+      "game": "legendary-axe-ii",
+      "title": "Legendary Axe II",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 531,
+      "game": "waku-waku-7",
+      "title": "Waku Waku 7",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 532,
+      "game": "simcity",
+      "title": "SimCity",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 533,
+      "game": "ghosts-n-goblins",
+      "title": "Ghosts 'n Goblins",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 534,
+      "game": "super-skidmarks",
+      "title": "Super Skidmarks",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 535,
+      "game": "g-darius",
+      "title": "G-Darius",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 536,
+      "game": "cybernoid-the-fighting-machine",
+      "title": "Cybernoid: The Fighting Machine",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 537,
+      "game": "streets-of-rage-3-bare-knuckle-iii",
+      "title": "Streets of Rage 3 (Bare Knuckle III)",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 538,
+      "game": "top-gear-rally",
+      "title": "Top Gear Rally",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 539,
+      "game": "super-tennis",
+      "title": "Super Tennis",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 540,
+      "game": "super-puzzle-fighter-ii-turbo-saturn",
+      "title": "Super Puzzle Fighter II Turbo (Saturn)",
+      "systems": [
+        "saturn",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 541,
+      "game": "yoshi-s-cookie",
+      "title": "Yoshi's Cookie",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 542,
+      "game": "double-dragon-iii-the-sacred-stones",
+      "title": "Double Dragon III: The Sacred Stones",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 543,
+      "game": "colony-wars",
+      "title": "Colony Wars",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 544,
+      "game": "asterix-sms",
+      "title": "Asterix (SMS)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 545,
+      "game": "teenage-mutant-ninja-turtles-the-hyperstone-heist",
+      "title": "Teenage Mutant Ninja Turtles: The Hyperstone Heist",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 546,
+      "game": "wizards-warriors",
+      "title": "Wizards & Warriors",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 547,
+      "game": "ecco-the-dolphin",
+      "title": "Ecco the Dolphin",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 548,
+      "game": "top-gear-overdrive",
+      "title": "Top Gear Overdrive",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 549,
+      "game": "dragon-s-curse-adventure-island-wonder-boy-iii",
+      "title": "Dragon's Curse (Adventure Island / Wonder Boy III)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 550,
+      "game": "pole-position-ii",
+      "title": "Pole Position II",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 551,
+      "game": "colony-wars-vengeance",
+      "title": "Colony Wars: Vengeance",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 552,
+      "game": "ruff-n-tumble",
+      "title": "Ruff 'n' Tumble",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 553,
+      "game": "catrap-pitman",
+      "title": "Catrap (Pitman)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 554,
+      "game": "super-smash-tv",
+      "title": "Super Smash TV",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 555,
+      "game": "bust-a-move-again-puzzle-bobble-2",
+      "title": "Bust-A-Move Again (Puzzle Bobble 2)",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 556,
+      "game": "cybernoid-ii-the-revenge",
+      "title": "Cybernoid II: The Revenge",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 557,
+      "game": "frostbite",
+      "title": "Frostbite",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 558,
+      "game": "rad-racer",
+      "title": "Rad Racer",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 559,
+      "game": "ace-combat-2",
+      "title": "Ace Combat 2",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 560,
+      "game": "mario-party",
+      "title": "Mario Party",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 561,
+      "game": "ecco-the-tides-of-time",
+      "title": "Ecco: The Tides of Time",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 562,
+      "game": "super-star-wars-return-of-the-jedi",
+      "title": "Super Star Wars: Return of the Jedi",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 563,
+      "game": "decathlete-athlete-kings",
+      "title": "DecAthlete (Athlete Kings)",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 564,
+      "game": "mega-man-6",
+      "title": "Mega Man 6",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 565,
+      "game": "avenging-spirit",
+      "title": "Avenging Spirit",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 566,
+      "game": "super-turrican-2",
+      "title": "Super Turrican 2",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 567,
+      "game": "ace-combat-3-electrosphere",
+      "title": "Ace Combat 3: Electrosphere",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 568,
+      "game": "advanced-dungeons-dragons-cloudy-mountain",
+      "title": "Advanced Dungeons & Dragons: Cloudy Mountain",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 569,
+      "game": "dungeon-explorer-ii",
+      "title": "Dungeon Explorer II",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 570,
+      "game": "lionheart",
+      "title": "Lionheart",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 571,
+      "game": "mega-turrican",
+      "title": "Mega Turrican",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 572,
+      "game": "mario-party-2",
+      "title": "Mario Party 2",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 573,
+      "game": "land-of-illusion-starring-mickey-mouse",
+      "title": "Land of Illusion Starring Mickey Mouse",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 574,
+      "game": "chopper-command",
+      "title": "Chopper Command",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 575,
+      "game": "rygar",
+      "title": "Rygar",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 576,
+      "game": "blue-lightning",
+      "title": "Blue Lightning",
+      "systems": [
+        "lynx"
+      ]
+    },
+    {
+      "rank": 577,
+      "game": "creatures",
+      "title": "Creatures",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 578,
+      "game": "syndicate-wars",
+      "title": "Syndicate Wars",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 579,
+      "game": "pocky-rocky",
+      "title": "Pocky & Rocky",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 580,
+      "game": "r-type-dx",
+      "title": "R-Type DX",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 581,
+      "game": "yu-yu-hakusho-makyo-toitsusen",
+      "title": "Yu Yu Hakusho: Maky\u014d T\u014ditsusen",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 582,
+      "game": "super-sidekicks-2-the-world-championship",
+      "title": "Super Sidekicks 2: The World Championship",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 583,
+      "game": "mario-party-3",
+      "title": "Mario Party 3",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 584,
+      "game": "commando",
+      "title": "Commando",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 585,
+      "game": "super-c",
+      "title": "Super C",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 586,
+      "game": "front-mission-3",
+      "title": "Front Mission 3",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 587,
+      "game": "winter-heat",
+      "title": "Winter Heat",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 588,
+      "game": "kirby-s-dream-course",
+      "title": "Kirby's Dream Course",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 589,
+      "game": "simon-the-sorcerer",
+      "title": "Simon the Sorcerer",
+      "systems": [
+        "amiga",
+        "pc"
+      ]
+    },
+    {
+      "rank": 590,
+      "game": "shadow-dancer-the-secret-of-shinobi",
+      "title": "Shadow Dancer: The Secret of Shinobi",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 591,
+      "game": "super-air-zonk-rockabilly-paradise",
+      "title": "Super Air Zonk: Rockabilly-Paradise",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 592,
+      "game": "metal-gear-solid-ghost-babel",
+      "title": "Metal Gear Solid (Ghost Babel)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 593,
+      "game": "maniac-mansion",
+      "title": "Maniac Mansion",
+      "systems": [
+        "nes",
+        "c64"
+      ]
+    },
+    {
+      "rank": 594,
+      "game": "pokemon-stadium",
+      "title": "Pok\u00e9mon Stadium",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 595,
+      "game": "persona-2-eternal-punishment",
+      "title": "Persona 2: Eternal Punishment",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 596,
+      "game": "advanced-dungeons-dragons-treasure-of-tarmin",
+      "title": "Advanced Dungeons & Dragons: Treasure of Tarmin",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 597,
+      "game": "super-bomberman",
+      "title": "Super Bomberman",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 598,
+      "game": "creatures-ii-torture-trouble",
+      "title": "Creatures II: Torture Trouble",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 599,
+      "game": "battlezone",
+      "title": "Battlezone",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 600,
+      "game": "golden-axe-ii",
+      "title": "Golden Axe II",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 601,
+      "game": "castlevania-chronicles",
+      "title": "Castlevania Chronicles",
+      "systems": [
+        "ps1",
+        "x68000"
+      ]
+    },
+    {
+      "rank": 602,
+      "game": "kung-fu",
+      "title": "Kung Fu",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 603,
+      "game": "kenseiden",
+      "title": "Kenseiden",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 604,
+      "game": "pokemon-stadium-2",
+      "title": "Pok\u00e9mon Stadium 2",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 605,
+      "game": "final-fight",
+      "title": "Final Fight",
+      "systems": [
+        "snes",
+        "x68000"
+      ]
+    },
+    {
+      "rank": 606,
+      "game": "survival-kids-stranded-kids",
+      "title": "Survival Kids (Stranded Kids)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 607,
+      "game": "baseball-stars-2",
+      "title": "Baseball Stars 2",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 608,
+      "game": "the-settlers-amiga",
+      "title": "The Settlers (Amiga)",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 609,
+      "game": "jungle-strike",
+      "title": "Jungle Strike",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 610,
+      "game": "gradius-iii",
+      "title": "Gradius III",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 611,
+      "game": "r-type-pc-engine",
+      "title": "R-Type (PC Engine)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 612,
+      "game": "vandal-hearts",
+      "title": "Vandal Hearts",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 613,
+      "game": "daytona-usa-championship-circuit-edition",
+      "title": "Daytona USA: Championship Circuit Edition",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 614,
+      "game": "gargoyle-s-quest-ii",
+      "title": "Gargoyle's Quest II",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 615,
+      "game": "crossbow",
+      "title": "Crossbow",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 616,
+      "game": "pokemon-snap",
+      "title": "Pok\u00e9mon Snap",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 617,
+      "game": "starmaster",
+      "title": "Starmaster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 618,
+      "game": "myth-history-in-the-making",
+      "title": "Myth: History in the Making",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 619,
+      "game": "survival-kids-2-dasshutsu-futago-jima",
+      "title": "Survival Kids 2: Dasshutsu!! Futago-Jima!",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 620,
+      "game": "vandal-hearts-ii",
+      "title": "Vandal Hearts II",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 621,
+      "game": "burgertime-intellivision",
+      "title": "BurgerTime (Intellivision)",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 622,
+      "game": "columns",
+      "title": "Columns",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 623,
+      "game": "super-adventure-island-ii",
+      "title": "Super Adventure Island II",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 624,
+      "game": "ironsword-wizards-warriors-ii",
+      "title": "Ironsword: Wizards & Warriors II",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 625,
+      "game": "theme-park-amiga",
+      "title": "Theme Park (Amiga)",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 626,
+      "game": "prince-of-persia",
+      "title": "Prince of Persia",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 627,
+      "game": "kirby-64-the-crystal-shards",
+      "title": "Kirby 64: The Crystal Shards",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 628,
+      "game": "road-rash",
+      "title": "Road Rash",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 629,
+      "game": "gradius-ii-gofer-no-yabo",
+      "title": "Gradius II: Gofer no Yab\u014d",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 630,
+      "game": "league-bowling",
+      "title": "League Bowling",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 631,
+      "game": "harvest-moon-gb",
+      "title": "Harvest Moon GB",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 632,
+      "game": "stinger",
+      "title": "Stinger",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 633,
+      "game": "psycho-fox",
+      "title": "Psycho Fox",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 634,
+      "game": "final-fantasy-mystic-quest",
+      "title": "Final Fantasy: Mystic Quest",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 635,
+      "game": "virtua-cop",
+      "title": "Virtua Cop",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 636,
+      "game": "intelligent-qube-kurushi",
+      "title": "Intelligent Qube (Kurushi)",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 637,
+      "game": "outrun",
+      "title": "OutRun",
+      "systems": [
+        "megadrive",
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 638,
+      "game": "katakis-denaris",
+      "title": "Katakis (Denaris)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 639,
+      "game": "yoshi-s-story",
+      "title": "Yoshi's Story",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 640,
+      "game": "california-games-lynx",
+      "title": "California Games (Lynx)",
+      "systems": [
+        "lynx"
+      ]
+    },
+    {
+      "rank": 641,
+      "game": "cobra-triangle",
+      "title": "Cobra Triangle",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 642,
+      "game": "choplifter",
+      "title": "Choplifter!",
+      "systems": [
+        "atari7800",
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 643,
+      "game": "worms-amiga",
+      "title": "Worms (Amiga)",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 644,
+      "game": "super-turrican",
+      "title": "Super Turrican",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 645,
+      "game": "devil-dice",
+      "title": "Devil Dice",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 646,
+      "game": "harvest-moon-3-gbc",
+      "title": "Harvest Moon 3 GBC",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 647,
+      "game": "night-stalker",
+      "title": "Night Stalker",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 648,
+      "game": "virtua-racing",
+      "title": "Virtua Racing",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 649,
+      "game": "qix",
+      "title": "Qix",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 650,
+      "game": "glover",
+      "title": "Glover",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 651,
+      "game": "salamander-pc-engine",
+      "title": "Salamander (PC Engine)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 652,
+      "game": "lemmings",
+      "title": "Lemmings",
+      "systems": [
+        "snes",
+        "amiga"
+      ]
+    },
+    {
+      "rank": 653,
+      "game": "super-puzzle-fighter-ii-turbo",
+      "title": "Super Puzzle Fighter II Turbo",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 654,
+      "game": "spider-fighter",
+      "title": "Spider Fighter",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 655,
+      "game": "top-hunter-roddy-cathy",
+      "title": "Top Hunter: Roddy & Cathy",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 656,
+      "game": "battle-mania-daiginjo",
+      "title": "Battle Mania Daiginj\u014d",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 657,
+      "game": "toki-tori",
+      "title": "Toki Tori",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 658,
+      "game": "hawkeye",
+      "title": "Hawkeye",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 659,
+      "game": "little-nemo-the-dream-master",
+      "title": "Little Nemo: The Dream Master",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 660,
+      "game": "virtua-cop-2",
+      "title": "Virtua Cop 2",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 661,
+      "game": "rocket-robot-on-wheels",
+      "title": "Rocket: Robot on Wheels",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 662,
+      "game": "out-of-this-world-another-world",
+      "title": "Out of This World (Another World)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 663,
+      "game": "bust-a-groove-bust-a-move",
+      "title": "Bust-A-Groove (Bust A Move)",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 664,
+      "game": "shadow-of-the-beast",
+      "title": "Shadow of the Beast",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 665,
+      "game": "zillion",
+      "title": "Zillion",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 666,
+      "game": "tecmo-world-wrestling",
+      "title": "Tecmo World Wrestling",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 667,
+      "game": "truxton-tatsujin",
+      "title": "Truxton (Tatsujin)",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 668,
+      "game": "dark-chambers",
+      "title": "Dark Chambers",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 669,
+      "game": "vib-ribbon",
+      "title": "Vib-Ribbon",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 670,
+      "game": "astrosmash",
+      "title": "Astrosmash",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 671,
+      "game": "parodius-da",
+      "title": "Parodius Da!",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 672,
+      "game": "wendy-every-witch-way",
+      "title": "Wendy: Every Witch Way",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 673,
+      "game": "dragonfire",
+      "title": "Dragonfire",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 674,
+      "game": "star-wars-shadows-of-the-empire",
+      "title": "Star Wars: Shadows of the Empire",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 675,
+      "game": "legendary-wings",
+      "title": "Legendary Wings",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 676,
+      "game": "gaiares",
+      "title": "Gaiares",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 677,
+      "game": "umjammer-lammy",
+      "title": "UmJammer Lammy",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 678,
+      "game": "pocky-rocky-2",
+      "title": "Pocky & Rocky 2",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 679,
+      "game": "nebulus-tower-toppler-c64",
+      "title": "Nebulus (Tower Toppler) (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 680,
+      "game": "gods",
+      "title": "Gods",
+      "systems": [
+        "amiga",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 681,
+      "game": "chip-n-dale-rescue-rangers",
+      "title": "Chip 'n Dale: Rescue Rangers",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 682,
+      "game": "spinmaster",
+      "title": "Spinmaster",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 683,
+      "game": "wetrix",
+      "title": "Wetrix",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 684,
+      "game": "un-squadron-area-88",
+      "title": "UN Squadron (Area 88)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 685,
+      "game": "house-of-the-dead",
+      "title": "House of the Dead",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 686,
+      "game": "bionic-commando-elite-forces",
+      "title": "Bionic Commando: Elite Forces",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 687,
+      "game": "sub-terrania",
+      "title": "Sub-Terrania",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 688,
+      "game": "crash-bandicoot",
+      "title": "Crash Bandicoot",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 689,
+      "game": "jungle-hunt",
+      "title": "Jungle Hunt",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 690,
+      "game": "seirei-senshi-spriggan",
+      "title": "Seirei Senshi Spriggan",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 691,
+      "game": "super-bonk",
+      "title": "Super Bonk",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 692,
+      "game": "zillion-ii-the-tri-formation",
+      "title": "Zillion II: The Tri-Formation",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 693,
+      "game": "alisia-dragoon",
+      "title": "Alisia Dragoon",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 694,
+      "game": "the-new-tetris",
+      "title": "The New Tetris",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 695,
+      "game": "b-17-bomber",
+      "title": "B-17 Bomber",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 696,
+      "game": "spyro-2-ripto-s-rage",
+      "title": "Spyro 2: Ripto's Rage!",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 697,
+      "game": "plok",
+      "title": "Plok",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 698,
+      "game": "mega-man-dr-wily-s-revenge",
+      "title": "Mega Man: Dr. Wily's Revenge",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 699,
+      "game": "desert-falcon",
+      "title": "Desert Falcon",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 700,
+      "game": "magic-pockets",
+      "title": "Magic Pockets",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 701,
+      "game": "microprose-soccer",
+      "title": "MicroProse Soccer",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 702,
+      "game": "warsong-langrisser",
+      "title": "Warsong (Langrisser)",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 703,
+      "game": "todd-s-adventures-in-slime-world",
+      "title": "Todd's Adventures in Slime World",
+      "systems": [
+        "lynx"
+      ]
+    },
+    {
+      "rank": 704,
+      "game": "the-legend-of-the-mystical-ninja",
+      "title": "The Legend of the Mystical Ninja",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 705,
+      "game": "tomba-tombi",
+      "title": "Tomba! (Tombi!)",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 706,
+      "game": "tetrisphere",
+      "title": "Tetrisphere",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 707,
+      "game": "a-boy-and-his-blob-trouble-on-blobolonia",
+      "title": "A Boy and His Blob: Trouble on Blobolonia",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 708,
+      "game": "sengoku-3",
+      "title": "Sengoku 3",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 709,
+      "game": "sega-touring-car-championship",
+      "title": "Sega Touring Car Championship",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 710,
+      "game": "phoenix",
+      "title": "Phoenix",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 711,
+      "game": "spriggan-powered",
+      "title": "Spriggan Powered",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 712,
+      "game": "mega-man-ii-game-boy",
+      "title": "Mega Man II (Game Boy)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 713,
+      "game": "langrisser-ii",
+      "title": "Langrisser II",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 714,
+      "game": "tomba-2-the-evil-swine-return",
+      "title": "Tomba! 2: The Evil Swine Return",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 715,
+      "game": "aero-fighters-sonic-wings",
+      "title": "Aero Fighters (Sonic Wings)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 716,
+      "game": "the-goonies-ii",
+      "title": "The Goonies II",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 717,
+      "game": "bust-a-move-2-arcade-edition",
+      "title": "Bust-A-Move 2: Arcade Edition",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 718,
+      "game": "cadaver",
+      "title": "Cadaver",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 719,
+      "game": "the-chaos-engine-soldiers-of-fortune",
+      "title": "The Chaos Engine (Soldiers of Fortune)",
+      "systems": [
+        "megadrive",
+        "amiga"
+      ]
+    },
+    {
+      "rank": 720,
+      "game": "project-firestart",
+      "title": "Project Firestart",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 721,
+      "game": "space-spartan",
+      "title": "Space Spartan",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 722,
+      "game": "street-fighter-alpha-2",
+      "title": "Street Fighter Alpha 2",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 723,
+      "game": "gex-enter-the-gecko",
+      "title": "Gex: Enter the Gecko",
+      "systems": [
+        "ps1",
+        "n64"
+      ]
+    },
+    {
+      "rank": 724,
+      "game": "california-games-sms",
+      "title": "California Games (SMS)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 725,
+      "game": "battletoads-double-dragon",
+      "title": "Battletoads & Double Dragon",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 726,
+      "game": "mega-man-iii-game-boy",
+      "title": "Mega Man III (Game Boy)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 727,
+      "game": "mario-bros",
+      "title": "Mario Bros.",
+      "systems": [
+        "nes",
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 728,
+      "game": "haunted-house",
+      "title": "Haunted House",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 729,
+      "game": "wwf-no-mercy",
+      "title": "WWF No Mercy",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 730,
+      "game": "croc-legend-of-the-gobbos",
+      "title": "Croc: Legend of the Gobbos",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 731,
+      "game": "general-chaos",
+      "title": "General Chaos",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 732,
+      "game": "bloody-wolf",
+      "title": "Bloody Wolf",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 733,
+      "game": "bulk-slash",
+      "title": "Bulk Slash",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 734,
+      "game": "robo-army",
+      "title": "Robo Army",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 735,
+      "game": "kirby-s-dream-land-3",
+      "title": "Kirby's Dream Land 3",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 736,
+      "game": "rick-dangerous",
+      "title": "Rick Dangerous",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 737,
+      "game": "duck-hunt",
+      "title": "Duck Hunt",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 738,
+      "game": "mega-man-iv-game-boy",
+      "title": "Mega Man IV (Game Boy)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 739,
+      "game": "medal-of-honor",
+      "title": "Medal of Honor",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 740,
+      "game": "metal-warriors",
+      "title": "Metal Warriors",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 741,
+      "game": "wcw-nwo-revenge",
+      "title": "WCW/nWo Revenge",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 742,
+      "game": "mutant-league-football",
+      "title": "Mutant League Football",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 743,
+      "game": "spindizzy",
+      "title": "Spindizzy",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 744,
+      "game": "ring-king",
+      "title": "Ring King",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 745,
+      "game": "knights-of-the-round",
+      "title": "Knights of the Round",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 746,
+      "game": "major-league-baseball",
+      "title": "Major League Baseball",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 747,
+      "game": "medal-of-honor-underground",
+      "title": "Medal of Honor: Underground",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 748,
+      "game": "beamrider",
+      "title": "Beamrider",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 749,
+      "game": "dune-ii-battle-for-arrakis",
+      "title": "Dune II: Battle for Arrakis",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 750,
+      "game": "game-watch-gallery",
+      "title": "Game & Watch Gallery",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 751,
+      "game": "wwf-wrestlemania-2000",
+      "title": "WWF WrestleMania 2000",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 752,
+      "game": "bomberman-93",
+      "title": "Bomberman '93",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 753,
+      "game": "wonder-boy-in-monster-land",
+      "title": "Wonder Boy in Monster Land",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 754,
+      "game": "ice-climber",
+      "title": "Ice Climber",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 755,
+      "game": "rick-dangerous-2",
+      "title": "Rick Dangerous 2",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 756,
+      "game": "alien-trilogy",
+      "title": "Alien Trilogy",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 757,
+      "game": "king-of-dragons",
+      "title": "King of Dragons",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 758,
+      "game": "silhouette-mirage",
+      "title": "Silhouette Mirage",
+      "systems": [
+        "saturn",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 759,
+      "game": "mutation-nation",
+      "title": "Mutation Nation",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 760,
+      "game": "sensible-soccer-european-champions",
+      "title": "Sensible Soccer: European Champions",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 761,
+      "game": "donkey-kong",
+      "title": "Donkey Kong",
+      "systems": [
+        "atari7800",
+        "colecovision"
+      ]
+    },
+    {
+      "rank": 762,
+      "game": "raid-on-bungeling-bay-c64",
+      "title": "Raid on Bungeling Bay (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 763,
+      "game": "wayne-gretzky-s-3d-hockey",
+      "title": "Wayne Gretzky's 3D Hockey",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 764,
+      "game": "demon-sword",
+      "title": "Demon Sword",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 765,
+      "game": "disruptor",
+      "title": "Disruptor",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 766,
+      "game": "game-watch-gallery-2",
+      "title": "Game & Watch Gallery 2",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 767,
+      "game": "super-baseball-2020",
+      "title": "Super Baseball 2020",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 768,
+      "game": "chip-s-challenge-lynx",
+      "title": "Chip's Challenge (Lynx)",
+      "systems": [
+        "lynx"
+      ]
+    },
+    {
+      "rank": 769,
+      "game": "montezuma-s-revenge",
+      "title": "Montezuma's Revenge",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 770,
+      "game": "cannon-fodder",
+      "title": "Cannon Fodder",
+      "systems": [
+        "megadrive",
+        "amiga"
+      ]
+    },
+    {
+      "rank": 771,
+      "game": "bomberman-94",
+      "title": "Bomberman '94",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 772,
+      "game": "sea-battle",
+      "title": "Sea Battle",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 773,
+      "game": "quake-ii",
+      "title": "Quake II",
+      "systems": [
+        "ps1",
+        "n64"
+      ]
+    },
+    {
+      "rank": 774,
+      "game": "apidya",
+      "title": "Apidya",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 775,
+      "game": "journey-to-silius",
+      "title": "Journey to Silius",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 776,
+      "game": "nba-hangtime",
+      "title": "NBA Hangtime",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 777,
+      "game": "earthworm-jim-2",
+      "title": "Earthworm Jim 2",
+      "systems": [
+        "megadrive",
+        "snes"
+      ]
+    },
+    {
+      "rank": 778,
+      "game": "game-watch-gallery-3",
+      "title": "Game & Watch Gallery 3",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 779,
+      "game": "speedball-2-brutal-deluxe",
+      "title": "Speedball 2: Brutal Deluxe",
+      "systems": [
+        "megadrive",
+        "amiga"
+      ]
+    },
+    {
+      "rank": 780,
+      "game": "power-blade",
+      "title": "Power Blade",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 781,
+      "game": "astra-superstars",
+      "title": "Astra Superstars",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 782,
+      "game": "doom",
+      "title": "Doom",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 783,
+      "game": "enduro-racer-sms",
+      "title": "Enduro Racer (SMS)",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 784,
+      "game": "bust-a-move-puzzle-bobble",
+      "title": "Bust-A-Move (Puzzle Bobble)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 785,
+      "game": "aero-fighters-2-sonic-wings-2",
+      "title": "Aero Fighters 2 (Sonic Wings 2)",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 786,
+      "game": "zak-mckracken-and-the-alien-mindbenders",
+      "title": "Zak McKracken and the Alien Mindbenders",
+      "systems": [
+        "c64",
+        "pc"
+      ]
+    },
+    {
+      "rank": 787,
+      "game": "nfl-blitz-2000",
+      "title": "NFL Blitz 2000",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 788,
+      "game": "robot-tank",
+      "title": "Robot Tank",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 789,
+      "game": "donkey-kong-junior",
+      "title": "Donkey Kong Junior",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 790,
+      "game": "final-doom",
+      "title": "Final Doom",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 791,
+      "game": "double-dragon-ii-the-revenge",
+      "title": "Double Dragon II: The Revenge",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 792,
+      "game": "bomberman-gb-wario-s-woods-wario-blast",
+      "title": "Bomberman GB (Wario's Woods / Wario Blast)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 793,
+      "game": "project-x",
+      "title": "Project-X",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 794,
+      "game": "cosmic-fantasy-2",
+      "title": "Cosmic Fantasy 2",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 795,
+      "game": "joe-mac",
+      "title": "Joe & Mac",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 796,
+      "game": "vectorman-2",
+      "title": "Vectorman 2",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 797,
+      "game": "international-superstar-soccer-98",
+      "title": "International Superstar Soccer '98",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 798,
+      "game": "snafu",
+      "title": "Snafu",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 799,
+      "game": "final-fight-2",
+      "title": "Final Fight 2",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 800,
+      "game": "need-for-speed-iii-hot-pursuit",
+      "title": "Need for Speed III: Hot Pursuit",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 801,
+      "game": "mega-man-5",
+      "title": "Mega Man 5",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 802,
+      "game": "e-v-o-search-for-eden",
+      "title": "E.V.O.: Search for Eden",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 803,
+      "game": "kaeru-no-tame-ni-kane-wa-naru-for-the-frog-the-bell-tolls",
+      "title": "Kaeru no Tame ni Kane wa Naru (For the Frog the Bell Tolls)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 804,
+      "game": "wachenroder",
+      "title": "Wachenr\u00f6der",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 805,
+      "game": "sonic-spinball",
+      "title": "Sonic Spinball",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 806,
+      "game": "need-for-speed-high-stakes",
+      "title": "Need for Speed: High Stakes",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 807,
+      "game": "tony-hawk-s-pro-skater",
+      "title": "Tony Hawk's Pro Skater",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 808,
+      "game": "lode-runner",
+      "title": "Lode Runner",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 809,
+      "game": "aero-fighters-3-sonic-wings-3",
+      "title": "Aero Fighters 3 (Sonic Wings 3)",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 810,
+      "game": "disposable-hero",
+      "title": "Disposable Hero",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 811,
+      "game": "raiders-of-the-lost-ark",
+      "title": "Raiders of the Lost Ark",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 812,
+      "game": "tengai-makyo-ii-manji-maru",
+      "title": "Tengai Maky\u014d II: Manji Maru",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 813,
+      "game": "super-double-dragon",
+      "title": "Super Double Dragon",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 814,
+      "game": "colin-mcrae-rally-2-0",
+      "title": "Colin McRae Rally 2.0",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 815,
+      "game": "mickey-mousecapade",
+      "title": "Mickey Mousecapade",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 816,
+      "game": "radar-mission",
+      "title": "Radar Mission",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 817,
+      "game": "michael-jackson-s-moonwalker",
+      "title": "Michael Jackson's Moonwalker",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 818,
+      "game": "spider-man-n64",
+      "title": "Spider-Man (N64)",
+      "systems": [
+        "n64",
+        "ps1"
+      ]
+    },
+    {
+      "rank": 819,
+      "game": "tower-toppler-nebulus",
+      "title": "Tower Toppler (Nebulus)",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 820,
+      "game": "thunder-castle",
+      "title": "Thunder Castle",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 821,
+      "game": "wario-s-woods",
+      "title": "Wario's Woods",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 822,
+      "game": "toca-2-touring-cars",
+      "title": "TOCA 2 Touring Cars",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 823,
+      "game": "alter-ego-c64",
+      "title": "Alter Ego (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 824,
+      "game": "the-guardian-legend",
+      "title": "The Guardian Legend",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 825,
+      "game": "altered-beast",
+      "title": "Altered Beast",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 826,
+      "game": "banshee",
+      "title": "Banshee",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 827,
+      "game": "panzer-dragoon",
+      "title": "Panzer Dragoon",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 828,
+      "game": "klax-lynx",
+      "title": "Klax (Lynx)",
+      "systems": [
+        "lynx"
+      ]
+    },
+    {
+      "rank": 829,
+      "game": "millipede",
+      "title": "Millipede",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 830,
+      "game": "gauntlet-legends",
+      "title": "Gauntlet Legends",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 831,
+      "game": "lufia-the-legend-returns",
+      "title": "Lufia: The Legend Returns",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 832,
+      "game": "snatcher-pc-engine-cd",
+      "title": "Snatcher (PC Engine CD)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 833,
+      "game": "destruction-derby-2",
+      "title": "Destruction Derby 2",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 834,
+      "game": "tetris-dr-mario",
+      "title": "Tetris & Dr. Mario",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 835,
+      "game": "ironclad-chotetsu-brikin-ger",
+      "title": "Ironclad (Ch\u014dtetsu Brikin'ger)",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 836,
+      "game": "zombie-nation",
+      "title": "Zombie Nation",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 837,
+      "game": "decap-attack",
+      "title": "Decap Attack",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 838,
+      "game": "super-off-road",
+      "title": "Super Off Road",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 839,
+      "game": "rollcage-stage-ii",
+      "title": "Rollcage Stage II",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 840,
+      "game": "cloud-master",
+      "title": "Cloud Master",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 841,
+      "game": "willow",
+      "title": "Willow",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 842,
+      "game": "revelations-demon-slayer-megami-tensei-gaiden-last-bible",
+      "title": "Revelations: Demon Slayer (Megami Tensei Gaiden: Last Bible)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 843,
+      "game": "kid-chameleon",
+      "title": "Kid Chameleon",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 844,
+      "game": "wasteland-c64",
+      "title": "Wasteland (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 845,
+      "game": "battle-squadron",
+      "title": "Battle Squadron",
+      "systems": [
+        "amiga",
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 846,
+      "game": "mario-paint",
+      "title": "Mario Paint",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 847,
+      "game": "tower-of-doom",
+      "title": "Tower of Doom",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 848,
+      "game": "hot-shots-golf-2-everybody-s-golf-2",
+      "title": "Hot Shots Golf 2 (Everybody's Golf 2)",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 849,
+      "game": "star-wars-the-empire-strikes-back",
+      "title": "Star Wars: The Empire Strikes Back",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 850,
+      "game": "gekisha-boy-photo-boy",
+      "title": "Gekisha Boy (Photo Boy)",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 851,
+      "game": "section-z",
+      "title": "Section Z",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 852,
+      "game": "target-earth-assault-suits-valken-prequel",
+      "title": "Target Earth (Assault Suits Valken Prequel)",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 853,
+      "game": "crystalis-gbc",
+      "title": "Crystalis (GBC)",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 854,
+      "game": "the-combatribes",
+      "title": "The Combatribes",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 855,
+      "game": "fifa-98-road-to-world-cup",
+      "title": "FIFA 98: Road to World Cup",
+      "systems": [
+        "ps1",
+        "n64"
+      ]
+    },
+    {
+      "rank": 856,
+      "game": "kizuna-encounter-super-tag-battle",
+      "title": "Kizuna Encounter: Super Tag Battle",
+      "systems": [
+        "neogeo"
+      ]
+    },
+    {
+      "rank": 857,
+      "game": "ikari-warriors",
+      "title": "Ikari Warriors",
+      "systems": [
+        "atari7800",
+        "nes"
+      ]
+    },
+    {
+      "rank": 858,
+      "game": "super-3d-noah-s-ark",
+      "title": "Super 3D Noah's Ark",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 859,
+      "game": "skeleton-krew",
+      "title": "Skeleton Krew",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 860,
+      "game": "hybris",
+      "title": "Hybris",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 861,
+      "game": "neuromancer-c64",
+      "title": "Neuromancer (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 862,
+      "game": "iss-pro-evolution",
+      "title": "ISS Pro Evolution",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 863,
+      "game": "freeway",
+      "title": "Freeway",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 864,
+      "game": "skate-or-die-2-the-search-for-double-trouble",
+      "title": "Skate or Die 2: The Search for Double Trouble",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 865,
+      "game": "return-of-the-ninja",
+      "title": "Return of the Ninja",
+      "systems": [
+        "gbc"
+      ]
+    },
+    {
+      "rank": 866,
+      "game": "penguin-land",
+      "title": "Penguin Land",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 867,
+      "game": "toejam-earl-in-panic-on-funkotron",
+      "title": "ToeJam & Earl in Panic on Funkotron",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 868,
+      "game": "gomola-speed",
+      "title": "Gomola Speed",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 869,
+      "game": "shark-shark",
+      "title": "Shark! Shark!",
+      "systems": [
+        "intellivision"
+      ]
+    },
+    {
+      "rank": 870,
+      "game": "little-samson",
+      "title": "Little Samson",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 871,
+      "game": "nhl-98",
+      "title": "NHL 98",
+      "systems": [
+        "ps1",
+        "saturn"
+      ]
+    },
+    {
+      "rank": 872,
+      "game": "shining-in-the-darkness",
+      "title": "Shining in the Darkness",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 873,
+      "game": "turmoil",
+      "title": "Turmoil",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 874,
+      "game": "kickle-cubicle",
+      "title": "Kickle Cubicle",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 875,
+      "game": "wwf-smackdown-2-know-your-role",
+      "title": "WWF SmackDown! 2: Know Your Role",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 876,
+      "game": "x-game-boy",
+      "title": "X (Game Boy)",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 877,
+      "game": "walker",
+      "title": "Walker",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 878,
+      "game": "phantasy-star-iii-generations-of-doom",
+      "title": "Phantasy Star III: Generations of Doom",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 879,
+      "game": "defender-of-the-crown-c64",
+      "title": "Defender of the Crown (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 880,
+      "game": "mega-man-4",
+      "title": "Mega Man 4",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 881,
+      "game": "zero-wing",
+      "title": "Zero Wing",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 882,
+      "game": "brave-fencer-musashi",
+      "title": "Brave Fencer Musashi",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 883,
+      "game": "pressure-cooker",
+      "title": "Pressure Cooker",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 884,
+      "game": "coryoon-child-of-dragon",
+      "title": "Coryoon: Child of Dragon",
+      "systems": [
+        "pcengine"
+      ]
+    },
+    {
+      "rank": 885,
+      "game": "dragon-warrior-iii",
+      "title": "Dragon Warrior III",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 886,
+      "game": "revenge-of-the-gator",
+      "title": "Revenge of the Gator",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 887,
+      "game": "scrapyard-dog",
+      "title": "Scrapyard Dog",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 888,
+      "game": "minestorm",
+      "title": "Minestorm",
+      "systems": [
+        "vectrex"
+      ]
+    },
+    {
+      "rank": 889,
+      "game": "fire-shark-same-same-same",
+      "title": "Fire Shark (Same! Same! Same!)",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 890,
+      "game": "legend-of-mana",
+      "title": "Legend of Mana",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 891,
+      "game": "moonstone",
+      "title": "Moonstone",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 892,
+      "game": "astyanax",
+      "title": "Astyanax",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 893,
+      "game": "teenage-mutant-ninja-turtles",
+      "title": "Teenage Mutant Ninja Turtles",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 894,
+      "game": "stargate-defender-ii",
+      "title": "Stargate / Defender II",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 895,
+      "game": "sid-meier-s-pirates-c64",
+      "title": "Sid Meier's Pirates! (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 896,
+      "game": "saga-frontier-2",
+      "title": "SaGa Frontier 2",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 897,
+      "game": "rush-n-attack",
+      "title": "Rush'n Attack",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 898,
+      "game": "quarth",
+      "title": "Quarth",
+      "systems": [
+        "gb"
+      ]
+    },
+    {
+      "rank": 899,
+      "game": "xenophobe",
+      "title": "Xenophobe",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 900,
+      "game": "jurassic-park",
+      "title": "Jurassic Park",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 901,
+      "game": "mountain-king",
+      "title": "Mountain King",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 902,
+      "game": "threads-of-fate",
+      "title": "Threads of Fate",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 903,
+      "game": "x-men-2-clone-wars",
+      "title": "X-Men 2: Clone Wars",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 904,
+      "game": "sensible-soccer-amiga",
+      "title": "Sensible Soccer (Amiga)",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 905,
+      "game": "tiny-toon-adventures-buster-s-hidden-treasure",
+      "title": "Tiny Toon Adventures: Buster's Hidden Treasure",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 906,
+      "game": "jr-pac-man",
+      "title": "Jr. Pac-Man",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 907,
+      "game": "basketbrawl",
+      "title": "Basketbrawl",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 908,
+      "game": "boulderdash-ii-rockford-s-revenge",
+      "title": "Boulderdash II: Rockford's Revenge",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 909,
+      "game": "mega-bomberman",
+      "title": "Mega Bomberman",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 910,
+      "game": "combat-cars",
+      "title": "Combat Cars",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 911,
+      "game": "time-soldiers",
+      "title": "Time Soldiers",
+      "systems": [
+        "mastersystem"
+      ]
+    },
+    {
+      "rank": 912,
+      "game": "atlantis",
+      "title": "Atlantis",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 913,
+      "game": "wwf-raw",
+      "title": "WWF Raw",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 914,
+      "game": "motor-psycho",
+      "title": "Motor Psycho",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 915,
+      "game": "eternal-champions",
+      "title": "Eternal Champions",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 916,
+      "game": "vanguard",
+      "title": "Vanguard",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 917,
+      "game": "spy-hunter",
+      "title": "Spy Hunter",
+      "systems": [
+        "nes",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 918,
+      "game": "plaque-attack",
+      "title": "Plaque Attack",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 919,
+      "game": "the-bard-s-tale-tales-of-the-unknown",
+      "title": "The Bard's Tale: Tales of the Unknown",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 920,
+      "game": "impossible-mission",
+      "title": "Impossible Mission",
+      "systems": [
+        "atari7800",
+        "c64"
+      ]
+    },
+    {
+      "rank": 921,
+      "game": "q-bert",
+      "title": "Q*bert",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 922,
+      "game": "rampage",
+      "title": "Rampage",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 923,
+      "game": "moon-patrol",
+      "title": "Moon Patrol",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 924,
+      "game": "defender",
+      "title": "Defender",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 925,
+      "game": "double-dragon",
+      "title": "Double Dragon",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 926,
+      "game": "star-wars-return-of-the-jedi-death-star-battle",
+      "title": "Star Wars: Return of the Jedi \u2013 Death Star Battle",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 927,
+      "game": "one-on-one-basketball",
+      "title": "One-on-One Basketball",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 928,
+      "game": "pool-of-radiance-c64",
+      "title": "Pool of Radiance (C64)",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 929,
+      "game": "dragonstomper",
+      "title": "DragonStomper",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 930,
+      "game": "tapper",
+      "title": "Tapper",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 931,
+      "game": "hat-trick",
+      "title": "Hat Trick",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 932,
+      "game": "mat-mania-challenge",
+      "title": "Mat Mania Challenge",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 933,
+      "game": "pole-position",
+      "title": "Pole Position",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 934,
+      "game": "crystal-castles",
+      "title": "Crystal Castles",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 935,
+      "game": "kung-fu",
+      "title": "Kung-Fu Master",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 936,
+      "game": "gorf",
+      "title": "Gorf",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 937,
+      "game": "mean-18-ultimate-golf",
+      "title": "Mean 18 Ultimate Golf",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 938,
+      "game": "galaxian",
+      "title": "Galaxian",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 939,
+      "game": "fatal-run",
+      "title": "Fatal Run",
+      "systems": [
+        "atari7800",
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 940,
+      "game": "cosmic-ark",
+      "title": "Cosmic Ark",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 941,
+      "game": "winter-games",
+      "title": "Winter Games",
+      "systems": [
+        "atari7800",
+        "c64"
+      ]
+    },
+    {
+      "rank": 942,
+      "game": "circus-atari",
+      "title": "Circus Atari",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 943,
+      "game": "summer-games",
+      "title": "Summer Games",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 944,
+      "game": "dodge-em",
+      "title": "Dodge 'Em",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 945,
+      "game": "indy-500",
+      "title": "Indy 500",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 946,
+      "game": "ace-of-aces",
+      "title": "Ace of Aces",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 947,
+      "game": "video-olympics",
+      "title": "Video Olympics",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 948,
+      "game": "f-18-hornet",
+      "title": "F-18 Hornet",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 949,
+      "game": "superman",
+      "title": "Superman",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 950,
+      "game": "entombed",
+      "title": "Entombed",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 951,
+      "game": "fight-night",
+      "title": "Fight Night",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 952,
+      "game": "secret-quest",
+      "title": "Secret Quest",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 953,
+      "game": "ice-hockey",
+      "title": "Ice Hockey",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 954,
+      "game": "karateka",
+      "title": "Karateka",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 955,
+      "game": "fathom",
+      "title": "Fathom",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 956,
+      "game": "escape-from-the-mindmaster",
+      "title": "Escape from the MindMaster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 957,
+      "game": "barnyard-blaster",
+      "title": "Barnyard Blaster",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 958,
+      "game": "communist-mutants-from-space",
+      "title": "Communist Mutants from Space",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 959,
+      "game": "meltdown",
+      "title": "Meltdown",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 960,
+      "game": "solar-fox",
+      "title": "Solar Fox",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 961,
+      "game": "stampede",
+      "title": "Stampede",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 962,
+      "game": "sentinel",
+      "title": "Sentinel",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 963,
+      "game": "fishing-derby",
+      "title": "Fishing Derby",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 964,
+      "game": "frankenstein-s-monster",
+      "title": "Frankenstein's Monster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 965,
+      "game": "planet-smashers",
+      "title": "Planet Smashers",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 966,
+      "game": "boxing",
+      "title": "Boxing",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 967,
+      "game": "radar-lock",
+      "title": "Radar Lock",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 968,
+      "game": "tennis",
+      "title": "Tennis",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 969,
+      "game": "crack-ed",
+      "title": "Crack'ed",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 970,
+      "game": "barnstorming",
+      "title": "Barnstorming",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 971,
+      "game": "super-huey-uh-ix",
+      "title": "Super Huey UH-IX",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 972,
+      "game": "grand-prix",
+      "title": "Grand Prix",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 973,
+      "game": "skiing",
+      "title": "Skiing",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 974,
+      "game": "super-skateboardin",
+      "title": "Super Skateboardin'",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 975,
+      "game": "crackpots",
+      "title": "Crackpots",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 976,
+      "game": "pete-rose-baseball",
+      "title": "Pete Rose Baseball",
+      "systems": [
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 977,
+      "game": "oink",
+      "title": "Oink!",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 978,
+      "game": "dolphin",
+      "title": "Dolphin",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 979,
       "game": "realsports-baseball",
+      "title": "RealSports Baseball",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 244,
+      "rank": 980,
+      "game": "laser-blast",
+      "title": "Laser Blast",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 981,
       "game": "touchdown-football",
+      "title": "Touchdown Football",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 245,
+      "rank": 982,
+      "game": "dragster",
+      "title": "Dragster",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 983,
+      "game": "dark-cavern",
+      "title": "Dark Cavern",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 984,
       "game": "jinks",
+      "title": "Jinks",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 246,
+      "rank": 985,
+      "game": "super-cobra",
+      "title": "Super Cobra",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 986,
       "game": "tomcat-the-f-14-fighter-simulator",
+      "title": "Tomcat: The F-14 Fighter Simulator",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 247,
+      "rank": 987,
+      "game": "the-activision-decathlon",
+      "title": "The Activision Decathlon",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 988,
+      "game": "night-driver",
+      "title": "Night Driver",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 989,
       "game": "title-match-pro-wrestling",
+      "title": "Title Match Pro Wrestling",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 248,
+      "rank": 990,
+      "game": "outlaw",
+      "title": "Outlaw",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 991,
       "game": "tank-command",
+      "title": "Tank Command",
       "systems": [
         "atari7800"
       ]
     },
     {
-      "rank": 249,
+      "rank": 992,
+      "game": "canyon-bomber",
+      "title": "Canyon Bomber",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 993,
+      "game": "video-pinball",
+      "title": "Video Pinball",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 994,
       "game": "water-ski",
+      "title": "Water Ski",
       "systems": [
         "atari7800"
+      ]
+    },
+    {
+      "rank": 995,
+      "game": "bowling",
+      "title": "Bowling",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 996,
+      "game": "golf",
+      "title": "Golf",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 997,
+      "game": "casino",
+      "title": "Casino",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 998,
+      "game": "off-the-wall",
+      "title": "Off the Wall",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 999,
+      "game": "pac-man",
+      "title": "Pac-Man",
+      "systems": [
+        "atari2600"
+      ]
+    },
+    {
+      "rank": 1000,
+      "game": "e-t-the-extra-terrestrial",
+      "title": "E.T. the Extra-Terrestrial",
+      "systems": [
+        "atari2600"
       ]
     }
   ]

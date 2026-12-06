@@ -4,34 +4,37 @@ using System.Text.Json;
 namespace Arcadary.Core;
 
 public sealed record AllTimeRank(int Rank, IReadOnlyList<string> Systems);
+public sealed record RankedGame(string Game, string Title, int Rank, IReadOnlyList<string> Systems);
 
 public static class AllTimeRanking
 {
-    internal static FrozenDictionary<string, AllTimeRank> Bundled { get; } = LoadBundled();
+    public static IReadOnlyList<RankedGame> Entries { get; } = LoadBundled();
 
-    public static IEnumerable<KeyValuePair<string, AllTimeRank>> Entries => Bundled;
+    private static readonly FrozenDictionary<string, AllTimeRank> ByGame = Entries
+        .GroupBy(entry => entry.Game, StringComparer.Ordinal)
+        .ToFrozenDictionary(group => group.Key, group => new AllTimeRank(group.First().Rank,
+            Array.AsReadOnly(group.SelectMany(entry => entry.Systems).Distinct().ToArray())), StringComparer.Ordinal);
 
     public static AllTimeRank? Find(string? catalogGameId) =>
-        catalogGameId is not null ? Bundled.GetValueOrDefault(catalogGameId) : null;
+        catalogGameId is not null ? ByGame.GetValueOrDefault(catalogGameId) : null;
 
-    private static FrozenDictionary<string, AllTimeRank> LoadBundled()
+    private static IReadOnlyList<RankedGame> LoadBundled()
     {
         using var json = typeof(AllTimeRanking).Assembly.GetManifestResourceStream("Arcadary.AllTimeRank.json")
             ?? throw new InvalidDataException("The bundled all-time ranking is missing.");
         return Load(json);
     }
 
-    internal static FrozenDictionary<string, AllTimeRank> Load(Stream json)
+    internal static IReadOnlyList<RankedGame> Load(Stream json)
     {
         using var data = JsonDocument.Parse(json);
         var root = data.RootElement;
         if (root.GetProperty("version").GetInt32() != 1)
             throw new InvalidDataException("Unsupported all-time ranking version.");
 
-        var rows = root.GetProperty("entries");
-        var entries = new Dictionary<string, AllTimeRank>(StringComparer.Ordinal);
+        var entries = new List<RankedGame>();
         var ranks = new HashSet<int>();
-        foreach (var row in rows.EnumerateArray())
+        foreach (var row in root.GetProperty("entries").EnumerateArray())
         {
             int rank = row.GetProperty("rank").GetInt32();
             if (rank < 1 || !ranks.Add(rank))
@@ -41,10 +44,9 @@ public static class AllTimeRanking
             var systems = row.GetProperty("systems").Deserialize<string[]>() ?? [];
             if (string.IsNullOrWhiteSpace(game) || systems.Length == 0 || systems.Any(string.IsNullOrWhiteSpace))
                 throw new InvalidDataException("An all-time rank needs a catalog game ID and at least one system.");
-            if (!entries.TryAdd(game, new AllTimeRank(rank, Array.AsReadOnly(systems))))
-                throw new InvalidDataException($"Multiple all-time ranks for game '{game}'.");
+            var title = row.TryGetProperty("title", out var value) ? value.GetString() : null;
+            entries.Add(new(game, title ?? game, rank, Array.AsReadOnly(systems)));
         }
-
-        return entries.ToFrozenDictionary(StringComparer.Ordinal);
+        return Array.AsReadOnly(entries.OrderBy(entry => entry.Rank).ToArray());
     }
 }

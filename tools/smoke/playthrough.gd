@@ -314,6 +314,14 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	var best := button_named(launcher, "ALL-TIME BEST")
 	if not check(is_instance_valid(best) and best.button_pressed, "R1 moves from Favorites to All-Time Best"):
 		return false
+	var last := launcher.find_child("Rank1000", true, false) as Button
+	if not check(is_instance_valid(last) and last.accessibility_name == "E.T. the Extra-Terrestrial",
+			"All-Time Best renders the final master rank offline"):
+		return false
+	last.grab_focus()
+	await tap(JOY_BUTTON_DPAD_UP)
+	if not check(viewport.gui_get_focus_owner().name == "Rank999", "last ranks support controller navigation"):
+		return false
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_RIGHT)
