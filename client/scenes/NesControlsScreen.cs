@@ -108,6 +108,17 @@ internal sealed partial class NesControlsScreen : Control
             })
                 _mapping.TryAdd(button, new(button, label, null));
         }
+        if (system == GameSystem.PlayStation)
+        {
+            foreach (var (button, label) in new (string, string)[]
+            {
+                ("a", "Circle"), ("b", "Cross"), ("x", "Triangle"), ("y", "Square"),
+                ("select", "Select"), ("start", "Start"), ("dpad", "D-pad"),
+                ("l", "L1"), ("r", "R1"), ("l2", "L2"), ("r2", "R2"),
+                ("l3", "L3"), ("r3", "R3"), ("left-stick", "Left analog stick"), ("right-stick", "Right analog stick"),
+            })
+                _mapping.TryAdd(button, new(button, label, null));
+        }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
@@ -153,7 +164,7 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
         AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
-        if (!keyboard && _system != GameSystem.N64)
+        if (!keyboard && _system is not (GameSystem.N64 or GameSystem.PlayStation))
             AddRow(_left, "dpad", "Left stick", "left-stick");
         if (_usesZapper && !keyboard)
         {
@@ -183,6 +194,21 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_right, map.North.Key, keyboard ? "S" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
             AddShoulderRows(map.LeftBumper.Key, map.LeftTrigger.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", dualSense ? "L2" : "LT", "l");
             AddShoulderRows(map.RightBumper.Key, map.RightTrigger.Key, keyboard ? "W" : dualSense ? "R1" : "RB", dualSense ? "R2" : "RT", "r");
+        }
+        else if (_system == GameSystem.PlayStation)
+        {
+            AddRow(_left, "left-stick", keyboard ? "WASD" : "Left stick", "left-stick");
+            AddRow(_left, "l3", keyboard ? "F" : "L3", "l3");
+            AddRow(_left, "l", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+            AddRow(_left, "l2", keyboard ? "R" : dualSense ? "L2" : "LT", "l2");
+            AddRow(_left, "r", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
+            AddRow(_left, "r2", keyboard ? "T" : dualSense ? "R2" : "RT", "r2");
+            AddRow(_right, "b", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+            AddRow(_right, "a", keyboard ? "C" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
+            AddRow(_right, "y", keyboard ? "Z" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+            AddRow(_right, "x", keyboard ? "V" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
+            AddRow(_right, "right-stick", keyboard ? "IJKL" : "Right stick", "right-stick");
+            AddRow(_right, "r3", keyboard ? "G" : "R3", "r3");
         }
         else
         {

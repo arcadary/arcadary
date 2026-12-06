@@ -5,6 +5,9 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 archive="$root/build/arcadary-linux-x64.tar.gz"
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
+  archive="$root/build/arcadary-linux-x64-private-ps1.tar.gz"
+fi
 checksum=$(shasum -a 256 < "$archive")
 checksum=${checksum%% *}
 home=$(mktemp -d "$root/build/test-deploy.XXXXXXXX")
@@ -23,9 +26,14 @@ else
     "$image" bash /install-release.sh "$checksum" < "$archive"
 fi
 
-launch="$home/.local/opt/arcadary-upload/current/launch.sh"
+release="$home/.local/opt/arcadary-upload/current"
+launch="$release/launch.sh"
 if [[ ! -x $launch ]]; then
   echo "The install did not produce $launch." >&2
+  exit 1
+fi
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 && ! -s $release/swanstation_libretro.so ]]; then
+  echo 'The PlayStation preview install is missing SwanStation.' >&2
   exit 1
 fi
 echo 'Deploy test passed.'

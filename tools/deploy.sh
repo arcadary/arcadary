@@ -9,6 +9,9 @@ fi
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 archive="$root/build/arcadary-linux-x64.tar.gz"
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
+  archive="$root/build/arcadary-linux-x64-private-ps1.tar.gz"
+fi
 checksum=$(shasum -a 256 < "$archive")
 checksum=${checksum%% *}
 

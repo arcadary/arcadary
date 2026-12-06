@@ -22,6 +22,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run mesen -- macos-arm64\|linux-x64` | Fetches the pinned libretro/Mesen source commit and builds the core and a copy of its source into `build/mesen/<target>/`. |
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
 | `mise run mupen64plus -- macos-arm64\|linux-x64` | Builds the pinned Nintendo 64 preview core into `build/mupen64plus/<target>/`. |
+| `mise run swanstation -- <target> <local checkout>` | Builds the pinned PlayStation core from a local checkout into `build/swanstation/<target>/`. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
@@ -34,6 +35,24 @@ For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The 
 The preview accepts `.z64`, `.v64` and `.n64` cartridges up to 64 MiB. It preserves the exact installed bytes and uses the big-endian `.z64` checksum for catalog matching. The pause menu's Controls page shows the bindings. The preview supports up to two controllers and manual resume states. Nintendo 64 playthrough input recordings are outside this preview.
 
 For a private device preview, build the Linux core first and run `ARCADARY_INCLUDE_N64_PREVIEW=1 mise run deploy`. This adds the core, its corresponding source and licence notice to the device package. The default package leaves the Mupen64Plus-Next core out. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together. Gameplay speed depends on the game and device because this preview uses software rendering.
+
+The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.
+
+The build takes commit `631f0fb31b809e0f889d7c551fe695788e39c1d3` from the local checkout. The Linux build uses the same pinned, locally installed Steam Runtime SDK as the other cores. Set `SWANSTATION_SOURCE` to the local checkout path before running these commands.
+
+```sh
+mise run swanstation -- macos-arm64 "$SWANSTATION_SOURCE"
+mise run run
+
+mise run swanstation -- linux-x64 "$SWANSTATION_SOURCE"
+ARCADARY_INCLUDE_PS1_PREVIEW=1 mise run package
+```
+
+The private preview archive is `build/arcadary-linux-x64-private-ps1.tar.gz`. It includes SwanStation beside the launcher, the pinned SwanStation source tree, build provenance, and the SwanStation and OpenBIOS notices. Use the same flag with `mise run test:deploy` to test the install locally. Set `ARCADARY_INCLUDE_N64_PREVIEW=1` as well to include the Nintendo 64 core. The regular package omits SwanStation. Public distribution requires verifying the corresponding OpenBIOS source and third-party notices for the pinned build.
+
+Set `ARCADARY_TEST_SWANSTATION` to the matching library to run the synthetic disc test.
+
+Add Games accepts one self-contained PlayStation CD in CHD v5 format per file, up to 1 GiB. CHD can contain the CD's audio and data tracks together. Separate CUE/BIN file sets, external subchannel patches and switching discs through M3U playlists need a later import and playback flow. Arcadary retains the CHD bytes and looks up the SHA-1 of the whole file. Curators register another CHD encoding of the same disc as an equivalent checksum after verification. Save RAM holds a memory card for each installed CHD. The preview supports up to two controllers and manual resume states.
 
 Set `ARCADARY_TEST_TIA` and `ARCADARY_TEST_PROSYSTEM` to the pinned native cores to run the synthetic Atari 2600 and Atari 7800 playback tests. On an arm64 Mac, `mise run run` uses the cached dylibs when present. Set `ARCADARY_TIA` or `ARCADARY_PROSYSTEM` to select a local build for development.
 

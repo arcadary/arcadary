@@ -16,6 +16,7 @@ cd "$stage/app"
 sha256sum -c SHA256SUMS
 native_libraries=(./mesen_libretro.so ./bsnes_libretro.so ./tia_libretro.so ./prosystem_libretro.so ./libdav1d.so.7)
 if [[ -f ./mupen64plus_next_libretro.so ]]; then native_libraries+=(./mupen64plus_next_libretro.so); fi
+if [[ -f ./swanstation_libretro.so ]]; then native_libraries+=(./swanstation_libretro.so); fi
 dependencies=$(ldd "${native_libraries[@]}")
 if grep -F 'not found' <<< "$dependencies"; then exit 1; fi
 timeout 30s ./Arcadary.x86_64 --headless --quit-after 3 --log-file "$stage/godot.log" -- "--data=$stage/smoke" > "$stage/startup.log" 2>&1 || {

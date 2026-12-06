@@ -23,12 +23,24 @@ if [[ -z ${ARCADARY_DAV1D:-} && -f $local_dav1d ]]; then
   export ARCADARY_DAV1D="$local_dav1d"
 fi
 case "$(uname -sm)" in
-  'Darwin arm64') local_mupen="$root/build/mupen64plus/macos-arm64/mupen64plus_next_libretro.dylib" ;;
-  'Linux x86_64') local_mupen="$root/build/mupen64plus/linux-x64/mupen64plus_next_libretro.so" ;;
-  *) local_mupen="" ;;
+  'Darwin arm64')
+    local_mupen="$root/build/mupen64plus/macos-arm64/mupen64plus_next_libretro.dylib"
+    local_swanstation="$root/build/swanstation/macos-arm64/swanstation_libretro.dylib"
+    ;;
+  'Linux x86_64')
+    local_mupen="$root/build/mupen64plus/linux-x64/mupen64plus_next_libretro.so"
+    local_swanstation="$root/build/swanstation/linux-x64/swanstation_libretro.so"
+    ;;
+  *)
+    local_mupen=""
+    local_swanstation=""
+    ;;
 esac
 if [[ -z ${ARCADARY_MUPEN64PLUS:-} && -f $local_mupen ]]; then
   export ARCADARY_MUPEN64PLUS="$local_mupen"
+fi
+if [[ -z ${ARCADARY_SWANSTATION:-} && -f $local_swanstation ]]; then
+  export ARCADARY_SWANSTATION="$local_swanstation"
 fi
 if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
   local_bsnes="$root/build/bsnes/macos-arm64/bsnes_libretro.dylib"

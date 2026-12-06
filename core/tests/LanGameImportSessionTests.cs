@@ -584,6 +584,43 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task AddsOneSelfContainedPlayStationDiscAndMatchesItsExactFile()
+    {
+        byte[] image = PlayStationTests.DiscImage();
+        string checksum = GameChecksum.Sha1(image);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("ps1-game", "Disc catalog title", null, null, null, null, null, null, null, null,
+                [CatalogRelease("USA", checksum) with { System = "ps1" }], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
+        string token = await browser.PairAsync();
+
+        using var upload = await browser.SendAsync("POST", "/upload?name=Sample.CHD", token, bytes: image);
+        Assert.Equal("Added", (await JsonAsync(upload)).GetProperty("result").GetString());
+        var game = Assert.Single(browser.Core.ListGames());
+        Assert.Equal(GameSystem.PlayStation, game.System);
+        Assert.Equal(checksum, game.FileSha1);
+        var usage = Assert.Single(browser.Core.GetDiskUsage().GameFiles);
+        Assert.Equal(image.Length, usage.Bytes);
+        Assert.Equal(0, catalog.Requests);
+
+        using var duplicate = await browser.SendAsync("POST", "/upload?name=Another.chd", token, bytes: image);
+        Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
+        Assert.Single(browser.Core.ListGames());
+
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        var match = await browser.Core.LookupAsync(checksum, Cancellation);
+        Assert.Equal(checksum, match?.File.Sha1);
+        Assert.Equal("ps1", match?.File.System);
+        using var library = await browser.SendAsync("GET", "/api/library", token);
+        var listed = Assert.Single((await JsonAsync(library)).GetProperty("games").EnumerateArray());
+        Assert.Equal("PlayStation", Assert.Single(listed.GetProperty("systems").EnumerateArray()).GetString());
+        Assert.True(browser.Core.RemoveLibraryFile(checksum));
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    [Fact]
     public async Task AddsNewCartridgeWhenCatalogLookupFails()
     {
         var catalog = new Catalog();

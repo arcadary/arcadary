@@ -212,7 +212,8 @@ public sealed partial class NesPlayback : Control
                 else if (_game.UsesZapper)
                     _triggerFrames = ConsoleTapFrames;
                 else
-                    _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or GameSystem.N64
+                    _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or
+                        GameSystem.N64 or GameSystem.PlayStation
                         ? ConsoleTapFrames : 1;
             }
         }
@@ -492,10 +493,10 @@ public sealed partial class NesPlayback : Control
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
         var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
         N64Axes player1Axes = default, player2Axes = default;
-        if (game.System == GameSystem.N64)
+        if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
-            player1Axes = ReadN64Axes(controllers.FirstOrDefault(-1), keyboard: true);
-            player2Axes = ReadN64Axes(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+            player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true);
+            player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         }
         _blockedPlayer1 &= player1;
         _blockedPlayer2 &= player2;
@@ -621,7 +622,7 @@ public sealed partial class NesPlayback : Control
         bool Pressed(JoyButton button, Key key) =>
             controller >= 0 && Input.IsJoyButtonPressed(controller, button) || keyboard && Input.IsPhysicalKeyPressed(key);
 
-        bool useStickForDpad = controller >= 0 && system != GameSystem.N64;
+        bool useStickForDpad = controller >= 0 && system is not (GameSystem.N64 or GameSystem.PlayStation);
         float x = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
         float y = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
         NesButtons buttons = NesButtons.None;
@@ -651,6 +652,23 @@ public sealed partial class NesPlayback : Control
                 if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f ||
                     keyboard && Input.IsPhysicalKeyPressed(Key.C))
                     buttons |= NesButtons.L2;
+            }
+            else if (system == GameSystem.PlayStation)
+            {
+                if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.B, Key.C)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.Z)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.Y, Key.V)) buttons |= NesButtons.X;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
+                if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= NesButtons.R;
+                if (Pressed(JoyButton.LeftStick, Key.F)) buttons |= NesButtons.L3;
+                if (Pressed(JoyButton.RightStick, Key.G)) buttons |= NesButtons.R3;
+                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f ||
+                    keyboard && Input.IsPhysicalKeyPressed(Key.R))
+                    buttons |= NesButtons.L2;
+                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f ||
+                    keyboard && Input.IsPhysicalKeyPressed(Key.T))
+                    buttons |= NesButtons.R2;
             }
             else if (system == GameSystem.Snes)
             {
@@ -699,7 +717,7 @@ public sealed partial class NesPlayback : Control
         return buttons;
     }
 
-    private static N64Axes ReadN64Axes(int controller, bool keyboard)
+    private static N64Axes ReadAnalogSticks(int controller, bool keyboard)
     {
         short Read(JoyAxis axis, Key negative, Key positive)
         {
