@@ -10,7 +10,7 @@ Arcadary launcher
   mise run test:playthrough   Run the Playthrough smoke test
   mise run package            Build the Linux x86-64 preview
   mise run test:deploy        Package and run the deploy checks locally
-  mise run deploy             Package and deploy to deck@steammachine
+  mise run deploy             Deploy the private preview to deck@steammachine
   mise tasks                  List all tasks
 
 MISE_COMMANDS
@@ -67,12 +67,16 @@ run = "bash tools/run.sh"
 description = "Build the Linux x86-64 preview"
 run = "bash tools/package-linux.sh"
 
+[tasks."package:device"]
+description = "Build the private Linux preview with Nintendo 64 and PlayStation cores"
+run = "bash tools/package-linux.sh --device"
+
 [tasks."test:deploy"]
 description = "Package and run the deploy's install and startup checks locally, without SSH"
-depends = ["package"]
-run = "bash tools/test-deploy.sh"
+depends = ["package:device"]
+run = "bash tools/test-deploy.sh --device"
 
 [tasks.deploy]
-description = "Build and deploy the preview to [user@host] (default: deck@steammachine)"
-depends = ["package"]
-run = "bash tools/deploy.sh"
+description = "Build and deploy the private preview to [user@host] (default: deck@steammachine)"
+depends = ["package:device"]
+run = "bash tools/deploy.sh --device"

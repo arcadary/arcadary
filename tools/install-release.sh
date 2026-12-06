@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs a packaged release from stdin on the target. tools/deploy.sh runs it over SSH;
-# tools/test-deploy.sh runs it against a temporary home. Usage: install-release.sh <sha256> < archive
+# tools/test-deploy.sh runs it against a temporary home.
+# Usage: install-release.sh <sha256> [--device] < archive
 set -euo pipefail
 root="$HOME/.local/opt/arcadary-upload"
 mkdir -p "$root"
@@ -14,6 +15,11 @@ mkdir "$stage/app"
 tar -xzf "$stage/package.tar.gz" -C "$stage/app"
 cd "$stage/app"
 sha256sum -c SHA256SUMS
+if [[ ${2:-} == --device ]] &&
+   [[ ! -s ./mupen64plus_next_libretro.so || ! -s ./swanstation_libretro.so ]]; then
+  echo 'The private device preview needs both the Nintendo 64 and PlayStation cores.' >&2
+  exit 1
+fi
 native_libraries=(./mesen_libretro.so ./bsnes_libretro.so ./tia_libretro.so ./prosystem_libretro.so ./libdav1d.so.7)
 if [[ -f ./mupen64plus_next_libretro.so ]]; then native_libraries+=(./mupen64plus_next_libretro.so); fi
 if [[ -f ./swanstation_libretro.so ]]; then native_libraries+=(./swanstation_libretro.so); fi

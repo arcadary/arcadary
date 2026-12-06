@@ -5,34 +5,52 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --status; }
 
 archive_name=arcadary-linux-x64.tar.gz
-if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
+if [[ ${1:-} == --device ]]; then
+  ARCADARY_INCLUDE_N64_PREVIEW=1
+  ARCADARY_INCLUDE_PS1_PREVIEW=1
+  archive_name=arcadary-linux-x64-private-device.tar.gz
+elif [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   archive_name=arcadary-linux-x64-private-ps1.tar.gz
+fi
+
+preview_build() {
+  local core=$1 repository=$2 commit=$3 library=$4 source=$5
+  local build provenance
+  for build in "$root/build/$core/linux-x64" "${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/$core/linux-x64"; do
+    provenance="$build/provenance.txt"
+    if grep -qxF "source $repository commit $commit" "$provenance" 2>/dev/null &&
+       grep -qxF 'target linux-x64' "$provenance" &&
+       pinned "$build/$library" "$(awk -v file="$library" '$2 == file { print $1 }' "$provenance")" &&
+       pinned "$build/$source" "$(awk -v file="$source" '$2 == file { print $1 }' "$provenance")"; then
+      printf '%s\n' "$build"
+      return
+    fi
+  done
+  return 1
+}
+
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   swanstation_commit=$(sed -n 's/^commit=//p' "$root/tools/swanstation.sh")
-  swanstation_build="$root/build/swanstation/linux-x64"
   swanstation_library=swanstation_libretro.so
   swanstation_source="SwanStation-${swanstation_commit:0:7}.tar.gz"
-  swanstation_provenance="$swanstation_build/provenance.txt"
-  if ! grep -qxF "source https://github.com/libretro/swanstation.git commit $swanstation_commit" "$swanstation_provenance" 2>/dev/null ||
-     ! grep -qxF 'target linux-x64' "$swanstation_provenance" ||
-     ! pinned "$swanstation_build/$swanstation_library" "$(awk -v file="$swanstation_library" '$2 == file { print $1 }' "$swanstation_provenance")" ||
-     ! pinned "$swanstation_build/$swanstation_source" "$(awk -v file="$swanstation_source" '$2 == file { print $1 }' "$swanstation_provenance")"; then
+  if ! swanstation_build=$(preview_build swanstation https://github.com/libretro/swanstation.git \
+      "$swanstation_commit" "$swanstation_library" "$swanstation_source"); then
     echo 'Build SwanStation from the pinned local checkout with mise run swanstation -- linux-x64 <checkout> before packaging the PlayStation preview.' >&2
     exit 1
   fi
+  swanstation_provenance="$swanstation_build/provenance.txt"
 fi
 
 if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   mupen_commit=$(sed -n 's/^commit=//p' "$root/tools/mupen64plus.sh")
-  mupen_build="$root/build/mupen64plus/linux-x64"
   mupen_library=mupen64plus_next_libretro.so
   mupen_source="Mupen64Plus-Next-${mupen_commit:0:7}.tar.gz"
-  mupen_provenance="$mupen_build/provenance.txt"
-  if ! grep -qxF "source https://github.com/libretro/mupen64plus-libretro-nx.git commit $mupen_commit" "$mupen_provenance" ||
-     ! pinned "$mupen_build/$mupen_library" "$(awk -v file="$mupen_library" '$2 == file { print $1 }' "$mupen_provenance")" ||
-     ! pinned "$mupen_build/$mupen_source" "$(awk -v file="$mupen_source" '$2 == file { print $1 }' "$mupen_provenance")"; then
+  if ! mupen_build=$(preview_build mupen64plus https://github.com/libretro/mupen64plus-libretro-nx.git \
+      "$mupen_commit" "$mupen_library" "$mupen_source"); then
     echo 'Build the pinned Mupen64Plus-Next core and source with mise run mupen64plus -- linux-x64 before packaging the Nintendo 64 preview.' >&2
     exit 1
   fi
+  mupen_provenance="$mupen_build/provenance.txt"
 fi
 
 archive=${GODOT_EXPORT_TEMPLATES:-$(bash "$root/tools/fetch.sh" build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz)}
