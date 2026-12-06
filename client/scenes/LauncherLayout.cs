@@ -238,6 +238,23 @@ internal static class LauncherLayout
         scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, 0);
     }
 
+    internal static TextureRect Icon(Texture2D texture) => new()
+    {
+        Texture = texture,
+        CustomMinimumSize = new Vector2(17, 17),
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+
+    internal static ImageTexture LoadIcon(string svg)
+    {
+        using var image = new Image();
+        image.LoadSvgFromString(svg, 3f);
+        return ImageTexture.CreateFromImage(image);
+    }
+
     internal static MarginContainer Inset(int horizontal, int vertical)
     {
         var margin = new MarginContainer();

@@ -51,28 +51,13 @@ internal static class DeviceBadge
 
     internal static TextureRect DeviceIcon() => Icon(DeviceTexture);
 
-    internal static TextureRect StatusIcon(string? status) => Icon(status switch
+    internal static TextureRect StatusIcon(string? status) => Icon(StatusTexture(status));
+
+    internal static Texture2D StatusTexture(string? status) => status switch
     {
         "works" => Works,
         "attention" => Attention,
         "does_not_work" => Broken,
         _ => Unknown,
-    });
-
-    private static TextureRect Icon(Texture2D texture) => new()
-    {
-        Texture = texture,
-        CustomMinimumSize = new Vector2(17, 17),
-        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-        MouseFilter = Control.MouseFilterEnum.Ignore,
     };
-
-    private static ImageTexture LoadIcon(string svg)
-    {
-        using var image = new Image();
-        image.LoadSvgFromString(svg, 3f);
-        return ImageTexture.CreateFromImage(image);
-    }
 }
