@@ -8,6 +8,10 @@ namespace Arcadary.Client;
 public partial class LibraryScreen
 {
     private static readonly IReadOnlyList<RankedGame> BestRanks = AllTimeRanking.Entries;
+    private static readonly Color OwnedChipColor = new("#dfe5ec");
+    private static readonly GameSystem?[] BestSystems = [null, .. AllTimeBest.Systems.Select(system => (GameSystem?)system)];
+    private readonly List<Button> _bestSystemButtons = [];
+    private readonly HashSet<(int Device, JoyAxis Axis)> _heldBestTriggers = [];
     private readonly Dictionary<int, BestRow> _bestButtons = [];
     private RankedGame[] _displayedRanks = [];
     private readonly Dictionary<string, NesGamePage> _bestPages = new(StringComparer.Ordinal);
@@ -21,6 +25,7 @@ public partial class LibraryScreen
     private CancellationTokenSource? _bestRefresh;
     private int? _bestFocus;
     private bool _bestOwnedOnly;
+    private GameSystem? _bestSystem;
 
     private sealed record BestRow(Button Button, Label Title, Label Year, Label Players, NesGameDetails? Owned);
 
@@ -60,15 +65,49 @@ public partial class LibraryScreen
         _bestProgress.AddThemeStyleboxOverride("fill", Surface(FocusColor, 0));
         progress.AddChild(_bestProgress);
 
+        var filters = Row(8);
+        filters.AddChild(Glyph("L2"));
+        foreach (var system in BestSystems)
+        {
+            var chip = TabButton(system?.Label() ?? "All", () => SelectBestSystem(system));
+            chip.Name = $"BestSystem{system?.ToString() ?? "All"}";
+            chip.CustomMinimumSize = new Vector2(0, 30);
+            chip.AddThemeFontSizeOverride("font_size", 14);
+            var idle = Surface(Colors.Transparent, 1, 15);
+            var selected = Surface(FocusColor, 1, 15);
+            selected.BorderColor = new Color("#8995a6");
+            foreach (var style in new[] { idle, selected })
+                style.ContentMarginLeft = style.ContentMarginRight = 12;
+            chip.AddThemeStyleboxOverride("normal", idle);
+            chip.AddThemeStyleboxOverride("hover", idle);
+            chip.AddThemeStyleboxOverride("pressed", selected);
+            chip.AddThemeStyleboxOverride("hover_pressed", selected);
+            chip.AddThemeColorOverride("font_pressed_color", Colors.White);
+            chip.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
+            filters.AddChild(chip);
+            _bestSystemButtons.Add(chip);
+        }
+        filters.AddChild(Glyph("R2"));
+        filters.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _bestFilterLabel = Text(string.Empty, 14, QuietColor);
-        _bestFilter = FooterHint("X", _bestFilterLabel, ToggleBestFilter);
+        filters.AddChild(FooterHint("X", _bestFilterLabel, ToggleBestFilter));
+        _bestFilter = filters;
         body.AddChild(_bestFilter);
         _bestStatus = Paragraph(string.Empty, 15, QuietColor);
         body.AddChild(_bestStatus);
         _bestTable = Stack(0);
         body.AddChild(_bestTable);
+        var legend = Row(6);
+        legend.AddChild(Text("SYSTEMS", 12, QuietColor));
+        // A small filled chip marked with a square, drawn rather than typed so it needs no font glyph.
+        var mark = new CenterContainer { CustomMinimumSize = new Vector2(16, 12) };
+        mark.AddChild(new ColorRect { Color = FooterColor, CustomMinimumSize = new Vector2(6, 6) });
+        var filled = Panel(mark, Surface(OwnedChipColor, 0, 3), 0, 0);
+        filled.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        legend.AddChild(filled);
+        legend.AddChild(Text("IN LIBRARY", 12, QuietColor));
         _bestTable.AddChild(Panel(BestColumns(Text("#", 12, QuietColor), Text("GAME", 12, QuietColor),
-            Text("YEAR", 12, QuietColor), Text("PLAYERS", 12, QuietColor), Text("YOUR LIBRARY", 12, QuietColor)),
+            Text("YEAR", 12, QuietColor), Text("PLAYERS", 12, QuietColor), legend),
             BestRowStyle(Colors.Transparent), 16, 8));
         _bestRows = Stack(0);
         _bestTable.AddChild(_bestRows);
@@ -92,6 +131,38 @@ public partial class LibraryScreen
         if (_core.CatalogConsent is not true)
             return;
         _bestOwnedOnly = !_bestOwnedOnly;
+        BuildBestRows();
+        FocusBestTab();
+    }
+
+    private void HandleBestTrigger(InputEventJoypadMotion trigger)
+    {
+        var held = (trigger.Device, trigger.Axis);
+        if (trigger.AxisValue >= 0.5f && _heldBestTriggers.Add(held))
+        {
+            int step = trigger.Axis == JoyAxis.TriggerLeft ? -1 : 1;
+            int index = Array.IndexOf(BestSystems, _bestSystem);
+            SelectBestSystem(BestSystems[(index + step + BestSystems.Length) % BestSystems.Length]);
+        }
+        else if (trigger.AxisValue <= 0.25f)
+            _heldBestTriggers.Remove(held);
+    }
+
+    // A trigger already held when the tab opens doesn't switch systems until it is pressed again.
+    private void ResetBestTriggers()
+    {
+        _heldBestTriggers.Clear();
+        foreach (int device in Input.GetConnectedJoypads())
+            foreach (var axis in new[] { JoyAxis.TriggerLeft, JoyAxis.TriggerRight })
+                if (Input.GetJoyAxis(device, axis) >= 0.5f)
+                    _heldBestTriggers.Add((device, axis));
+    }
+
+    private void SelectBestSystem(GameSystem? system)
+    {
+        if (_core.CatalogConsent is not true)
+            return;
+        _bestSystem = system;
         BuildBestRows();
         FocusBestTab();
     }
@@ -122,24 +193,42 @@ public partial class LibraryScreen
         _bestTable.Show();
         var owned = _listedGames.Where(game => game.GameId is not null).ToDictionary(game => game.GameId!, StringComparer.Ordinal);
         var buttons = new List<Button>();
-        int count = BestRanks.Count(entry => owned.ContainsKey(entry.Game));
-        _bestCount.Text = $"You have {count} of {BestRanks.Count} ranked games";
-        _bestProgress.Value = count;
-        _bestFilterLabel.Text = $"In library only: {(_bestOwnedOnly ? "on" : "off")}";
+        var view = AllTimeBest.Build(BestRanks, AllTimeBest.OwnedSystems(_listedGames), _bestSystem, _bestOwnedOnly);
+        _bestCount.Text = view.Counter;
+        _bestProgress.MaxValue = Math.Max(1, view.Total);
+        _bestProgress.Value = view.Owned;
+        for (int index = 0; index < BestSystems.Length; index++)
+            _bestSystemButtons[index].SetPressedNoSignal(BestSystems[index] == _bestSystem);
+        _bestFilterLabel.Text = $"In library only: {(_bestOwnedOnly ? "ON" : "off")}";
+        _bestFilterLabel.AddThemeColorOverride("font_color", _bestOwnedOnly ? InkColor : QuietColor);
         _bestFilterHint.Text = _bestOwnedOnly ? "SHOW ALL" : "IN LIBRARY";
 
-        _displayedRanks = BestRanks.Where(entry => !_bestOwnedOnly || owned.ContainsKey(entry.Game)).ToArray();
-        foreach (var rank in _displayedRanks)
+        _displayedRanks = view.Rows.Select(row => row.Entry).ToArray();
+        foreach (var listed in view.Rows)
         {
+            var rank = listed.Entry;
             var id = rank.Game;
             var game = owned.GetValueOrDefault(id);
-            Color color = game is null ? QuietColor : InkColor;
-            var title = Text(rank.Title, 15, color, bold: game is not null);
+            Color color = listed.Owned ? InkColor : QuietColor;
+            var title = Text(rank.Title, 15, color, bold: listed.Owned);
             var year = Text(string.Empty, 14, color);
             var players = Text(string.Empty, 14, color);
-            var state = game is null ? "Not in your library" : game.ShowVerifiedChip ? "Verified" : "Unverified";
-            var content = BestColumns(Text($"#{rank.Rank}", 15, color, bold: game is not null), title, year, players,
-                Text(state, 13, QuietColor));
+            var chips = Row(5);
+            var systems = new List<string>();
+            for (int slot = 0; slot < listed.Chips.Count; slot++)
+            {
+                var system = AllTimeBest.Systems[slot];
+                var chip = SystemChip(AllTimeBest.ChipLabel(system), listed.Chips[slot], dimmed: !listed.Owned);
+                // An empty slot keeps its width so each system stays in one column.
+                if (listed.Chips[slot] == BestChip.None)
+                    chip.Modulate = Colors.Transparent;
+                else
+                    systems.Add(listed.Chips[slot] == BestChip.Owned ? $"{system.Label()} (in library)" : system.Label());
+                chips.AddChild(chip);
+            }
+            var state = (listed.Owned ? "In your library." : "Not in your library.") +
+                (systems.Count > 0 ? $" Systems: {string.Join(", ", systems)}." : string.Empty);
+            var content = BestColumns(Text($"#{rank.Rank}", 15, color, bold: listed.Owned), title, year, players, chips);
             content.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
             var button = ListButton(content, 46, () =>
             {
@@ -147,7 +236,7 @@ public partial class LibraryScreen
                     OpenGamePage(file);
             });
             button.Name = $"Rank{rank.Rank}";
-            button.AccessibilityDescription = $"Rank {rank.Rank}. {state}.";
+            button.AccessibilityDescription = $"Rank {rank.Rank}. {state}";
             button.AddThemeStyleboxOverride("normal", BestRowStyle(Colors.Transparent));
             button.AddThemeStyleboxOverride("hover", BestRowStyle(ButtonColor));
             button.AddThemeStyleboxOverride("pressed", BestRowStyle(ButtonColor));
@@ -170,7 +259,7 @@ public partial class LibraryScreen
         Callable.From(StartBestRefresh).CallDeferred();
     }
 
-    private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, Label state)
+    private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, HBoxContainer systems)
     {
         var row = Row(12);
         rank.CustomMinimumSize = new Vector2(76, 0);
@@ -178,15 +267,31 @@ public partial class LibraryScreen
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         year.CustomMinimumSize = new Vector2(75, 0);
         players.CustomMinimumSize = new Vector2(82, 0);
-        state.CustomMinimumSize = new Vector2(155, 0);
-        state.HorizontalAlignment = HorizontalAlignment.Right;
-        foreach (var label in new[] { rank, title, year, players, state })
+        foreach (var label in new[] { rank, title, year, players })
         {
             label.VerticalAlignment = VerticalAlignment.Center;
             label.SizeFlagsVertical = SizeFlags.Fill;
             row.AddChild(label);
         }
+        systems.CustomMinimumSize = new Vector2(170, 0);
+        systems.Alignment = BoxContainer.AlignmentMode.End;
+        systems.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(systems);
         return row;
+    }
+
+    // Filled: on that system in the library. Outlined: the game came out on it.
+    private static PanelContainer SystemChip(string label, BestChip chip, bool dimmed)
+    {
+        bool owned = chip == BestChip.Owned;
+        var text = Text(label, 11, owned ? FooterColor : dimmed ? new Color("#5f6b7c") : QuietColor, bold: true);
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        var style = Surface(owned ? OwnedChipColor : Colors.Transparent, 1, 3);
+        style.BorderColor = owned ? OwnedChipColor : dimmed ? LineColor : new Color("#5f6b7c");
+        var panel = Panel(text, style, 5, 0);
+        panel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        panel.MouseFilter = MouseFilterEnum.Ignore;
+        return panel;
     }
 
     private static StyleBoxFlat BestRowStyle(Color fill) => new()
@@ -214,6 +319,7 @@ public partial class LibraryScreen
     private void OnLibraryVisibilityChanged()
     {
         _heldLibraryDirection = null;
+        ResetBestTriggers();
         if (!_library.IsVisibleInTree())
             StopBestRefresh();
     }

@@ -15,6 +15,6 @@ The all-time rank (for example "#4 of the all-time best") is part of the launche
 - **Use.**
   - The TV game page and the web library show the rank: as a chip ("#4 of the all-time best") and as the sortable "All-time" column. Unranked games show "—".
   - Filtering by system keeps the global rank numbers. Ranks are not renumbered per system.
-  - The All-time best tab shows the shipped ranks in order with ownership progress. It displays bundled titles, reads additional facts from the catalog after opt-in and can filter to games in the library without renumbering ranks.
+  - The All-time best tab shows the shipped ranks in order with ownership progress. It displays bundled titles, reads additional facts from the catalog after opt-in and can filter by system and to games in the library without renumbering ranks. A system filter keeps every game that came out on that system. The Systems column has one chip per launcher system the game came out on: the bundled systems of all its ranks, plus any system it is in the library on. Filled chips are the systems it is in the library on.
 
 The list and its catalog mapping are in `reference-material/rankings/top-1000-games.csv` and `catalog-ids.json`. Their system columns use the service's system IDs. Separately ranked ports retain their source positions. A shared game page shows the earliest position.
