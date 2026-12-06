@@ -21,12 +21,19 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run dav1d -- macos-arm64\|linux-x64` | Fetches the pinned sources and builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
 | `mise run mesen -- macos-arm64\|linux-x64` | Fetches the pinned libretro/Mesen source commit and builds the core and a copy of its source into `build/mesen/<target>/`. |
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
+| `mise run mupen64plus -- macos-arm64\|linux-x64` | Builds the pinned Nintendo 64 preview core into `build/mupen64plus/<target>/`. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Packages and deploys to `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
 Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
+
+For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The macOS build uses system zlib and libpng. The Linux build uses the pinned Steam Runtime SDK and links to the system OpenGL library. Both builds use Angrylion for software frames and CXD4 for the signal processor. Set `ARCADARY_MUPEN64PLUS` to select the built core explicitly and `ARCADARY_TEST_MUPEN64PLUS` to run the synthetic cartridge test. The build directory contains the pinned source archive and provenance.
+
+The preview accepts `.z64`, `.v64` and `.n64` cartridges up to 64 MiB. It preserves the exact installed bytes and uses the big-endian `.z64` checksum for catalog matching. The pause menu's Controls page shows the bindings. The preview supports up to two controllers and manual resume states. Nintendo 64 playthrough input recordings are outside this preview.
+
+For a private device preview, build the Linux core first and run `ARCADARY_INCLUDE_N64_PREVIEW=1 mise run deploy`. This adds the core, its corresponding source and licence notice to the device package. The default package leaves the Mupen64Plus-Next core out. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together. Gameplay speed depends on the game and device because this preview uses software rendering.
 
 Set `ARCADARY_TEST_TIA` and `ARCADARY_TEST_PROSYSTEM` to the pinned native cores to run the synthetic Atari 2600 and Atari 7800 playback tests. On an arm64 Mac, `mise run run` uses the cached dylibs when present. Set `ARCADARY_TIA` or `ARCADARY_PROSYSTEM` to select a local build for development.
 

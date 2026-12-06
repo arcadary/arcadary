@@ -1,0 +1,143 @@
+#nullable enable
+
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using Xunit;
+
+namespace Arcadary.Core.Tests;
+
+[Collection("NES sessions")]
+public sealed class N64Tests
+{
+    [Fact]
+    public void NormalizesAllThreeByteOrdersWithoutChangingInstalledFiles()
+    {
+        var data = Directory.CreateTempSubdirectory("arcadary-n64-tests-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            byte[] canonical = Cartridge();
+            string catalogSha1 = GameChecksum.Sha1(canonical);
+            foreach ((string extension, int swap) in new[] { (".z64", 0), (".v64", 1), (".n64", 3) })
+            {
+                byte[] image = new byte[canonical.Length];
+                for (int i = 0; i < image.Length; i++)
+                    image[i] = canonical[i ^ swap];
+                var identity = core.Import(new MemoryStream(image), "Synthetic" + extension);
+                Assert.Equal(GameSystem.N64, identity.System);
+                Assert.Equal(catalogSha1, identity.CatalogSha1);
+                Assert.Equal(GameChecksum.Sha1(image), identity.FileSha1);
+                Assert.Equal(image, File.ReadAllBytes(Path.Combine(data.FullName, "library", identity.FileSha1 + extension)));
+            }
+            Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(new byte[4096]), "Wrong.n64"));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void RendersSoftwareFramesAndResumesAcrossSessions()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_MUPEN64PLUS");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_MUPEN64PLUS to the pinned Mupen64Plus-Next build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-n64-tests-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            var identity = core.Import(new MemoryStream(Cartridge()), "Synthetic.z64");
+            using (var session = core.Start(library!, identity.FileSha1))
+            {
+                Assert.False(session.HasResume());
+                Assert.InRange(session.FramesPerSecond, 59, 61);
+                Assert.True(ReachesColor(session, brightChannel: 0, frames: 20), "Expected the red startup picture.");
+                Assert.True(ReachesColor(session, brightChannel: 1, frames: 60), "Expected the later green picture.");
+                session.SaveResume();
+            }
+
+            using var resumed = core.Start(library!, identity.FileSha1);
+            Assert.True(resumed.TryResume());
+            Assert.True(ReachesColor(resumed, brightChannel: 1, frames: 3), "Expected the saved green picture.");
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    private static bool ReachesColor(NesSession session, int brightChannel, int frames)
+    {
+        for (int i = 0; i < frames; i++)
+            if (HasColor(session.Step(), brightChannel))
+                return true;
+        return false;
+    }
+
+    private static bool HasColor(NesFrame frame, int brightChannel)
+    {
+        var pixels = frame.Rgba.Span;
+        for (int i = 0; i < pixels.Length; i += 4)
+            if (pixels[i + brightChannel] > 100 && pixels[i + 1 - brightChannel] < 30 && pixels[i + 2] < 30)
+                return true;
+        return false;
+    }
+
+    internal static byte[] Cartridge()
+    {
+        byte[] image = new byte[64 * 1024];
+        BinaryPrimitives.WriteUInt32BigEndian(image, 0x80371240);
+        BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(8), 0x80000400);
+        "ARCADARY VI TEST    "u8.CopyTo(image.AsSpan(0x20));
+        image[0x3e] = (byte)'E';
+        int position = 0x40;
+
+        void Write(uint instruction)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(position), instruction);
+            position += 4;
+        }
+
+        void SetVi(uint register, uint value)
+        {
+            Write(0x3c090000 | (value >> 16));       // LUI t1, high(value)
+            Write(0x35290000 | (value & 0xffff));   // ORI t1, t1, low(value)
+            Write(0xad090000 | register);          // SW t1, register(t0)
+        }
+
+        void FillFrame(uint color)
+        {
+            Write(0x3c08a010); // t0 points to the framebuffer in uncached RDRAM.
+            Write(0x3c090000 | color);
+            Write(0x35290000 | color);
+            Write(0x340a9600); // t2 counts the 320 × 240 pixels in pairs.
+            Write(0xad090000);
+            Write(0x254affff);
+            Write(0x1540fffd);
+            Write(0x25080004);
+        }
+
+        FillFrame(0xf801);
+        Write(0x3c08a440); // VI registers.
+        SetVi(0x04, 0x00100000);
+        SetVi(0x08, 320);
+        SetVi(0x0c, 2);
+        SetVi(0x14, 0x03e52239);
+        SetVi(0x18, 0x020d);
+        SetVi(0x1c, 0x0c15);
+        SetVi(0x20, 0x0c150c15);
+        SetVi(0x24, 0x006c02ec);
+        SetVi(0x28, 0x002501ff);
+        SetVi(0x2c, 0x000e0204);
+        SetVi(0x30, 0x0200);
+        SetVi(0x34, 0x0400);
+        SetVi(0x00, 0x3002);
+
+        Write(0x400b4800); // MFC0 t3, Count
+        Write(0x3c0c0080); // Wait roughly ten frames before changing to green.
+        Write(0x400d4800);
+        Write(0x01ab6823);
+        Write(0x01ac682b);
+        Write(0x15a0fffc);
+        Write(0);
+        FillFrame(0x07c1);
+        Write(0x1000ffff); // Keep the frame visible.
+        Write(0);
+        return image;
+    }
+}

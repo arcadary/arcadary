@@ -21,6 +21,7 @@ public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffse
 public sealed partial class NesCore : IDisposable
 {
     private const int MaxCartridgeBytes = 16 * 1024 * 1024;
+    private const int MaxN64CartridgeBytes = 64 * 1024 * 1024;
     private const int A78HeaderBytes = 128;
     private const int MaxAtariPayloadBytes = 1024 * 1024;
     private const int MaxAtari2600Bytes = 512 * 1024;
@@ -68,8 +69,11 @@ public sealed partial class NesCore : IDisposable
         if (extension == ".nes")
             return Identify(image);
 
-        if (GameSystems.ForExtension(extension) == GameSystem.Snes)
+        var system = GameSystems.ForExtension(extension);
+        if (system == GameSystem.Snes)
             return IdentifySnes(image);
+        if (system == GameSystem.N64)
+            return IdentifyN64(image);
 
         bool headered = image.Length >= A78HeaderBytes && image[1..10].SequenceEqual("ATARI7800"u8);
         bool expectsHeader = extension == ".a78";
@@ -89,8 +93,36 @@ public sealed partial class NesCore : IDisposable
         string full = GameChecksum.Sha1(image);
         return new NesIdentity(full, headered ? GameChecksum.Sha1(image[headerBytes..]) : full)
         {
-            System = GameSystems.ForExtension(extension),
+            System = system,
         };
+    }
+
+    private static NesIdentity IdentifyN64(ReadOnlySpan<byte> image)
+    {
+        if (image.Length < 4096 || image.Length > MaxN64CartridgeBytes || image.Length % sizeof(uint) != 0)
+            throw new InvalidDataException("Expected a complete Nintendo 64 cartridge image.");
+
+        uint byteOrder = BinaryPrimitives.ReadUInt32BigEndian(image);
+        string full = GameChecksum.Sha1(image);
+        if (byteOrder == 0x80371240)
+            return new NesIdentity(full, full) { System = GameSystem.N64 };
+
+        int swap = byteOrder switch
+        {
+            0x37804012 => 1,
+            0x40123780 => 3,
+            _ => throw new InvalidDataException("The Nintendo 64 cartridge has an unrecognized header."),
+        };
+        using var normalized = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        Span<byte> block = stackalloc byte[4096];
+        for (int offset = 0; offset < image.Length; offset += block.Length)
+        {
+            int count = Math.Min(block.Length, image.Length - offset);
+            for (int i = 0; i < count; i++)
+                block[i] = image[offset + (i ^ swap)];
+            normalized.AppendData(block[..count]);
+        }
+        return new NesIdentity(full, Convert.ToHexStringLower(normalized.GetHashAndReset())) { System = GameSystem.N64 };
     }
 
     private static NesIdentity IdentifySnes(ReadOnlySpan<byte> image)
@@ -112,8 +144,12 @@ public sealed partial class NesCore : IDisposable
         ".a78" => MaxAtariPayloadBytes + A78HeaderBytes,
         ".a26" => MaxAtari2600Bytes,
         ".bin" => MaxAtariPayloadBytes,
+        ".z64" or ".v64" or ".n64" => MaxN64CartridgeBytes,
         _ => MaxCartridgeBytes,
     };
+
+    internal static int UploadLimitFor(string extension) => GameSystems.ForExtension(extension) == GameSystem.N64
+        ? MaxN64CartridgeBytes : MaxCartridgeBytes;
 
     private static void ValidateIdentifiedRawSize(int length, string extension)
     {
@@ -125,24 +161,26 @@ public sealed partial class NesCore : IDisposable
     {
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
         return GameSystems.CartridgeExtensions.Contains(extension)
-            ? extension : throw new InvalidDataException("Expected a .nes, .sfc, .smc, .a26, .a78 or known Atari .bin cartridge.");
+            ? extension : throw new InvalidDataException("Expected a supported NES, SNES, Nintendo 64 or Atari cartridge.");
     }
 
     public NesIdentity Import(Stream source, string? fileName = null)
     {
+        string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
+        int uploadLimit = UploadLimitFor(extension);
         using var bytes = new MemoryStream();
         byte[] buffer = new byte[64 * 1024];
         int count;
         while ((count = source.Read(buffer)) != 0)
         {
-            if (bytes.Length + count > MaxCartridgeBytes)
+            if (bytes.Length + count > uploadLimit)
                 throw new InvalidDataException("The cartridge image exceeds the size limit.");
             bytes.Write(buffer, 0, count);
         }
 
         var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
-        string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
-        if (!GameSystems.CartridgeExtensions.Contains(extension) || image.StartsWith("NES\u001a"u8))
+        if (!GameSystems.CartridgeExtensions.Contains(extension) ||
+            (GameSystems.ForExtension(extension) != GameSystem.N64 && image.StartsWith("NES\u001a"u8)))
             extension = ".nes";
         var identity = IdentifyCartridge(image, extension);
         lock (_libraryLock)
@@ -297,8 +335,14 @@ public sealed partial class NesCore : IDisposable
                 string saveDirectory = scratch ?? CoreSaveDirectory(system);
                 RejectLink(SaveDirectory);
                 RejectLink(saveDirectory);
-                if (system == GameSystem.Atari7800)
+                if (system is GameSystem.Atari7800 or GameSystem.N64)
                     RejectLink(Path.Combine(saveDirectory, "system"));
+                if (system == GameSystem.N64)
+                {
+                    string mupenData = Path.Combine(saveDirectory, "system", "Mupen64plus");
+                    RejectLink(mupenData);
+                    RejectLink(Path.Combine(mupenData, "mupen64plus.ini"));
+                }
                 session = new NesSession(coreLibrary, path, cartridge.Image, SavePrefix(fileSha1), saveDirectory,
                     ReleasePlayingFile, inputOverrides, replay, system);
             }

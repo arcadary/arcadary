@@ -4,6 +4,20 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --status; }
 
+if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
+  mupen_commit=$(sed -n 's/^commit=//p' "$root/tools/mupen64plus.sh")
+  mupen_build="$root/build/mupen64plus/linux-x64"
+  mupen_library=mupen64plus_next_libretro.so
+  mupen_source="Mupen64Plus-Next-${mupen_commit:0:7}.tar.gz"
+  mupen_provenance="$mupen_build/provenance.txt"
+  if ! grep -qxF "source https://github.com/libretro/mupen64plus-libretro-nx.git commit $mupen_commit" "$mupen_provenance" ||
+     ! pinned "$mupen_build/$mupen_library" "$(awk -v file="$mupen_library" '$2 == file { print $1 }' "$mupen_provenance")" ||
+     ! pinned "$mupen_build/$mupen_source" "$(awk -v file="$mupen_source" '$2 == file { print $1 }' "$mupen_provenance")"; then
+    echo 'Build the pinned Mupen64Plus-Next core and source with mise run mupen64plus -- linux-x64 before packaging the Nintendo 64 preview.' >&2
+    exit 1
+  fi
+fi
+
 archive=${GODOT_EXPORT_TEMPLATES:-$(bash "$root/tools/fetch.sh" build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz)}
 if [[ ! -f $archive ]]; then
   echo "Missing Godot 4.7.1 .NET export templates at $archive." >&2
@@ -177,6 +191,21 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
     cat "$root/docs/licenses/$notice.txt"
   done
 } > "$stage/output/THIRD_PARTY_NOTICES"
+
+if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
+  install -m 755 "$mupen_build/$mupen_library" "$stage/output/$mupen_library"
+  cp "$mupen_build/$mupen_source" "$root/tools/mupen64plus.sh" "$stage/output/source/"
+  cp "$mupen_provenance" "$stage/output/source/mupen64plus-provenance.txt"
+  (
+    cd "$stage/output"
+    shasum -a 256 "$mupen_library" "source/$mupen_source" >> SHA256SUMS
+  )
+  {
+    printf '\n\n%s\n%s\n\n' "Mupen64Plus-Next ${mupen_commit:0:7} (GPL-2.0)" \
+      "The pinned source and build instructions are in source/$mupen_source, source/mupen64plus.sh and source/mupen64plus-provenance.txt. Component notices are in the source archive."
+    tar -xOzf "$mupen_build/$mupen_source" "${mupen_source%.tar.gz}/LICENSE"
+  } >> "$stage/output/THIRD_PARTY_NOTICES"
+fi
 
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash

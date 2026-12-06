@@ -6,6 +6,7 @@ public enum GameSystem
     Atari7800,
     Atari2600,
     Snes,
+    N64,
 }
 
 public static class GameSystems
@@ -15,6 +16,7 @@ public static class GameSystems
         GameSystem.Atari7800 => "atari7800",
         GameSystem.Atari2600 => "atari2600",
         GameSystem.Snes => "snes",
+        GameSystem.N64 => "n64",
         _ => "nes",
     };
 
@@ -23,6 +25,7 @@ public static class GameSystems
         GameSystem.Atari7800 => "Atari 7800",
         GameSystem.Atari2600 => "Atari 2600",
         GameSystem.Snes => "SNES",
+        GameSystem.N64 => "Nintendo 64",
         _ => "NES",
     };
 
@@ -30,6 +33,7 @@ public static class GameSystems
     {
         "atari7800" => GameSystem.Atari7800.Label(),
         "atari2600" => GameSystem.Atari2600.Label(),
+        "n64" => GameSystem.N64.Label(),
         { Length: > 0 } => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
     };
@@ -44,18 +48,20 @@ public static class GameSystems
         GameSystem.Atari7800 => "ProSystem",
         GameSystem.Atari2600 => "Tia",
         GameSystem.Snes => "bsnes",
+        GameSystem.N64 => "Mupen64Plus-Next",
         _ => "Mesen",
     };
 
-    internal static readonly string[] CartridgeExtensions = [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc"];
+    internal static readonly string[] CartridgeExtensions = [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64"];
 
     internal static GameSystem ForExtension(string extension) => extension switch
     {
         ".a78" or ".bin" => GameSystem.Atari7800,
         ".a26" => GameSystem.Atari2600,
         ".sfc" or ".smc" => GameSystem.Snes,
+        ".z64" or ".v64" or ".n64" => GameSystem.N64,
         _ => GameSystem.Nes,
     };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64";
 }

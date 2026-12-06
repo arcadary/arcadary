@@ -29,7 +29,7 @@ linux-arm64 = { rename_exe = "Godot" }
 
 [tasks.check]
 description = "Check the launch script and run tests"
-run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/install-release.sh && bash -n tools/test-deploy.sh && bash -n tools/dav1d.sh && bash -n tools/mesen.sh && bash -n tools/bsnes.sh && bash -n tools/fetch.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
+run = ["bash -n tools/run.sh && bash -n tools/package-linux.sh && bash -n tools/deploy.sh && bash -n tools/install-release.sh && bash -n tools/test-deploy.sh && bash -n tools/dav1d.sh && bash -n tools/mesen.sh && bash -n tools/bsnes.sh && bash -n tools/mupen64plus.sh && bash -n tools/fetch.sh && bash -n core/tests/fixtures/make-fixtures.sh", "mise run test"]
 
 [tasks.test]
 description = "Run headless core tests"
@@ -50,6 +50,10 @@ run = "bash tools/mesen.sh"
 [tasks.bsnes]
 description = "Build the bsnes libretro core from its pinned source commit for macos-arm64 or linux-x64"
 run = "bash tools/bsnes.sh"
+
+[tasks.mupen64plus]
+description = "Build the Mupen64Plus-Next libretro core for the local Nintendo 64 preview"
+run = "bash tools/mupen64plus.sh"
 
 [tasks.run]
 description = "Run the Godot client with isolated development data"

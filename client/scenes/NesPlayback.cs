@@ -212,7 +212,7 @@ public sealed partial class NesPlayback : Control
                 else if (_game.UsesZapper)
                     _triggerFrames = ConsoleTapFrames;
                 else
-                    _startTapFrames = _game.System == GameSystem.Atari7800 || _game.System == GameSystem.Atari2600
+                    _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or GameSystem.N64
                         ? ConsoleTapFrames : 1;
             }
         }
@@ -491,6 +491,12 @@ public sealed partial class NesPlayback : Control
         var controllers = Input.GetConnectedJoypads();
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
         var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
+        N64Axes player1Axes = default, player2Axes = default;
+        if (game.System == GameSystem.N64)
+        {
+            player1Axes = ReadN64Axes(controllers.FirstOrDefault(-1), keyboard: true);
+            player2Axes = ReadN64Axes(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+        }
         _blockedPlayer1 &= player1;
         _blockedPlayer2 &= player2;
         player1 &= ~_blockedPlayer1;
@@ -513,7 +519,7 @@ public sealed partial class NesPlayback : Control
                     _selectTapFrames--;
                 }
                 var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
-                frame = game.Step(buttons, player2, shot);
+                frame = game.Step(buttons, player2, shot, player1Axes, player2Axes);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -615,8 +621,9 @@ public sealed partial class NesPlayback : Control
         bool Pressed(JoyButton button, Key key) =>
             controller >= 0 && Input.IsJoyButtonPressed(controller, button) || keyboard && Input.IsPhysicalKeyPressed(key);
 
-        float x = controller >= 0 ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
-        float y = controller >= 0 ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
+        bool useStickForDpad = controller >= 0 && system != GameSystem.N64;
+        float x = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
+        float y = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
         NesButtons buttons = NesButtons.None;
         if (system == GameSystem.Atari2600)
         {
@@ -635,7 +642,17 @@ public sealed partial class NesPlayback : Control
         }
         else
         {
-            if (system == GameSystem.Snes)
+            if (system == GameSystem.N64)
+            {
+                if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.X, Key.Z)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
+                if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= NesButtons.R;
+                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f ||
+                    keyboard && Input.IsPhysicalKeyPressed(Key.C))
+                    buttons |= NesButtons.L2;
+            }
+            else if (system == GameSystem.Snes)
             {
                 var map = game.SnesBindings;
                 if (controller >= 0)
@@ -680,6 +697,23 @@ public sealed partial class NesPlayback : Control
             if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= NesButtons.AtariRightDifficultyB;
         }
         return buttons;
+    }
+
+    private static N64Axes ReadN64Axes(int controller, bool keyboard)
+    {
+        short Read(JoyAxis axis, Key negative, Key positive)
+        {
+            float value = controller >= 0 ? Input.GetJoyAxis(controller, axis) : 0;
+            if (keyboard)
+            {
+                if (Input.IsPhysicalKeyPressed(negative)) value -= 1;
+                if (Input.IsPhysicalKeyPressed(positive)) value += 1;
+            }
+            return (short)Math.Round(Math.Clamp(value, -1, 1) * short.MaxValue);
+        }
+
+        return new N64Axes(Read(JoyAxis.LeftX, Key.A, Key.D), Read(JoyAxis.LeftY, Key.W, Key.S),
+            Read(JoyAxis.RightX, Key.J, Key.L), Read(JoyAxis.RightY, Key.I, Key.K));
     }
 
     public void Close(string? error = null)

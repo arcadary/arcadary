@@ -569,6 +569,21 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task AddsNintendo64CartridgesAboveTheLegacyUploadLimit()
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        var image = new byte[16 * 1024 * 1024 + 4];
+        N64Tests.Cartridge().CopyTo(image, 0);
+
+        using var upload = await browser.SendAsync("POST", "/upload?name=Game.Z64", token, bytes: image);
+        Assert.Equal("Added", (await JsonAsync(upload)).GetProperty("result").GetString());
+        var game = Assert.Single(browser.Core.ListGames());
+        Assert.Equal(GameSystem.N64, game.System);
+        Assert.Equal(GameChecksum.Sha1(image), game.FileSha1);
+    }
+
+    [Fact]
     public async Task AddsNewCartridgeWhenCatalogLookupFails()
     {
         var catalog = new Catalog();
