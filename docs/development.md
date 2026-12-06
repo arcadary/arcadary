@@ -22,10 +22,10 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run mesen -- macos-arm64\|linux-x64` | Fetches the pinned libretro/Mesen source commit and builds the core and a copy of its source into `build/mesen/<target>/`. |
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
 | `mise run mupen64plus -- macos-arm64\|linux-x64` | Builds the pinned Nintendo 64 preview core into `build/mupen64plus/<target>/`. |
-| `mise run swanstation -- <target> <local checkout>` | Builds the pinned PlayStation core from a local checkout into `build/swanstation/<target>/`. |
+| `mise run swanstation -- macos-arm64\|linux-x64` | Builds the pinned PlayStation preview core into `build/swanstation/<target>/`. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
-| `mise run package:device` | Builds the private Linux archive with both Nintendo 64 and PlayStation cores. |
+| `mise run package:device` | Builds the private Linux archive with both Nintendo 64 and PlayStation cores, fetching and building whatever is missing. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -39,22 +39,14 @@ Gameplay speed depends on the game and device because the Nintendo 64 preview us
 
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.
 
-The build takes commit `631f0fb31b809e0f889d7c551fe695788e39c1d3` from the local checkout. The Linux build uses the same pinned, locally installed Steam Runtime SDK as the other cores. Set `SWANSTATION_SOURCE` to the local checkout path before running these commands.
+The build fetches commit `631f0fb31b809e0f889d7c551fe695788e39c1d3` with git, checks the commit ID and keeps the source archive in the Arcadary cache. The Linux build uses the same pinned Steam Runtime SDK as the other cores and pulls it if it is not installed.
 
 ```sh
-mise run swanstation -- macos-arm64 "$SWANSTATION_SOURCE"
+mise run swanstation -- macos-arm64
 mise run run
 ```
 
-For device deployment, build both pinned Linux cores once and then run the deploy task.
-
-```sh
-mise run mupen64plus -- linux-x64
-mise run swanstation -- linux-x64 "$SWANSTATION_SOURCE"
-mise run deploy
-```
-
-`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-device.tar.gz` with Mupen64Plus-Next, SwanStation, their corresponding source, build provenance and licence notices. Both commands require valid builds of both cores. To reuse builds across worktrees, copy the complete `build/mupen64plus/linux-x64/` and `build/swanstation/linux-x64/` directories into the matching paths under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. The installer checks that both core libraries are present before activating the private release.
+`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-device.tar.gz` with Mupen64Plus-Next, SwanStation, their corresponding source, build provenance and licence notices. Both commands build either core when no valid build of it exists, which needs Docker. To reuse builds across worktrees, copy the complete `build/mupen64plus/linux-x64/` and `build/swanstation/linux-x64/` directories into the matching paths under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. The installer checks that both core libraries are present before activating the private release.
 
 The standard `mise run package` archive omits both preview cores. Public distribution of SwanStation requires verifying the corresponding OpenBIOS source and third-party notices for the pinned build.
 

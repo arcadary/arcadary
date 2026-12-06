@@ -61,6 +61,7 @@ tmp="$(mktemp -d "$root/build/mupen64plus/.build.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 if [ ! -f "$cache/$source_archive" ]; then
+    echo "mupen64plus: fetching $repository at $commit" >&2
     git init -q "$tmp/git"
     git -C "$tmp/git" fetch -q --depth 1 "$repository" "$commit"
     [ "$(git -C "$tmp/git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || die "fetched the wrong commit"
@@ -72,7 +73,7 @@ fi
 mkdir "$tmp/work"
 if [ "$target" = linux-x64 ]; then
     nasm="$(bash "$root/tools/fetch.sh" "$nasm_path")"
-    docker image inspect "$image" > /dev/null 2>&1 || die "the pinned Steam Runtime SDK image is unavailable"
+    docker image inspect "$image" > /dev/null 2>&1 || docker pull --platform linux/amd64 "$image"
     docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
         -v "$cache/$source_archive:/inputs/$source_archive:ro" -v "$nasm:/inputs/nasm-3.02.tar.xz:ro" \
         -v "$tmp/work:/work" -v "$root/tools/mupen64plus.sh:/mupen64plus.sh:ro" \

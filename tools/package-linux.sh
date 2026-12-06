@@ -33,9 +33,13 @@ if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   swanstation_commit=$(sed -n 's/^commit=//p' "$root/tools/swanstation.sh")
   swanstation_library=swanstation_libretro.so
   swanstation_source="SwanStation-${swanstation_commit:0:7}.tar.gz"
-  if ! swanstation_build=$(preview_build swanstation https://github.com/libretro/swanstation.git \
-      "$swanstation_commit" "$swanstation_library" "$swanstation_source"); then
-    echo 'Build SwanStation from the pinned local checkout with mise run swanstation -- linux-x64 <checkout> before packaging the PlayStation preview.' >&2
+  swanstation_built() {
+    swanstation_build=$(preview_build swanstation https://github.com/libretro/swanstation.git \
+      "$swanstation_commit" "$swanstation_library" "$swanstation_source")
+  }
+  swanstation_built || bash "$root/tools/swanstation.sh" linux-x64
+  if ! swanstation_built; then
+    echo 'The Linux x86-64 SwanStation core and source do not match provenance.txt.' >&2
     exit 1
   fi
   swanstation_provenance="$swanstation_build/provenance.txt"
@@ -45,9 +49,13 @@ if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   mupen_commit=$(sed -n 's/^commit=//p' "$root/tools/mupen64plus.sh")
   mupen_library=mupen64plus_next_libretro.so
   mupen_source="Mupen64Plus-Next-${mupen_commit:0:7}.tar.gz"
-  if ! mupen_build=$(preview_build mupen64plus https://github.com/libretro/mupen64plus-libretro-nx.git \
-      "$mupen_commit" "$mupen_library" "$mupen_source"); then
-    echo 'Build the pinned Mupen64Plus-Next core and source with mise run mupen64plus -- linux-x64 before packaging the Nintendo 64 preview.' >&2
+  mupen_built() {
+    mupen_build=$(preview_build mupen64plus https://github.com/libretro/mupen64plus-libretro-nx.git \
+      "$mupen_commit" "$mupen_library" "$mupen_source")
+  }
+  mupen_built || bash "$root/tools/mupen64plus.sh" linux-x64
+  if ! mupen_built; then
+    echo 'The Linux x86-64 Mupen64Plus-Next core and source do not match provenance.txt.' >&2
     exit 1
   fi
   mupen_provenance="$mupen_build/provenance.txt"

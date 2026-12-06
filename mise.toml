@@ -56,7 +56,7 @@ description = "Build the Mupen64Plus-Next libretro core for the local Nintendo 6
 run = "bash tools/mupen64plus.sh"
 
 [tasks.swanstation]
-description = "Build the pinned SwanStation core from a local Git checkout"
+description = "Build the pinned SwanStation libretro core for the local PlayStation preview"
 run = "bash tools/swanstation.sh"
 
 [tasks.run]
