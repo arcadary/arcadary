@@ -323,7 +323,7 @@ internal static class LauncherLayout
         Material = _artworkMaterial ??= ArtworkMaterial(0),
     };
 
-    internal static TextureRect TileArtwork(Texture2D cover, bool glow)
+    internal static TextureRect TileArtwork(Texture2D? cover, bool glow)
     {
         var artwork = Artwork();
         artwork.Texture = cover;

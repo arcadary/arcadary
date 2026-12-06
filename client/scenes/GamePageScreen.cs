@@ -19,7 +19,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly Dictionary<string, Texture2D> _pictureTextures = [];
     private readonly HashSet<string> _pictureLoads = [];
     private readonly VBoxContainer _body = PageViewport();
-    private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!, _play = null!, _favorite = null!;
+    private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!;
     private readonly HBoxContainer _hint = Hints();
     private Label _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
@@ -32,7 +32,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
-    private PanelContainer _tabBar = null!;
+    private MarginContainer _tabBar = null!;
+    private Label _pageTitle = null!;
+    private string? _backdropUrl;
+    private Texture2D? _backdrop;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> playGame,
         System.Action back)
@@ -45,16 +48,27 @@ internal sealed partial class GamePageScreen : VBoxContainer
     public override void _Ready()
     {
         AddThemeConstantOverride("separation", 0);
-        var tabs = Row(26);
+        Resized += QueueRedraw;
+        // The title and an equal spacer share the room beside the tabs, which keeps the tabs centred.
+        var bar = Row(0);
+        _pageTitle = Text("", 16, QuietColor);
+        _pageTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _pageTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _pageTitle.VerticalAlignment = VerticalAlignment.Center;
+        bar.AddChild(_pageTitle);
+        var tabs = Row(10);
         tabs.AddChild(Glyph("L1"));
-        _infoTab = Tab("GAME INFO", PageTab.Info);
-        _releasesTab = Tab("RELEASES", PageTab.Releases);
-        _playthroughTab = Tab("PLAYTHROUGH", PageTab.Playthrough);
+        _infoTab = Tab("Game info", PageTab.Info);
+        _releasesTab = Tab("Releases", PageTab.Releases);
+        _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
         tabs.AddChild(_infoTab);
         tabs.AddChild(_releasesTab);
         tabs.AddChild(_playthroughTab);
         tabs.AddChild(Glyph("R1"));
-        _tabBar = Bar(tabs, footer: false, verticalPadding: 16);
+        bar.AddChild(tabs);
+        bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+        _tabBar = Inset(PageSideInset, 12);
+        _tabBar.AddChild(bar);
         AddChild(_tabBar);
 
         AddChild(_body);
@@ -65,6 +79,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         errorInset.Hide();
         AddChild(HintBar(_hint));
         BuildGalleryViewer();
+        BuildOverlays();
     }
 
     internal void Open(NesLibraryGame game, bool catalogEnabled)
@@ -88,6 +103,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     internal void Close()
     {
         EndVisit();
+        HideOverlays();
+        _overlayReturnFocus = null;
         Hide();
         ResetBody();
     }
@@ -104,13 +121,16 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _chosenDefault = null;
         _pictureLoads.Clear();
         _pictureTextures.Clear();
+        _backdropUrl = null;
+        _backdrop = null;
+        QueueRedraw();
     }
 
     public override void _ExitTree() => EndVisit();
 
     public override void _Process(double delta)
     {
-        if (!IsVisibleInTree() || _activeTab != PageTab.Info || IsGalleryOpen)
+        if (!IsVisibleInTree() || _activeTab != PageTab.Info || IsGalleryOpen || IsOverlayOpen)
             return;
 
         float axis = Input.GetJoyAxis(_scrollJoypad, JoyAxis.LeftY);
@@ -127,6 +147,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         if (IsGalleryOpen)
             return HandleGalleryViewerInput(input);
+        if (IsOverlayOpen)
+            return HandleOverlayInput(input);
         if (_playthrough is { SavepointOpen: true } waiting)
             return waiting.HandleInput(input);
 
@@ -219,7 +241,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (_details.Catalog is not null && (details.CatalogState == NesCatalogState.Unavailable ||
             JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_details), JsonSerializer.SerializeToElement(details))))
             return;
-        if (IsGalleryOpen || _activeTab == PageTab.Playthrough)
+        if (IsGalleryOpen || IsOverlayOpen || _activeTab == PageTab.Playthrough)
         {
             _pendingDetails = details;
             return;
@@ -232,7 +254,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         bool releasesActive = _activeTab == PageTab.Releases;
         int scroll = (releasesActive ? _releases : _info).ScrollVertical;
         var focus = GetViewport().GuiGetFocusOwner();
-        bool favoriteFocused = focus == _favorite;
+        string? action = focus is Button focused && _actions.Contains(focused) ? focused.Name.ToString() : null;
         var screenshot = _galleryPictures.FirstOrDefault(picture => picture.Button == focus).Url;
         var release = _releaseRows.FirstOrDefault(row => row.Button == focus).Release;
         // A lookup started earlier in this visit can still carry the previous default.
@@ -248,8 +270,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
                 ? row.Release.LocalGame?.FileSha1 == file.FileSha1
                 : row.Release.LocalGame is null && row.Release.SystemLabel == release.SystemLabel &&
                     row.Release.Label == release.Label).Button?.GrabFocus();
-        else if (!releasesActive && favoriteFocused)
-            _favorite.GrabFocus();
+        else if (!releasesActive && _actions.FirstOrDefault(candidate => candidate.Name.ToString() == action) is { } focusedAction)
+            focusedAction.GrabFocus();
         else if (!releasesActive && screenshot is not null)
             _galleryPictures.FirstOrDefault(picture => picture.Url == screenshot).Button?.GrabFocus();
         (releasesActive ? _releases : _info).SetDeferred(ScrollContainer.PropertyName.ScrollVertical, scroll);
@@ -266,13 +288,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void LoadPictures(CancellationToken token)
     {
-        foreach (string url in _pictures.Select(picture => picture.Url).Distinct())
+        foreach (string url in _pictures.Select(picture => picture.Url).Append(_backdropUrl).OfType<string>().Distinct())
         {
             if (_pictureTextures.TryGetValue(url, out var texture))
                 ShowPicture(url, texture);
             else if (_core.GetCachedScreenshotPath(url) is { } path)
             {
-                using var image = Image.LoadFromFile(path);
+                using var image = LoadPicture(path, url == _backdropUrl);
                 ShowPicture(url, ArtworkTexture(image));
             }
             else if (_pictureLoads.Add(url))
@@ -288,7 +310,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
             var path = await _core.GetScreenshotPathAsync(url, token);
             if (path is not null && !token.IsCancellationRequested)
             {
-                using var picture = await Task.Run(() => Image.LoadFromFile(path), token);
+                bool backdrop = url == _backdropUrl;
+                using var picture = await Task.Run(() => LoadPicture(path, backdrop), token);
                 if (!token.IsCancellationRequested)
                     texture = ArtworkTexture(picture);
             }
@@ -312,6 +335,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _pictureTextures[url] = texture;
             SizeGalleryPictures(url, texture);
         }
+        if (url == _backdropUrl)
+        {
+            _backdrop = texture;
+            QueueRedraw();
+        }
         foreach (var tile in _pictures.Where(picture => picture.Url == url))
         {
             tile.Texture.Texture = texture;
@@ -334,6 +362,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releaseLegend = BuildReleaseLegend();
         _body.AddChild(_releaseLegend);
         var playthroughs = _details.GetPlaythroughs();
+        _pageTitle.Text = _details.Title;
+        _releasesTab.Text = $"Releases ({_details.OwnedReleaseCount})";
         if (playthroughs.Systems.Count > 0)
         {
             _playthrough = new PlaythroughTab(_core, playthroughs, _details.Title, Play);
@@ -368,6 +398,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
         _info.Visible = tab == PageTab.Info;
+        _pageTitle.Visible = tab != PageTab.Info;
+        QueueRedraw();
         _releases.Visible = _releaseLegend.Visible = tab == PageTab.Releases;
         if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
         {
@@ -384,7 +416,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         {
             case PageTab.Info:
                 FocusGameInfoStart();
-                SetHints(_hint, ("L-Stick", "Scroll"), ("D-Pad", "Move"), ("B", "Back"), ("A", "Select"));
+                ShowInfoHints();
                 break;
             case PageTab.Releases:
                 FocusReleaseStart();
@@ -396,6 +428,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (tab != PageTab.Playthrough && !IsGalleryOpen)
             ApplyPendingDetails();
     }
+
+    private void ShowInfoHints() =>
+        SetHints(_hint, ("L-Stick", "Scroll"), ("D-Pad", "Move"), ("B", "Back"), ("A", "Select"));
 
     private bool CanSetDefaultRelease(NesReleaseDetails release) =>
         _details.GameId is not null && release.LocalGame is not null && release != _details.Default;
@@ -421,13 +456,14 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SetHints(_hint, ("B", tab.Hint));
             return;
         }
-        // The reference lists X first among the actions (game-playthrough).
+        // The reference lists X first among the actions (game-pt-multi).
         var hints = new List<(string Mark, string Action)>();
         if (tab.OffersContinue)
             hints.Add(("X", "Play from here"));
+        hints.Add(("RS", "Hold ◀ ▶: rewind / fast 4–12×"));
         if (tab.CanSwitchVideo)
             hints.Add(("L2|R2", tab.SelectorHint));
-        hints.AddRange([("RS", "Hold ◀ ▶: rewind / fast 4–12×"), ("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint)]);
+        hints.AddRange([("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint)]);
         SetHints(_hint, hints.ToArray());
     }
 
@@ -463,138 +499,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
         preferred.GrabFocus();
     }
 
-    private VBoxContainer BuildInfo()
-    {
-        var catalog = _details.Catalog;
-        var content = Stack(24);
-        var header = Row(48);
-        content.AddChild(header);
-        var cover = Picture(catalog?.DetailsPictureFor(_details.System)?.Url, _details.Title, out _, out _);
-        cover.CustomMinimumSize = new Vector2(554, 416);
-        cover.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        header.AddChild(cover);
-
-        var summary = Stack(12);
-        summary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        header.AddChild(summary);
-        summary.AddChild(Paragraph(_details.Title, 39, bold: true));
-        int? year = catalog?.Year ?? _details.Default.Catalog?.Year;
-        string system = _details.System.Label();
-        summary.AddChild(IdentityLine(year is { } value ? $"{system} · {value}" : system, _details.AllTimeRank));
-
-        var actions = Row(14);
-        summary.AddChild(actions);
-        _play = new Button
-        {
-            Text = _lookingUp ? "Play local copy" : "Play",
-            CustomMinimumSize = new Vector2(206, 48),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-        };
-        _play.AddThemeFontSizeOverride("font_size", 21);
-        _play.AddThemeColorOverride("font_color", Colors.White);
-        _play.AddThemeColorOverride("font_focus_color", Colors.White);
-        _play.AddThemeStyleboxOverride("normal", Surface(new Color("#2f9e44"), 0));
-        _play.AddThemeStyleboxOverride("hover", Surface(new Color("#36a54b"), 0));
-        _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#27863a"), 0));
-        _play.Pressed += () => Play(_details.Default.LocalGame!);
-        actions.AddChild(_play);
-
-        _favorite = new Button
-        {
-            Name = "FavoriteGame",
-            CustomMinimumSize = new Vector2(148, 48),
-        };
-        _favorite.AddThemeFontSizeOverride("font_size", 16);
-        _favorite.Pressed += ToggleFavorite;
-        actions.AddChild(_favorite);
-        _play.FocusNeighborLeft = _play.GetPathTo(_play);
-        _play.FocusNeighborRight = _play.GetPathTo(_favorite);
-        _favorite.FocusNeighborLeft = _favorite.GetPathTo(_play);
-        _favorite.FocusNeighborRight = _favorite.GetPathTo(_favorite);
-        SetFavoriteLabel(false);
-        RefreshFavorite();
-
-        if (_lookingUp)
-            summary.AddChild(Text("Looking up game info…", 16, QuietColor));
-        else if (_details.CatalogState == NesCatalogState.NotFound)
-            summary.AddChild(Text("Not in the database", 17, QuietColor));
-        else if (_details.CatalogState == NesCatalogState.Unavailable)
-            summary.AddChild(Text("Game info unavailable", 17, QuietColor));
-        else if (_details.CatalogState == NesCatalogState.Found && !_details.Default.VerifiedCopy)
-            summary.AddChild(UnverifiedNote());
-
-        var lastPlayed = Stack(2);
-        lastPlayed.AddChild(Text("LAST PLAYED", 11, QuietColor));
-        lastPlayed.AddChild(Text(Played(_details.LastPlayed), 16));
-        summary.AddChild(lastPlayed);
-
-        var facts = Stack(0);
-        summary.AddChild(facts);
-        AddFact(facts, "Developer", catalog?.Developer);
-        AddFact(facts, "Publisher", _details.Default.Catalog?.Publisher);
-        AddFact(facts, "Genre", catalog?.Genre);
-        AddFact(facts, "Players", catalog?.Players?.ToString());
-
-        if (!string.IsNullOrWhiteSpace(catalog?.About))
-        {
-            var about = Stack(7);
-            about.AddChild(Text("About", 20, bold: true));
-            about.AddChild(Paragraph(catalog.About, 18));
-            content.AddChild(about);
-        }
-
-        if (!string.IsNullOrWhiteSpace(catalog?.Impact) || !string.IsNullOrWhiteSpace(catalog?.Significance))
-        {
-            var section = Stack(7);
-            section.AddChild(Text("Why it matters", 20, bold: true));
-            var prose = Stack(4);
-            if (!string.IsNullOrWhiteSpace(catalog!.Impact))
-                prose.AddChild(Paragraph(catalog.Impact, 18, bold: true));
-            if (!string.IsNullOrWhiteSpace(catalog.Significance))
-                prose.AddChild(Paragraph(catalog.Significance, 18));
-            var emphasis = Surface(TileColor, 0);
-            emphasis.BorderWidthLeft = 3;
-            section.AddChild(Panel(prose, emphasis, 14, 11));
-            content.AddChild(section);
-        }
-
-        AddGallery(content, catalog?.GalleryPicturesFor(_details.System));
-        return content;
-    }
-
-    internal void RefreshFavorite()
-    {
-        if (_visit is null)
-            return;
-        try { SetFavoriteLabel(_core.IsFavorite(_details)); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            GD.PushWarning(error.Message);
-        }
-    }
-
-    private void ToggleFavorite()
-    {
-        try
-        {
-            bool favorite = !_core.IsFavorite(_details);
-            _core.SetFavorite(_details, favorite);
-            SetFavoriteLabel(favorite);
-            ShowError(null);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            GD.PushWarning(error.Message);
-            ShowError("Could not save your Favorites.");
-        }
-    }
-
-    private void SetFavoriteLabel(bool favorite)
-    {
-        _favorite.Text = favorite ? "★  Favorited" : "☆  Favorite";
-        _favorite.AccessibilityName = favorite ? "Remove from Favorites" : "Add to Favorites";
-    }
-
     internal void ShowError(string? message)
     {
         _error.Text = message ?? "";
@@ -607,69 +511,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return "Never";
         int days = (DateTimeOffset.Now.Date - lastPlayed.Value.LocalDateTime.Date).Days;
         return days switch { <= 0 => "Today", 1 => "Yesterday", _ => $"{days} days ago" };
-    }
-
-    private HBoxContainer IdentityLine(string subtitle, AllTimeRank? rank = null)
-    {
-        var line = Row(10);
-        line.AddChild(Text(subtitle, 17, QuietColor));
-        if (rank is not null)
-        {
-            var chip = Surface(ButtonColor, radius: 4);
-            line.AddChild(Panel(Text($"#{rank.Rank} of the all-time best", 14, bold: true), chip, 8, 4));
-        }
-        if (_details.ShowVerifiedChip)
-        {
-            var verification = Row(6);
-            verification.AddChild(DeviceBadge.Pair(_details.Default.DeviceResult?.Status));
-            verification.AddChild(Text($"Verified on {DeviceBadge.Name}", 14));
-            line.AddChild(Panel(verification, Surface(ButtonColor, radius: 4), 8, 4));
-        }
-        return line;
-    }
-
-    private void AddFact(VBoxContainer facts, string name, string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return;
-        var line = Row(12);
-        var title = Text(name, 16, QuietColor);
-        title.CustomMinimumSize = new Vector2(114, 0);
-        line.AddChild(title);
-        var detail = Paragraph(value, 16);
-        detail.HorizontalAlignment = HorizontalAlignment.Right;
-        detail.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        line.AddChild(detail);
-        var rule = new StyleBoxFlat { DrawCenter = false, BorderWidthBottom = 1, BorderColor = LineColor };
-        facts.AddChild(Panel(line, rule, 0, 6));
-    }
-
-    private Button Tab(string name, PageTab tab) => TabButton(name, () => SelectTab(tab));
-
-    private PanelContainer Picture(string? url, string fallback, out TextureRect texture, out Label placeholder)
-    {
-        var style = Surface(TileColor);
-        var panel = new PanelContainer();
-        panel.AddThemeStyleboxOverride("panel", style);
-        bool available = !string.IsNullOrWhiteSpace(url);
-        placeholder = Paragraph(available ? "Loading picture…" : fallback, 18, bold: true);
-        placeholder.HorizontalAlignment = HorizontalAlignment.Center;
-        placeholder.VerticalAlignment = VerticalAlignment.Center;
-        placeholder.MouseFilter = MouseFilterEnum.Ignore;
-        panel.AddChild(placeholder);
-        texture = Artwork();
-        panel.AddChild(texture);
-        if (available)
-            _pictures.Add((url!, texture, placeholder, fallback));
-        return panel;
-    }
-
-    private PanelContainer UnverifiedNote()
-    {
-        var style = Surface(SurfaceColor, 0);
-        var panel = Panel(Paragraph("Unverified · This file is not a known good copy.", 16), style, 10, 8);
-        DashedOutline(panel, 3);
-        return panel;
     }
 
     private static ScrollContainer Scrolling(Control child)

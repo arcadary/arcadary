@@ -77,6 +77,9 @@ public sealed unsafe class NesSession : IDisposable
     internal string CoreName => _core.Name;
     internal string CoreVersion => _core.Version;
 
+    public static bool UsesZapperWith(GameSystem system, IReadOnlyDictionary<string, string>? inputOverrides) =>
+        system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
+
     internal static string BatteryPath(string savePrefix) => savePrefix + ".srm";
     internal static string ResumePath(string savePrefix) => savePrefix + ".state";
 
@@ -86,7 +89,7 @@ public sealed unsafe class NesSession : IDisposable
     {
         System = system;
         SnesBindings = new(inputOverrides);
-        UsesZapper = system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
+        UsesZapper = UsesZapperWith(system, inputOverrides);
         library = Path.GetFullPath(library);
         try
         {

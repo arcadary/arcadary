@@ -199,6 +199,7 @@ public sealed class NesCatalogTests : IDisposable
 
     [Theory]
     [InlineData(CoverUrl, ".png", "media")]
+    [InlineData("https://media.arcadary.org/catalog/poster.webp", ".webp", "media")]
     [InlineData(ChapterUrl, ".webm", "videos")]
     public async Task ConcurrentMediaDownloadsReturnTheSamePathAndAreReusedAfterRestart(string url, string extension, string cache)
     {
@@ -219,7 +220,7 @@ public sealed class NesCatalogTests : IDisposable
             await core.SetCatalogConsentAsync(true, Cancellation);
 
             Assert.Null(core.GetCachedScreenshotPath(url));
-            var first = extension == ".png"
+            var first = extension != ".webm"
                 ? core.GetScreenshotPathAsync(url, Cancellation)
                 : core.GetMediaPathAsync(url, Cancellation);
             var second = core.GetMediaPathAsync(url, Cancellation);
@@ -233,7 +234,7 @@ public sealed class NesCatalogTests : IDisposable
         }
 
         using var reopened = new NesCore(_data, transport: new CatalogTransport(_ => throw new InvalidOperationException("Unexpected media request.")));
-        Assert.Equal(extension == ".png" ? path : null, reopened.GetCachedScreenshotPath(url));
+        Assert.Equal(extension != ".webm" ? path : null, reopened.GetCachedScreenshotPath(url));
         Assert.Equal(path, await reopened.GetMediaPathAsync(url, Cancellation));
         await reopened.SetCatalogConsentAsync(false, Cancellation);
         Assert.Null(reopened.GetCachedScreenshotPath(url));
@@ -251,6 +252,26 @@ public sealed class NesCatalogTests : IDisposable
         Assert.Null(core.GetCachedScreenshotPath(ChapterUrl));
         await Assert.ThrowsAsync<ArgumentException>(() => core.GetScreenshotPathAsync(ChapterUrl, Cancellation));
         Assert.Equal(0, transport.Requests);
+    }
+
+    [Fact]
+    public void PosterAndLandscapeArtworkFollowTheSystemAndStayOutOfTheGallery()
+    {
+        NesCatalogPicture Picture(string? system, string kind, int position) =>
+            new(system, kind, position, 1, 1, null, $"https://media.arcadary.org/{system}-{kind}-{position}.webp");
+        var title = Picture("nes", "title", 1);
+        var nesPoster = Picture("nes", "poster", 1);
+        var snesLandscape = Picture("snes", "landscape", 1);
+        var game = new NesGamePage("game-1", "Game", null, null, null, null, null, null, null, null, null,
+            [Picture("nes", "poster", 2), nesPoster, Picture("nes", "landscape", 1), snesLandscape, title], null);
+
+        Assert.Equal(nesPoster, game.PosterPictureFor(GameSystem.Nes));
+        Assert.Equal(snesLandscape, game.LandscapePictureFor(GameSystem.Snes));
+        Assert.Null(game.PosterPictureFor(GameSystem.Snes));
+        Assert.Equal(title, Assert.Single(game.GalleryPicturesFor(GameSystem.Nes)));
+        Assert.Empty(game.GalleryPicturesFor(GameSystem.Snes));
+        Assert.Equal(title, game.DetailsPictureFor(GameSystem.Nes));
+        Assert.Null(game.LibraryPictureFor(GameSystem.Snes));
     }
 
     [Theory]

@@ -21,15 +21,10 @@ internal sealed partial class GamePageScreen
     private VBoxContainer BuildReleases()
     {
         var content = Stack(9);
-        var title = Row(8);
-        var gameName = Paragraph(_details.Title, 36, bold: true);
-        gameName.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        title.AddChild(gameName);
         int owned = _details.OwnedReleaseCount;
         int files = _details.Releases.Sum(release => release.OwnedFiles.Count);
-        title.AddChild(Text($"{owned} {(owned == 1 ? "release" : "releases")} owned · " +
+        content.AddChild(Text($"{owned} {(owned == 1 ? "release" : "releases")} owned · " +
             $"{files} {(files == 1 ? "file" : "files")}", 14, QuietColor));
-        content.AddChild(title);
 
         var systems = _details.Releases.GroupBy(release => release.SystemLabel).ToArray();
         foreach (var system in systems)

@@ -29,11 +29,24 @@ public sealed record NesGamePage(
     public NesCatalogPicture? DetailsPictureFor(GameSystem system) =>
         GalleryPicturesFor(system).FirstOrDefault(picture => picture.Kind == "title") ?? LibraryPictureFor(system);
 
+    public NesCatalogPicture? PosterPictureFor(GameSystem system) => ArtworkFor(system, PosterKind);
+
+    public NesCatalogPicture? LandscapePictureFor(GameSystem system) => ArtworkFor(system, LandscapeKind);
+
+    private const string PosterKind = "poster", LandscapeKind = "landscape";
+
+    private NesCatalogPicture? ArtworkFor(GameSystem system, string kind) => UsablePictures
+        .Where(picture => picture.Kind == kind && PictureMatchesSystem(picture, system))
+        .MinBy(picture => picture.Position ?? int.MaxValue);
+
     private static bool PictureMatchesSystem(NesCatalogPicture picture, GameSystem system) =>
         picture.System == system.Key() || (picture.System is null && system == GameSystem.Nes);
 
-    private IEnumerable<NesCatalogPicture> GalleryPictures => (Pictures ?? [])
-        .Where(picture => picture is not null && !string.IsNullOrWhiteSpace(picture.Url))
+    private IEnumerable<NesCatalogPicture> UsablePictures => (Pictures ?? [])
+        .Where(picture => picture is not null && !string.IsNullOrWhiteSpace(picture.Url));
+
+    private IEnumerable<NesCatalogPicture> GalleryPictures => UsablePictures
+        .Where(picture => picture.Kind is not (PosterKind or LandscapeKind))
         .OrderBy(picture => picture.Kind != "title")
         .ThenBy(picture => picture.Position ?? int.MaxValue);
 }

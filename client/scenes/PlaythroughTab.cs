@@ -42,7 +42,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly Label _scanLabel = Text("", 18, InkColor);
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
-    private readonly HFlowContainer _systemChips = new() { MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled };
+    private readonly MarginContainer _systemPill = new() { Name = "SystemPill", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+    private readonly Label _pillSystem = Text("", 15, InkColor), _pillNext = Text("", 15, InkColor);
+    private Tween? _pillFade;
     private readonly ScrollContainer _chapterScroll = Scroll();
     private readonly VBoxContainer _chapterList = Stack(7);
     private readonly List<(Button Button, Label Marker, Label Title)> _chapters = [];
@@ -76,6 +78,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private double? _scanTarget;
     private string _hintText = "";
     private const int MinChapterListWidth = 240;
+    private const int VideoCornerRadius = 10;
+    private const double PillSeconds = 3;
     private CancellationTokenSource? _savepointWork;
     // The video time of the picture on screen, while the game can be continued from it.
     private double? _shownSeconds, _shownFramesPerSecond;
@@ -85,7 +89,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     internal event Action? PresentationChanged;
     internal string Hint => _hintText;
     internal string TabTitle => (Visible ? CurrentSystem : _systems.Systems[_systems.StartIndex]).Video.IsSample
-        ? "SAMPLE PLAY" : "PLAYTHROUGH";
+        ? "Sample play" : "Playthrough";
     internal string SelectorHint => _systems.Systems.DistinctBy(choice => choice.Key).Count() == _systems.Systems.Count ? "System" : "Video";
     internal bool CanSwitchVideo => _systems.Systems.Count > 1;
     internal bool OffersContinue { get; private set; }
@@ -114,7 +118,10 @@ internal sealed partial class PlaythroughTab : MarginContainer
         // As in the reference, the 4:3 video takes the full height and the chapter list the remaining width.
         columns.Resized += () => frame.CustomMinimumSize = new Vector2(
             Math.Max(0, Math.Min(columns.Size.Y * 4f / 3f, columns.Size.X - columns.GetThemeConstant("separation") - MinChapterListWidth)), 0);
-        frame.AddChild(new ColorRect { Color = FooterColor, MouseFilter = MouseFilterEnum.Ignore });
+        var backing = new Panel { MouseFilter = MouseFilterEnum.Ignore };
+        backing.AddThemeStyleboxOverride("panel", Surface(FooterColor, 1, VideoCornerRadius));
+        frame.AddChild(backing);
+        _conversion.SetShaderParameter("corner_radius", (float)VideoCornerRadius);
         _video.Material = _conversion;
         frame.AddChild(_video);
         _status.HorizontalAlignment = HorizontalAlignment.Center;
@@ -122,6 +129,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         frame.AddChild(_status);
         frame.AddChild(PausedIcon());
         frame.AddChild(ScanOverlay());
+        frame.AddChild(SystemPill());
         frame.AddChild(_videoFocus);
         foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
             _videoFocus.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
@@ -133,7 +141,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
         var sidebar = Stack(7);
         sidebar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         columns.AddChild(sidebar);
-        sidebar.AddChild(_systemChips);
         if (systems.MissingDefaultSystemLabel is { } system)
             sidebar.AddChild(Paragraph($"No {system} video yet", 15, QuietColor));
 
@@ -151,16 +158,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private void ShowSystem(int index)
     {
         _systemIndex = index;
-        Clear(_systemChips);
-        foreach (var system in _systems.Systems)
-        {
-            bool selected = CanSwitchVideo && system == CurrentSystem;
-            var style = Surface(selected ? ButtonColor : SurfaceColor, radius: 4);
-            if (selected)
-                style.BorderColor = FocusColor;
-            _systemChips.AddChild(Panel(Text(system.Label, 14, selected ? InkColor : QuietColor, bold: selected), style, 8, 4));
-        }
-
         Clear(_chapterList);
         _chapters.Clear();
         BuildChapters();
@@ -175,32 +172,31 @@ internal sealed partial class PlaythroughTab : MarginContainer
             int index = _chapters.Count;
             long seconds = (long)chapter.Start;
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {index + 1}" : chapter.Title;
-            // Reference row: number, playing mark, title, start time on the right.
-            var row = Row(0);
-            var number = Text($"{index + 1}", 15, QuietColor);
-            number.CustomMinimumSize = new Vector2(36, 0);
-            var marker = Text("", 13);
-            marker.CustomMinimumSize = new Vector2(30, 0);
-            var name = Text(title, 16);
+            // Reference row (game-pt-multi): number, title, then the playing mark before the start time on the right.
+            var row = Row(16);
+            var number = Text($"{index + 1:00}", 16, QuietColor);
+            number.CustomMinimumSize = new Vector2(26, 0);
+            var marker = Text("", 14, FocusColor);
+            var name = Text(title, 17);
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             // Long titles wrap to a second line (the Deck's narrow list) before they shorten.
             name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             name.MaxLinesVisible = 2;
             name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            var start = Text($"{seconds / 60}:{seconds % 60:00}", 15, QuietColor);
-            foreach (var label in new[] { number, marker, name, start })
+            var start = Text($"{seconds / 60}:{seconds % 60:00}", 16, QuietColor);
+            foreach (var label in new[] { number, name, marker, start })
             {
                 label.VerticalAlignment = VerticalAlignment.Center;
                 label.SizeFlagsVertical = SizeFlags.Fill;
                 row.AddChild(label);
             }
-            var button = ListButton(row, 46, () => PlayChapter(index));
+            var button = ListButton(row, 50, () => PlayChapter(index), sideInset: 20);
             name.MinimumSizeChanged += () =>
-                button.CustomMinimumSize = new Vector2(0, Math.Max(46, name.GetCombinedMinimumSize().Y + 12));
+                button.CustomMinimumSize = new Vector2(0, Math.Max(50, name.GetCombinedMinimumSize().Y + 12));
             button.AccessibilityName = title;
-            button.AddThemeStyleboxOverride("normal", Surface(SurfaceColor, 1, 2));
-            button.AddThemeStyleboxOverride("hover", Surface(TileColor, 1, 2));
-            button.AddThemeStyleboxOverride("pressed", Surface(SurfaceColor, 1, 2));
+            button.AddThemeStyleboxOverride("normal", Surface(TileColor, 0, 8));
+            button.AddThemeStyleboxOverride("hover", Surface(ButtonColor, 0, 8));
+            button.AddThemeStyleboxOverride("pressed", Surface(TileColor, 0, 8));
             button.AddThemeStyleboxOverride("focus", FocusRing(4));
             button.FocusEntered += () =>
             {
@@ -233,6 +229,43 @@ internal sealed partial class PlaythroughTab : MarginContainer
         bars.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         _pausedIcon.AddChild(icon);
         return _pausedIcon;
+    }
+
+    // A pill on the video names the shown system and the L2 / R2 switch (game-pt-multi), then fades (game-pt-multi-faded).
+    private MarginContainer SystemPill()
+    {
+        foreach (var side in new[] { "margin_left", "margin_top" })
+            _systemPill.AddThemeConstantOverride(side, 14);
+        var row = Row(7);
+        row.AddChild(_pillSystem);
+        row.AddChild(Glyph("L2"));
+        row.AddChild(Glyph("R2"));
+        row.AddChild(_pillNext);
+        var style = Surface(new Color(SurfaceColor, 0.92f));
+        style.BorderColor = new Color("#4b5668");
+        var pill = Panel(row, style, 14, 8);
+        pill.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        pill.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        pill.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+        _systemPill.AddChild(pill);
+        return _systemPill;
+    }
+
+    private void ShowSystemPill()
+    {
+        _pillFade?.Kill();
+        _pillFade = null;
+        _systemPill.Visible = CanSwitchVideo;
+        if (!CanSwitchVideo)
+            return;
+        var next = _systems.Systems[(_systemIndex + 1) % _systems.Systems.Count];
+        _pillSystem.Text = $"{CurrentSystem.Label} {(CurrentSystem.Video.IsSample ? "sample" : "playthrough")} ·";
+        _pillNext.Text = $"Switch to {next.Label}";
+        _systemPill.Modulate = Colors.White;
+        _pillFade = _systemPill.CreateTween();
+        _pillFade.TweenInterval(PillSeconds);
+        _pillFade.TweenProperty(_systemPill, "modulate:a", 0f, 0.4);
+        _pillFade.TweenCallback(Callable.From(() => _systemPill.Hide()));
     }
 
     private MarginContainer ScanOverlay()
@@ -310,6 +343,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (_systemIndex != _systems.StartIndex)
             ShowSystem(_systems.StartIndex);
         StartFirstChapter();
+        ShowSystemPill();
     }
 
     private void StartFirstChapter()
@@ -329,6 +363,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _loggedError = null;
         _scan = 0;
         _scanOverlay.Hide();
+        _pillFade?.Kill();
+        _pillFade = null;
+        _systemPill.Hide();
         _pausedIcon.Hide();
         _sequence = 0;
         _video.Hide();
@@ -350,6 +387,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 Stop();
                 ShowSystem((_systemIndex + step + count) % count);
                 StartFirstChapter();
+                ShowSystemPill();
             }
             return true;
         }
@@ -594,7 +632,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     {
         bool paused = _player is { } player && !player.IsPlaying;
         string hint = SavepointOpen ? (_savepointWork is null ? "Back" : "Cancel")
-            : _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Go to chapter";
+            : _videoFocus.HasFocus() ? (paused ? "Play" : "Pause") : "Chapter";
         bool offersContinue = !SavepointOpen && _shownSeconds is not null;
         if (hint == _hintText && offersContinue == OffersContinue)
             return;

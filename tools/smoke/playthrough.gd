@@ -29,7 +29,7 @@ func run() -> void:
 	if not check(library.scroll_vertical == 24, "the Library can scroll before opening game details"):
 		return
 	await tap(JOY_BUTTON_A)
-	if not check(button_named(launcher, "GAME INFO") != null and button_named(launcher, "PLAYTHROUGH") == null,
+	if not check(button_named(launcher, "Game info") != null and button_named(launcher, "Playthrough") == null,
 			"a game with only an SNES playthrough and no owned SNES release keeps the Playthrough tab hidden"):
 		return
 
@@ -119,7 +119,7 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
-	if not check(is_instance_valid(button_named(launcher, "SAMPLE PLAY")), "a sample has its own tab label"):
+	if not check(is_instance_valid(button_named(launcher, "Sample play")), "a sample has its own tab label"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var sample_deadline := Time.get_ticks_msec() + 8000
@@ -135,7 +135,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await tap(JOY_BUTTON_A)
-	var tab := button_named(launcher, "PLAYTHROUGH")
+	var tab := button_named(launcher, "Playthrough")
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
@@ -395,7 +395,7 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 			"D-pad right focuses Favorite on Game Info"):
 		return false
 	await tap(JOY_BUTTON_A)
-	if not check(viewport.gui_get_focus_owner().text.contains("Favorited"), "A favorites the game"):
+	if not check(viewport.gui_get_focus_owner().accessibility_name == "Remove from Favorites", "A favorites the game"):
 		return false
 	await tap(JOY_BUTTON_B)
 	tile = viewport.gui_get_focus_owner()
