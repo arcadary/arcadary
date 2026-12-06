@@ -29,7 +29,9 @@ public sealed record NesGamePage(
     public NesCatalogPicture? DetailsPictureFor(GameSystem system) =>
         GalleryPicturesFor(system).FirstOrDefault(picture => picture.Kind == "title") ?? LibraryPictureFor(system);
 
-    public NesCatalogPicture? PosterPictureFor(GameSystem system) => ArtworkFor(system, PosterKind);
+    /// <summary>The system's poster, or its Library cover when that is a portrait.</summary>
+    public NesCatalogPicture? PosterPictureFor(GameSystem system) => ArtworkFor(system, PosterKind) ??
+        (LibraryPictureFor(system) is { } cover && cover.Height > cover.Width ? cover : null);
 
     public NesCatalogPicture? LandscapePictureFor(GameSystem system) => ArtworkFor(system, LandscapeKind);
 

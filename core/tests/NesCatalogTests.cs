@@ -272,6 +272,12 @@ public sealed class NesCatalogTests : IDisposable
         Assert.Empty(game.GalleryPicturesFor(GameSystem.Snes));
         Assert.Equal(title, game.DetailsPictureFor(GameSystem.Nes));
         Assert.Null(game.LibraryPictureFor(GameSystem.Snes));
+
+        var portraitCover = Picture("snes", "gameplay", 1) with { Width = 552, Height = 828 };
+        var wideCover = portraitCover with { Width = 256, Height = 224 };
+        Assert.Equal(portraitCover, (game with { CoverPicture = portraitCover }).PosterPictureFor(GameSystem.Snes));
+        Assert.Null((game with { CoverPicture = wideCover }).PosterPictureFor(GameSystem.Snes));
+        Assert.Equal(nesPoster, (game with { CoverPicture = portraitCover with { System = "nes" } }).PosterPictureFor(GameSystem.Nes));
     }
 
     [Theory]
