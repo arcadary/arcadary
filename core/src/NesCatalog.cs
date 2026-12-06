@@ -214,7 +214,7 @@ internal sealed class NesCatalog : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetScreenshotUri(url, out var uri))
-            throw new ArgumentException("Expected a PNG screenshot URL on the Arcadary media origin.", nameof(url));
+            throw new ArgumentException("Expected a PNG or WebP picture URL on the Arcadary media origin.", nameof(url));
 
         var media = await AcquireMediaAsync(uri, cancellationToken).ConfigureAwait(false);
         return media.ReleasePath();
@@ -236,7 +236,7 @@ internal sealed class NesCatalog : IDisposable
     }
 
     private static bool TryGetScreenshotUri(string url, [NotNullWhen(true)] out Uri? uri) =>
-        TryGetMediaUri(url, out uri) && Path.GetExtension(uri.AbsolutePath).Equals(".png", StringComparison.OrdinalIgnoreCase);
+        TryGetMediaUri(url, out uri) && Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".png" or ".webp";
 
     private async Task<MediaLease> AcquireMediaAsync(Uri uri, CancellationToken cancellationToken)
     {
@@ -439,8 +439,7 @@ internal sealed class NesCatalog : IDisposable
 
     internal string? GetCachedPictureByKey(string? key)
     {
-        // The media cache currently recognizes PNG as its only image format.
-        if (key is not { Length: 68 } || !key.EndsWith(".png", StringComparison.Ordinal) ||
+        if (key is null || key.Length < 64 || key[64..] is not (".png" or ".webp") ||
             key.AsSpan(0, 64).ContainsAnyExcept("0123456789abcdef"))
             return null;
         string directory = Path.Combine(_cacheDirectory, MediaDirectory);
@@ -458,7 +457,7 @@ internal sealed class NesCatalog : IDisposable
         // Keep the formats used by the launcher recognizable to its local media loaders.
         string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
         string directory = extension == ".webm" ? VideoDirectory : MediaDirectory;
-        return Path.Combine(_cacheDirectory, directory, CacheKey(uri) + (extension is ".png" or ".webm" ? extension : ""));
+        return Path.Combine(_cacheDirectory, directory, CacheKey(uri) + (extension is ".png" or ".webp" or ".webm" ? extension : ""));
     }
 
     private async Task<(T? Value, bool IsCached, bool NotFound, bool Changed)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)

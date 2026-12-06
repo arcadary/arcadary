@@ -332,7 +332,8 @@ public sealed partial class NesCore
     /// <summary>Delete an imported copy and the progress stored for that exact file.</summary>
     public bool RemoveLibraryFile(string fileSha1) => RemoveLibraryFiles([fileSha1]);
 
-    internal bool RemoveLibraryFiles(IEnumerable<string> fileSha1s)
+    /// <summary>Delete imported copies and the progress stored for those exact files.</summary>
+    public bool RemoveLibraryFiles(IEnumerable<string> fileSha1s)
     {
         lock (_libraryLock)
         {

@@ -200,7 +200,7 @@ public sealed partial class LanGameImportSession
             context.Response.StatusCode = 404;
             return;
         }
-        context.Response.ContentType = "image/png";
+        context.Response.ContentType = Path.GetExtension(picture.Name) == ".webp" ? "image/webp" : "image/png";
         context.Response.ContentLength64 = picture.Length;
         await picture.CopyToAsync(context.Response.OutputStream, cancellationToken).ConfigureAwait(false);
     }
