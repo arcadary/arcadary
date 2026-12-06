@@ -46,7 +46,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly ScrollContainer _chapterScroll = Scroll();
     private readonly VBoxContainer _chapterList = Stack(7);
     private readonly List<(Button Button, Label Marker, Label Title)> _chapters = [];
-    private readonly HashSet<(int Device, JoyAxis Axis)> _heldTriggers = [];
+    private readonly TriggerPresses _videoTriggers = new();
     private readonly PanelContainer _savepoint = new() { Name = "SavepointPanel", Visible = false };
     private readonly ProgressBar _savepointBar = new()
     {
@@ -301,13 +301,9 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     internal void Start()
     {
-        _heldTriggers.Clear();
+        _videoTriggers.Sync();
         foreach (int device in Input.GetConnectedJoypads())
         {
-            if (Input.GetJoyAxis(device, JoyAxis.TriggerLeft) >= 0.5f)
-                _heldTriggers.Add((device, JoyAxis.TriggerLeft));
-            if (Input.GetJoyAxis(device, JoyAxis.TriggerRight) >= 0.5f)
-                _heldTriggers.Add((device, JoyAxis.TriggerRight));
             if (NesPlaythrough.WindSpeed(Input.GetJoyAxis(device, JoyAxis.RightX)) != 0)
                 _scanJoypad = device;
         }
@@ -347,17 +343,14 @@ internal sealed partial class PlaythroughTab : MarginContainer
         // Consume trigger and right stick motion before it reaches focus navigation.
         if (input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } motion)
         {
-            var trigger = (motion.Device, motion.Axis);
-            if (motion.AxisValue >= 0.5f && _heldTriggers.Add(trigger) && CanSwitchVideo && !SavepointOpen)
+            int step = _videoTriggers.Step(motion);
+            if (step != 0 && CanSwitchVideo && !SavepointOpen)
             {
-                int step = motion.Axis == JoyAxis.TriggerLeft ? -1 : 1;
                 int count = _systems.Systems.Count;
                 Stop();
                 ShowSystem((_systemIndex + step + count) % count);
                 StartFirstChapter();
             }
-            else if (motion.AxisValue <= 0.25f)
-                _heldTriggers.Remove(trigger);
             return true;
         }
         if (input is InputEventJoypadMotion { Axis: JoyAxis.RightX or JoyAxis.RightY } stick)

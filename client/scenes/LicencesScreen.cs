@@ -77,7 +77,7 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         _textScroll.AddChild(textInset);
         _text = Stack(12);
         textInset.AddChild(_text);
-        _detail.AddChild(HintBar(Hints(("L-Stick / ↑ ↓", "Scroll"), ("LB / RB", "Page"), ("B", "Back"))));
+        _detail.AddChild(HintBar(Hints(("L-Stick / ↑ ↓", "Scroll"), ("B", "Back"))));
         _detail.Hide();
     }
 
@@ -152,9 +152,9 @@ internal sealed partial class LicencesScreen(IReadOnlyList<LauncherLicence> lice
         }
 
         int page = Math.Max(40, (int)_textScroll.Size.Y - 40);
-        if (IsShortcut(input, JoyButton.LeftShoulder, Key.Pageup))
+        if (input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Pageup })
             _textScroll.ScrollVertical -= page;
-        else if (IsShortcut(input, JoyButton.RightShoulder, Key.Pagedown))
+        else if (input is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Pagedown })
             _textScroll.ScrollVertical += page;
         else if (input.IsActionPressed("ui_up", allowEcho: true))
             _textScroll.ScrollVertical -= 40;

@@ -20,16 +20,9 @@ func run() -> void:
 		return
 	var library := scroll_ancestor(first)
 	var first_tile := first.name
-	var all_games := launcher.find_child("AllGames", true, false)
-	var original_count := all_games.get_child_count()
-	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	if not check(all_games.get_child_count() < original_count and all_games.is_ancestor_of(viewport.gui_get_focus_owner()),
-			"R1 filters the All Games shelf to its first installed system and retains tile focus"):
+	if not await check_library_controls(launcher, viewport):
 		return
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
-	if not check(all_games.get_child_count() == original_count, "L1 restores All systems"):
-		return
-	all_games.get_node(NodePath(String(first_tile))).grab_focus()
+	launcher.find_child("AllGames", true, false).get_node(NodePath(String(first_tile))).grab_focus()
 	await tree.process_frame
 	await tree.process_frame
 	library.scroll_vertical = 24
@@ -69,6 +62,7 @@ func run() -> void:
 		return
 
 	await tap(JOY_BUTTON_B)
+	await tree.process_frame
 	await tree.process_frame
 	var restored := viewport.gui_get_focus_owner()
 	if not check(restored != null and restored.name == first_tile and library.scroll_vertical == 24,
@@ -308,8 +302,77 @@ func run() -> void:
 	if not await check_favorites(launcher, viewport):
 		return
 
+	if not await check_licence_controls(launcher):
+		return
 	print("Playthrough launcher smoke passed.")
 	tree.quit()
+
+
+func check_library_controls(launcher: Node, viewport: Window) -> bool:
+	var games := launcher.find_child("AllGames", true, false)
+	var original_count := games.get_child_count()
+	var picker := launcher.find_child("SystemPicker", true, false) as HFlowContainer
+	var pills := picker.find_children("*", "Button", false, false)
+	if not check(pills.map(func(pill): return pill.text) == ["All systems", "Atari 7800", "NES"]
+			and picker.is_visible_in_tree() and pills.filter(func(pill): return pill.button_pressed) == [pills[0]],
+			"All systems is selected ahead of the installed systems in order, excluding catalog-only SNES"):
+		return false
+	var original_size := viewport.content_scale_size
+	var aspect := viewport.content_scale_aspect
+	viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	viewport.content_scale_size = Vector2i(320, 720)
+	for _frame in 4:
+		await get_tree().process_frame
+	if not check(pills[-1].position.y > pills[0].position.y
+			and picker.get_global_rect().encloses(pills[-1].get_global_rect())
+			and viewport.get_visible_rect().encloses(picker.get_global_rect()),
+			"the installed-system pills wrap within a narrow viewport"):
+		return false
+	viewport.content_scale_size = original_size
+	viewport.content_scale_aspect = aspect
+	for _frame in 4:
+		await get_tree().process_frame
+	var favorites := button_named(launcher, "FAVORITES")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(favorites.button_pressed and games.get_child_count() == original_count,
+			"R1 from an All Games tile opens Favorites without filtering"):
+		return false
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_DPAD_UP)
+	if not check(picker.is_ancestor_of(viewport.gui_get_focus_owner()) and label_shown(launcher, "SELECT SYSTEM"),
+			"D-pad up reaches the system pills with their A hint"):
+		return false
+	for _step in 2:
+		if not pills[2].has_focus():
+			await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	if not check(pills[2].has_focus() and pills[2].button_pressed and not pills[0].button_pressed,
+			"A directly selects the focused NES pill"):
+		return false
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(favorites.button_pressed, "R1 from the picker opens Favorites"):
+		return false
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	if not check(pills[2].button_pressed, "returning from Favorites keeps the selected system"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.6)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	if not check(pills[0].button_pressed, "holding R2 advances only one system and wraps to All systems"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	if not check(pills[1].button_pressed and not pills[0].button_pressed and label_shown(launcher, "ALL GAMES (1)")
+			and games.is_ancestor_of(viewport.gui_get_focus_owner()), "repressing R2 filters All Games and retains tile focus"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.7)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.4)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
+	if not check(pills[0].button_pressed and games.get_child_count() == original_count,
+			"L2 restores All systems once while held"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	return true
 
 
 func check_favorites(launcher: Node, viewport: Window) -> bool:
@@ -364,6 +427,31 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_B)
 	return check(tab.button_pressed and viewport.gui_get_focus_owner() == tab,
 			"unfavoriting the only game returns to empty Favorites")
+
+
+func check_licence_controls(launcher: Node) -> bool:
+	await tap(JOY_BUTTON_START)
+	button_named(launcher, "Licences").grab_focus()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	var scroll: ScrollContainer
+	for node in launcher.find_children("*", "ScrollContainer", true, false):
+		if node.is_visible_in_tree() and node.get_v_scroll_bar().visible:
+			scroll = node
+			break
+	if not check(scroll != null and label_shown(launcher, "Arcadary"), "Settings opens the licence text"):
+		return false
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	var offset := scroll.scroll_vertical
+	if not check(offset > 0, "D-pad down scrolls the licence text"):
+		return false
+	for bumper in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		await tap(bumper)
+		if not check(scroll.scroll_vertical == offset, "a bumper leaves the licence scroll position alone"):
+			return false
+	await hold_key(KEY_PAGEDOWN, true)
+	await hold_key(KEY_PAGEDOWN, false)
+	return check(scroll.scroll_vertical > offset, "Page Down still pages licence text")
 
 
 func scan_failed(launcher: Node) -> bool:

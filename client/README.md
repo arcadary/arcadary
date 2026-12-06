@@ -4,6 +4,8 @@ Run the client with `mise run run`. The Library starts empty. Press Y or select 
 
 Close or B returns to the Library while a paired browser can finish sending. End session closes the listener and invalidates pairing.
 
+Use L1 and R1 anywhere in the Library to switch between Library, Favorites, and All-Time Best. Above All Games, the highlighted pill shows the current system filter. L2 selects the previous pill and R2 selects the next, wrapping through All systems and each installed system in the order shown. You can also focus a pill and press A or click it directly.
+
 Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. In Releases, A plays the selected installed release and X makes it the default.
 
 Playthrough shows videos only for systems you have a release of. It starts with the default release’s system when a video is available for it. Press L2 or R2 to switch systems or choose another playthrough for the same system. Hold the right stick left or right to rewind or fast-forward at 4–12× without sound. On a keyboard, hold comma or period for 4×. X continues from the moment shown using an installed release with a matching recording for that video. Your default release takes priority when it matches. B cancels while the savepoint is created.
