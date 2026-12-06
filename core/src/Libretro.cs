@@ -22,6 +22,7 @@ internal sealed unsafe class Libretro : IDisposable
 {
     internal string Name { get; }
     private const uint RetroDeviceNone = 0;
+    private const uint DualShockDevice = (1 << 8) | 5;
     private readonly nint _library;
     internal readonly delegate* unmanaged[Cdecl]<void> Run, Reset;
     private readonly delegate* unmanaged[Cdecl]<void> _unloadGame, _deinit;
@@ -35,12 +36,12 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
-    private nint _n64Renderer, _n64SignalProcessor;
+    private nint _renderer, _n64SignalProcessor, _ps1MemoryCard, _ps1SecondCard;
     private GCHandle _gameData;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
 
-    internal Libretro(NesSession session, string path, string gamePath, byte[] image, string saveDirectory,
+    internal Libretro(NesSession session, string path, string gamePath, byte[]? image, string saveDirectory,
         IReadOnlyDictionary<string, string>? inputOverrides)
     {
         _session = session;
@@ -75,15 +76,21 @@ internal sealed unsafe class Libretro : IDisposable
 
             _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
-            if (system is GameSystem.Atari7800 or GameSystem.N64)
+            if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
             {
                 string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
                 _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
             }
             if (system == GameSystem.N64)
             {
-                _n64Renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
+                _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
                 _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
+            }
+            if (system == GameSystem.PlayStation)
+            {
+                _renderer = Marshal.StringToCoTaskMemUTF8("Software");
+                _ps1MemoryCard = Marshal.StringToCoTaskMemUTF8("Libretro");
+                _ps1SecondCard = Marshal.StringToCoTaskMemUTF8("None");
             }
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
@@ -99,23 +106,26 @@ internal sealed unsafe class Libretro : IDisposable
             var game = new GameInfo { Path = _gamePath };
             if (info.NeedFullPath == 0)
             {
+                if (image is null)
+                    throw EmulatorLoadException.For(system, $"{coreName} must load this disc from its path.");
                 // The core may retain the buffer until it unloads the cartridge.
                 _gameData = GCHandle.Alloc(image, GCHandleType.Pinned);
                 game.Data = (void*)_gameData.AddrOfPinnedObject();
                 game.Size = (nuint)image.Length;
             }
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
-                throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} cartridge.");
+                throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} game.");
             _loaded = true;
 
             AvInfo av = default;
             ((delegate* unmanaged[Cdecl]<AvInfo*, void>)Export("retro_get_system_av_info"))(&av);
             session.SetTiming(av);
             var device = (delegate* unmanaged[Cdecl]<uint, uint, void>)Export("retro_set_controller_port_device");
-            device(0, 1);
+            uint playerDevice = system == GameSystem.PlayStation ? DualShockDevice : 1;
+            device(0, playerDevice);
             device(1, session.UsesZapper
                 ? _zapperDevice ?? throw EmulatorLoadException.For(system, "This core does not offer a Zapper on controller port 2.")
-                : 1);
+                : playerDevice);
             if (_expansionDisconnect is { } expansion)
                 device(expansion.Port, expansion.Device);
             if (system == GameSystem.N64)
@@ -165,17 +175,19 @@ internal sealed unsafe class Libretro : IDisposable
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
-            case 15 when core._session.System == GameSystem.N64: // Core option
+            case 15 when core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
                 {
-                    "mupen64plus-rdp-plugin" => core._n64Renderer,
+                    "mupen64plus-rdp-plugin" or "swanstation_GPU_Renderer" => core._renderer,
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
+                    "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
+                    "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
                     _ => 0,
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
             case 17: *(byte*)data = 0; return 1; // Options never changed
-            case 27 when core._session.System == GameSystem.N64:
+            case 27 when core._session.System is GameSystem.N64 or GameSystem.PlayStation:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -261,7 +273,7 @@ internal sealed unsafe class Libretro : IDisposable
         var session = s_active!._session;
         if (device == 1 && index == 0 && id < 16 && port < 2)
             return session.Input(port, id);
-        if (session.System == GameSystem.N64 && device == 5 && port < 2 && index < 2 && id < 2)
+        if (session.System is GameSystem.N64 or GameSystem.PlayStation && device == 5 && port < 2 && index < 2 && id < 2)
             return session.AnalogInput(port, index, id);
         // Mesen polls the frontend pointer and mouse at index zero even for a port-two Zapper.
         if (!session.UsesZapper || port != 0 || index != 0)
@@ -283,8 +295,10 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_gamePath);
         Marshal.FreeCoTaskMem(_savePath);
         Marshal.FreeCoTaskMem(_systemPath);
-        Marshal.FreeCoTaskMem(_n64Renderer);
+        Marshal.FreeCoTaskMem(_renderer);
         Marshal.FreeCoTaskMem(_n64SignalProcessor);
+        Marshal.FreeCoTaskMem(_ps1MemoryCard);
+        Marshal.FreeCoTaskMem(_ps1SecondCard);
         if (_library != 0) NativeLibrary.Free(_library);
         Interlocked.CompareExchange(ref s_active, null, this);
     }

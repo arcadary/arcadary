@@ -148,8 +148,12 @@ public sealed partial class NesCore : IDisposable
         _ => MaxCartridgeBytes,
     };
 
-    internal static int UploadLimitFor(string extension) => GameSystems.ForExtension(extension) == GameSystem.N64
-        ? MaxN64CartridgeBytes : MaxCartridgeBytes;
+    internal static int UploadLimitFor(string extension) => GameSystems.ForExtension(extension) switch
+    {
+        GameSystem.N64 => MaxN64CartridgeBytes,
+        GameSystem.PlayStation => MaxPlayStationDiscBytes,
+        _ => MaxCartridgeBytes,
+    };
 
     private static void ValidateIdentifiedRawSize(int length, string extension)
     {
@@ -160,13 +164,17 @@ public sealed partial class NesCore : IDisposable
     private static string CartridgeExtension(string fileName)
     {
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        return GameSystems.CartridgeExtensions.Contains(extension)
+        return GameSystems.GameFileExtensions.Contains(extension)
             ? extension : throw new InvalidDataException("Expected a supported NES, SNES, Nintendo 64 or Atari cartridge.");
     }
 
     public NesIdentity Import(Stream source, string? fileName = null)
     {
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
+        if (extension == ".chd")
+            return ImportPlayStationDiscAsync(source, fileName!, expectedLength: null, CancellationToken.None)
+                .GetAwaiter().GetResult().Identity;
+
         int uploadLimit = UploadLimitFor(extension);
         using var bytes = new MemoryStream();
         byte[] buffer = new byte[64 * 1024];
@@ -179,7 +187,7 @@ public sealed partial class NesCore : IDisposable
         }
 
         var image = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
-        if (!GameSystems.CartridgeExtensions.Contains(extension) ||
+        if (!GameSystems.GameFileExtensions.Contains(extension) ||
             (GameSystems.ForExtension(extension) != GameSystem.N64 && image.StartsWith("NES\u001a"u8)))
             extension = ".nes";
         var identity = IdentifyCartridge(image, extension);
@@ -199,7 +207,7 @@ public sealed partial class NesCore : IDisposable
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
                 RejectLink(storedPath);
-                return ReadCartridge(storedPath, identity.FileSha1).Identity;
+                return ReadInstalledGame(storedPath, identity.FileSha1).Identity;
             }
             RejectLink(GamePath(identity.FileSha1, extension));
             StoreCartridge(image, identity, extension, fileName);
@@ -211,6 +219,12 @@ public sealed partial class NesCore : IDisposable
     {
         string path = GamePath(identity.FileSha1, extension);
         AtomicFile.Write(path, image, overwrite: false);
+        StoreGameTitle(path, fileName);
+        CacheCatalogSha1(identity, overwrite: false);
+    }
+
+    private static void StoreGameTitle(string path, string? fileName)
+    {
         if (fileName is not null)
         {
             string name = Path.GetFileNameWithoutExtension(fileName.Replace('\\', '/'));
@@ -218,7 +232,6 @@ public sealed partial class NesCore : IDisposable
             if (title.Length > 0)
                 AtomicFile.Write(path + ".title", Encoding.UTF8.GetBytes(title), overwrite: false);
         }
-        CacheCatalogSha1(identity, overwrite: false);
     }
 
     public IReadOnlyList<NesLibraryGame> ListGames()
@@ -255,7 +268,7 @@ public sealed partial class NesCore : IDisposable
 
         return Directory.EnumerateFiles(LibraryDirectory)
             .Select(path => (Path: path, Sha1: Path.GetFileNameWithoutExtension(path), Extension: Path.GetExtension(path)))
-            .Where(game => IsLibraryCartridge(game.Sha1, game.Extension))
+            .Where(game => IsLibraryGameFile(game.Sha1, game.Extension))
             .Select(game => new NesLibraryGame(game.Sha1, ReadTitle(game.Path) ?? game.Sha1, LastPlayed(game.Sha1))
             {
                 Extension = game.Extension,
@@ -265,8 +278,8 @@ public sealed partial class NesCore : IDisposable
             .ToArray();
     }
 
-    private static bool IsLibraryCartridge(string sha1, string extension) =>
-        IsSha1(sha1) && GameSystems.CartridgeExtensions.Contains(extension);
+    private static bool IsLibraryGameFile(string sha1, string extension) =>
+        IsSha1(sha1) && GameSystems.GameFileExtensions.Contains(extension);
 
     private static string? ReadTitle(string path)
     {
@@ -309,19 +322,19 @@ public sealed partial class NesCore : IDisposable
             CheckLibraryDirectory();
             string path = GamePath(fileSha1);
             RejectLink(path);
-            (byte[] Image, NesIdentity Identity) cartridge;
-            try { cartridge = ReadCartridge(path, fileSha1); }
+            (byte[]? Image, NesIdentity Identity) game;
+            try { game = ReadInstalledGame(path, fileSha1); }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             {
                 throw new LibraryFileMissingException();
             }
-            var system = cartridge.Identity.System;
+            var system = game.Identity.System;
 
             // Recordings replay from power-on with core defaults. Interactive sessions get the release's overrides.
             IReadOnlyDictionary<string, string>? inputOverrides = null;
             if (!replay && system is GameSystem.Nes or GameSystem.Snes)
             {
-                try { inputOverrides = GetCachedGame(cartridge.Identity)?.MatchedRelease?.InputOverrides; }
+                try { inputOverrides = GetCachedGame(game.Identity)?.MatchedRelease?.InputOverrides; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     // Optional catalog data must not prevent local play.
@@ -335,15 +348,18 @@ public sealed partial class NesCore : IDisposable
                 string saveDirectory = scratch ?? CoreSaveDirectory(system);
                 RejectLink(SaveDirectory);
                 RejectLink(saveDirectory);
-                if (system is GameSystem.Atari7800 or GameSystem.N64)
+                if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
                     RejectLink(Path.Combine(saveDirectory, "system"));
+                if (system == GameSystem.PlayStation && Directory.Exists(Path.Combine(saveDirectory, "system")))
+                    foreach (string file in Directory.EnumerateFiles(Path.Combine(saveDirectory, "system")))
+                        RejectLink(file);
                 if (system == GameSystem.N64)
                 {
                     string mupenData = Path.Combine(saveDirectory, "system", "Mupen64plus");
                     RejectLink(mupenData);
                     RejectLink(Path.Combine(mupenData, "mupen64plus.ini"));
                 }
-                session = new NesSession(coreLibrary, path, cartridge.Image, SavePrefix(fileSha1), saveDirectory,
+                session = new NesSession(coreLibrary, path, game.Image, SavePrefix(fileSha1), saveDirectory,
                     ReleasePlayingFile, inputOverrides, replay, system);
             }
             catch
@@ -422,10 +438,13 @@ public sealed partial class NesCore : IDisposable
         return session.CreateSavepoint(fileSha1, beforeFinalFrame);
     }
 
-    private static (byte[] Image, NesIdentity Identity) ReadCartridge(string path, string fileSha1)
+    private (byte[]? Image, NesIdentity Identity) ReadInstalledGame(string path, string fileSha1)
     {
         using var stream = File.OpenRead(path);
         string extension = Path.GetExtension(path);
+        if (extension == ".chd")
+            return (null, ReadPlayStationDisc(stream, path, fileSha1));
+
         long length = stream.Length;
         if (length > MaxBytesFor(extension))
             throw new InvalidDataException("The cartridge image exceeds the size limit.");
@@ -541,6 +560,9 @@ public sealed partial class NesCore : IDisposable
         catch (IOException) { return null; }
         try
         {
+            if (Path.GetExtension(path) == PlayStationDiscExtension)
+                return ReadInstalledGame(path, fileSha1).Identity;
+
             string catalogSha1 = File.ReadAllText(CatalogSha1Path(fileSha1));
             if (IsSha1(catalogSha1))
                 return new NesIdentity(fileSha1, catalogSha1)
@@ -548,11 +570,15 @@ public sealed partial class NesCore : IDisposable
                     System = GameSystems.ForExtension(Path.GetExtension(path)),
                 };
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            if (Path.GetExtension(path) == PlayStationDiscExtension)
+                return null;
+        }
 
         try
         {
-            var (_, identity) = ReadCartridge(path, fileSha1);
+            var (_, identity) = ReadInstalledGame(path, fileSha1);
             CacheCatalogSha1(identity, overwrite: true);
             return identity;
         }
@@ -563,14 +589,17 @@ public sealed partial class NesCore : IDisposable
     }
 
     private void CacheCatalogSha1(NesIdentity identity, bool overwrite)
+        => CacheCatalogIdentity(identity.FileSha1, identity.CatalogSha1, overwrite);
+
+    private void CacheCatalogIdentity(string fileSha1, string content, bool overwrite)
     {
         try
         {
-            AtomicFile.Write(CatalogSha1Path(identity.FileSha1), Encoding.UTF8.GetBytes(identity.CatalogSha1), overwrite);
+            AtomicFile.Write(CatalogSha1Path(fileSha1), Encoding.UTF8.GetBytes(content), overwrite);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // The sidecar can be rebuilt from the cartridge.
+            // The sidecar can be rebuilt from the game file.
         }
     }
 
@@ -662,7 +691,7 @@ public sealed partial class NesCore : IDisposable
     public NesCatalogLookup? GetCachedGame(string fileSha1)
     {
         lock (_settingsLock)
-            return CatalogConsent is true ? _catalog.GetCached(ReadCartridge(GamePath(fileSha1), fileSha1).Identity) : null;
+            return CatalogConsent is true ? _catalog.GetCached(ReadInstalledGame(GamePath(fileSha1), fileSha1).Identity) : null;
     }
 
     public NesGamePage? GetCachedRankedGame(string gameId)
@@ -689,7 +718,7 @@ public sealed partial class NesCore : IDisposable
         (await LookupCatalogAsync(() => identity, cancellationToken).ConfigureAwait(false))?.Lookup;
 
     public async Task<NesCatalogLookup?> LookupAsync(string fileSha1, CancellationToken cancellationToken = default) =>
-        (await LookupCatalogAsync(() => ReadCartridge(GamePath(fileSha1), fileSha1).Identity, cancellationToken)
+        (await LookupCatalogAsync(() => ReadInstalledGame(GamePath(fileSha1), fileSha1).Identity, cancellationToken)
             .ConfigureAwait(false))?.Lookup;
 
     private Task<NesCatalog.LookupResult?> LookupCatalogAsync(Func<NesIdentity> readIdentity, CancellationToken cancellationToken) =>
@@ -786,7 +815,7 @@ public sealed partial class NesCore : IDisposable
 
     private string? StoredCartridgeExtension(string sha1)
     {
-        foreach (string extension in GameSystems.CartridgeExtensions)
+        foreach (string extension in GameSystems.GameFileExtensions)
         {
             string path = GamePath(sha1, extension);
             if (File.Exists(path))

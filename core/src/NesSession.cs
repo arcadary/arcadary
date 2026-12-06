@@ -21,6 +21,9 @@ public enum NesButtons : ushort
     L = 1 << 10,
     R = 1 << 11,
     L2 = 1 << 12,
+    R2 = 1 << 13,
+    L3 = 1 << 14,
+    R3 = 1 << 15,
     AtariReset = 1 << 9,
     AtariLeftDifficultyB = 1 << 10,
     AtariRightDifficultyB = 1 << 11,
@@ -83,7 +86,7 @@ public sealed unsafe class NesSession : IDisposable
     internal static string BatteryPath(string savePrefix) => savePrefix + ".srm";
     internal static string ResumePath(string savePrefix) => savePrefix + ".state";
 
-    internal NesSession(string library, string gamePath, byte[] image, string savePrefix, string saveDirectory,
+    internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
         GameSystem system = GameSystem.Nes)
     {

@@ -76,6 +76,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
                 GameSystem.Atari2600 => new Color("#b96bb8"),
                 GameSystem.Snes => new Color("#529bb6"),
                 GameSystem.N64 => new Color("#61a37c"),
+                GameSystem.PlayStation => new Color("#bd87bf"),
                 _ => new Color("#5b8def"),
             };
             var row = AddRow(list, system.Label(), color, SystemHelp, SystemFollowUp, count: Text("", 15, QuietColor));

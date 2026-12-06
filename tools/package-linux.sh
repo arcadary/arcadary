@@ -4,6 +4,23 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --status; }
 
+archive_name=arcadary-linux-x64.tar.gz
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
+  archive_name=arcadary-linux-x64-private-ps1.tar.gz
+  swanstation_commit=$(sed -n 's/^commit=//p' "$root/tools/swanstation.sh")
+  swanstation_build="$root/build/swanstation/linux-x64"
+  swanstation_library=swanstation_libretro.so
+  swanstation_source="SwanStation-${swanstation_commit:0:7}.tar.gz"
+  swanstation_provenance="$swanstation_build/provenance.txt"
+  if ! grep -qxF "source https://github.com/libretro/swanstation.git commit $swanstation_commit" "$swanstation_provenance" 2>/dev/null ||
+     ! grep -qxF 'target linux-x64' "$swanstation_provenance" ||
+     ! pinned "$swanstation_build/$swanstation_library" "$(awk -v file="$swanstation_library" '$2 == file { print $1 }' "$swanstation_provenance")" ||
+     ! pinned "$swanstation_build/$swanstation_source" "$(awk -v file="$swanstation_source" '$2 == file { print $1 }' "$swanstation_provenance")"; then
+    echo 'Build SwanStation from the pinned local checkout with mise run swanstation -- linux-x64 <checkout> before packaging the PlayStation preview.' >&2
+    exit 1
+  fi
+fi
+
 if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   mupen_commit=$(sed -n 's/^commit=//p' "$root/tools/mupen64plus.sh")
   mupen_build="$root/build/mupen64plus/linux-x64"
@@ -207,6 +224,24 @@ if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   } >> "$stage/output/THIRD_PARTY_NOTICES"
 fi
 
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
+  install -m 755 "$swanstation_build/$swanstation_library" "$stage/output/$swanstation_library"
+  cp "$swanstation_build/$swanstation_source" "$root/tools/swanstation.sh" "$stage/output/source/"
+  cp "$swanstation_provenance" "$stage/output/source/swanstation-provenance.txt"
+  (
+    cd "$stage/output"
+    shasum -a 256 "$swanstation_library" "source/$swanstation_source" \
+      source/swanstation.sh source/swanstation-provenance.txt >> SHA256SUMS
+  )
+  {
+    printf '\n\n%s\n%s\n\n' "SwanStation ${swanstation_commit:0:7} (GPL-3.0)" \
+      "The pinned SwanStation tree, build script and provenance are in source/$swanstation_source, source/swanstation.sh and source/swanstation-provenance.txt."
+    tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/LICENSE"
+    printf '\n\n%s\n\n' 'OpenBIOS fallback (MIT)'
+    tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/dep/openbios/LICENSE.txt"
+  } >> "$stage/output/THIRD_PARTY_NOTICES"
+fi
+
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -216,6 +251,6 @@ mkdir -p "$data"
 exec "$root/Arcadary.x86_64" --log-file "$data/godot.log" -- "--data=$data"
 EOF
 chmod +x "$stage/output/launch.sh"
-COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/arcadary-linux-x64.tar.gz" -C "$stage/output" .
-mv -f "$stage/arcadary-linux-x64.tar.gz" "$root/build/arcadary-linux-x64.tar.gz"
-printf 'Packaged %s\n' "$root/build/arcadary-linux-x64.tar.gz"
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/$archive_name" -C "$stage/output" .
+mv -f "$stage/$archive_name" "$root/build/$archive_name"
+printf 'Packaged %s\n' "$root/build/$archive_name"

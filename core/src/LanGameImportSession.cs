@@ -295,44 +295,67 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        if (!GameSystems.CartridgeExtensions.Contains(extension) ||
+        if (!GameSystems.GameFileExtensions.Contains(extension) ||
             request.ContentLength64 <= 0 || request.ContentLength64 > NesCore.UploadLimitFor(extension))
         {
-            result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");
+            string detail = extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
+                "Not a supported game file";
+            result = new GameImportResult(fileName, GameImportStatus.NotSupported, detail);
         }
         else
         {
-            using var content = new MemoryStream((int)request.ContentLength64);
+            bool disc = extension == ".chd";
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(45));
-            Task copy = request.InputStream.CopyToAsync(content, timeout.Token);
-            try { await copy.WaitAsync(timeout.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException)
+            timeout.CancelAfter(disc ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(45));
+            try
             {
-                _ = copy.ContinueWith(fault => _ = fault.Exception, TaskContinuationOptions.OnlyOnFaulted);
-                throw;
-            }
-            if (content.Length != request.ContentLength64)
-            {
-                await ReplyAsync(context.Response, 400, new { error = "The file did not arrive in full." }, cancellationToken).ConfigureAwait(false);
-                return;
-            }
+                if (disc)
+                    result = await _core.ImportPlayStationForBrowserAsync(request.InputStream, fileName,
+                        request.ContentLength64, timeout.Token).ConfigureAwait(false);
+                else
+                {
+                    using var content = new MemoryStream((int)request.ContentLength64);
+                    Task copy = request.InputStream.CopyToAsync(content, timeout.Token);
+                    try { await copy.WaitAsync(timeout.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException)
+                    {
+                        _ = copy.ContinueWith(fault => _ = fault.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                        throw;
+                    }
+                    if (content.Length != request.ContentLength64)
+                        throw new EndOfStreamException();
 
-            cancellationToken.ThrowIfCancellationRequested();
-            var image = content.GetBuffer().AsMemory(0, (int)content.Length);
-            try { result = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false); }
-            catch (InvalidDataException)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var image = content.GetBuffer().AsMemory(0, (int)content.Length);
+                    result = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (InvalidDataException error)
             {
-                result = new GameImportResult(fileName, GameImportStatus.NotSupported, "Not a supported game file");
+                result = new GameImportResult(fileName, GameImportStatus.NotSupported,
+                    disc ? error.Message : "Not a supported game file");
+            }
+            catch (EndOfStreamException)
+            {
+                await ReplyAsync(context.Response, 400, new { error = "The file did not arrive in full." },
+                    cancellationToken).ConfigureAwait(false);
+                return;
             }
             catch (LibraryPathRedirectedException refusal)
             {
                 await ReplyAsync(context.Response, 409, new { error = refusal.Message }, cancellationToken).ConfigureAwait(false);
                 return;
             }
+            catch (OperationCanceledException) when (disc && !cancellationToken.IsCancellationRequested)
+            {
+                await ReplyAsync(context.Response, 408, new { error = "The disc upload timed out." }, cancellationToken)
+                    .ConfigureAwait(false);
+                return;
+            }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                await ReplyAsync(context.Response, 500, new { error = "The launcher could not save that game." }, cancellationToken).ConfigureAwait(false);
+                await ReplyAsync(context.Response, 500, new { error = "The launcher could not save that game." }, cancellationToken)
+                    .ConfigureAwait(false);
                 return;
             }
         }
