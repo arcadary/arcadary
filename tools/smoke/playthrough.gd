@@ -64,7 +64,7 @@ func run() -> void:
 	var refreshed := scroll_ancestor(selected)
 	if not check(selected != null and selected.accessibility_name == "Europe"
 			and refreshed != null and refreshed.get_instance_id() != old_viewport
-			and refreshed.scroll_vertical == saved_offset,
+			and saved_offset > 0 and refreshed.scroll_vertical == saved_offset,
 			"changing the default preserves Releases focus and scroll offset"):
 		return
 
@@ -146,10 +146,20 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var nes_row := viewport.gui_get_focus_owner() as Button
+	var sequence := []
+	for node in scroll_ancestor(nes_row).find_children("*", "", true, false):
+		if node is Label and node.text in ["NES", "Atari 7800"]:
+			sequence.append(node.text)
+		elif node is Button:
+			sequence.append(node.accessibility_name)
+	if not check(sequence == ["NES", "NES · USA", "NES · Europe",
+			"Atari 7800", "Atari 7800 · USA", "Atari 7800 · Europe"],
+			"each system has one heading followed by its installed and uninstalled releases"):
+		return
+	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	var atari_row := viewport.gui_get_focus_owner() as Button
-	if not check(label_shown(launcher, "NES") and label_shown(launcher, "Atari 7800")
-			and nes_row.accessibility_name == "NES · USA" and atari_row.accessibility_name == "Atari 7800 · USA"
+	if not check(nes_row.accessibility_name == "NES · USA" and atari_row.accessibility_name == "Atari 7800 · USA"
 			and not nes_row.accessibility_description.contains("Recorded on this release")
 			and atari_row.accessibility_description.contains("Recorded on this release")
 			and atari_row.accessibility_description.contains("Play from here is available"),
@@ -159,6 +169,7 @@ func run() -> void:
 	if not check((viewport.gui_get_focus_owner() as Button).accessibility_description.contains("Default for launch")
 			and not label_shown(launcher, "SET AS DEFAULT"), "X changes the game-wide default to Atari"):
 		return
+	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_X)
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)

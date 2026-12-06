@@ -21,40 +21,32 @@ internal sealed partial class GamePageScreen
     private VBoxContainer BuildReleases()
     {
         var content = Stack(9);
-        var systems = _details.Releases.Select(release => release.SystemLabel).Distinct().ToArray();
-        content.AddChild(Paragraph(_details.Title, 36, bold: true));
-        content.AddChild(Text(string.Join(" · ", systems), 17, QuietColor));
+        var title = Row(8);
+        var gameName = Paragraph(_details.Title, 36, bold: true);
+        gameName.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        title.AddChild(gameName);
+        int owned = _details.OwnedReleaseCount;
+        int files = _details.Releases.Sum(release => release.OwnedFiles.Count);
+        title.AddChild(Text($"{owned} {(owned == 1 ? "release" : "releases")} owned · " +
+            $"{files} {(files == 1 ? "file" : "files")}", 14, QuietColor));
+        content.AddChild(title);
 
-        foreach (var ownership in _details.Releases.GroupBy(release => release.LocalGame is not null))
+        var systems = _details.Releases.GroupBy(release => release.SystemLabel).ToArray();
+        foreach (var system in systems)
         {
-            var heading = Row(8);
-            var title = Text(ownership.Key ? "Releases you own" : "Other releases", 22, bold: true);
-            title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            heading.AddChild(title);
-            if (ownership.Key)
-            {
-                int releases = _details.OwnedReleaseCount;
-                int files = ownership.Sum(release => release.OwnedFiles.Count);
-                heading.AddChild(Text($"{releases} {(releases == 1 ? "release" : "releases")} · " +
-                    $"{files} {(files == 1 ? "file" : "files")}", 14, QuietColor));
-            }
-            content.AddChild(heading);
+            string systemName = system.Key == "SNES" ? "Super NES" : system.Key;
+            content.AddChild(Text(systemName, 22, bold: true));
             var headings = new[] { "REGION / RELEASE", "YEAR", "PUBLISHER", "YOUR COPY", "LAST PLAYED", "" };
             content.AddChild(Panel(ReleaseColumns(headings.Select(name => Text(name, 13, QuietColor)).ToArray()),
                 new StyleBoxEmpty(), 15, 0));
-            foreach (var system in ownership.GroupBy(release => release.SystemLabel))
-            {
-                if (systems.Length > 1)
-                    content.AddChild(Text(system.Key, 17, bold: true));
-                foreach (var release in system)
-                    content.AddChild(ReleaseRow(release, systems.Length > 1));
-            }
+            foreach (var release in system)
+                content.AddChild(ReleaseRow(release, systems.Length > 1 ? $"{systemName} · {release.Label}" : release.Label));
         }
         SetVerticalFocus(_releaseRows.Select(row => row.Button).ToArray());
         return content;
     }
 
-    private Control ReleaseRow(NesReleaseDetails release, bool mixedSystems)
+    private Control ReleaseRow(NesReleaseDetails release, string accessibleName)
     {
         bool installed = release.LocalGame is not null;
         bool isDefault = !_lookingUp && release == _details.Default;
@@ -96,7 +88,7 @@ internal sealed partial class GamePageScreen
         {
             Flat = true,
             CustomMinimumSize = new Vector2(0, 62),
-            AccessibilityName = mixedSystems ? $"{release.SystemLabel} · {release.Label}" : release.Label,
+            AccessibilityName = accessibleName,
             AccessibilityDescription = string.Join(" ", new[] {
                 year == "—" ? null : $"Released in {year}.", publisher == "—" ? null : $"Published by {publisher}.",
                 installed ? $"Installed. Last played: {played}." : null, $"{verdict}.", description,
