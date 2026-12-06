@@ -45,6 +45,11 @@ public partial class LibraryScreen
 
     private bool HandleLibraryTabInput(InputEvent input)
     {
+        if (BestSelected && input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } trigger)
+        {
+            HandleBestTrigger(trigger);
+            return true;
+        }
         if (IsShortcut(input, JoyButton.RightShoulder, Key.E))
             SelectLibraryTab(BestSelected ? LibraryTab.Best : _activeTab + 1);
         else if (IsShortcut(input, JoyButton.LeftShoulder, Key.Q))
@@ -156,6 +161,8 @@ public partial class LibraryScreen
         if (BestSelected)
             StopBestRefresh();
         _activeTab = tab;
+        if (BestSelected)
+            ResetBestTriggers();
         ShowLibraryTabContent();
         FocusLibrary();
     }

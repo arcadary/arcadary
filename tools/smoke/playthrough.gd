@@ -420,6 +420,32 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_DPAD_UP)
 	if not check(viewport.gui_get_focus_owner().name == "Rank999", "last ranks support controller navigation"):
 		return false
+	if not check(label_shown(launcher, "You have 0 of 1000 games"), "the counter covers every rank with All systems"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var nes := launcher.find_child("BestSystemNes", true, false) as Button
+	if not check(nes.button_pressed and launcher.find_child("Rank1000", true, false) == null
+			and String(viewport.gui_get_focus_owner().name).begins_with("Rank")
+			and label_with(launcher, "You have 0 of ", " NES games"),
+			"R2 filters All-Time Best to NES games, counts them and focuses a rank"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if not check(label_with(launcher, "You have 0 of ", " SNES games"), "R2 moves on to SNES"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if not check(launcher.find_child("Rank1000", true, false) != null
+			and label_with(launcher, "You have 0 of ", " Atari 2600 games"),
+			"R2 moves on to Atari 2600, which keeps the global rank of its last game"):
+		return false
+	for _step in 3:
+		await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	if not check((launcher.find_child("BestSystemAll", true, false) as Button).button_pressed
+			and label_shown(launcher, "You have 0 of 1000 games"), "L2 returns to All systems"):
+		return false
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_RIGHT)
@@ -462,6 +488,14 @@ func label_shown(launcher: Node, text: String) -> bool:
 	for node in launcher.find_children("*", "Label", true, false):
 		var label := node as Label
 		if label.is_visible_in_tree() and label.text == text:
+			return true
+	return false
+
+
+func label_with(launcher: Node, prefix: String, suffix: String) -> bool:
+	for node in launcher.find_children("*", "Label", true, false):
+		var label := node as Label
+		if label.is_visible_in_tree() and label.text.begins_with(prefix) and label.text.ends_with(suffix):
 			return true
 	return false
 
