@@ -31,7 +31,7 @@ internal sealed partial class GamePageScreen
     private VBoxContainer BuildInfo()
     {
         var catalog = _details.Catalog;
-        SetBackdrop(catalog?.LandscapePictureFor(_details.System)?.Url);
+        SetBackdrop(catalog?.LandscapePicture?.Url);
         var content = Stack(36);
         var header = Row(42);
         content.AddChild(header);

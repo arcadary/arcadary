@@ -423,7 +423,7 @@ internal sealed class NesCatalog : IDisposable
 
                 Keep(game.CoverPicture?.Url);
                 foreach (var picture in game.Pictures ?? [])
-                    if (picture?.Kind == "title")
+                    if (picture?.Kind is "title" or "poster")
                         Keep(picture.Url);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

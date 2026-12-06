@@ -22,23 +22,25 @@ public sealed record NesGamePage(
     public IEnumerable<NesCatalogPicture> GalleryPicturesFor(GameSystem system) =>
         GalleryPictures.Where(picture => PictureMatchesSystem(picture, system));
 
-    public NesCatalogPicture? LibraryPictureFor(GameSystem system) =>
+    /// <summary>The game's poster, then the catalog cover for the system, then its first screenshot.</summary>
+    public NesCatalogPicture? LibraryPictureFor(GameSystem system) => Artwork(PosterKind) ?? (
         CoverPicture is { } cover && !string.IsNullOrWhiteSpace(cover.Url) && PictureMatchesSystem(cover, system)
-            ? cover : GalleryPicturesFor(system).FirstOrDefault();
+            ? cover : GalleryPicturesFor(system).FirstOrDefault());
 
     public NesCatalogPicture? DetailsPictureFor(GameSystem system) =>
         GalleryPicturesFor(system).FirstOrDefault(picture => picture.Kind == "title") ?? LibraryPictureFor(system);
 
-    /// <summary>The system's poster, or its Library cover when that is a portrait.</summary>
-    public NesCatalogPicture? PosterPictureFor(GameSystem system) => ArtworkFor(system, PosterKind) ??
-        (LibraryPictureFor(system) is { } cover && cover.Height > cover.Width ? cover : null);
+    /// <summary>The Library picture when it is a portrait.</summary>
+    public NesCatalogPicture? PosterPictureFor(GameSystem system) =>
+        LibraryPictureFor(system) is { } picture && (picture.Kind == PosterKind || picture.Height > picture.Width) ? picture : null;
 
-    public NesCatalogPicture? LandscapePictureFor(GameSystem system) => ArtworkFor(system, LandscapeKind);
+    public NesCatalogPicture? LandscapePicture => Artwork(LandscapeKind);
 
     private const string PosterKind = "poster", LandscapeKind = "landscape";
 
-    private NesCatalogPicture? ArtworkFor(GameSystem system, string kind) => UsablePictures
-        .Where(picture => picture.Kind == kind && PictureMatchesSystem(picture, system))
+    // Artwork belongs to the game and is the same on every system.
+    private NesCatalogPicture? Artwork(string kind) => UsablePictures
+        .Where(picture => picture.Kind == kind)
         .MinBy(picture => picture.Position ?? int.MaxValue);
 
     private static bool PictureMatchesSystem(NesCatalogPicture picture, GameSystem system) =>
