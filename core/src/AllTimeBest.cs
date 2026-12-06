@@ -13,7 +13,7 @@ public static class AllTimeBest
     /// <summary>The filter order and the fixed chip slots, from the left. A new launcher system adds an entry.</summary>
     public static IReadOnlyList<GameSystem> Systems => Slots;
 
-    private static readonly GameSystem[] Slots = [GameSystem.Nes, GameSystem.Atari2600, GameSystem.Atari7800];
+    private static readonly GameSystem[] Slots = [GameSystem.Nes, GameSystem.Snes, GameSystem.Atari2600, GameSystem.Atari7800];
 
     public static string ChipLabel(GameSystem system) => system switch
     {

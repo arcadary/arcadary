@@ -409,7 +409,8 @@ public partial class LibraryScreen
     private void UpdateBestStatus()
     {
         SetBestStatus(_bestOwnedOnly && _bestButtons.Count == 0
-            ? _libraryCatalogRefresh is not null ? "Matching games in your library…" : "No ranked games in your library yet."
+            ? _libraryCatalogRefresh is not null ? "Matching games in your library…"
+                : $"No ranked {(_bestSystem is { } system ? system.Label() + " " : "")}games in your library yet."
             : null);
     }
 

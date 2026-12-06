@@ -432,11 +432,15 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if not check(label_with(launcher, "You have 0 of ", " SNES games"), "R2 moves on to SNES"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	if not check(launcher.find_child("Rank1000", true, false) != null
 			and label_with(launcher, "You have 0 of ", " Atari 2600 games"),
 			"R2 moves on to Atari 2600, which keeps the global rank of its last game"):
 		return false
-	for _step in 2:
+	for _step in 3:
 		await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 		await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	if not check((launcher.find_child("BestSystemAll", true, false) as Button).button_pressed
