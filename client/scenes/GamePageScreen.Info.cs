@@ -185,7 +185,7 @@ internal sealed partial class GamePageScreen
         row.AddChild(_favorite);
         var overrides = _details.Default.Catalog?.InputOverrides;
         _controls.SetMapping(_details.System, catalog?.ControlsFor(_details.System),
-            NesSession.UsesZapperWith(_details.System, overrides), new SnesPadBindings(overrides));
+            NesSession.UsesZapperWith(_details.System, overrides), new SnesPadBindings(overrides), new N64PadBindings(overrides));
         if (_controls.HasMapping)
         {
             var controls = IconButton("GameControls", ControlsIcon, "Controls", () => { });

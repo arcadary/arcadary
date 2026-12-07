@@ -1,0 +1,69 @@
+{
+  "title": "Mario Kart 64",
+  "id": "mario-kart-64",
+  "controls": [
+    {
+      "button": "a",
+      "action": "Accelerate",
+      "detail": "Press to confirm a menu choice. Hold to accelerate during a race."
+    },
+    {
+      "button": "b",
+      "action": "Back / brake",
+      "detail": "Menus: go back or exit track data. Race: hold to brake. From a stop, hold brake and steer down to reverse."
+    },
+    {
+      "button": "dpad",
+      "action": "Menu cursor",
+      "detail": "Move between choices in the game menus."
+    },
+    {
+      "button": "stick",
+      "action": "Steer",
+      "detail": "Move through menus. In a race, steer left or right. Tilt farther for a sharper turn."
+    },
+    {
+      "button": "z",
+      "action": "Use item",
+      "detail": "Drive through an item box. When the roulette stops, press to use the item shown."
+    },
+    {
+      "button": "r",
+      "action": "Hop / drift",
+      "detail": "Open Data from Game Select. In a race, tap to hop or hold while accelerating and steering to drift."
+    },
+    {
+      "button": "l",
+      "action": "Music volume",
+      "detail": "Open Options from Game Select. During a race, press to cycle the background music volume."
+    },
+    {
+      "button": "start",
+      "action": "Pause",
+      "detail": "Tap to pause or resume the race."
+    },
+    {
+      "button": "c-buttons",
+      "action": "Camera / HUD",
+      "detail": "Up changes the camera. Right cycles the race display. Down uses the item shown."
+    }
+  ],
+  "releases": [
+    {
+      "system": "n64",
+      "region": "USA",
+      "files": [
+        {
+          "sha1": "579c48e211ae952530ffc8738709f078d5dd215e",
+          "status": "verified"
+        }
+      ],
+      "input_overrides": {
+        "pad_rt": "a",
+        "pad_lt": "b",
+        "pad_north": "z",
+        "pad_east": "b"
+      }
+    }
+  ]
+}

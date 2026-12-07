@@ -2,7 +2,10 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -10,6 +13,38 @@ namespace Arcadary.Core.Tests;
 [Collection("NES sessions")]
 public sealed class N64Tests
 {
+    [Fact]
+    public void MarioKartHelpAndGameplayUseTheSameReleaseAssignments()
+    {
+        string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "mario-kart-64.json"));
+        var game = JsonSerializer.Deserialize<NesGamePage>(json,
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!;
+        var bindings = new N64PadBindings(Assert.Single(game.Releases!).InputOverrides);
+        var actions = game.ControlsFor(GameSystem.N64)!.ToDictionary(row => row.Button!, row => row.Action);
+        Assert.Equal(bindings.South, bindings.RightTrigger);
+        Assert.Equal(bindings.West, bindings.East);
+        Assert.Equal(bindings.East, bindings.LeftTrigger);
+        Assert.Equal((NesButtons.B, "Accelerate"), (bindings.South.Input, actions[bindings.South.Key]));
+        Assert.Equal((NesButtons.Y, "Back / brake"), (bindings.East.Input, actions[bindings.East.Key]));
+        Assert.Equal((NesButtons.L2, "Use item"), (bindings.North.Input, actions[bindings.North.Key]));
+        Assert.Equal((NesButtons.R, "Hop / drift"), (bindings.RightBumper.Input, actions[bindings.RightBumper.Key]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MissingOrUnknownAssignmentsKeepTheOriginalLayout(bool unknown)
+    {
+        var bindings = new N64PadBindings(unknown ? new Dictionary<string, string>
+        {
+            ["pad_east"] = "unknown", ["pad_north"] = "unknown", ["pad_lt"] = "unknown", ["pad_rt"] = "unknown",
+        } : null);
+        Assert.Equal(NesButtons.None, bindings.East.Input);
+        Assert.Equal(NesButtons.None, bindings.North.Input);
+        Assert.Equal(NesButtons.L2, bindings.LeftTrigger.Input);
+        Assert.Equal(NesButtons.None, bindings.RightTrigger.Input);
+    }
+
     [Fact]
     public void NormalizesAllThreeByteOrdersWithoutChangingInstalledFiles()
     {
