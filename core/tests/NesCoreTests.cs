@@ -113,6 +113,29 @@ public sealed class NesCoreTests : IDisposable
         });
     }
 
+    [Fact]
+    public void RepeatedLaunchAttemptsSurviveReopeningAndRotateThePreviousLog()
+    {
+        const string sha1 = "abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd";
+        var game = new NesLibraryGame(sha1, "Game (Europe)");
+        string path = Path.Combine(_data, "launches.jsonl");
+        File.WriteAllBytes(path, new byte[256 * 1024]);
+        using (var core = new NesCore(_data))
+            core.RecordLaunchAttempt(game, null);
+        using (var reopened = new NesCore(_data))
+            reopened.RecordLaunchAttempt(game with { Title = sha1 }, "Game", fromPlaythrough: true);
+
+        Assert.Equal(256 * 1024, new FileInfo(path + ".1").Length);
+        var lines = File.ReadAllLines(path);
+        Assert.Equal(2, lines.Length);
+        using var first = JsonDocument.Parse(lines[0]);
+        Assert.Equal("Game (Europe)", first.RootElement.GetProperty("title").GetString());
+        Assert.Equal(sha1, first.RootElement.GetProperty("fileSha1").GetString());
+        Assert.Equal(TimeSpan.Zero, first.RootElement.GetProperty("time").GetDateTimeOffset().Offset);
+        using var second = JsonDocument.Parse(lines[1]);
+        Assert.Equal("Game", second.RootElement.GetProperty("title").GetString());
+    }
+
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
     [Fact]

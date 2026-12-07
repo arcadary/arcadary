@@ -151,6 +151,7 @@ def main():
         env = {
             **os.environ,
             "ARCADARY_DAV1D": str(Path(library).resolve()),
+            "ARCADARY_PROSYSTEM": str(stage / "missing-prosystem.so"),
             "XDG_DATA_HOME": str(stage / "xdg-data"),
             "XDG_CONFIG_HOME": str(stage / "xdg-config"),
             "XDG_CACHE_HOME": str(stage / "xdg-cache"),
@@ -167,6 +168,11 @@ def main():
             command.append("--headless")
             user_args.append("--smoke-headless")
         subprocess.run([*command, "--", *user_args], env=env, check=True, timeout=45)
+        launches = [json.loads(line) for line in (data / "launches.jsonl").read_text().splitlines()]
+        assert [(entry["action"], entry["system"], entry["title"]) for entry in launches] == [
+            ("play", "atari7800", "B Compatible Fixture"),
+            ("play-from-here", "nes", "B Compatible Fixture"),
+        ], launches
 
 
 if __name__ == "__main__":
