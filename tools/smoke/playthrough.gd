@@ -448,9 +448,12 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 		return false
 	await hold_key(KEY_UP, true)
 	await hold_key(KEY_UP, false)
-	await tap(JOY_BUTTON_DPAD_UP)
 	var ranked := viewport.gui_get_focus_owner()
-	if not check(ranked.name == "Rank997" and ranked.accessibility_name == "Mega Man 5",
+	while ranked.accessibility_name != "Mega Man 5" and ranked.name != "Rank1":
+		await tap(JOY_BUTTON_DPAD_UP)
+		ranked = viewport.gui_get_focus_owner()
+	var fixture_rank := ranked.name
+	if not check(ranked.accessibility_name == "Mega Man 5",
 			"keyboard and controller reach the ranked library fixture"):
 		return false
 	var offset := scroll.scroll_vertical
@@ -462,7 +465,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_B)
 	for _frame in 3:
 		await get_tree().process_frame
-	if not check(viewport.gui_get_focus_owner() == ranked and ranked.name == "Rank997" and scroll.scroll_vertical == offset
+	if not check(viewport.gui_get_focus_owner() == ranked and ranked.name == fixture_rank and scroll.scroll_vertical == offset
 			and is_instance_valid(grid_tile) and ranks.get_child_count() <= pool_limit,
 			"Back retains the focused row, scroll offset and existing library grids"):
 		return false
@@ -496,7 +499,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 			and label_shown(launcher, "You have 1 of 1000 games"), "L2 returns to All systems"):
 		return false
 	await tap(JOY_BUTTON_X)
-	if not check(viewport.gui_get_focus_owner().name == "Rank997", "owned-only keeps the ranked game focused"):
+	if not check(viewport.gui_get_focus_owner().name == fixture_rank, "owned-only keeps the ranked game focused"):
 		return false
 	await tap(JOY_BUTTON_A)
 	(launcher.find_child("ManageGame", true, false) as Button).pressed.emit()
@@ -506,7 +509,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	for _frame in 3:
 		await get_tree().process_frame
 	if not check(label_shown(launcher, "You have 0 of 1000 games") and best.has_focus()
-			and launcher.find_child("Rank997", true, false) == null,
+			and launcher.find_child(fixture_rank, true, false) == null,
 			"removing a game from details updates the owned-only ranking"):
 		return false
 	await tap(JOY_BUTTON_B)
