@@ -1,5 +1,7 @@
 namespace Arcadary.Core;
 
+public enum N64StickLayout { Original, WalkTurn, LookTurn }
+
 /// <summary>Effective physical gamepad assignments, keyed by the native button used in catalog help.</summary>
 public sealed class N64PadBindings(IReadOnlyDictionary<string, string>? overrides = null)
 {
@@ -9,6 +11,9 @@ public sealed class N64PadBindings(IReadOnlyDictionary<string, string>? override
     private static readonly Button A = new("a", NesButtons.B), B = new("b", NesButtons.Y), Z = new("z", NesButtons.L2);
     private static readonly Button Unassigned = new("", NesButtons.None);
     public static N64PadBindings Standard { get; } = new();
+
+    public bool OffersModernSticks { get; } =
+        overrides?.GetValueOrDefault("stick_layouts") == "1.1_walk_turn_1.2_look_turn";
 
     public Button South => A;
     public Button West => B;

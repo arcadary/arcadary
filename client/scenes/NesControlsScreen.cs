@@ -31,7 +31,7 @@ internal sealed partial class NesControlsScreen : Control
     private readonly HBoxContainer _footer = Hints();
     private XDocument? _art;
     private GameSystem _system;
-    private bool _usesZapper;
+    private bool _usesZapper, _modernSticks;
     private SnesPadBindings _snesBindings = new();
 
     private N64PadBindings _n64Bindings = N64PadBindings.Standard;
@@ -109,6 +109,7 @@ internal sealed partial class NesControlsScreen : Control
             {
                 ("a", "A button"), ("b", "B button"), ("start", "Start"), ("dpad", "D-pad"),
                 ("stick", "Analog stick"), ("c-buttons", "C buttons"), ("l", "L button"),
+                ("move", "Walk and strafe"), ("look", "Turn and look"),
                 ("r", "R button"), ("z", "Z trigger"),
             })
                 _mapping.TryAdd(button, new(button, label, null));
@@ -133,8 +134,10 @@ internal sealed partial class NesControlsScreen : Control
         }
     }
 
-    internal void Open(string title)
+    internal void Open(string title, NesCore library, string? fileSha1)
     {
+        _modernSticks = _system == GameSystem.N64 && fileSha1 is not null &&
+            library.GetStickLayout(fileSha1, _n64Bindings) != N64StickLayout.Original;
         _title.Text = title;
         Show();
         RefreshController();
@@ -183,10 +186,10 @@ internal sealed partial class NesControlsScreen : Control
         else if (_system == GameSystem.N64)
         {
             var map = keyboard ? N64PadBindings.Standard : _n64Bindings;
-            AddRow(_left, "stick", keyboard ? "WASD" : "Left stick", "left-stick");
+            AddRow(_left, _modernSticks && !keyboard ? "move" : "stick", keyboard ? "WASD" : "Left stick", "left-stick");
             AddRow(_left, map.LeftBumper.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
             AddRow(_left, map.LeftTrigger.Key, keyboard ? "C" : dualSense ? "L2" : "LT", "l2");
-            AddRow(_right, "c-buttons", keyboard ? "IJKL" : "Right stick", "right-stick");
+            AddRow(_right, _modernSticks && !keyboard ? "look" : "c-buttons", keyboard ? "IJKL" : "Right stick", "right-stick");
             var faceRows = new (string Key, string Caption, string Mark)[]
             {
                 (map.South.Key, keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a"),
@@ -237,6 +240,9 @@ internal sealed partial class NesControlsScreen : Control
         AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
             dualSense ? "options" : "menu");
         _startHint.Visible = !keyboard;
+        _startHint.Text = _n64Bindings.OffersModernSticks && _system == GameSystem.N64
+            ? "Hold Start for Sticks · Modern. In Options → Control, match the Control Style and turn Reverse Pitch off."
+            : "Hold Start for 1 second for the in-game menu";
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
         var first = _right.GetChildren().OfType<Button>().FirstOrDefault() ?? _left.GetChildren().OfType<Button>().FirstOrDefault();

@@ -30,6 +30,31 @@ public sealed class N64Tests
         Assert.Equal((NesButtons.R, "Hop / drift"), (bindings.RightBumper.Input, actions[bindings.RightBumper.Key]));
     }
 
+    [Fact]
+    public void StickPreferencePersistsForTheSelectedFileOnlyWhileItsReleaseOffersTheLayout()
+    {
+        const string first = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string second = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        var bindings = new N64PadBindings(new Dictionary<string, string>
+            { ["stick_layouts"] = "1.1_walk_turn_1.2_look_turn" });
+        var data = Directory.CreateTempSubdirectory();
+        try
+        {
+            using (var core = new NesCore(data.FullName))
+            {
+                Assert.Equal(N64StickLayout.Original, core.GetStickLayout(first, bindings));
+                core.SetStickLayout(first, N64StickLayout.LookTurn);
+            }
+            using var reopened = new NesCore(data.FullName);
+            Assert.Equal(N64StickLayout.LookTurn, reopened.GetStickLayout(first, bindings));
+            Assert.Equal(N64StickLayout.Original, reopened.GetStickLayout(second, bindings));
+            Assert.Equal(N64StickLayout.Original, reopened.GetStickLayout(first, N64PadBindings.Standard));
+            reopened.SetStickLayout(first, N64StickLayout.Original);
+            Assert.Equal(N64StickLayout.Original, reopened.GetStickLayout(first, bindings));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -104,7 +104,7 @@ internal sealed partial class GamePageScreen
     private void OpenControls(Button returnFocus)
     {
         OpenOverlay(returnFocus);
-        _controls.Open(_details.Title);
+        _controls.Open(_details.Title, _core, _details.Default.LocalGame?.FileSha1);
     }
 
     private void OpenManage()

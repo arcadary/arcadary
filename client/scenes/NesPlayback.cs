@@ -6,6 +6,8 @@ namespace Arcadary.Client;
 
 public sealed partial class NesPlayback : Control
 {
+    private NesCore? _library;
+    private N64StickLayout _stickLayout;
     private const ulong StartHoldMilliseconds = 1_000;
 
     private readonly AspectRatioContainer _picture = new() { Ratio = 4f / 3 };
@@ -87,10 +89,12 @@ public sealed partial class NesPlayback : Control
         Input.JoyConnectionChanged += OnJoyConnectionChanged;
     }
 
-    public void Open(NesSession game, string title, string fileSha1, IReadOnlyList<NesCatalogControl>? controls,
+    public void Open(NesCore library, NesSession game, string title, string fileSha1, IReadOnlyList<NesCatalogControl>? controls,
         NesResumePicture? savepoint = null)
     {
         _game = game;
+        _library = library;
+        _stickLayout = library.GetStickLayout(fileSha1, game.N64Bindings);
         _aim = new Vector2(0.5f, 0.5f);
         _sight.Hide();
         _title = title;
@@ -326,17 +330,48 @@ public sealed partial class NesPlayback : Control
         List<(string Text, Action Activate)> choices = [("Resume", ResumeGame), ("Save", SaveGame)];
         if (_controls.HasMapping)
             choices.Add(("Controls", ShowControls));
+        if (_game!.N64Bindings.OffersModernSticks)
+            choices.Add((StickLayoutLabel(), CycleStickLayout));
         choices.Add(("Restart game", RestartGame));
         choices.Add(("Quit to library", () => Close()));
         ShowMenu("Resume", choices.ToArray());
         ShowBatteryChangeWarning();
     }
 
+    private string StickLayoutLabel() => _stickLayout switch
+    {
+        N64StickLayout.WalkTurn => "Sticks · Modern (1.1)",
+        N64StickLayout.LookTurn => "Sticks · Modern (1.2)",
+        _ => "Sticks · Original",
+    };
+
+    private void CycleStickLayout()
+    {
+        var next = _stickLayout switch
+        {
+            N64StickLayout.Original => N64StickLayout.LookTurn,
+            N64StickLayout.LookTurn => N64StickLayout.WalkTurn,
+            _ => N64StickLayout.Original,
+        };
+        try { _library!.SetStickLayout(_fileSha1, next); }
+        catch (Exception error) when (IsSessionError(error))
+        {
+            GD.PushWarning(error.ToString());
+            ShowStatus("Could not save your stick layout.");
+            return;
+        }
+        _stickLayout = next;
+        if (GetViewport().GuiGetFocusOwner() is Button button)
+            button.Text = StickLayoutLabel();
+        ShowStatus(_stickLayout == N64StickLayout.Original ? "Original controller layout" :
+            $"In the game, choose Options → Control → Control Style {(_stickLayout == N64StickLayout.WalkTurn ? "1.1" : "1.2")}.\nTurn Reverse Pitch off for up to look up.");
+    }
+
     private void ShowControls()
     {
         _controlsFocus = GetViewport().GuiGetFocusOwner();
         _menuCenter.Hide();
-        _controls.Open(_title);
+        _controls.Open(_title, _library!, _fileSha1);
     }
 
     private void ShowBatteryChangeWarning()
@@ -495,7 +530,7 @@ public sealed partial class NesPlayback : Control
         N64Axes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
-            player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true);
+            player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, _stickLayout);
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         }
         _blockedPlayer1 &= player1;
@@ -723,7 +758,7 @@ public sealed partial class NesPlayback : Control
         return buttons;
     }
 
-    private static N64Axes ReadAnalogSticks(int controller, bool keyboard)
+    private static N64Axes ReadAnalogSticks(int controller, bool keyboard, N64StickLayout layout = N64StickLayout.Original)
     {
         short Read(JoyAxis axis, Key negative, Key positive)
         {
@@ -736,8 +771,15 @@ public sealed partial class NesPlayback : Control
             return (short)Math.Round(Math.Clamp(value, -1, 1) * short.MaxValue);
         }
 
-        return new N64Axes(Read(JoyAxis.LeftX, Key.A, Key.D), Read(JoyAxis.LeftY, Key.W, Key.S),
-            Read(JoyAxis.RightX, Key.J, Key.L), Read(JoyAxis.RightY, Key.I, Key.K));
+        // A walk/turn scheme puts digital strafe on C-left/right. A look/turn scheme
+        // puts all movement on the C buttons, leaving both analog axes available for aim.
+        // Keyboard keys still name the native inputs in either layout.
+        var aimX = layout == N64StickLayout.Original ? JoyAxis.LeftX : JoyAxis.RightX;
+        var aimY = layout == N64StickLayout.LookTurn ? JoyAxis.RightY : JoyAxis.LeftY;
+        var cX = layout == N64StickLayout.Original ? JoyAxis.RightX : JoyAxis.LeftX;
+        var cY = layout == N64StickLayout.LookTurn ? JoyAxis.LeftY : JoyAxis.RightY;
+        return new N64Axes(Read(aimX, Key.A, Key.D), Read(aimY, Key.W, Key.S),
+            Read(cX, Key.J, Key.L), Read(cY, Key.I, Key.K));
     }
 
     public void Close(string? error = null)
