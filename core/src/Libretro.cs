@@ -36,7 +36,7 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
-    private nint _renderer, _n64SignalProcessor, _ps1MemoryCard, _ps1SecondCard;
+    private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private GCHandle _gameData;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
@@ -85,6 +85,8 @@ internal sealed unsafe class Libretro : IDisposable
             {
                 _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
                 _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
+                // Mupen leaves the stick multiplier at zero if the frontend omits this option.
+                _n64StickSensitivity = Marshal.StringToCoTaskMemUTF8("100");
             }
             if (system == GameSystem.PlayStation)
             {
@@ -181,6 +183,7 @@ internal sealed unsafe class Libretro : IDisposable
                 {
                     "mupen64plus-rdp-plugin" or "swanstation_GPU_Renderer" => core._renderer,
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
+                    "mupen64plus-astick-sensitivity" => core._n64StickSensitivity,
                     "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
                     "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
                     _ => 0,
@@ -297,6 +300,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_systemPath);
         Marshal.FreeCoTaskMem(_renderer);
         Marshal.FreeCoTaskMem(_n64SignalProcessor);
+        Marshal.FreeCoTaskMem(_n64StickSensitivity);
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         if (_library != 0) NativeLibrary.Free(_library);

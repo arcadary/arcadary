@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 struct system_info {
@@ -33,7 +34,11 @@ static uint32_t setup_pixel;
 unsigned retro_api_version(void) { return 1; }
 void retro_get_system_info(struct system_info *info)
 {
+#ifdef TEST_N64
+    *info = (struct system_info){"Mupen64Plus-Next", "stand-in", "z64", false, false};
+#else
     *info = (struct system_info){"Mesen", "stand-in", "nes", false, false};
+#endif
 }
 void retro_set_environment(bool (*callback)(unsigned, void *))
 {
@@ -78,7 +83,14 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
         setup_pixel |= 0x800000;
     ++calls;
 }
-void retro_run(void) { video(&setup_pixel, 1, 1, sizeof(setup_pixel)); }
+void retro_run(void)
+{
+#ifdef TEST_N64
+    struct { const char *key, *value; } option = {"mupen64plus-astick-sensitivity", NULL};
+    setup_pixel = environment(15, &option) && option.value ? (uint32_t)atoi(option.value) : 0;
+#endif
+    video(&setup_pixel, 1, 1, sizeof(setup_pixel));
+}
 void retro_reset(void) {}
 void *retro_get_memory_data(unsigned id) { return NULL; }
 size_t retro_get_memory_size(unsigned id) { return 0; }
