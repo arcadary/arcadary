@@ -1,0 +1,50 @@
+{
+  "AdditionalGameSystems": {
+    "aladdin": [
+      "nes",
+      "snes"
+    ],
+    "ballblazer": [
+      "nes"
+    ],
+    "battletoads-double-dragon": [
+      "snes"
+    ],
+    "choplifter": [
+      "nes"
+    ],
+    "commando": [
+      "atari2600",
+      "nes"
+    ],
+    "crossbow": [
+      "atari2600"
+    ],
+    "dark-chambers": [
+      "atari2600"
+    ],
+    "desert-falcon": [
+      "atari2600"
+    ],
+    "klax": [
+      "atari2600"
+    ],
+    "kung-fu": [
+      "atari2600",
+      "atari7800"
+    ],
+    "mario-bros": [
+      "atari2600"
+    ],
+    "space-invaders": [
+      "nes"
+    ]
+  },
+  "Systems": {
+    "atari2600": "Atari 2600",
+    "atari7800": "Atari 7800",
+    "n64": "Nintendo 64",
+    "nes": "NES",
+    "snes": "SNES"
+  }
+}

@@ -93,6 +93,24 @@ The video tab shows **Sample Play** when the catalog marks the selected video wi
 
 The launcher has one 500 MB (500,000,000-byte) budget per app data directory for screenshots in `cache/media/` and playthrough chapters in `cache/videos/`. It retains downloaded title screenshots and selected covers from cached game documents, including across restarts. Other screenshots and chapters are downloaded on demand and rotate by least recent use across both folders. The requested file and open or prefetched chapters are protected until released. The cache can exceed its budget while files are protected or if retained artwork alone exceeds it. Playthrough inputs in `cache/recordings/` stay outside the media budget.
 
+### Ranked platform data
+
+The All-Time Best picker uses the union of the bundled ranking's platform IDs, the
+catalog release registry, and systems found on catalog releases. Refresh the
+supplemental snapshot alongside the ranking. Export the following JSON with a
+read-only Rails runner in the catalog service, or assemble the same two fields
+from the live MCP create_release system enum and every page of search_releases.
+
+```ruby
+puts JSON.generate(systems: Release::SYSTEMS, releases: Release.joins(:game).distinct.pluck("games.public_id", :system))
+```
+
+Run `python3 tools/generate-ranked-catalog-systems.py catalog.json` in the
+launcher checkout after generating the master ranking. This records the full
+system vocabulary from the export and just the additional ranked game/system
+pairs. Local copies supply ownership separately. Platform names for published
+IDs outside the registry are in `AllTimeBest.Label`.
+
 Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
 
 Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).

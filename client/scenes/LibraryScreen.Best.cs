@@ -9,8 +9,8 @@ public partial class LibraryScreen
 {
     private static readonly IReadOnlyList<RankedGame> BestRanks = AllTimeRanking.Entries;
     private static readonly Color OwnedChipColor = new("#dfe5ec");
-    private static readonly GameSystem?[] BestSystems = [null, .. AllTimeBest.Systems.Select(system => (GameSystem?)system)];
-    private readonly List<Button> _bestSystemButtons = [];
+    private static readonly string?[] BestSystems = [null, .. AllTimeBest.Systems];
+    private OptionButton _bestSystemPicker = null!;
     private readonly HashSet<(int Device, JoyAxis Axis)> _heldBestTriggers = [];
     private const int BestRowHeight = 46;
     private const int BestOverscan = 2;
@@ -30,12 +30,13 @@ public partial class LibraryScreen
     private CancellationTokenSource? _bestRefresh;
     private int? _bestFocus;
     private bool _bestOwnedOnly;
-    private GameSystem? _bestSystem;
+    private string? _bestSystem;
 
     private sealed record BestRow(Button Button, Label Rank, Label Title, Label Year, Label Players,
-        (PanelContainer Panel, Label Label, StyleBoxFlat Style)[] Chips)
+        Control Chips)
     {
         public int Index;
+        public BestListRow? Listed;
         public NesGameDetails? Owned;
     }
 
@@ -59,7 +60,9 @@ public partial class LibraryScreen
         var description = Stack(4);
         description.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         summary.AddChild(description);
-        description.AddChild(Text($"The {BestRanks.Count} all-time best games", 24, bold: true));
+        var heading = Text($"The {BestRanks.Count} all-time best games", 24, bold: true);
+        heading.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        description.AddChild(heading);
 
         var progress = Stack(6);
         progress.CustomMinimumSize = new Vector2(240, 0);
@@ -76,26 +79,12 @@ public partial class LibraryScreen
 
         var filters = Row(8);
         filters.AddChild(Glyph("L2"));
+        _bestSystemPicker = new OptionButton { Name = "BestSystemPicker", AccessibilityName = "Filter by system", FitToLongestItem = false };
         foreach (var system in BestSystems)
-        {
-            var chip = TabButton(system?.Label() ?? "All", () => SelectBestSystem(system));
-            chip.Name = $"BestSystem{system?.ToString() ?? "All"}";
-            chip.CustomMinimumSize = new Vector2(0, 30);
-            chip.AddThemeFontSizeOverride("font_size", 14);
-            var idle = Surface(Colors.Transparent, 1, 15);
-            var selected = Surface(FocusColor, 1, 15);
-            selected.BorderColor = new Color("#8995a6");
-            foreach (var style in new[] { idle, selected })
-                style.ContentMarginLeft = style.ContentMarginRight = 12;
-            chip.AddThemeStyleboxOverride("normal", idle);
-            chip.AddThemeStyleboxOverride("hover", idle);
-            chip.AddThemeStyleboxOverride("pressed", selected);
-            chip.AddThemeStyleboxOverride("hover_pressed", selected);
-            chip.AddThemeColorOverride("font_pressed_color", Colors.White);
-            chip.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
-            filters.AddChild(chip);
-            _bestSystemButtons.Add(chip);
-        }
+            _bestSystemPicker.AddItem(system is null ? "All systems" : AllTimeBest.Label(system));
+        _bestSystemPicker.GetPopup().WindowInput += HandleBestMenuInput;
+        _bestSystemPicker.ItemSelected += index => SelectBestSystem(BestSystems[index]);
+        filters.AddChild(_bestSystemPicker);
         filters.AddChild(Glyph("R2"));
         filters.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _bestFilterLabel = Text(string.Empty, 14, QuietColor);
@@ -107,7 +96,7 @@ public partial class LibraryScreen
         _bestTable = Stack(0);
         body.AddChild(_bestTable);
         var legend = Row(6);
-        legend.AddChild(Text("SYSTEMS", 12, QuietColor));
+        legend.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         // A small filled chip marked with a square, drawn rather than typed so it needs no font glyph.
         var mark = new CenterContainer { CustomMinimumSize = new Vector2(16, 12) };
         mark.AddChild(new ColorRect { Color = FooterColor, CustomMinimumSize = new Vector2(6, 6) });
@@ -115,8 +104,9 @@ public partial class LibraryScreen
         filled.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         legend.AddChild(filled);
         legend.AddChild(Text("IN LIBRARY", 12, QuietColor));
+        filters.AddChild(legend);
         _bestTable.AddChild(Panel(BestColumns(Text("#", 12, QuietColor), Text("GAME", 12, QuietColor),
-            Text("YEAR", 12, QuietColor), Text("PLAYERS", 12, QuietColor), legend),
+            Text("YEAR", 12, QuietColor), Text("PLAYERS", 12, QuietColor), Text("SYSTEMS", 12, QuietColor)),
             BestRowStyle(Colors.Transparent), 16, 8));
         _bestRows = new Control { MouseFilter = MouseFilterEnum.Ignore };
         _bestTable.AddChild(_bestRows);
@@ -167,7 +157,19 @@ public partial class LibraryScreen
                     _heldBestTriggers.Add((device, axis));
     }
 
-    private void SelectBestSystem(GameSystem? system)
+    private void HandleBestMenuInput(InputEvent input)
+    {
+        if (input is not InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.A or JoyButton.B } button)
+            return;
+        var popup = _bestSystemPicker.GetPopup();
+        int index = popup.GetFocusedItem();
+        popup.SetInputAsHandled();
+        popup.Hide();
+        if (button.ButtonIndex == JoyButton.A && index >= 0)
+            SelectBestSystem(BestSystems[index]);
+    }
+
+    private void SelectBestSystem(string? system)
     {
         if (_core.CatalogConsent is not true)
             return;
@@ -209,8 +211,7 @@ public partial class LibraryScreen
         _bestCount.Text = view.Counter;
         _bestProgress.MaxValue = Math.Max(1, view.Total);
         _bestProgress.Value = view.Owned;
-        for (int index = 0; index < BestSystems.Length; index++)
-            _bestSystemButtons[index].SetPressedNoSignal(BestSystems[index] == _bestSystem);
+        _bestSystemPicker.Select(Array.IndexOf(BestSystems, _bestSystem));
         _bestFilterLabel.Text = $"In library only: {(_bestOwnedOnly ? "ON" : "off")}";
         _bestFilterLabel.AddThemeColorOverride("font_color", _bestOwnedOnly ? InkColor : QuietColor);
         _bestFilterHint.Text = _bestOwnedOnly ? "SHOW ALL" : "IN LIBRARY";
@@ -283,23 +284,11 @@ public partial class LibraryScreen
                 label.AddThemeFontOverride("font", BoldFont);
             else
                 label.RemoveThemeFontOverride("font");
-        var systems = new List<string>();
-        for (int slot = 0; slot < row.Chips.Length; slot++)
-        {
-            var (panel, label, style) = row.Chips[slot];
-            var chip = listed.Chips[slot];
-            bool owned = chip == BestChip.Owned;
-            // Keep the width of empty system columns.
-            panel.Modulate = chip == BestChip.None ? Colors.Transparent : Colors.White;
-            style.BgColor = owned ? OwnedChipColor : Colors.Transparent;
-            style.BorderColor = owned ? OwnedChipColor : listed.Owned ? new Color("#5f6b7c") : LineColor;
-            label.AddThemeColorOverride("font_color", owned ? FooterColor : listed.Owned ? QuietColor : new Color("#5f6b7c"));
-            if (chip != BestChip.None)
-                systems.Add(AllTimeBest.Systems[slot].Label() + (owned ? " (in library)" : ""));
-        }
+        row.Listed = listed;
+        SetBestChips(row);
+        var systems = listed.Chips.Select(chip => AllTimeBest.Label(chip.System) + (chip.Owned ? " (in library)" : ""));
         var state = listed.Owned ? "In your library." : "Not in your library.";
-        button.AccessibilityDescription = $"Rank {rank.Rank}. {state}" +
-            (systems.Count > 0 ? $" Systems: {string.Join(", ", systems)}." : string.Empty);
+        button.AccessibilityDescription = $"Rank {rank.Rank}. {state} Systems: {string.Join(", ", systems)}.";
         SetBestRow(row, _bestPages.GetValueOrDefault(rank.Game));
         _bestButtons.Add(index, row);
         button.Show();
@@ -308,17 +297,7 @@ public partial class LibraryScreen
 
     private BestRow CreateBestRow()
     {
-        var chips = Row(5);
-        var slots = AllTimeBest.Systems.Select(system =>
-        {
-            var label = Text(AllTimeBest.ChipLabel(system), 11, bold: true);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
-            var style = Surface(Colors.Transparent, 1, 3);
-            var panel = Panel(label, style, 5, 0);
-            panel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            chips.AddChild(panel);
-            return (panel, label, style);
-        }).ToArray();
+        var chips = new Control { Name = "Systems" };
         var rank = Text("", 15);
         var title = Text("", 15);
         var year = Text("", 14);
@@ -326,7 +305,8 @@ public partial class LibraryScreen
         var content = BestColumns(rank, title, year, players, chips);
         content.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         var button = ListButton(content, BestRowHeight, null);
-        var row = new BestRow(button, rank, title, year, players, slots);
+        var row = new BestRow(button, rank, title, year, players, chips);
+        chips.Resized += () => SetBestChips(row);
         button.AddThemeStyleboxOverride("normal", BestRowStyle(Colors.Transparent));
         button.AddThemeStyleboxOverride("hover", BestRowStyle(ButtonColor));
         button.AddThemeStyleboxOverride("pressed", BestRowStyle(ButtonColor));
@@ -352,7 +332,7 @@ public partial class LibraryScreen
         return row;
     }
 
-    private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, HBoxContainer systems)
+    private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, Control systems)
     {
         var row = Row(12);
         rank.CustomMinimumSize = new Vector2(76, 0);
@@ -366,11 +346,81 @@ public partial class LibraryScreen
             label.SizeFlagsVertical = SizeFlags.Fill;
             row.AddChild(label);
         }
-        systems.CustomMinimumSize = new Vector2(170, 0);
-        systems.Alignment = BoxContainer.AlignmentMode.End;
+        systems.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        systems.SizeFlagsStretchRatio = 0.35f;
+        systems.CustomMinimumSize = new Vector2(70, ChipHeight);
         systems.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(systems);
         return row;
+    }
+
+    private const int ChipFontSize = 12;
+    private const int ChipHeight = 20;
+    private const int ChipGap = 4;
+    private static readonly StyleBoxFlat OwnedChipStyle = Surface(OwnedChipColor, 0, 3);
+    private static readonly StyleBoxFlat ReleasedChipStyle = Surface(Colors.Transparent, 1, 3);
+    private readonly Dictionary<string, int> _chipWidths = [];
+
+    private int ChipWidth(string label)
+    {
+        if (!_chipWidths.TryGetValue(label, out int width))
+            _chipWidths[label] = width = (int)Math.Ceiling(BoldFont.GetStringSize(label, fontSize: ChipFontSize).X) + 12;
+        return width;
+    }
+
+    private void SetBestChips(BestRow row)
+    {
+        if (row.Listed is not { } listed)
+            return;
+        var column = row.Chips;
+        var preferred = listed.PreferredChips(_bestSystem).Take(3).ToList();
+        int used = preferred.Sum(chip => ChipWidth(AllTimeBest.ChipLabel(chip.System)));
+        int omitted = listed.Chips.Count - preferred.Count;
+        while (preferred.Count > 0)
+        {
+            int required = used + ChipGap * (preferred.Count - 1);
+            if (omitted > 0)
+                required += ChipGap + ChipWidth($"+{omitted}");
+            if (required <= column.Size.X)
+                break;
+            used -= ChipWidth(AllTimeBest.ChipLabel(preferred[^1].System));
+            preferred.RemoveAt(preferred.Count - 1);
+            omitted++;
+        }
+
+        int index = 0, x = 0;
+        foreach (var chip in listed.Chips.Where(preferred.Contains))
+            Place(AllTimeBest.ChipLabel(chip.System), chip.Owned);
+        if (omitted > 0 && ChipWidth($"+{omitted}") <= column.Size.X)
+            Place($"+{omitted}", false);
+        while (column.GetChildCount() > index)
+        {
+            var extra = column.GetChild(-1);
+            column.RemoveChild(extra);
+            extra.QueueFree();
+        }
+
+        void Place(string text, bool owned)
+        {
+            Label label;
+            if (index < column.GetChildCount())
+                label = column.GetChild<Label>(index);
+            else
+            {
+                label = Text("", ChipFontSize, bold: true);
+                label.HorizontalAlignment = HorizontalAlignment.Center;
+                label.VerticalAlignment = VerticalAlignment.Center;
+                column.AddChild(label);
+            }
+            int width = ChipWidth(text);
+            label.Text = text;
+            label.AddThemeStyleboxOverride("normal", owned ? OwnedChipStyle : ReleasedChipStyle);
+            label.AddThemeColorOverride("font_color", owned ? FooterColor : QuietColor);
+            label.Position = new Vector2(x, 0);
+            label.Size = new Vector2(width, ChipHeight);
+            x += width + ChipGap;
+            index++;
+        }
     }
 
     private static StyleBoxFlat BestRowStyle(Color fill) => new()
@@ -391,7 +441,10 @@ public partial class LibraryScreen
     {
         if (_displayedRanks.Count == 0)
         {
-            _bestTab.GrabFocus();
+            if (_bestSystemPicker.IsVisibleInTree())
+                _bestSystemPicker.GrabFocus();
+            else
+                _bestTab.GrabFocus();
             return;
         }
         int index = 0;
@@ -409,6 +462,11 @@ public partial class LibraryScreen
             return false;
         int index = _bestButtons.Values.First(row => row.Button == button).Index;
         int next = Math.Clamp(index + step, 0, _displayedRanks.Count - 1);
+        if (index == 0 && step < 0)
+        {
+            _bestSystemPicker.GrabFocus();
+            return true;
+        }
         if (next == index && allowExit)
             return false;
         BestRowAt(next).Button.GrabFocus();
@@ -502,10 +560,11 @@ public partial class LibraryScreen
 
     private void UpdateBestStatus()
     {
-        SetBestStatus(_bestOwnedOnly && _displayedRanks.Count == 0
-            ? _libraryCatalogRefresh is not null ? "Matching games in your library…"
-                : $"No ranked {(_bestSystem is { } system ? system.Label() + " " : "")}games in your library yet."
-            : null);
+        string system = _bestSystem is null ? "" : AllTimeBest.Label(_bestSystem) + " ";
+        SetBestStatus(_displayedRanks.Count > 0 ? null
+            : _bestOwnedOnly && _libraryCatalogRefresh is not null ? "Matching games in your library…"
+            : _bestOwnedOnly ? $"No ranked {system}games in your library yet."
+            : $"No ranked {system}games.");
     }
 
     private void SetBestStatus(string? status)
