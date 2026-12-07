@@ -35,6 +35,12 @@ For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The 
 
 The preview accepts `.z64`, `.v64` and `.n64` cartridges up to 64 MiB. It preserves the exact installed bytes and uses the big-endian `.z64` checksum for catalog matching. The pause menu's Controls page shows the bindings. The preview supports up to two controllers and manual resume states. Nintendo 64 playthrough input recordings are outside this preview.
 
+Add Games also accepts ZIP archives containing one supported NES, SNES, Nintendo 64, Atari 2600 or Atari 7800 cartridge. Arcadary validates the entry's size and CRC. With **Compress game files** off, Arcadary retains the uploaded representation. With it on, Arcadary compares the loose image, any uploaded ZIP, and a Zstandard level 9 frame using 4 KiB allocation units. It writes the frame as `<sha1>.<system-extension>.zst` when it saves at least one block against the best existing representation.
+
+The launcher uses the device's `libzstd.so.1` on SteamOS and the installed `libzstd.1.dylib` on a development Mac. On a host without the library, loose and ZIP cartridges remain available and the launcher reports when Zstandard is required. The cartridge bytes supply the library and catalog checksums, including the usual header and byte-order rules. A core that requires a real path gets a private temporary ROM in the app data cache that is removed when the session closes.
+
+**Compress existing games** processes stored cartridges in the background. The active game is skipped. Arcadary verifies the stored replacement before removing the source, preserving the title, date added and checksum-keyed progress. The action estimates space recovered in 4 KiB blocks. Disk usage reports the stored file sizes.
+
 Gameplay speed depends on the game and device because the Nintendo 64 preview uses software rendering. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together.
 
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.

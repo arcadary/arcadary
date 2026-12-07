@@ -10,6 +10,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     [
         ("Arcadary service", "Brings pictures and videos for your games. Your device looks each game up by a checksum of its data, never the file or its name. There is no account. The service and its CDN see your IP address with each lookup, but the service does not log it. Without it, games still play.", "Switch"),
         ("Share anonymous usage data", "Helps us see which features are used and where the launcher fails: counts and error reports only, with no account, IP address, file names or checksums. Off unless you turn it on.", "Switch"),
+        ("Compress game files", "Saves space on new cartridge imports. Use Disk usage to compress games already in your library.", "Switch"),
         ("Disk usage", "Shows where Arcadary's space goes: games per system, saves, and the videos and pictures downloaded from the Arcadary service, which you can clear.", "Open"),
         ("Licences", "Read the licences for Arcadary and the software it includes.", "Open"),
         ("Exit Arcadary", "Closes Arcadary immediately.", "Exit"),
@@ -19,6 +20,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
     private readonly Button[] _rows = new Button[Items.Length];
     private readonly ToggleIndicator _service = new();
     private readonly ToggleIndicator _usage = new();
+    private readonly ToggleIndicator _compression = new();
     private DiskUsageScreen _diskUsage = null!;
     private Button _diskUsageRow = null!;
     private LicencesScreen? _licences;
@@ -58,9 +60,10 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         var diskTotal = Text("—", 16, bold: true);
         diskTotal.VerticalAlignment = VerticalAlignment.Center;
         diskTotal.HorizontalAlignment = HorizontalAlignment.Right;
-        _rows[2] = _diskUsageRow = AddRow(list, 2, OpenDiskUsage, diskTotal);
-        _rows[3] = _licencesRow = AddRow(list, 3, OpenLicences);
-        _rows[4] = AddRow(list, 4, () => GetTree().Quit());
+        _rows[2] = AddRow(list, 2, ToggleCompression, _compression.Track);
+        _rows[3] = _diskUsageRow = AddRow(list, 3, OpenDiskUsage, diskTotal);
+        _rows[4] = _licencesRow = AddRow(list, 4, OpenLicences);
+        _rows[5] = AddRow(list, 5, () => GetTree().Quit());
         SetVerticalFocus(_rows);
 
         _error = Text("", 16, ErrorColor);
@@ -82,6 +85,7 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
         {
             _service.Set(core.CatalogConsent is true);
             _usage.Set(core.ShareAnonymousUsageData);
+            _compression.Set(core.CompressGameFiles);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -154,6 +158,23 @@ internal sealed partial class SettingsScreen(NesCore core, System.Action back) :
             bool enabled = !core.ShareAnonymousUsageData;
             core.ShareAnonymousUsageData = enabled;
             _usage.Set(enabled);
+            _error.Text = "";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SaveFailed(error); }
+    }
+
+    private void ToggleCompression()
+    {
+        try
+        {
+            bool enabled = !core.CompressGameFiles;
+            if (enabled && !core.CanCompressGameFiles)
+            {
+                _error.Text = "Game compression is unavailable on this device.";
+                return;
+            }
+            core.CompressGameFiles = enabled;
+            _compression.Set(enabled);
             _error.Text = "";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SaveFailed(error); }

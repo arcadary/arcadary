@@ -327,17 +327,27 @@ public sealed class NesCoreTests : IDisposable
         Assert.False(File.Exists(eeprom));
     }
 
-    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
-    public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave()
+    [Theory(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    [InlineData("loose")]
+    [InlineData("zip")]
+    [InlineData("migrate")]
+    public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave(string storage)
     {
         string mesen = Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!;
         using var core = new NesCore(_data);
-        var game = core.Import(new MemoryStream(Cartridge()));
+        if (storage == "migrate")
+            Assert.SkipUnless(core.CanCompressGameFiles, "libzstd is required for Zstandard tests.");
+        byte[] cartridge = Cartridge();
+        var game = storage == "zip"
+            ? core.Import(new MemoryStream(LanGameImportSessionTests.CartridgeZip(("Game.nes", cartridge))), "Game.zip")
+            : core.Import(new MemoryStream(cartridge), "Game.nes");
         string saves = Path.Combine(_data, "saves", game.FileSha1);
 
         using (var session = core.Start(mesen, game.FileSha1))
         {
             Assert.Throws<GameRunningException>(() => core.RemoveLibraryFile(game.FileSha1));
+            if (storage == "migrate")
+                Assert.Equal(1, core.CompressExistingGames().Skipped);
             Assert.False(session.HasResume());
             NesFrame frame = default;
             for (int i = 0; i < Math.Ceiling(session.FramesPerSecond * 5); i++)
@@ -348,6 +358,17 @@ public sealed class NesCoreTests : IDisposable
             Assert.NotEmpty(frame.StereoPcm.ToArray());
             Assert.NotEmpty(File.ReadAllBytes(saves + ".srm"));
             session.SaveResume();
+        }
+
+        if (storage == "migrate")
+        {
+            var result = core.CompressExistingGames();
+            Assert.Equal(1, result.Compressed);
+            var installed = Assert.Single(core.ListGames());
+            Assert.Equal(game.FileSha1, installed.FileSha1);
+            Assert.Equal("Game", installed.Title);
+            Assert.Equal(".nes.zst", installed.Extension);
+            Assert.False(File.Exists(Path.Combine(_data, "library", game.FileSha1 + ".nes")));
         }
 
         byte[] battery = File.ReadAllBytes(saves + ".srm");

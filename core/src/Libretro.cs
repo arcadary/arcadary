@@ -38,11 +38,12 @@ internal sealed unsafe class Libretro : IDisposable
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private GCHandle _gameData;
+    private string? _cartridgeDirectory;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
 
     internal Libretro(NesSession session, string path, string gamePath, byte[]? image, string saveDirectory,
-        IReadOnlyDictionary<string, string>? inputOverrides)
+        string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides)
     {
         _session = session;
         _disableExpansion = inputOverrides?.GetValueOrDefault("expansion_port") == "none";
@@ -74,7 +75,21 @@ internal sealed unsafe class Libretro : IDisposable
                 throw EmulatorLoadException.For(system, $"Expected the {coreName} libretro core.");
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 
-            _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
+            string mediaPath = GameSystems.WithoutArchiveExtension(gamePath);
+            if (info.NeedFullPath != 0 && mediaPath != gamePath)
+            {
+                NesCore.RejectLink(Path.GetDirectoryName(cartridgeCache)!);
+                NesCore.RejectLink(cartridgeCache);
+                string directory = Path.Combine(cartridgeCache, Guid.NewGuid().ToString("N"));
+                if (OperatingSystem.IsWindows())
+                    Directory.CreateDirectory(directory);
+                else
+                    Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                _cartridgeDirectory = directory;
+                mediaPath = Path.Combine(directory, Path.GetFileName(mediaPath));
+                File.WriteAllBytes(mediaPath, image!);
+            }
+            _gamePath = Marshal.StringToCoTaskMemUTF8(mediaPath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
             if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
             {
@@ -304,6 +319,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         if (_library != 0) NativeLibrary.Free(_library);
+        NesCore.DeleteScratch(_cartridgeDirectory);
         Interlocked.CompareExchange(ref s_active, null, this);
     }
 

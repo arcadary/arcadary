@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -581,6 +582,100 @@ public sealed class LanGameImportSessionTests
         var game = Assert.Single(browser.Core.ListGames());
         Assert.Equal(GameSystem.N64, game.System);
         Assert.Equal(GameChecksum.Sha1(image), game.FileSha1);
+    }
+
+    [Fact]
+    public async Task KeepsAnUploadedCartridgeZipAndRecognizesTheSameRawRom()
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] canonical = N64Tests.Cartridge();
+        byte[] image = new byte[canonical.Length];
+        for (int i = 0; i < image.Length; i++)
+            image[i] = canonical[i ^ 1];
+        byte[] archive = CartridgeZip(("Family/Example.V64", image));
+        using var added = await browser.SendAsync("POST", "/upload?name=Game.ZIP", token, bytes: archive);
+        Assert.Equal("Added", (await JsonAsync(added)).GetProperty("result").GetString());
+        var game = Assert.Single(browser.Core.ListGames());
+        Assert.Equal(GameSystem.N64, game.System);
+        Assert.Equal("Example", game.Title);
+        Assert.Equal(GameChecksum.Sha1(image), game.FileSha1);
+        Assert.Equal(archive, File.ReadAllBytes(Path.Combine(browser.Data, "library", game.FileSha1 + ".v64.zip")));
+        Assert.Equal(GameChecksum.Sha1(canonical),
+            File.ReadAllText(Path.Combine(browser.Data, "library", game.FileSha1 + ".catalog-sha1")));
+        var diskUsage = Assert.Single(browser.Core.GetDiskUsage().GameFiles);
+        Assert.Equal(GameSystem.N64, diskUsage.System);
+        Assert.Equal(archive.Length, diskUsage.Bytes);
+        Assert.Equal(archive.Length, browser.Core.LibraryFileSize(game));
+
+        using var duplicate = await browser.SendAsync("POST", "/upload?name=Example.v64", token, bytes: image);
+        Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
+        Assert.Single(browser.Core.ListGames());
+        Assert.True(browser.Core.RemoveLibraryFile(game.FileSha1));
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OptimizesLooseAndZippedCartridgesWhenEnabled(bool zipped)
+    {
+        using var browser = new Browser();
+        Assert.SkipUnless(browser.Core.CanCompressGameFiles, "libzstd is required for Zstandard tests.");
+        Assert.False(browser.Core.CompressGameFiles);
+        browser.Core.CompressGameFiles = true;
+        string token = await browser.PairAsync();
+        byte[] image = Cartridge(1);
+        using var packed = new MemoryStream();
+        using (var zip = new ZipArchive(packed, ZipArchiveMode.Create, leaveOpen: true))
+        using (var entry = zip.CreateEntry("Example.nes", CompressionLevel.NoCompression).Open())
+            entry.Write(image);
+
+        using var added = await browser.SendAsync("POST", zipped ? "/upload?name=Example.zip" : "/upload?name=Example.nes",
+            token, bytes: zipped ? packed.ToArray() : image);
+        Assert.Equal("Added", (await JsonAsync(added)).GetProperty("result").GetString());
+        var game = Assert.Single(browser.Core.ListGames());
+        Assert.Equal("Example", game.Title);
+        Assert.Equal(GameChecksum.Sha1(image), game.FileSha1);
+        Assert.Equal(".nes.zst", game.Extension);
+        string file = Path.Combine(browser.Data, "library", game.FileSha1 + game.Extension);
+        Assert.Equal(image, CartridgeCompression.Decompress(File.ReadAllBytes(file), image.Length));
+        Assert.Equal(new FileInfo(file).Length, Assert.Single(browser.Core.GetDiskUsage().GameFiles).Bytes);
+
+        browser.Core.CompressGameFiles = false;
+        using var duplicate = await browser.SendAsync("POST", "/upload?name=Example.nes", token, bytes: image);
+        Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
+        Assert.Equal(game.FileSha1, Assert.Single(browser.Core.ListGames()).FileSha1);
+    }
+
+    [Fact]
+    public async Task RejectsZipCollectionsAndDiscsWithoutInstallingAnything()
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] collection = CartridgeZip(("First.nes", Cartridge(1)), ("Second.nes", Cartridge(2)));
+        byte[] disc = CartridgeZip(("Disc.chd", PlayStationTests.DiscImage()));
+        foreach (byte[] bytes in new[] { collection, disc })
+        {
+            using var rejected = await browser.SendAsync("POST", "/upload?name=Game.zip", token, bytes: bytes);
+            Assert.Equal("Use a ZIP file containing one supported cartridge.",
+                (await JsonAsync(rejected)).GetProperty("result").GetString());
+        }
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    internal static byte[] CartridgeZip(params (string Name, byte[] Bytes)[] files)
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, bytes) in files)
+            {
+                using var entry = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                entry.Write(bytes);
+            }
+        }
+        return buffer.ToArray();
     }
 
     [Fact]

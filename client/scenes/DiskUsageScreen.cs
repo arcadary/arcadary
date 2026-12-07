@@ -20,6 +20,8 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
     private UsageRow _saves = null!, _videos = null!, _pictures = null!, _gameInfo = null!;
     private UsageRow? _focused, _cleared;
     private Label _budget = null!, _heading = null!, _help = null!, _followUp = null!, _notice = null!, _error = null!;
+    private Label _compressionStatus = null!;
+    private Button _compress = null!;
     private RichTextLabel _subline = null!;
     private Control _bar = null!;
     private long _totalBytes, _freedBytes;
@@ -122,6 +124,14 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         explanation.AddChild(_help);
         explanation.AddChild(_notice);
         explanation.AddChild(_followUp);
+        _compress = ListButton(Text("Compress existing games", 15, bold: true), 44, () => _ = CompressAsync());
+        _compress.AccessibilityName = "Compress existing games";
+        // The Y shortcut also works while navigating the list with a controller.
+        _compress.FocusMode = FocusModeEnum.None;
+        _compress.Visible = core.CanCompressGameFiles;
+        explanation.AddChild(_compress);
+        _compressionStatus = Paragraph("", 14, HelpColor);
+        explanation.AddChild(_compressionStatus);
 
         _error = Text("", 16, ErrorColor);
         page.AddChild(HintBar(_hints, _error));
@@ -137,6 +147,11 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
 
     internal bool HandleInput(InputEvent input)
     {
+        if (_compress.Visible && IsShortcut(input, JoyButton.Y, Key.Y))
+        {
+            _ = CompressAsync();
+            return true;
+        }
         if (!IsShortcut(input, JoyButton.B, Key.Escape))
             return false;
 
@@ -149,6 +164,39 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
     {
         if (!_clearing && _refresh is not { IsCompleted: false })
             _refresh = UpdateAsync();
+    }
+
+    private async Task CompressAsync()
+    {
+        if (_clearing)
+            return;
+        _clearing = true;
+        _compress.Disabled = true;
+        _error.Text = "";
+        _compressionStatus.Text = "Compressing game files…";
+        try
+        {
+            if (_refresh is { } pending)
+                await pending;
+            var result = await Task.Run(core.CompressExistingGames);
+            _compressionStatus.Text = result.Compressed == 0 ? "No additional space saved."
+                : $"Saved about {FormatSize(result.SavedBytes)} across {result.Compressed} {(result.Compressed == 1 ? "game" : "games")}.";
+            if (result.Skipped > 0)
+                _compressionStatus.Text += $" Skipped {result.Skipped} in use or changed.";
+            if (result.Failed > 0)
+                _compressionStatus.Text += $" Could not compress {result.Failed}.";
+            await UpdateAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            GD.PushWarning(error.Message);
+            _compressionStatus.Text = "Could not compress game files.";
+        }
+        finally
+        {
+            _compress.Disabled = false;
+            _clearing = false;
+        }
     }
 
     private async Task ClearAsync(UsageRow row)
@@ -266,10 +314,13 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         _notice.Visible = cleared;
         _followUp.Text = row.Clear is not null && !cleared ? "Clear frees the space now. " + row.FollowUp : row.FollowUp;
         _followUp.Visible = row.FollowUp.Length > 0;
-        if (row.Clear is null)
-            SetHints(_hints, ("B", "Back"));
-        else
-            SetHints(_hints, ("A", "Clear"), ("B", "Back"));
+        var hints = new List<(string, string)>();
+        if (row.Clear is not null)
+            hints.Add(("A", "Clear"));
+        if (_compress.Visible)
+            hints.Add(("Y", "Compress games"));
+        hints.Add(("B", "Back"));
+        SetHints(_hints, hints.ToArray());
     }
 
     private void UpdateFocusOrder() => SetVerticalFocus(_rows.Where(row => row.Button.Visible).Select(row => row.Button).ToArray());
