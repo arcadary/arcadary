@@ -62,6 +62,34 @@ public sealed class NesLibraryManagementTests : IDisposable
     }
 
     [Theory]
+    [InlineData(".sfc.zip")]
+    [InlineData(".sfc.zst")]
+    public void RemovesCoreSpecificSavesForWrappedCartridge(string extension)
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        using var core = new NesCore(data);
+        byte[] image = SnesTests.Cartridge();
+        bool useZip = extension.EndsWith(".zip", StringComparison.Ordinal);
+        if (!useZip)
+        {
+            Assert.SkipUnless(core.CanCompressGameFiles, "libzstd is required for Zstandard tests.");
+            core.CompressGameFiles = true;
+        }
+
+        string file = useZip
+            ? core.Import(new MemoryStream(LanGameImportSessionTests.CartridgeZip(("Game.sfc", image))), "Game.zip").FileSha1
+            : core.Import(new MemoryStream(image), "Game.sfc").FileSha1;
+        Assert.Equal(extension, Assert.Single(core.ListGames()).Extension);
+        string save = Write(data, Path.Combine("saves", "bsnes"), file + ".srm");
+        string other = Write(data, Path.Combine("saves", "mesen"), file + ".srm");
+
+        Assert.True(core.RemoveLibraryFile(file));
+        Assert.False(File.Exists(save));
+        Assert.True(File.Exists(other));
+        Assert.Empty(core.ListGames());
+    }
+
+    [Theory]
     [InlineData("library")]
     [InlineData("saves")]
     [InlineData("saves/mesen")]

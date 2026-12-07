@@ -10,11 +10,24 @@ public sealed partial class NesCore
     private static readonly uint[] ZipCrcTable = CreateZipCrcTable();
 
     private readonly record struct CartridgeUpload(ReadOnlyMemory<byte> Image, string? FileName,
-        string Extension, ReadOnlyMemory<byte> Archive = default)
+        string Extension, ReadOnlyMemory<byte> Archive = default, ReadOnlyMemory<byte> Compressed = default)
     {
-        internal string StoredExtension(string extension) => Archive.IsEmpty
-            ? extension : extension + GameSystems.CartridgeArchiveExtension;
-        internal ReadOnlySpan<byte> StoredBytes => Archive.IsEmpty ? Image.Span : Archive.Span;
+        internal string StoredExtension(string extension) => extension +
+            (!Compressed.IsEmpty ? CartridgeCompression.Extension : Archive.IsEmpty ? "" : GameSystems.CartridgeArchiveExtension);
+
+        internal ReadOnlySpan<byte> StoredBytes => !Compressed.IsEmpty ? Compressed.Span
+            : Archive.IsEmpty ? Image.Span : Archive.Span;
+    }
+
+    private CartridgeUpload ChooseCartridgeStorage(CartridgeUpload upload)
+    {
+        if (!CompressGameFiles || !CanCompressGameFiles)
+            return upload;
+
+        if (CartridgeCompression.BlocksBytes(upload.Archive.Length) >= CartridgeCompression.BlocksBytes(upload.Image.Length))
+            upload = upload with { Archive = default };
+        int baseline = upload.Archive.IsEmpty ? upload.Image.Length : upload.Archive.Length;
+        return upload with { Compressed = CartridgeCompression.Compress(upload.Image.Span, baseline) };
     }
 
     private static CartridgeUpload ReadCartridgeUpload(ReadOnlyMemory<byte> content, string? fileName)

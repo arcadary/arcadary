@@ -36,9 +36,10 @@ public sealed class N64Tests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RendersSoftwareFramesAndResumesAcrossSessions(bool compressed)
+    [InlineData("loose", ".z64")]
+    [InlineData("zip", ".z64.zip")]
+    [InlineData("zstandard", ".z64.zst")]
+    public void RendersSoftwareFramesAndResumesAcrossSessions(string storage, string extension)
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_MUPEN64PLUS");
         Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_MUPEN64PLUS to the pinned Mupen64Plus-Next build.");
@@ -47,9 +48,15 @@ public sealed class N64Tests
         {
             using var core = new NesCore(data.FullName);
             byte[] cartridge = Cartridge();
-            var identity = compressed
+            if (storage == "zstandard")
+            {
+                Assert.SkipUnless(core.CanCompressGameFiles, "libzstd is required for Zstandard tests.");
+                core.CompressGameFiles = true;
+            }
+            var identity = storage == "zip"
                 ? core.Import(new MemoryStream(LanGameImportSessionTests.CartridgeZip(("Synthetic.z64", cartridge))), "Synthetic.zip")
                 : core.Import(new MemoryStream(cartridge), "Synthetic.z64");
+            Assert.Equal(extension, Assert.Single(core.ListGames()).Extension);
             using (var session = core.Start(library!, identity.FileSha1))
             {
                 Assert.False(session.HasResume());

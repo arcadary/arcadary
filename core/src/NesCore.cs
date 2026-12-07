@@ -187,6 +187,7 @@ public sealed partial class NesCore : IDisposable
             (GameSystems.ForExtension(extension) != GameSystem.N64 && image.StartsWith("NES\u001a"u8))))
             extension = ".nes";
         var identity = IdentifyCartridge(image, extension);
+        upload = ChooseCartridgeStorage(upload);
         lock (_libraryLock)
         lock (_settingsLock)
         {
@@ -268,6 +269,8 @@ public sealed partial class NesCore : IDisposable
                 ? new NesLibraryGame(game.Sha1, ReadTitle(path) ?? game.Sha1, LastPlayed(game.Sha1)) { Extension = game.Extension }
                 : null)
             .OfType<NesLibraryGame>()
+            .GroupBy(game => game.FileSha1, StringComparer.Ordinal)
+            .Select(files => files.MinBy(file => Array.IndexOf(GameSystems.LibraryFileExtensions, file.Extension))!)
             .OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(game => game.FileSha1, StringComparer.Ordinal)
             .ToArray();
@@ -277,7 +280,7 @@ public sealed partial class NesCore : IDisposable
     {
         string extension = Path.GetExtension(path);
         string sha1 = Path.GetFileNameWithoutExtension(path);
-        if (extension == GameSystems.CartridgeArchiveExtension)
+        if (GameSystems.IsCartridgeWrapper(extension))
         {
             extension = Path.GetExtension(sha1) + extension;
             sha1 = Path.GetFileNameWithoutExtension(sha1);
@@ -363,8 +366,9 @@ public sealed partial class NesCore : IDisposable
                     RejectLink(mupenData);
                     RejectLink(Path.Combine(mupenData, "mupen64plus.ini"));
                 }
+                string cartridgeCache = Path.Combine(_data, "cache", "cartridges");
                 session = new NesSession(coreLibrary, path, game.Image, SavePrefix(fileSha1), saveDirectory,
-                    ReleasePlayingFile, inputOverrides, replay, system);
+                    cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system);
             }
             catch
             {
@@ -449,26 +453,28 @@ public sealed partial class NesCore : IDisposable
         if (extension == ".chd")
             return (null, ReadPlayStationDisc(stream, path, fileSha1));
 
-        byte[] image;
         string format = GameSystems.WithoutArchiveExtension(extension);
-        if (extension != format)
+        byte[] image;
+        if (Path.GetExtension(extension) == GameSystems.CartridgeArchiveExtension)
         {
             var (decoded, _, memberExtension) = ReadCartridgeArchive(stream);
             if (memberExtension != format && !(memberExtension == ".bin" && format == ".a26"))
                 throw new InvalidDataException("The cartridge inside the ZIP differs from its stored format.");
             image = decoded;
-            extension = format;
         }
         else
         {
-            long length = stream.Length;
-            if (length > MaxBytesFor(extension))
+            int limit = MaxBytesFor(format);
+            if (stream.Length > limit)
                 throw new InvalidDataException("The cartridge image exceeds the size limit.");
-            image = new byte[length];
+            image = GC.AllocateUninitializedArray<byte>((int)stream.Length);
             stream.ReadExactly(image);
             if (stream.ReadByte() != -1)
                 throw new InvalidDataException("The stored cartridge changed while reading it.");
+            if (Path.GetExtension(extension) == CartridgeCompression.Extension)
+                image = CartridgeCompression.Decompress(image, limit);
         }
+        extension = format;
         if (extension == ".bin")
             ValidateIdentifiedRawSize(image.Length, extension);
         var identity = IdentifyCartridge(image, extension);
@@ -864,5 +870,5 @@ public sealed partial class NesCore : IDisposable
 
     private sealed record Settings(bool? CatalogConsent = null, bool StartAddGamesAutomatically = false,
         bool ShareAnonymousUsageData = false,
-        HashSet<string>? FavoriteGames = null);
+        HashSet<string>? FavoriteGames = null, bool CompressGameFiles = false);
 }

@@ -87,8 +87,10 @@ public sealed class SnesTests
         finally { data.Delete(recursive: true); }
     }
 
-    [Fact]
-    public void PlaysWithSnesButtonsAndResumesAcrossSessions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlaysWithSnesButtonsAndResumesAcrossSessions(bool zipped)
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_BSNES");
         Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_BSNES to the pinned native bsnes build.");
@@ -96,11 +98,21 @@ public sealed class SnesTests
         try
         {
             using var core = new NesCore(data.FullName);
-            var cart = core.Import(new MemoryStream(Cartridge()), "Synthetic.sfc");
+            byte[] image = Cartridge();
+            var cart = zipped
+                ? core.Import(new MemoryStream(LanGameImportSessionTests.CartridgeZip(("Synthetic.sfc", image))), "Synthetic.zip")
+                : core.Import(new MemoryStream(image), "Synthetic.sfc");
+            string cache = Path.Combine(data.FullName, "cache", "cartridges");
 
             byte[] idle;
             using (var session = core.Start(library!, cart.FileSha1))
             {
+                if (zipped)
+                {
+                    string extracted = Assert.Single(Directory.EnumerateFiles(cache, "*.sfc", SearchOption.AllDirectories));
+                    Assert.Equal(cart.FileSha1 + ".sfc", Path.GetFileName(extracted));
+                    Assert.Equal(image, File.ReadAllBytes(extracted));
+                }
                 Assert.False(session.HasResume());
                 Assert.InRange(session.FramesPerSecond, 60, 61);
                 var frame = RunFrames(session, NesButtons.None);
@@ -112,6 +124,9 @@ public sealed class SnesTests
                 foreach (var button in new[] { NesButtons.A, NesButtons.B, NesButtons.X, NesButtons.Y, NesButtons.L, NesButtons.R })
                     Assert.NotEqual(idle, RunFrames(session, button).Rgba.ToArray());
             }
+
+            if (zipped)
+                Assert.Empty(Directory.EnumerateFileSystemEntries(cache));
 
             using var resumed = core.Start(library!, cart.FileSha1);
             Assert.True(resumed.TryResume());

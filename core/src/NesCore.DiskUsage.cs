@@ -25,6 +25,7 @@ public sealed partial class NesCore
         RejectLink(_data);
         var data = new DirectoryInfo(_data);
         var games = new Dictionary<GameSystem, (int Count, long Bytes)>();
+        var counted = new HashSet<string>(StringComparer.Ordinal);
         long saves = 0, resumes = 0, videos = 0, pictures = 0, gameInfo = 0;
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (var file in data.Exists ? data.EnumerateFiles("*", options) : [])
@@ -39,7 +40,7 @@ public sealed partial class NesCore
                 case "library" when path.Length == 2 && LibraryFileInfo(file.Name) is { } game:
                     var system = GameSystems.ForExtension(game.Extension);
                     var usage = games.GetValueOrDefault(system);
-                    games[system] = (usage.Count + 1, usage.Bytes + bytes);
+                    games[system] = (usage.Count + (counted.Add(game.Sha1) ? 1 : 0), usage.Bytes + bytes);
                     break;
                 case "saves" when path.Length > 1:
                     if (path.Length == 2 && file.Extension == ".state")

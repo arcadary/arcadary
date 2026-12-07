@@ -615,6 +615,39 @@ public sealed class LanGameImportSessionTests
         Assert.Empty(browser.Core.ListGames());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OptimizesLooseAndZippedCartridgesWhenEnabled(bool zipped)
+    {
+        using var browser = new Browser();
+        Assert.SkipUnless(browser.Core.CanCompressGameFiles, "libzstd is required for Zstandard tests.");
+        Assert.False(browser.Core.CompressGameFiles);
+        browser.Core.CompressGameFiles = true;
+        string token = await browser.PairAsync();
+        byte[] image = Cartridge(1);
+        using var packed = new MemoryStream();
+        using (var zip = new ZipArchive(packed, ZipArchiveMode.Create, leaveOpen: true))
+        using (var entry = zip.CreateEntry("Example.nes", CompressionLevel.NoCompression).Open())
+            entry.Write(image);
+
+        using var added = await browser.SendAsync("POST", zipped ? "/upload?name=Example.zip" : "/upload?name=Example.nes",
+            token, bytes: zipped ? packed.ToArray() : image);
+        Assert.Equal("Added", (await JsonAsync(added)).GetProperty("result").GetString());
+        var game = Assert.Single(browser.Core.ListGames());
+        Assert.Equal("Example", game.Title);
+        Assert.Equal(GameChecksum.Sha1(image), game.FileSha1);
+        Assert.Equal(".nes.zst", game.Extension);
+        string file = Path.Combine(browser.Data, "library", game.FileSha1 + game.Extension);
+        Assert.Equal(image, CartridgeCompression.Decompress(File.ReadAllBytes(file), image.Length));
+        Assert.Equal(new FileInfo(file).Length, Assert.Single(browser.Core.GetDiskUsage().GameFiles).Bytes);
+
+        browser.Core.CompressGameFiles = false;
+        using var duplicate = await browser.SendAsync("POST", "/upload?name=Example.nes", token, bytes: image);
+        Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
+        Assert.Equal(game.FileSha1, Assert.Single(browser.Core.ListGames()).FileSha1);
+    }
+
     [Fact]
     public async Task RejectsZipCollectionsAndDiscsWithoutInstallingAnything()
     {

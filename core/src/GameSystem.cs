@@ -61,12 +61,19 @@ public static class GameSystems
     internal static readonly string[] CartridgeFileExtensions =
         [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
+    // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
-        [..CartridgeFileExtensions, ".chd", ..CartridgeFileExtensions.Select(extension => extension + CartridgeArchiveExtension)];
+        [..CartridgeFileExtensions, ".chd", ..CartridgeFileExtensions.Select(extension => extension + CartridgeArchiveExtension),
+            ..CartridgeFileExtensions.Select(extension => extension + CartridgeCompression.Extension)];
 
-    internal static string WithoutArchiveExtension(string extension) =>
-        extension.EndsWith(CartridgeArchiveExtension, StringComparison.Ordinal)
-            ? extension[..^CartridgeArchiveExtension.Length] : extension;
+    internal static bool IsCartridgeWrapper(string extension) =>
+        extension is CartridgeArchiveExtension or CartridgeCompression.Extension;
+
+    internal static string WithoutArchiveExtension(string path)
+    {
+        string suffix = Path.GetExtension(path);
+        return IsCartridgeWrapper(suffix) ? path[..^suffix.Length] : path;
+    }
 
     internal static GameSystem ForExtension(string extension) => WithoutArchiveExtension(extension) switch
     {

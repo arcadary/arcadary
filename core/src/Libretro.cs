@@ -43,7 +43,7 @@ internal sealed unsafe class Libretro : IDisposable
     private (uint Port, uint Device)? _expansionDisconnect;
 
     internal Libretro(NesSession session, string path, string gamePath, byte[]? image, string saveDirectory,
-        IReadOnlyDictionary<string, string>? inputOverrides)
+        string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides)
     {
         _session = session;
         _disableExpansion = inputOverrides?.GetValueOrDefault("expansion_port") == "none";
@@ -78,8 +78,15 @@ internal sealed unsafe class Libretro : IDisposable
             string mediaPath = GameSystems.WithoutArchiveExtension(gamePath);
             if (info.NeedFullPath != 0 && mediaPath != gamePath)
             {
-                _cartridgeDirectory = Directory.CreateTempSubdirectory("arcadary-cartridge-").FullName;
-                mediaPath = Path.Combine(_cartridgeDirectory, Path.GetFileName(mediaPath));
+                NesCore.RejectLink(Path.GetDirectoryName(cartridgeCache)!);
+                NesCore.RejectLink(cartridgeCache);
+                string directory = Path.Combine(cartridgeCache, Guid.NewGuid().ToString("N"));
+                if (OperatingSystem.IsWindows())
+                    Directory.CreateDirectory(directory);
+                else
+                    Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                _cartridgeDirectory = directory;
+                mediaPath = Path.Combine(directory, Path.GetFileName(mediaPath));
                 File.WriteAllBytes(mediaPath, image!);
             }
             _gamePath = Marshal.StringToCoTaskMemUTF8(mediaPath);

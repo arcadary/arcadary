@@ -104,6 +104,7 @@ public sealed partial class NesCore
             throw new InvalidDataException("Expected a supported cartridge.");
         var identity = IdentifyCartridge(upload.Image.Span, extension);
         cancellationToken.ThrowIfCancellationRequested();
+        upload = ChooseCartridgeStorage(upload);
         if (TryImportBrowserImage(upload, identity, checkOnline: true) is { } result)
             return result;
 
@@ -331,12 +332,15 @@ public sealed partial class NesCore
 
     internal long LibraryFileSize(NesLibraryGame file)
     {
-        try
+        lock (_libraryLock)
         {
-            var info = new FileInfo(GamePath(file.FileSha1, file.Extension));
-            return info.LinkTarget is null ? info.Length : 0;
+            try
+            {
+                var info = new FileInfo(GamePath(file.FileSha1));
+                return info.LinkTarget is null ? info.Length : 0;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>Delete an imported copy and the progress stored for that exact file.</summary>
@@ -410,14 +414,17 @@ public sealed partial class NesCore
         string game = GamePath(sha1);
         string save = SavePrefix(sha1);
         // The core names mapper-specific saves after the cartridge basename.
-        string corePath = CoreSaveDirectory(GameSystems.ForExtension(Path.GetExtension(game)));
+        string corePath = CoreSaveDirectory(GameSystems.ForExtension(LibraryFileInfo(game)?.Extension ?? ".nes"));
         var coreSaves = Directory.Exists(corePath) ? Directory.EnumerateFiles(corePath, sha1 + ".*") : [];
         // The resume picture is stored inside the state file.
+        var alternatives = GameSystems.LibraryFileExtensions.Select(extension => GamePath(sha1, extension))
+            .Where(path => path != game)
+            .SelectMany(path => new[] { path + ".title", path });
         return [.. coreSaves, NesSession.BatteryPath(save), NesSession.ResumePath(save),
-            PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), game];
+            PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), .. alternatives, game];
     }
 
-    private static void RejectLink(string path)
+    internal static void RejectLink(string path)
     {
         if (new FileInfo(path).LinkTarget is not null)
             throw new LibraryPathRedirectedException();
