@@ -14,6 +14,23 @@ namespace Arcadary.Core.Tests;
 public sealed class N64Tests
 {
     [Fact]
+    public void ReleaseStickRoutingReadsNativeStateWithoutChangingIt()
+    {
+        var pad = new N64PadBindings(new Dictionary<string, string> {
+            ["pad_sticks_when"] = "000000&ff=04,000001&fc=00", ["pad_swap_x"] = "always",
+            ["pad_swap_y"] = "000001&01=01", ["pad_reverse_right_y"] = "000002&01=00"
+        });
+        var sticks = new N64Axes(10, 20, 30, 40);
+        var ram = BitConverter.GetBytes(0x04000100u);
+        Assert.Equal(new N64Axes(30, 20, 10, 40), pad.Sticks!.Resolve(ram).Apply(sticks));
+        ram = BitConverter.GetBytes(0x04010000u);
+        Assert.Equal(new N64Axes(30, -40, 10, 20), pad.Sticks.Resolve(ram).Apply(sticks));
+        Assert.Equal(sticks, pad.Sticks.Resolve([]).Apply(sticks));
+        Assert.Equal(sticks, pad.Sticks.Resolve(BitConverter.GetBytes(0x04040000u)).Apply(sticks));
+        Assert.Null(N64PadBindings.Standard.Sticks);
+    }
+
+    [Fact]
     public void MarioKartHelpAndGameplayUseTheSameReleaseAssignments()
     {
         string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "mario-kart-64.json"));

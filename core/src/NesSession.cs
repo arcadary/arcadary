@@ -128,6 +128,17 @@ public sealed unsafe class NesSession : IDisposable
         }
     }
 
+    public N64StickRouting GetStickRouting()
+    {
+        if (N64Bindings.Sticks is not { } sticks) return default;
+        EnsureUsable();
+        // RETRO_MEMORY_SYSTEM_RAM is read only here and used synchronously between emulated frames.
+        const uint systemRam = 2;
+        byte* ram = (byte*)_core.MemoryData(systemRam);
+        nuint size = _core.MemorySize(systemRam);
+        return sticks.Resolve(ram == null ? [] : new ReadOnlySpan<byte>(ram, (int)Math.Min(size, 0x800000u)));
+    }
+
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
         N64Axes player1Axes = default, N64Axes player2Axes = default)
     {

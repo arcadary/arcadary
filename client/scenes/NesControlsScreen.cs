@@ -133,8 +133,11 @@ internal sealed partial class NesControlsScreen : Control
         }
     }
 
-    internal void Open(string title)
+    private bool _stickProfileActive;
+
+    internal void Open(string title, bool stickProfileActive = true)
     {
+        _stickProfileActive = stickProfileActive;
         _title.Text = title;
         Show();
         RefreshController();
@@ -183,10 +186,24 @@ internal sealed partial class NesControlsScreen : Control
         else if (_system == GameSystem.N64)
         {
             var map = keyboard ? N64PadBindings.Standard : _n64Bindings;
-            AddRow(_left, "stick", keyboard ? "WASD" : "Left stick", "left-stick");
+            string left = "stick", right = "c-buttons";
+            if (_stickProfileActive && map.Sticks is { } sticks)
+            {
+                if (sticks.LeftAction is { Length: > 0 } move)
+                {
+                    left = "pad_left_stick_action";
+                    _mapping[left] = new(left, move, null);
+                }
+                if (sticks.RightAction is { Length: > 0 } look)
+                {
+                    right = "pad_right_stick_action";
+                    _mapping[right] = new(right, look, null);
+                }
+            }
+            AddRow(_left, left, keyboard ? "WASD" : "Left stick", "left-stick");
             AddRow(_left, map.LeftBumper.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
             AddRow(_left, map.LeftTrigger.Key, keyboard ? "C" : dualSense ? "L2" : "LT", "l2");
-            AddRow(_right, "c-buttons", keyboard ? "IJKL" : "Right stick", "right-stick");
+            AddRow(_right, right, keyboard ? "IJKL" : "Right stick", "right-stick");
             var faceRows = new (string Key, string Caption, string Mark)[]
             {
                 (map.South.Key, keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a"),

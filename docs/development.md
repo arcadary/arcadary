@@ -87,12 +87,6 @@ The video tab shows **Sample Play** when the catalog marks the selected video wi
 
 The launcher has one 500 MB (500,000,000-byte) budget per app data directory for screenshots in `cache/media/` and playthrough chapters in `cache/videos/`. It retains downloaded title screenshots and selected covers from cached game documents, including across restarts. Other screenshots and chapters are downloaded on demand and rotate by least recent use across both folders. The requested file and open or prefetched chapters are protected until released. The cache can exceed its budget while files are protected or if retained artwork alone exceeds it. Playthrough inputs in `cache/recordings/` stay outside the media budget.
 
-Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
-
-Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
-
-See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
-
 ### Ranked platform data
 
 The All-Time Best picker uses the union of the bundled ranking's platform IDs, the
@@ -110,3 +104,17 @@ launcher checkout after generating the master ranking. This records the full
 system vocabulary from the export and just the additional ranked game/system
 pairs. Local copies supply ownership separately. Platform names for published
 IDs outside the registry are in `AllTimeBest.Label`.
+
+Codex and Claude project configuration point to the existing `arcadary-corpus` workspace through the installed `ub` command. Use your existing Uberblick sign-in. The repository contains the workspace address and ID only.
+
+Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
+
+See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
+
+
+Per-title gamepad bindings and stick action labels come from the matched catalog release.
+Nintendo 64 uses the same cached controller profile for gameplay and Controls. For the first
+pad the launcher can reverse physical right Y and exchange the horizontal or vertical axes
+before it adds native keyboard input. Catalog rules can read a masked byte in N64 system RAM
+to follow a game's own active controls. The launcher neither stores a player layout preference
+nor writes emulated memory to select a control mode. Native-input replays bypass physical routing.
