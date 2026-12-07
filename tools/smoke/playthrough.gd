@@ -413,7 +413,7 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(best) and best.button_pressed, "R1 moves from Favorites to All-Time Best"):
 		return false
 	var last := launcher.find_child("Rank1000", true, false) as Button
-	if not check(is_instance_valid(last) and last.accessibility_name == "E.T. the Extra-Terrestrial",
+	if not check(is_instance_valid(last) and last.accessibility_name == "Joe & Mac",
 			"All-Time Best renders the final master rank offline"):
 		return false
 	last.grab_focus()
