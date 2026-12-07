@@ -82,8 +82,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
         BuildOverlays();
     }
 
+    internal bool LibraryChanged { get; private set; }
+
     internal void Open(NesLibraryGame game, bool catalogEnabled)
     {
+        LibraryChanged = false;
         var cached = catalogEnabled ? _core.GetCachedGameDetails(game, DeviceBadge.IsDeck) : null;
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
@@ -241,6 +244,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (_details.Catalog is not null && (details.CatalogState == NesCatalogState.Unavailable ||
             JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_details), JsonSerializer.SerializeToElement(details))))
             return;
+        LibraryChanged |= details.Catalog is not null;
         if (IsGalleryOpen || IsOverlayOpen || _activeTab == PageTab.Playthrough)
         {
             _pendingDetails = details;
@@ -482,6 +486,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         }
 
         ShowError(null);
+        LibraryChanged = true;
         _chosenDefault = (gameId, fileSha1);
         ApplyDetails(_details with { Default = release }, visit.Token);
     }

@@ -45,6 +45,13 @@ public partial class LibraryScreen
 
     private bool HandleLibraryTabInput(InputEvent input)
     {
+        if (BestSelected && input is InputEventKey { Pressed: true } key)
+        {
+            if (key.IsActionPressed("ui_up", allowEcho: true) || key.IsActionPressed("ui_down", allowEcho: true))
+                return MoveBestFocus(key.IsActionPressed("ui_up", allowEcho: true) ? -1 : 1);
+            if (key.IsActionPressed("ui_focus_prev", allowEcho: true) || key.IsActionPressed("ui_focus_next", allowEcho: true))
+                return MoveBestFocus(key.ShiftPressed ? -1 : 1, allowExit: true);
+        }
         if (BestSelected && input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } trigger)
         {
             HandleBestTrigger(trigger);
@@ -280,6 +287,8 @@ public partial class LibraryScreen
 
     private void MoveLibraryFocus(Side direction)
     {
+        if (direction is Side.Top or Side.Bottom && MoveBestFocus(direction == Side.Top ? -1 : 1))
+            return;
         var focused = GetViewport().GuiGetFocusOwner();
         if (focused?.FindValidFocusNeighbor(direction) is { } next && _library.IsAncestorOf(next))
             next.GrabFocus();

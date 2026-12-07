@@ -351,6 +351,7 @@ internal sealed partial class GamePageScreen
         {
             bool favorite = !_core.IsFavorite(_details);
             _core.SetFavorite(_details, favorite);
+            LibraryChanged = true;
             SetFavoriteLabel(favorite);
             ShowError(null);
         }

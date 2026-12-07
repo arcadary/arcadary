@@ -12,22 +12,32 @@ public partial class LibraryScreen
     private static readonly GameSystem?[] BestSystems = [null, .. AllTimeBest.Systems.Select(system => (GameSystem?)system)];
     private readonly List<Button> _bestSystemButtons = [];
     private readonly HashSet<(int Device, JoyAxis Axis)> _heldBestTriggers = [];
+    private const int BestRowHeight = 46;
+    private const int BestOverscan = 2;
     private readonly Dictionary<int, BestRow> _bestButtons = [];
-    private RankedGame[] _displayedRanks = [];
+    private readonly Stack<BestRow> _spareBestRows = [];
+    private IReadOnlyList<BestListRow> _displayedRanks = [];
+    private Dictionary<string, NesGameDetails> _rankedOwned = [];
+    private (int Start, int End) _bestWindow = (-1, -1);
     private readonly Dictionary<string, NesGamePage> _bestPages = new(StringComparer.Ordinal);
     private readonly HashSet<string> _bestChecked = new(StringComparer.Ordinal);
     private MarginContainer _best = null!;
     private Control _bestFooter = null!, _bestOpenHint = null!, _bestFilter = null!, _bestFilterAction = null!, _bestTable = null!;
     private Label _bestCount = null!, _bestStatus = null!, _bestFilterLabel = null!, _bestFilterHint = null!;
     private ProgressBar _bestProgress = null!;
-    private VBoxContainer _bestRows = null!;
+    private Control _bestRows = null!;
     private ScrollContainer _bestScroll = null!;
     private CancellationTokenSource? _bestRefresh;
     private int? _bestFocus;
     private bool _bestOwnedOnly;
     private GameSystem? _bestSystem;
 
-    private sealed record BestRow(Button Button, Label Title, Label Year, Label Players, NesGameDetails? Owned);
+    private sealed record BestRow(Button Button, Label Rank, Label Title, Label Year, Label Players,
+        (PanelContainer Panel, Label Label, StyleBoxFlat Style)[] Chips)
+    {
+        public int Index;
+        public NesGameDetails? Owned;
+    }
 
     private void BuildBestTab(Container viewport, int focusGutter)
     {
@@ -36,7 +46,6 @@ public partial class LibraryScreen
         viewport.AddChild(_best);
         _bestScroll = Scroll();
         _bestScroll.FollowFocus = true;
-        _bestScroll.GetVScrollBar().ValueChanged += _ => Callable.From(StartBestRefresh).CallDeferred();
         _bestScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _best.AddChild(_bestScroll);
         var inset = Inset(focusGutter, 16);
@@ -109,7 +118,7 @@ public partial class LibraryScreen
         _bestTable.AddChild(Panel(BestColumns(Text("#", 12, QuietColor), Text("GAME", 12, QuietColor),
             Text("YEAR", 12, QuietColor), Text("PLAYERS", 12, QuietColor), legend),
             BestRowStyle(Colors.Transparent), 16, 8));
-        _bestRows = Stack(0);
+        _bestRows = new Control { MouseFilter = MouseFilterEnum.Ignore };
         _bestTable.AddChild(_bestRows);
 
         var footer = Row(24);
@@ -169,12 +178,16 @@ public partial class LibraryScreen
 
     private void BuildBestRows()
     {
-        Clear(_bestRows);
+        foreach (var row in _bestButtons.Values)
+            RecycleBestRow(row);
         _bestButtons.Clear();
+        _bestWindow = (-1, -1);
         _displayedRanks = [];
         _bestOpenHint.Hide();
         if (_core.CatalogConsent is not true)
         {
+            _rankedOwned.Clear();
+            _bestRows.CustomMinimumSize = Vector2.Zero;
             _bestPages.Clear();
             _bestChecked.Clear();
             _bestCount.Hide();
@@ -191,8 +204,7 @@ public partial class LibraryScreen
         _bestFilter.Show();
         _bestFilterAction.Show();
         _bestTable.Show();
-        var owned = _listedGames.Where(game => game.GameId is not null).ToDictionary(game => game.GameId!, StringComparer.Ordinal);
-        var buttons = new List<Button>();
+        _rankedOwned = _listedGames.Where(game => game.GameId is not null).ToDictionary(game => game.GameId!, StringComparer.Ordinal);
         var view = AllTimeBest.Build(BestRanks, AllTimeBest.OwnedSystems(_listedGames), _bestSystem, _bestOwnedOnly);
         _bestCount.Text = view.Counter;
         _bestProgress.MaxValue = Math.Max(1, view.Total);
@@ -203,60 +215,140 @@ public partial class LibraryScreen
         _bestFilterLabel.AddThemeColorOverride("font_color", _bestOwnedOnly ? InkColor : QuietColor);
         _bestFilterHint.Text = _bestOwnedOnly ? "SHOW ALL" : "IN LIBRARY";
 
-        _displayedRanks = view.Rows.Select(row => row.Entry).ToArray();
-        foreach (var listed in view.Rows)
-        {
-            var rank = listed.Entry;
-            var id = rank.Game;
-            var game = owned.GetValueOrDefault(id);
-            Color color = listed.Owned ? InkColor : QuietColor;
-            var title = Text(rank.Title, 15, color, bold: listed.Owned);
-            var year = Text(string.Empty, 14, color);
-            var players = Text(string.Empty, 14, color);
-            var chips = Row(5);
-            var systems = new List<string>();
-            for (int slot = 0; slot < listed.Chips.Count; slot++)
-            {
-                var system = AllTimeBest.Systems[slot];
-                var chip = SystemChip(AllTimeBest.ChipLabel(system), listed.Chips[slot], dimmed: !listed.Owned);
-                // An empty slot keeps its width so each system stays in one column.
-                if (listed.Chips[slot] == BestChip.None)
-                    chip.Modulate = Colors.Transparent;
-                else
-                    systems.Add(listed.Chips[slot] == BestChip.Owned ? $"{system.Label()} (in library)" : system.Label());
-                chips.AddChild(chip);
-            }
-            var state = (listed.Owned ? "In your library." : "Not in your library.") +
-                (systems.Count > 0 ? $" Systems: {string.Join(", ", systems)}." : string.Empty);
-            var content = BestColumns(Text($"#{rank.Rank}", 15, color, bold: listed.Owned), title, year, players, chips);
-            content.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-            var button = ListButton(content, 46, () =>
-            {
-                if (game?.Default.LocalGame is { } file)
-                    OpenGamePage(file);
-            });
-            button.Name = $"Rank{rank.Rank}";
-            button.AccessibilityDescription = $"Rank {rank.Rank}. {state}";
-            button.AddThemeStyleboxOverride("normal", BestRowStyle(Colors.Transparent));
-            button.AddThemeStyleboxOverride("hover", BestRowStyle(ButtonColor));
-            button.AddThemeStyleboxOverride("pressed", BestRowStyle(ButtonColor));
-            button.FocusEntered += () =>
-            {
-                _bestFocus = rank.Rank;
-                _bestOpenHint.Visible = game is not null;
-                if (button.GetIndex() == 0)
-                    RevealScrollStart(_bestScroll);
-            };
-            button.FocusExited += () => _bestOpenHint.Hide();
-            _bestRows.AddChild(button);
-            var row = new BestRow(button, title, year, players, game);
-            _bestButtons[rank.Rank] = row;
-            SetBestRow(row, _bestPages.GetValueOrDefault(id));
-            buttons.Add(button);
-        }
-        SetVerticalFocus(buttons);
+        _displayedRanks = view.Rows;
+        _bestRows.CustomMinimumSize = new Vector2(0, _displayedRanks.Count * BestRowHeight);
+        UpdateBestWindow();
         UpdateBestStatus();
-        Callable.From(StartBestRefresh).CallDeferred();
+    }
+
+    // The full-height control supplies the scroll range. Only the viewport and a small
+    // margin need buttons. Keep a focused offscreen row alive if the mouse scrolls away.
+    private void UpdateBestWindow()
+    {
+        if (_displayedRanks.Count == 0 || !_bestRows.IsVisibleInTree())
+            return;
+        float offset = _bestScroll.GlobalPosition.Y - _bestRows.GlobalPosition.Y;
+        int start = Math.Clamp((int)Math.Floor(offset / BestRowHeight) - BestOverscan, 0, _displayedRanks.Count);
+        int end = Math.Clamp((int)Math.Ceiling((offset + _bestScroll.Size.Y) / BestRowHeight) + BestOverscan,
+            start, _displayedRanks.Count);
+        if (_bestWindow == (start, end))
+            return;
+
+        _bestWindow = (start, end);
+        foreach (var (index, row) in _bestButtons.ToArray())
+        {
+            if ((index < start || index >= end) && !row.Button.HasFocus())
+            {
+                _bestButtons.Remove(index);
+                RecycleBestRow(row);
+            }
+        }
+        for (int index = start; index < end; index++)
+            BestRowAt(index);
+        var buttons = _bestButtons.OrderBy(pair => pair.Key).Select(pair => pair.Value.Button).ToArray();
+        for (int i = 0; i < buttons.Length; i++)
+            if (buttons[i].GetIndex() != i)
+                _bestRows.MoveChild(buttons[i], i);
+        SetVerticalFocus(buttons);
+        StartBestRefresh();
+    }
+
+    private void RecycleBestRow(BestRow row)
+    {
+        row.Button.Hide();
+        row.Button.Name = $"Spare{row.Button.GetInstanceId()}";
+        _spareBestRows.Push(row);
+    }
+
+    private BestRow BestRowAt(int index)
+    {
+        if (_bestButtons.TryGetValue(index, out var row))
+            return row;
+        if (!_spareBestRows.TryPop(out row))
+            row = CreateBestRow();
+        var listed = _displayedRanks[index];
+        var rank = listed.Entry;
+        row.Index = index;
+        row.Owned = _rankedOwned.GetValueOrDefault(rank.Game);
+        var button = row.Button;
+        button.OffsetTop = index * BestRowHeight;
+        button.OffsetBottom = (index + 1) * BestRowHeight;
+        button.Name = $"Rank{rank.Rank}";
+        row.Rank.Text = $"#{rank.Rank}";
+        row.Title.Text = button.AccessibilityName = rank.Title;
+        foreach (var label in new[] { row.Rank, row.Title, row.Year, row.Players })
+            label.AddThemeColorOverride("font_color", listed.Owned ? InkColor : QuietColor);
+        foreach (var label in new[] { row.Rank, row.Title })
+            if (listed.Owned)
+                label.AddThemeFontOverride("font", BoldFont);
+            else
+                label.RemoveThemeFontOverride("font");
+        var systems = new List<string>();
+        for (int slot = 0; slot < row.Chips.Length; slot++)
+        {
+            var (panel, label, style) = row.Chips[slot];
+            var chip = listed.Chips[slot];
+            bool owned = chip == BestChip.Owned;
+            // Keep the width of empty system columns.
+            panel.Modulate = chip == BestChip.None ? Colors.Transparent : Colors.White;
+            style.BgColor = owned ? OwnedChipColor : Colors.Transparent;
+            style.BorderColor = owned ? OwnedChipColor : listed.Owned ? new Color("#5f6b7c") : LineColor;
+            label.AddThemeColorOverride("font_color", owned ? FooterColor : listed.Owned ? QuietColor : new Color("#5f6b7c"));
+            if (chip != BestChip.None)
+                systems.Add(AllTimeBest.Systems[slot].Label() + (owned ? " (in library)" : ""));
+        }
+        var state = listed.Owned ? "In your library." : "Not in your library.";
+        button.AccessibilityDescription = $"Rank {rank.Rank}. {state}" +
+            (systems.Count > 0 ? $" Systems: {string.Join(", ", systems)}." : string.Empty);
+        SetBestRow(row, _bestPages.GetValueOrDefault(rank.Game));
+        _bestButtons.Add(index, row);
+        button.Show();
+        return row;
+    }
+
+    private BestRow CreateBestRow()
+    {
+        var chips = Row(5);
+        var slots = AllTimeBest.Systems.Select(system =>
+        {
+            var label = Text(AllTimeBest.ChipLabel(system), 11, bold: true);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            var style = Surface(Colors.Transparent, 1, 3);
+            var panel = Panel(label, style, 5, 0);
+            panel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            chips.AddChild(panel);
+            return (panel, label, style);
+        }).ToArray();
+        var rank = Text("", 15);
+        var title = Text("", 15);
+        var year = Text("", 14);
+        var players = Text("", 14);
+        var content = BestColumns(rank, title, year, players, chips);
+        content.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+        var button = ListButton(content, BestRowHeight, null);
+        var row = new BestRow(button, rank, title, year, players, slots);
+        button.AddThemeStyleboxOverride("normal", BestRowStyle(Colors.Transparent));
+        button.AddThemeStyleboxOverride("hover", BestRowStyle(ButtonColor));
+        button.AddThemeStyleboxOverride("pressed", BestRowStyle(ButtonColor));
+        button.Pressed += () =>
+        {
+            if (row.Owned?.Default.LocalGame is { } file)
+            {
+                _bestFocus = _displayedRanks[row.Index].Entry.Rank;
+                OpenGamePage(file);
+            }
+        };
+        button.FocusEntered += () =>
+        {
+            _bestFocus = _displayedRanks[row.Index].Entry.Rank;
+            _bestOpenHint.Visible = row.Owned is not null;
+            if (row.Index == 0)
+                RevealScrollStart(_bestScroll);
+        };
+        button.FocusExited += () => _bestOpenHint.Hide();
+        _bestRows.AddChild(button);
+        button.AnchorRight = 1;
+        return row;
     }
 
     private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, HBoxContainer systems)
@@ -280,20 +372,6 @@ public partial class LibraryScreen
         return row;
     }
 
-    // Filled: on that system in the library. Outlined: the game came out on it.
-    private static PanelContainer SystemChip(string label, BestChip chip, bool dimmed)
-    {
-        bool owned = chip == BestChip.Owned;
-        var text = Text(label, 11, owned ? FooterColor : dimmed ? new Color("#5f6b7c") : QuietColor, bold: true);
-        text.HorizontalAlignment = HorizontalAlignment.Center;
-        var style = Surface(owned ? OwnedChipColor : Colors.Transparent, 1, 3);
-        style.BorderColor = owned ? OwnedChipColor : dimmed ? LineColor : new Color("#5f6b7c");
-        var panel = Panel(text, style, 5, 0);
-        panel.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        panel.MouseFilter = MouseFilterEnum.Ignore;
-        return panel;
-    }
-
     private static StyleBoxFlat BestRowStyle(Color fill) => new()
     {
         BgColor = fill,
@@ -306,14 +384,34 @@ public partial class LibraryScreen
         page ??= row.Owned?.Catalog;
         row.Year.Text = page?.Year?.ToString() ?? "—";
         row.Players.Text = page?.Players switch { > 1 => $"1–{page.Players}", 1 => "1", _ => "—" };
-        row.Button.AccessibilityName = row.Title.Text;
     }
 
     private void FocusBestTab()
     {
-        var row = (_bestFocus is { } previous ? _bestButtons.GetValueOrDefault(previous) : null) ??
-            _bestButtons.Values.FirstOrDefault();
-        row?.Button.GrabFocus();
+        if (_displayedRanks.Count == 0)
+        {
+            _bestTab.GrabFocus();
+            return;
+        }
+        int index = 0;
+        if (_bestFocus is { } previous)
+        {
+            while (index < _displayedRanks.Count && _displayedRanks[index].Entry.Rank != previous)
+                index++;
+        }
+        BestRowAt(index < _displayedRanks.Count ? index : 0).Button.GrabFocus();
+    }
+
+    private bool MoveBestFocus(int step, bool allowExit = false)
+    {
+        if (!BestSelected || GetViewport().GuiGetFocusOwner() is not Button button || button.GetParent() != _bestRows)
+            return false;
+        int index = _bestButtons.Values.First(row => row.Button == button).Index;
+        int next = Math.Clamp(index + step, 0, _displayedRanks.Count - 1);
+        if (next == index && allowExit)
+            return false;
+        BestRowAt(next).Button.GrabFocus();
+        return true;
     }
 
     private void OnLibraryVisibilityChanged()
@@ -327,7 +425,7 @@ public partial class LibraryScreen
     private void StartBestRefresh()
     {
         if (!BestSelected || _libraryUnavailable || _bestRefresh is not null ||
-            _displayedRanks.Length == 0 || _core.CatalogConsent is not true || !_library.IsVisibleInTree())
+            _displayedRanks.Count == 0 || _core.CatalogConsent is not true || !_library.IsVisibleInTree())
             return;
         _bestRefresh = new CancellationTokenSource();
         _ = RefreshBestPagesAsync(_bestRefresh);
@@ -341,13 +439,8 @@ public partial class LibraryScreen
 
     private IEnumerable<RankedGame> VisibleBestRanks()
     {
-        if (_displayedRanks.Length == 0 || !_bestButtons.TryGetValue(_displayedRanks[0].Rank, out var first))
-            return [];
-        float height = Math.Max(1f, first.Button.Size.Y);
-        float offset = _bestScroll.GlobalPosition.Y - _bestRows.GlobalPosition.Y;
-        int start = Math.Clamp((int)Math.Floor(offset / height) - 2, 0, _displayedRanks.Length);
-        int end = Math.Clamp((int)Math.Ceiling((offset + _bestScroll.Size.Y) / height) + 2, start, _displayedRanks.Length);
-        return _displayedRanks[start..end];
+        for (int index = Math.Max(0, _bestWindow.Start); index < _bestWindow.End; index++)
+            yield return _displayedRanks[index].Entry;
     }
 
     private async Task RefreshBestPagesAsync(CancellationTokenSource request)
@@ -400,15 +493,15 @@ public partial class LibraryScreen
         void ShowPage(string id, NesGamePage page)
         {
             _bestPages[id] = page;
-            foreach (var entry in _displayedRanks.Where(entry => entry.Game == id))
-                if (_bestButtons.TryGetValue(entry.Rank, out var row))
+            foreach (var row in _bestButtons.Values)
+                if (_displayedRanks[row.Index].Entry.Game == id)
                     SetBestRow(row, page);
         }
     }
 
     private void UpdateBestStatus()
     {
-        SetBestStatus(_bestOwnedOnly && _bestButtons.Count == 0
+        SetBestStatus(_bestOwnedOnly && _displayedRanks.Count == 0
             ? _libraryCatalogRefresh is not null ? "Matching games in your library…"
                 : $"No ranked {(_bestSystem is { } system ? system.Label() + " " : "")}games in your library yet."
             : null);

@@ -189,6 +189,8 @@ public partial class LibraryScreen : Control
 
     public override void _Process(double delta)
     {
+        if (BestSelected && _best.IsVisibleInTree())
+            UpdateBestWindow();
         RepeatLibraryDirection(delta);
         if (_quitRequested)
         {
@@ -756,10 +758,15 @@ public partial class LibraryScreen : Control
 
     private void CloseGamePage()
     {
+        int offset = _bestScroll.ScrollVertical;
+        bool reuseBest = BestSelected && !_gamePage.LibraryChanged;
         _gamePage.Close();
-        RefreshLibrary();
+        if (!reuseBest)
+            RefreshLibrary();
         _library.Show();
         FocusLibrary();
+        if (reuseBest && GetViewport().GuiGetFocusOwner() is Button row && row.GetParent() == _bestRows)
+            _libraryScrollRestore = RestoreLibraryScroll(row, _bestScroll, offset);
     }
 
     private void Play(NesLibraryGame game, NesGamePage? catalog, NesSavepoint? savepoint)
