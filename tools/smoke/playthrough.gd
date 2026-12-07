@@ -163,6 +163,8 @@ func run() -> void:
 	if not check((viewport.gui_get_focus_owner() as Button).accessibility_description.contains("Default for launch")
 			and not label_shown(launcher, "SET AS DEFAULT"), "X changes the game-wide default to Atari"):
 		return
+	# Attempt Play with the missing ProSystem core; the runner checks the persisted launch record.
+	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_X)

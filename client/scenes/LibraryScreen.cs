@@ -767,6 +767,9 @@ public partial class LibraryScreen : Control
         _gamePage.ShowError(null);
         try
         {
+            // Play from here records the request before it starts preparing the savepoint.
+            if (savepoint is null)
+                _core.RecordLaunchAttempt(game, catalog?.Title);
             var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
             _gamePage.Close();
             string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;

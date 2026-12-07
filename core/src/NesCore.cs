@@ -288,6 +288,41 @@ public sealed partial class NesCore : IDisposable
         catch (DirectoryNotFoundException) { return null; }
     }
 
+    /// <summary>Persist the player's launch request before loading a core or preparing a playthrough savepoint.</summary>
+    public void RecordLaunchAttempt(NesLibraryGame game, string? catalogTitle, bool fromPlaythrough = false)
+    {
+        try
+        {
+            lock (_libraryLock)
+            {
+                string path = Path.Combine(_data, "launches.jsonl");
+                RejectLink(_data);
+                RejectLink(path);
+                Directory.CreateDirectory(_data);
+                var log = new FileInfo(path);
+                if (log.Exists && log.Length >= 256 * 1024)
+                    File.Move(path, path + ".1", overwrite: true);
+
+                var entry = new
+                {
+                    time = DateTimeOffset.UtcNow,
+                    title = game.Title == game.FileSha1 && !string.IsNullOrWhiteSpace(catalogTitle) ? catalogTitle : game.Title,
+                    system = game.System.Key(),
+                    fileSha1 = game.FileSha1,
+                    action = fromPlaythrough ? "play-from-here" : "play",
+                };
+                using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+                file.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(entry) + "\n"));
+                file.Flush(flushToDisk: true);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Diagnostics must not prevent offline play when the log directory is unwritable.
+            Console.Error.WriteLine($"Could not write the game launch log: {error.Message}");
+        }
+    }
+
     /// <summary>Record a successfully started game for the local Recently played shelf.</summary>
     public void RecordPlay(string fileSha1) => AtomicFile.Write(PlayHistoryPath(fileSha1), []);
 

@@ -425,6 +425,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
         _player?.Pause();
         _speaker.StreamPaused = true;
+        _core.RecordLaunchAttempt(game, _title, fromPlaythrough: true);
         var work = _savepointWork = new CancellationTokenSource();
         _savepointBar.Value = 0;
         _savepointBar.Show();
