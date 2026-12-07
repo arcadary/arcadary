@@ -45,6 +45,11 @@ public partial class LibraryScreen
 
     private bool HandleLibraryTabInput(InputEvent input)
     {
+        if (BestSelected && _bestSystemPicker.HasFocus() && IsShortcut(input, JoyButton.A, Key.Enter))
+        {
+            _bestSystemPicker.ShowPopup();
+            return true;
+        }
         if (BestSelected && input is InputEventKey { Pressed: true } key)
         {
             if (key.IsActionPressed("ui_up", allowEcho: true) || key.IsActionPressed("ui_down", allowEcho: true))

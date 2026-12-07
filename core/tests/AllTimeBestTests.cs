@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
-using static Arcadary.Core.BestChip;
 
 namespace Arcadary.Core.Tests;
 
@@ -18,33 +17,36 @@ public sealed class AllTimeBestTests
         new("arcade-only", "Arcade Only", 10, ["arcade"]),
     ];
 
-    private static readonly Dictionary<string, IReadOnlySet<GameSystem>> Library = new()
+    private static readonly Dictionary<string, IReadOnlySet<string>> Library = new()
     {
-        ["everywhere"] = new HashSet<GameSystem> { GameSystem.Nes, GameSystem.Atari7800 },
-        ["nes-game"] = new HashSet<GameSystem> { GameSystem.Nes, GameSystem.Atari2600 },
-        ["port"] = new HashSet<GameSystem> { GameSystem.Atari7800 },
-        ["snes-only"] = new HashSet<GameSystem> { GameSystem.Snes },
+        ["everywhere"] = new HashSet<string> { "nes", "atari7800" },
+        ["nes-game"] = new HashSet<string> { "nes", "atari2600" },
+        ["port"] = new HashSet<string> { "atari7800" },
+        ["snes-only"] = new HashSet<string> { "snes" },
     };
 
     [Fact]
-    public void ChipsKeepFixedSlotsAndFillTheSystemsInTheLibrary()
+    public void ChipsShowOnlyApplicableSystemsInDisplayOrderWithLocalOwnership()
     {
-        Assert.Equal(new[] { "NES", "SNES", "2600", "7800" }, AllTimeBest.Systems.Select(AllTimeBest.ChipLabel));
-        var rows = AllTimeBest.Build(Ranking, Library, null, ownedOnly: false).Rows.ToDictionary(row => row.Entry.Rank);
-
+        var rows = AllTimeBest.Build(Ranking, Library, null, false).Rows.ToDictionary(row => row.Entry.Rank);
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 9, 10 }, rows.Keys);
-        Assert.Equal(new[] { Owned, None, Released, Owned }, rows[1].Chips);
-        Assert.Equal(new[] { None, Owned, None, None }, rows[2].Chips);
-        // A ranked game outside the launcher's systems keeps its row with empty slots.
-        Assert.Equal(new[] { None, None, None, None }, rows[10].Chips);
+        Assert.Equal(new BestSystemChip[] { new("arcade", false), new("atari2600", false),
+            new("atari7800", true), new("nes", true) }, rows[1].Chips);
+        Assert.Equal(new BestSystemChip("arcade", false), Assert.Single(rows[10].Chips));
         Assert.False(rows[10].Owned);
-        // A system the game is in the library on counts as one it came out on.
-        Assert.Equal(new[] { Owned, None, Owned, None }, rows[3].Chips);
-        // Every rank of one game shows all the systems it came out on.
-        Assert.Equal(new[] { Released, None, None, Owned }, rows[4].Chips);
+        Assert.Equal(new BestSystemChip[] { new("atari2600", true), new("nes", true) }, rows[3].Chips);
+        Assert.Equal(new BestSystemChip[] { new("atari7800", true), new("nes", false) }, rows[4].Chips);
         Assert.Equal(rows[4].Chips, rows[9].Chips);
-        Assert.Equal(new[] { None, None, Released, Released }, rows[5].Chips);
-        Assert.False(rows[5].Owned);
+    }
+
+    [Fact]
+    public void CompactChipsPreferTheFilterThenLocalCopiesAndTheRecommendedSystem()
+    {
+        RankedGame game = new("mixed", "Mixed", 42, ["gb", "amiga", "nes", "c64", "ps1"]);
+        var owned = new Dictionary<string, IReadOnlySet<string>> { ["mixed"] = new HashSet<string> { "nes" } };
+        var row = Assert.Single(AllTimeBest.Build([game], owned, "c64", false).Rows);
+        Assert.Equal(new[] { "c64", "nes", "gb", "ps1", "amiga" },
+            row.PreferredChips("c64").Select(chip => chip.System));
     }
 
     [Fact]
@@ -54,14 +56,14 @@ public sealed class AllTimeBestTests
         Assert.Equal("You have 5 of 7 games", all.Counter);
         Assert.Equal((5, 7), (all.Owned, all.Total));
 
-        var atari7800 = AllTimeBest.Build(Ranking, Library, GameSystem.Atari7800, ownedOnly: false);
+        var atari7800 = AllTimeBest.Build(Ranking, Library, "atari7800", ownedOnly: false);
         Assert.Equal(new[] { 1, 4, 5, 9 }, atari7800.Rows.Select(row => row.Entry.Rank));
         Assert.Equal("You have 3 of 4 Atari 7800 games", atari7800.Counter);
 
-        var nes = AllTimeBest.Build(Ranking, Library, GameSystem.Nes, ownedOnly: false);
+        var nes = AllTimeBest.Build(Ranking, Library, "nes", ownedOnly: false);
         Assert.Equal(new[] { 1, 3, 4, 9 }, nes.Rows.Select(row => row.Entry.Rank));
         Assert.Equal("You have 2 of 4 NES games", nes.Counter);
-        var snes = AllTimeBest.Build(Ranking, Library, GameSystem.Snes, ownedOnly: false);
+        var snes = AllTimeBest.Build(Ranking, Library, "snes", ownedOnly: false);
         Assert.Equal(new[] { 2 }, snes.Rows.Select(row => row.Entry.Rank));
         Assert.Equal("You have 1 of 1 SNES games", snes.Counter);
         // Owned on another system, the game still reads as in the library.
@@ -74,11 +76,11 @@ public sealed class AllTimeBestTests
         Assert.Equal(new[] { 1, 2, 3, 4, 9 },
             AllTimeBest.Build(Ranking, Library, null, ownedOnly: true).Rows.Select(row => row.Entry.Rank));
 
-        var nes = AllTimeBest.Build(Ranking, Library, GameSystem.Nes, ownedOnly: true);
+        var nes = AllTimeBest.Build(Ranking, Library, "nes", ownedOnly: true);
         Assert.Equal(new[] { 1, 3 }, nes.Rows.Select(row => row.Entry.Rank));
         Assert.Equal("You have 2 of 4 NES games", nes.Counter);
 
-        Assert.Equal(new[] { 3 }, AllTimeBest.Build(Ranking, Library, GameSystem.Atari2600, ownedOnly: true).Rows
+        Assert.Equal(new[] { 3 }, AllTimeBest.Build(Ranking, Library, "atari2600", ownedOnly: true).Rows
             .Select(row => row.Entry.Rank));
     }
 
@@ -96,20 +98,28 @@ public sealed class AllTimeBestTests
 
         var owned = AllTimeBest.OwnedSystems(library);
         Assert.Equal(new[] { "two-systems" }, owned.Keys);
-        Assert.Equal(new[] { GameSystem.Nes, GameSystem.Atari7800 }, owned["two-systems"].Order());
+        Assert.Equal(new[] { "atari7800", "nes" }, owned["two-systems"].Order());
     }
 
     [Fact]
     public void TheBundledRankingFiltersBySystem()
     {
-        var none = new Dictionary<string, IReadOnlySet<GameSystem>>();
+        var none = new Dictionary<string, IReadOnlySet<string>>();
         Assert.Equal("You have 0 of 1000 games", AllTimeBest.Build(AllTimeRanking.Entries, none, null, false).Counter);
 
-        var atari2600 = AllTimeBest.Build(AllTimeRanking.Entries, none, GameSystem.Atari2600, false);
+        foreach (var system in AllTimeRanking.Entries.SelectMany(entry => entry.Systems).Distinct())
+            Assert.Contains(system, AllTimeBest.Systems);
+        var kungFu = AllTimeBest.Build(AllTimeRanking.Entries, none, "atari7800", false).Rows.Single(row => row.Entry.Game == "kung-fu");
+        Assert.Equal(802, kungFu.Entry.Rank);
+        Assert.Equal(new[] { "atari2600", "atari7800", "nes" }, kungFu.Chips.Select(chip => chip.System));
+        Assert.All(kungFu.Chips, chip => Assert.False(chip.Owned));
+        Assert.Empty(AllTimeBest.Build(Ranking, Library, "ps1", false).Rows);
+
+        var atari2600 = AllTimeBest.Build(AllTimeRanking.Entries, none, "atari2600", false);
         var last = atari2600.Rows[^1];
         Assert.Equal((1000, "Raiders of the Lost Ark"), (last.Entry.Rank, last.Entry.Title));
-        Assert.Equal(new[] { None, None, Released, None }, last.Chips);
-        Assert.DoesNotContain(AllTimeBest.Build(AllTimeRanking.Entries, none, GameSystem.Nes, false).Rows,
+        Assert.Equal(new BestSystemChip("atari2600", false), Assert.Single(last.Chips));
+        Assert.DoesNotContain(AllTimeBest.Build(AllTimeRanking.Entries, none, "nes", false).Rows,
             row => row.Entry.Rank == 1000);
     }
 }

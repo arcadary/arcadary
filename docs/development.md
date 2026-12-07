@@ -92,3 +92,21 @@ Codex and Claude project configuration point to the existing `arcadary-corpus` w
 Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
 
 See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
+
+### Ranked platform data
+
+The All-Time Best picker uses the union of the bundled ranking's platform IDs, the
+catalog release registry, and systems found on catalog releases. Refresh the
+supplemental snapshot alongside the ranking. Export the following JSON with a
+read-only Rails runner in the catalog service, or assemble the same two fields
+from the live MCP create_release system enum and every page of search_releases.
+
+```ruby
+puts JSON.generate(systems: Release::SYSTEMS, releases: Release.joins(:game).distinct.pluck("games.public_id", :system))
+```
+
+Run `python3 tools/generate-ranked-catalog-systems.py catalog.json` in the
+launcher checkout after generating the master ranking. This records the full
+system vocabulary from the export and just the additional ranked game/system
+pairs. Local copies supply ownership separately. Platform names for published
+IDs outside the registry are in `AllTimeBest.Label`.
