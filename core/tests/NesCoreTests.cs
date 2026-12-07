@@ -347,7 +347,11 @@ public sealed class NesCoreTests : IDisposable
         {
             Assert.Throws<GameRunningException>(() => core.RemoveLibraryFile(game.FileSha1));
             if (storage == "migrate")
-                Assert.Equal(1, core.CompressExistingGames().Skipped);
+            {
+                core.CompressGameFiles = true;
+                Assert.False(core.ContinueGameCompression(CancellationToken.None));
+                Assert.Equal(0, core.GetGameCompressionStatus().Checked);
+            }
             Assert.False(session.HasResume());
             NesFrame frame = default;
             for (int i = 0; i < Math.Ceiling(session.FramesPerSecond * 5); i++)
@@ -362,8 +366,8 @@ public sealed class NesCoreTests : IDisposable
 
         if (storage == "migrate")
         {
-            var result = core.CompressExistingGames();
-            Assert.Equal(1, result.Compressed);
+            Assert.True(core.ContinueGameCompression(CancellationToken.None));
+            Assert.True(core.GetGameCompressionStatus().SavedBytes > 0);
             var installed = Assert.Single(core.ListGames());
             Assert.Equal(game.FileSha1, installed.FileSha1);
             Assert.Equal("Game", installed.Title);

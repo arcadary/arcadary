@@ -10,25 +10,30 @@ public sealed partial class NesCore
     private static readonly uint[] ZipCrcTable = CreateZipCrcTable();
 
     private readonly record struct CartridgeUpload(ReadOnlyMemory<byte> Image, string? FileName,
-        string Extension, ReadOnlyMemory<byte> Archive = default, ReadOnlyMemory<byte> Compressed = default)
+        string Extension, ReadOnlyMemory<byte> Archive = default, ReadOnlyMemory<byte> Compressed = default, bool Optimize = false)
     {
+        private bool KeepsArchive => !Archive.IsEmpty &&
+            (!Optimize || CartridgeCompression.BlocksBytes(Archive.Length) < CartridgeCompression.BlocksBytes(Image.Length));
+
         internal string StoredExtension(string extension) => extension +
-            (!Compressed.IsEmpty ? CartridgeCompression.Extension : Archive.IsEmpty ? "" : GameSystems.CartridgeArchiveExtension);
+            (!Compressed.IsEmpty ? CartridgeCompression.Extension : KeepsArchive ? GameSystems.CartridgeArchiveExtension : "");
 
         internal ReadOnlySpan<byte> StoredBytes => !Compressed.IsEmpty ? Compressed.Span
-            : Archive.IsEmpty ? Image.Span : Archive.Span;
+            : KeepsArchive ? Archive.Span : Image.Span;
+
+        internal CartridgeUpload WithCompression(bool enabled)
+        {
+            if (enabled == Optimize)
+                return this;
+            var upload = this with { Optimize = enabled, Compressed = default };
+            return enabled
+                ? upload with { Compressed = CartridgeCompression.Compress(Image.Span, upload.StoredBytes.Length) }
+                : upload;
+        }
     }
 
-    private CartridgeUpload ChooseCartridgeStorage(CartridgeUpload upload)
-    {
-        if (!CompressGameFiles || !CanCompressGameFiles)
-            return upload;
-
-        if (CartridgeCompression.BlocksBytes(upload.Archive.Length) >= CartridgeCompression.BlocksBytes(upload.Image.Length))
-            upload = upload with { Archive = default };
-        int baseline = upload.Archive.IsEmpty ? upload.Image.Length : upload.Archive.Length;
-        return upload with { Compressed = CartridgeCompression.Compress(upload.Image.Span, baseline) };
-    }
+    private CartridgeUpload ChooseCartridgeStorage(CartridgeUpload upload) =>
+        upload.WithCompression(CompressGameFiles && CanCompressGameFiles);
 
     private static CartridgeUpload ReadCartridgeUpload(ReadOnlyMemory<byte> content, string? fileName)
     {

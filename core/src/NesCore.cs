@@ -200,6 +200,8 @@ public sealed partial class NesCore : IDisposable
                 if (extension == ".a26")
                     identity = IdentifyCartridge(image, extension);
             }
+            // The preference may have changed while the upload was checked or compressed.
+            upload = ChooseCartridgeStorage(upload);
             extension = upload.StoredExtension(extension);
             if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
             {
@@ -905,5 +907,5 @@ public sealed partial class NesCore : IDisposable
 
     private sealed record Settings(bool? CatalogConsent = null, bool StartAddGamesAutomatically = false,
         bool ShareAnonymousUsageData = false,
-        HashSet<string>? FavoriteGames = null, bool CompressGameFiles = false);
+        HashSet<string>? FavoriteGames = null, bool CompressGameFiles = false, CompressionCheckpoint? Compression = null);
 }
