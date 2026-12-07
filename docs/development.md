@@ -92,3 +92,11 @@ Codex and Claude project configuration point to the existing `arcadary-corpus` w
 Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
 
 See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
+
+
+Per-title gamepad bindings and stick action labels come from the matched catalog release.
+Nintendo 64 uses the same cached controller profile for gameplay and Controls. For the first
+pad the launcher can reverse physical right Y and exchange the horizontal or vertical axes
+before it adds native keyboard input. Catalog rules can read a masked byte in N64 system RAM
+to follow a game's own active controls. The launcher neither stores a player layout preference
+nor writes emulated memory to select a control mode. Native-input replays bypass physical routing.

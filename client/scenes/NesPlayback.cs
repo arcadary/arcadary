@@ -336,7 +336,7 @@ public sealed partial class NesPlayback : Control
     {
         _controlsFocus = GetViewport().GuiGetFocusOwner();
         _menuCenter.Hide();
-        _controls.Open(_title);
+        _controls.Open(_title, _game!.GetStickRouting().Active);
     }
 
     private void ShowBatteryChangeWarning()
@@ -495,7 +495,7 @@ public sealed partial class NesPlayback : Control
         N64Axes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
-            player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true);
+            player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, game.GetStickRouting());
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         }
         _blockedPlayer1 &= player1;
@@ -723,21 +723,22 @@ public sealed partial class NesPlayback : Control
         return buttons;
     }
 
-    private static N64Axes ReadAnalogSticks(int controller, bool keyboard)
+    private static N64Axes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)
     {
-        short Read(JoyAxis axis, Key negative, Key positive)
-        {
-            float value = controller >= 0 ? Input.GetJoyAxis(controller, axis) : 0;
-            if (keyboard)
-            {
-                if (Input.IsPhysicalKeyPressed(negative)) value -= 1;
-                if (Input.IsPhysicalKeyPressed(positive)) value += 1;
-            }
-            return (short)Math.Round(Math.Clamp(value, -1, 1) * short.MaxValue);
-        }
+        short Read(JoyAxis axis) => controller < 0 ? (short)0 :
+            (short)Math.Round(Math.Clamp(Input.GetJoyAxis(controller, axis), -1, 1) * short.MaxValue);
 
-        return new N64Axes(Read(JoyAxis.LeftX, Key.A, Key.D), Read(JoyAxis.LeftY, Key.W, Key.S),
-            Read(JoyAxis.RightX, Key.J, Key.L), Read(JoyAxis.RightY, Key.I, Key.K));
+        var axes = routing.Apply(new(Read(JoyAxis.LeftX), Read(JoyAxis.LeftY), Read(JoyAxis.RightX), Read(JoyAxis.RightY)));
+        if (!keyboard) return axes;
+
+        static short WithKeys(short value, Key negative, Key positive)
+        {
+            int delta = (Input.IsPhysicalKeyPressed(positive) ? short.MaxValue : 0) -
+                (Input.IsPhysicalKeyPressed(negative) ? short.MaxValue : 0);
+            return (short)Math.Clamp(value + delta, -short.MaxValue, short.MaxValue);
+        }
+        return new(WithKeys(axes.StickX, Key.A, Key.D), WithKeys(axes.StickY, Key.W, Key.S),
+            WithKeys(axes.CStickX, Key.J, Key.L), WithKeys(axes.CStickY, Key.I, Key.K));
     }
 
     public void Close(string? error = null)
