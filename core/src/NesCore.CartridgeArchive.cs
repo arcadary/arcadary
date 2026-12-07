@@ -1,0 +1,90 @@
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+
+namespace Arcadary.Core;
+
+public sealed partial class NesCore
+{
+    // Include room for ZIP metadata and Deflate overhead on an incompressible 64 MiB image.
+    private const int MaxCartridgeArchiveBytes = MaxN64CartridgeBytes + 1024 * 1024;
+    private static readonly uint[] ZipCrcTable = CreateZipCrcTable();
+
+    private readonly record struct CartridgeUpload(ReadOnlyMemory<byte> Image, string? FileName,
+        string Extension, ReadOnlyMemory<byte> Archive = default)
+    {
+        internal string StoredExtension(string extension) => Archive.IsEmpty
+            ? extension : extension + GameSystems.CartridgeArchiveExtension;
+        internal ReadOnlySpan<byte> StoredBytes => Archive.IsEmpty ? Image.Span : Archive.Span;
+    }
+
+    private static CartridgeUpload ReadCartridgeUpload(ReadOnlyMemory<byte> content, string? fileName)
+    {
+        string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
+        if (extension != GameSystems.CartridgeArchiveExtension)
+            return new CartridgeUpload(content, fileName, extension);
+
+        using var stream = MemoryMarshal.TryGetArray(content, out var buffer)
+            ? new MemoryStream(buffer.Array!, buffer.Offset, buffer.Count, writable: false)
+            : new MemoryStream(content.ToArray(), writable: false);
+        var (image, name, innerExtension) = ReadCartridgeArchive(stream);
+        return new CartridgeUpload(image, name, innerExtension, content);
+    }
+
+    private static (byte[] Image, string Name, string Extension) ReadCartridgeArchive(Stream source)
+    {
+        if (source.Length > MaxCartridgeArchiveBytes)
+            throw new InvalidDataException("The ZIP file exceeds the cartridge upload limit.");
+
+        using var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
+        ZipArchiveEntry? cartridge = null;
+        string name = string.Empty;
+        string extension = string.Empty;
+        foreach (var entry in archive.Entries)
+        {
+            string entryName = entry.FullName.Replace('\\', '/');
+            string leaf = Path.GetFileName(entryName);
+            if (leaf.Length == 0 || leaf == ".DS_Store" || entryName.StartsWith("__MACOSX/", StringComparison.Ordinal))
+                continue;
+            string format = Path.GetExtension(leaf).ToLowerInvariant();
+            if (cartridge is not null || !GameSystems.CartridgeFileExtensions.Contains(format) || leaf.Any(char.IsControl) ||
+                (entry.ExternalAttributes >> 16 & 0xf000) is not (0 or 0x8000))
+                throw new InvalidDataException("Use a ZIP file containing one supported cartridge.");
+            cartridge = entry;
+            name = leaf;
+            extension = format;
+        }
+        if (cartridge is null)
+            throw new InvalidDataException("Use a ZIP file containing one supported cartridge.");
+        if (cartridge.Length <= 0 || cartridge.Length > MaxBytesFor(extension))
+            throw new InvalidDataException("The cartridge inside the ZIP exceeds its system's size limit or is empty.");
+
+        byte[] image = new byte[cartridge.Length];
+        using var input = cartridge.Open();
+        if (input.ReadAtLeast(image, image.Length, throwOnEndOfStream: false) != image.Length ||
+            input.ReadByte() != -1 || ZipCrc32(image) != cartridge.Crc32)
+            throw new InvalidDataException("The cartridge inside the ZIP is damaged.");
+        return (image, name, extension);
+    }
+
+    // .NET 10 exposes the stored CRC but does not check it when reading a ZIP entry.
+    private static uint ZipCrc32(byte[] image)
+    {
+        uint crc = uint.MaxValue;
+        foreach (byte value in image)
+            crc = ZipCrcTable[(byte)(crc ^ value)] ^ (crc >> 8);
+        return ~crc;
+    }
+
+    private static uint[] CreateZipCrcTable()
+    {
+        var table = new uint[256];
+        for (uint i = 0; i < table.Length; i++)
+        {
+            uint crc = i;
+            for (int bit = 0; bit < 8; bit++)
+                crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0u : 0xedb88320u);
+            table[i] = crc;
+        }
+        return table;
+    }
+}

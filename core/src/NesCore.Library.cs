@@ -95,12 +95,16 @@ public sealed partial class NesCore
         return changed;
     }
 
-    internal async Task<GameImportResult> ImportForBrowserAsync(ReadOnlyMemory<byte> image, string fileName,
+    internal async Task<GameImportResult> ImportForBrowserAsync(ReadOnlyMemory<byte> content, string fileName,
         CancellationToken cancellationToken)
     {
-        string extension = CartridgeExtension(fileName);
-        var identity = IdentifyCartridge(image.Span, extension);
-        if (TryImportBrowserImage(image.Span, identity, extension, fileName, checkOnline: true) is { } result)
+        var upload = ReadCartridgeUpload(content, fileName);
+        string extension = upload.Extension;
+        if (!GameSystems.CartridgeFileExtensions.Contains(extension))
+            throw new InvalidDataException("Expected a supported cartridge.");
+        var identity = IdentifyCartridge(upload.Image.Span, extension);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (TryImportBrowserImage(upload, identity, checkOnline: true) is { } result)
             return result;
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -119,13 +123,15 @@ public sealed partial class NesCore
             InvalidDataException or System.Text.Json.JsonException) { }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return TryImportBrowserImage(image.Span, identity, extension, fileName, checkOnline: false,
+        return TryImportBrowserImage(upload, identity, checkOnline: false,
             lookupUnavailable: exactLookup is null or { Lookup: null, FileNotFound: false })!;
     }
 
-    private GameImportResult? TryImportBrowserImage(ReadOnlySpan<byte> image, NesIdentity identity, string extension, string fileName,
+    private GameImportResult? TryImportBrowserImage(CartridgeUpload upload, NesIdentity identity,
         bool checkOnline, bool lookupUnavailable = false)
     {
+        string extension = upload.Extension;
+        string fileName = upload.FileName!;
         lock (_libraryLock)
         lock (_settingsLock)
         {
@@ -141,10 +147,11 @@ public sealed partial class NesCore
                         "No Atari cartridge catalog match for this .bin";
                     return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
                 }
-                ValidateIdentifiedRawSize(image.Length, identified);
+                ValidateIdentifiedRawSize(upload.Image.Length, identified);
                 extension = identified;
-                identity = extension == ".a26" ? IdentifyCartridge(image, extension) : identity;
+                identity = extension == ".a26" ? IdentifyCartridge(upload.Image.Span, extension) : identity;
             }
+            extension = upload.StoredExtension(extension);
             if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
@@ -164,7 +171,7 @@ public sealed partial class NesCore
                     return null;
             }
 
-            StoreCartridge(image, identity, extension, fileName);
+            StoreCartridge(upload.StoredBytes, identity, extension, fileName);
             string title = ReadTitle(path) ?? Path.GetFileNameWithoutExtension(fileName);
             string system = identity.System.Label();
             return alreadyStored ? new GameImportResult(title, GameImportStatus.AlreadyInLibrary, system)
@@ -175,7 +182,10 @@ public sealed partial class NesCore
     private string? RawAtariStorageExtension(string sha1)
     {
         if (StoredCartridgeExtension(sha1) is { } stored)
-            return stored is ".a26" or ".bin" ? stored : null;
+        {
+            string extension = GameSystems.WithoutArchiveExtension(stored);
+            return extension is ".a26" or ".bin" ? extension : null;
+        }
         if (CatalogConsent is not true)
             return null;
         return _catalog.GetCachedExactSystem(sha1) switch
@@ -434,7 +444,7 @@ public sealed partial class NesCore
         }
     }
 
-    private static void DeleteScratch(string? directory)
+    internal static void DeleteScratch(string? directory)
     {
         try
         {

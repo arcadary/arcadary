@@ -35,6 +35,8 @@ For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The 
 
 The preview accepts `.z64`, `.v64` and `.n64` cartridges up to 64 MiB. It preserves the exact installed bytes and uses the big-endian `.z64` checksum for catalog matching. The pause menu's Controls page shows the bindings. The preview supports up to two controllers and manual resume states. Nintendo 64 playthrough input recordings are outside this preview.
 
+Add Games also accepts ZIP archives containing one supported NES, SNES, Nintendo 64, Atari 2600 or Atari 7800 cartridge. Arcadary validates the entry's size and CRC and stores the ZIP. A core that needs a file path gets a private temporary cartridge that is removed when the session closes. The cartridge bytes supply the same library and catalog checksums as a loose copy, including the usual header and byte-order rules. Disk usage reports the ZIP's size.
+
 Gameplay speed depends on the game and device because the Nintendo 64 preview uses software rendering. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together.
 
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.

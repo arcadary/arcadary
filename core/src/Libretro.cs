@@ -38,6 +38,7 @@ internal sealed unsafe class Libretro : IDisposable
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _ps1MemoryCard, _ps1SecondCard;
     private GCHandle _gameData;
+    private string? _cartridgeDirectory;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
 
@@ -74,7 +75,14 @@ internal sealed unsafe class Libretro : IDisposable
                 throw EmulatorLoadException.For(system, $"Expected the {coreName} libretro core.");
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 
-            _gamePath = Marshal.StringToCoTaskMemUTF8(gamePath);
+            string mediaPath = GameSystems.WithoutArchiveExtension(gamePath);
+            if (info.NeedFullPath != 0 && mediaPath != gamePath)
+            {
+                _cartridgeDirectory = Directory.CreateTempSubdirectory("arcadary-cartridge-").FullName;
+                mediaPath = Path.Combine(_cartridgeDirectory, Path.GetFileName(mediaPath));
+                File.WriteAllBytes(mediaPath, image!);
+            }
+            _gamePath = Marshal.StringToCoTaskMemUTF8(mediaPath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
             if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
             {
@@ -300,6 +308,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         if (_library != 0) NativeLibrary.Free(_library);
+        NesCore.DeleteScratch(_cartridgeDirectory);
         Interlocked.CompareExchange(ref s_active, null, this);
     }
 

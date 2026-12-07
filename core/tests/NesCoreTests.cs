@@ -285,12 +285,17 @@ public sealed class NesCoreTests : IDisposable
         Assert.False(File.Exists(eeprom));
     }
 
-    [Fact(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
-    public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave()
+    [Theory(Skip = "Set ARCADARY_TEST_MESEN to a local Mesen libretro build.", SkipUnless = nameof(HasMesen))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MesenRunsSyntheticCartridgeAndResumesWithBatterySave(bool compressed)
     {
         string mesen = Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN")!;
         using var core = new NesCore(_data);
-        var game = core.Import(new MemoryStream(Cartridge()));
+        byte[] cartridge = Cartridge();
+        var game = compressed
+            ? core.Import(new MemoryStream(LanGameImportSessionTests.CartridgeZip(("Game.nes", cartridge))), "Game.zip")
+            : core.Import(new MemoryStream(cartridge));
         string saves = Path.Combine(_data, "saves", game.FileSha1);
 
         using (var session = core.Start(mesen, game.FileSha1))

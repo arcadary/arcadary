@@ -36,8 +36,8 @@ public sealed partial class NesCore
             string[] path = Path.GetRelativePath(_data, file.FullName).Split(Path.DirectorySeparatorChar, 3);
             switch (path[0])
             {
-                case "library" when path.Length == 2 && IsLibraryGameFile(Path.GetFileNameWithoutExtension(file.Name), file.Extension):
-                    var system = GameSystems.ForExtension(file.Extension);
+                case "library" when path.Length == 2 && LibraryFileInfo(file.Name) is { } game:
+                    var system = GameSystems.ForExtension(game.Extension);
                     var usage = games.GetValueOrDefault(system);
                     games[system] = (usage.Count + 1, usage.Bytes + bytes);
                     break;

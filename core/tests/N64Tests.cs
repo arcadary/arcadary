@@ -35,8 +35,10 @@ public sealed class N64Tests
         finally { data.Delete(recursive: true); }
     }
 
-    [Fact]
-    public void RendersSoftwareFramesAndResumesAcrossSessions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RendersSoftwareFramesAndResumesAcrossSessions(bool compressed)
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_MUPEN64PLUS");
         Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_MUPEN64PLUS to the pinned Mupen64Plus-Next build.");
@@ -44,7 +46,10 @@ public sealed class N64Tests
         try
         {
             using var core = new NesCore(data.FullName);
-            var identity = core.Import(new MemoryStream(Cartridge()), "Synthetic.z64");
+            byte[] cartridge = Cartridge();
+            var identity = compressed
+                ? core.Import(new MemoryStream(LanGameImportSessionTests.CartridgeZip(("Synthetic.z64", cartridge))), "Synthetic.zip")
+                : core.Import(new MemoryStream(cartridge), "Synthetic.z64");
             using (var session = core.Start(library!, identity.FileSha1))
             {
                 Assert.False(session.HasResume());

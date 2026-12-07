@@ -57,10 +57,18 @@ public static class GameSystems
         _ => "Mesen",
     };
 
-    internal static readonly string[] GameFileExtensions =
-        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".chd"];
+    internal const string CartridgeArchiveExtension = ".zip";
+    internal static readonly string[] CartridgeFileExtensions =
+        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64"];
+    internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
+    internal static readonly string[] LibraryFileExtensions =
+        [..CartridgeFileExtensions, ".chd", ..CartridgeFileExtensions.Select(extension => extension + CartridgeArchiveExtension)];
 
-    internal static GameSystem ForExtension(string extension) => extension switch
+    internal static string WithoutArchiveExtension(string extension) =>
+        extension.EndsWith(CartridgeArchiveExtension, StringComparison.Ordinal)
+            ? extension[..^CartridgeArchiveExtension.Length] : extension;
+
+    internal static GameSystem ForExtension(string extension) => WithoutArchiveExtension(extension) switch
     {
         ".a78" or ".bin" => GameSystem.Atari7800,
         ".a26" => GameSystem.Atari2600,
