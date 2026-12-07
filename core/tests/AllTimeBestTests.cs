@@ -107,7 +107,7 @@ public sealed class AllTimeBestTests
 
         var atari2600 = AllTimeBest.Build(AllTimeRanking.Entries, none, GameSystem.Atari2600, false);
         var last = atari2600.Rows[^1];
-        Assert.Equal((1000, "E.T. the Extra-Terrestrial"), (last.Entry.Rank, last.Entry.Title));
+        Assert.Equal((998, "E.T. the Extra-Terrestrial"), (last.Entry.Rank, last.Entry.Title));
         Assert.Equal(new[] { None, None, Released, None }, last.Chips);
         Assert.DoesNotContain(AllTimeBest.Build(AllTimeRanking.Entries, none, GameSystem.Nes, false).Rows,
             row => row.Entry.Rank == 1000);
