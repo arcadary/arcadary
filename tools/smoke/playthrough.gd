@@ -304,6 +304,8 @@ func run() -> void:
 	if not await check_favorites(launcher, viewport):
 		return
 
+	if not await check_rankings(launcher, viewport):
+		return
 	if not await check_licence_controls(launcher):
 		return
 	print("Playthrough launcher smoke passed.")
@@ -410,26 +412,76 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(tile) and tile.name == tile_name and tile.has_node("FavoriteStar"),
 			"Favorites shows the starred game"):
 		return false
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_B)
+	return check(tab.button_pressed and viewport.gui_get_focus_owner() == tab,
+			"unfavoriting the only game returns to empty Favorites")
+
+
+func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var best := button_named(launcher, "ALL-TIME BEST")
 	if not check(is_instance_valid(best) and best.button_pressed, "R1 moves from Favorites to All-Time Best"):
 		return false
+	var first := viewport.gui_get_focus_owner() as Button
+	var ranks := first.get_parent()
+	var scroll := scroll_ancestor(first)
+	var pool_limit := ceili(scroll.size.y / 46.0) + 7
+	if not check(first.name == "Rank1" and ranks.get_child_count() <= pool_limit,
+			"opening All-Time Best creates only a viewport of ranking buttons"):
+		return false
+	for _step in 20:
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	if not check(viewport.gui_get_focus_owner().name == "Rank21" and scroll.scroll_vertical > 0
+			and ranks.get_child_count() <= pool_limit, "the D-pad crosses recycled windows"):
+		return false
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	for _frame in 3:
+		await get_tree().process_frame
 	var last := launcher.find_child("Rank1000", true, false) as Button
 	if not check(is_instance_valid(last) and last.accessibility_name == "Raiders of the Lost Ark",
 			"All-Time Best renders the final master rank offline"):
+		return false
+	if not check(is_equal_approx(last.size.x, ranks.size.x),
+			"a ranking row bound after scrolling spans the list width"):
 		return false
 	last.grab_focus()
 	await tap(JOY_BUTTON_DPAD_UP)
 	if not check(viewport.gui_get_focus_owner().name == "Rank999", "last ranks support controller navigation"):
 		return false
-	if not check(label_shown(launcher, "You have 0 of 1000 games"), "the counter covers every rank with All systems"):
+	await hold_key(KEY_UP, true)
+	await hold_key(KEY_UP, false)
+	var ranked := viewport.gui_get_focus_owner()
+	while ranked.accessibility_name != "Mega Man 5" and ranked.name != "Rank1":
+		await tap(JOY_BUTTON_DPAD_UP)
+		ranked = viewport.gui_get_focus_owner()
+	var fixture_rank := ranked.name
+	if not check(ranked.accessibility_name == "Mega Man 5",
+			"keyboard and controller reach the ranked library fixture"):
+		return false
+	var offset := scroll.scroll_vertical
+	var grid_tile := launcher.find_child("AllGames", true, false).get_child(0)
+	await tap(JOY_BUTTON_A)
+	if not check(button_named(launcher, "Game info") != null and label_shown(launcher, "Library Fixture 26"),
+			"a recycled ranking row opens its bound game"):
+		return false
+	await tap(JOY_BUTTON_B)
+	for _frame in 3:
+		await get_tree().process_frame
+	if not check(viewport.gui_get_focus_owner() == ranked and ranked.name == fixture_rank and scroll.scroll_vertical == offset
+			and is_instance_valid(grid_tile) and ranks.get_child_count() <= pool_limit,
+			"Back retains the focused row, scroll offset and existing library grids"):
+		return false
+	if not check(label_shown(launcher, "You have 1 of 1000 games"), "the counter covers every rank with All systems"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var nes := launcher.find_child("BestSystemNes", true, false) as Button
 	if not check(nes.button_pressed and launcher.find_child("Rank1000", true, false) == null
 			and String(viewport.gui_get_focus_owner().name).begins_with("Rank")
-			and label_with(launcher, "You have 0 of ", " NES games"),
+			and label_with(launcher, "You have 1 of ", " NES games"),
 			"R2 filters All-Time Best to NES games, counts them and focuses a rank"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -438,6 +490,9 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	for _frame in 3:
+		await get_tree().process_frame
 	if not check(launcher.find_child("Rank1000", true, false) != null
 			and label_with(launcher, "You have 0 of ", " Atari 2600 games"),
 			"R2 moves on to Atari 2600, which keeps the global rank of its last game"):
@@ -446,15 +501,24 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 		await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 		await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	if not check((launcher.find_child("BestSystemAll", true, false) as Button).button_pressed
-			and label_shown(launcher, "You have 0 of 1000 games"), "L2 returns to All systems"):
+			and label_shown(launcher, "You have 1 of 1000 games"), "L2 returns to All systems"):
 		return false
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_X)
+	if not check(viewport.gui_get_focus_owner().name == fixture_rank, "owned-only keeps the ranked game focused"):
+		return false
 	await tap(JOY_BUTTON_A)
-	await tap(JOY_BUTTON_DPAD_RIGHT)
-	await tap(JOY_BUTTON_A)
+	(launcher.find_child("ManageGame", true, false) as Button).pressed.emit()
+	button_named(launcher, "Remove from library").pressed.emit()
+	var confirm := launcher.find_child("RemoveGame", true, false)
+	button_named(confirm, "Remove").pressed.emit()
+	for _frame in 3:
+		await get_tree().process_frame
+	if not check(label_shown(launcher, "You have 0 of 1000 games") and best.has_focus()
+			and launcher.find_child(fixture_rank, true, false) == null,
+			"removing a game from details updates the owned-only ranking"):
+		return false
 	await tap(JOY_BUTTON_B)
-	return check(tab.button_pressed and viewport.gui_get_focus_owner() == tab,
-			"unfavoriting the only game returns to empty Favorites")
+	return true
 
 
 func check_licence_controls(launcher: Node) -> bool:

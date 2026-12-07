@@ -142,6 +142,7 @@ internal sealed partial class GamePageScreen
             ShowError("Could not remove this game.");
             return;
         }
+        LibraryChanged = true;
         HideOverlays();
         _back();
     }

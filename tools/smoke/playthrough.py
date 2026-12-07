@@ -107,7 +107,7 @@ def seed(data):
         })
 
     for pattern in range(4, 27):
-        game_id = f"library-smoke-{pattern}"
+        game_id = "mega-man-5" if pattern == 26 else f"library-smoke-{pattern}"
         title = f"Library Fixture {pattern:02d}"
         write_document(docs, f"games/{game_id}", {
             "id": game_id, "title": title, "releases": [owned_release(pattern, title, game_id, "USA")],
