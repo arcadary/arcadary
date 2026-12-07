@@ -115,6 +115,37 @@ public sealed class NesCoreTests : IDisposable
 
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
+    [Fact]
+    public async Task N64CoreReceivesFullAnalogStickSensitivity()
+    {
+        string library = await BuildControllerCoreAsync(n64: true);
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(N64Tests.Cartridge()), "Synthetic.z64");
+        using var session = core.Start(library, game.FileSha1);
+
+        // The stand-in reports the option it received from the frontend in the blue channel.
+        Assert.Equal(new byte[] { 0, 0, 100, 255 }, session.Step().Rgba.ToArray());
+    }
+
+    private async Task<string> BuildControllerCoreAsync(bool n64 = false)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        string library = Path.Combine(_data, "controller-core.so");
+        var compile = new ProcessStartInfo("cc") { RedirectStandardError = true };
+        compile.ArgumentList.Add(OperatingSystem.IsMacOS() ? "-dynamiclib" : "-shared");
+        compile.ArgumentList.Add("-fPIC");
+        if (n64)
+            compile.ArgumentList.Add("-DTEST_N64");
+        compile.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "fixtures", "controller-core.c"));
+        compile.ArgumentList.Add("-o");
+        compile.ArgumentList.Add(library);
+        using var compiler = Process.Start(compile)!;
+        string errors = await compiler.StandardError.ReadToEndAsync(cancellation);
+        await compiler.WaitForExitAsync(cancellation);
+        Assert.True(compiler.ExitCode == 0, errors);
+        return library;
+    }
+
     [Theory]
     [InlineData(null, false, false)]
     [InlineData("{}", false, false)]
@@ -154,19 +185,7 @@ public sealed class NesCoreTests : IDisposable
             Assert.NotNull(await online.LookupAsync(identity, cancellation));
         }
 
-        string library = Path.Combine(_data, "controller-core.so");
-        var compile = new ProcessStartInfo("cc") { RedirectStandardError = true };
-        compile.ArgumentList.Add(OperatingSystem.IsMacOS() ? "-dynamiclib" : "-shared");
-        compile.ArgumentList.Add("-fPIC");
-        compile.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "fixtures", "controller-core.c"));
-        compile.ArgumentList.Add("-o");
-        compile.ArgumentList.Add(library);
-        using (var compiler = Process.Start(compile)!)
-        {
-            string errors = await compiler.StandardError.ReadToEndAsync(cancellation);
-            await compiler.WaitForExitAsync(cancellation);
-            Assert.True(compiler.ExitCode == 0, errors);
-        }
+        string library = await BuildControllerCoreAsync();
 
         using var offline = new NesCore(_data, transport: new InputOverrideTransport(_ =>
             throw new InvalidOperationException("The cached release should be available offline.")));
