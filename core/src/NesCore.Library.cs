@@ -395,45 +395,6 @@ public sealed partial class NesCore
         }
     }
 
-    private string StickLayoutPath(string sha1) =>
-        Path.Combine(_data, "config", ValidateSha1(sha1) + ".sticks");
-
-    public N64StickLayout GetStickLayout(string sha1, N64PadBindings bindings)
-    {
-        if (!bindings.OffersModernSticks)
-            return N64StickLayout.Original;
-        try
-        {
-            string path = StickLayoutPath(sha1);
-            RejectLink(Path.GetDirectoryName(path)!);
-            RejectLink(path);
-            return File.ReadAllText(path) switch
-            {
-                "1.1" => N64StickLayout.WalkTurn,
-                "1.2" => N64StickLayout.LookTurn,
-                _ => N64StickLayout.Original,
-            };
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return N64StickLayout.Original;
-        }
-    }
-
-    public void SetStickLayout(string sha1, N64StickLayout layout)
-    {
-        string path = StickLayoutPath(sha1);
-        RejectLink(Path.GetDirectoryName(path)!);
-        RejectLink(path);
-        AtomicFile.Write(path, layout switch
-        {
-            N64StickLayout.Original => "original"u8,
-            N64StickLayout.WalkTurn => "1.1"u8,
-            N64StickLayout.LookTurn => "1.2"u8,
-            _ => throw new ArgumentOutOfRangeException(nameof(layout)),
-        });
-    }
-
     private string[] DeletionPaths(string sha1)
     {
         string game = GamePath(sha1);
@@ -443,7 +404,7 @@ public sealed partial class NesCore
         var coreSaves = Directory.Exists(corePath) ? Directory.EnumerateFiles(corePath, sha1 + ".*") : [];
         // The resume picture is stored inside the state file.
         return [.. coreSaves, NesSession.BatteryPath(save), NesSession.ResumePath(save),
-            StickLayoutPath(sha1), PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), game];
+            PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), game];
     }
 
     private static void RejectLink(string path)

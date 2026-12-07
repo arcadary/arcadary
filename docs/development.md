@@ -94,8 +94,9 @@ Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
 See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
 
 
-### Modern N64 shooter sticks
-
-The release override `stick_layouts: 1.1_walk_turn_1.2_look_turn` enables a player-one gamepad choice in the pause menu. A new copy starts in Original. Hold Start for one second, highlight **Sticks · Original** and press the south face button to cycle through Modern (1.2), Modern (1.1) and Original. The launcher remembers the choice for that file in its own configuration.
-
-For Perfect Dark (USA) (Rev 1), tap Start in the game and choose **Options → Control**. Set **Control Style** to the matching number and turn **Reverse Pitch** off for up to look up. In 1.2, the left stick walks and strafes through the C buttons, and the right stick turns and looks on both analog axes. In 1.1, walking and turning are analog while strafing and vertical look use digital directions. Choose Original for other native styles. The D-pad works in game menus throughout.
+Per-title gamepad bindings and stick action labels come from the matched catalog release.
+Nintendo 64 uses the same cached controller profile for gameplay and Controls. For the first
+pad the launcher can reverse physical right Y and exchange the horizontal or vertical axes
+before it adds native keyboard input. Catalog rules can read a masked byte in N64 system RAM
+to follow a game's own active controls. The launcher neither stores a player layout preference
+nor writes emulated memory to select a control mode. Native-input replays bypass physical routing.
