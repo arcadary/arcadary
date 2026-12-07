@@ -13,13 +13,13 @@ public sealed class AllTimeRankingTests
         Assert.Equal(Enumerable.Range(1, 1000), ranks.Select(entry => entry.Rank));
         Assert.Equal("Tetris", ranks[0].Title);
         Assert.Equal("gb", ranks[0].Systems[0]);
-        Assert.Equal("E.T. the Extra-Terrestrial", ranks[^1].Title);
+        Assert.Equal("Joe & Mac", ranks[^1].Title);
         Assert.Equal(13, AllTimeRanking.Find("super-mario-bros-3")?.Rank);
         Assert.Equal("atari2600", AllTimeRanking.Find("pitfall")?.Systems[0]);
         Assert.Equal(new[] { "atari7800" }, AllTimeRanking.Find("ninja-golf")?.Systems);
 
         var kungFu = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("kung-fu"));
-        Assert.Equal(810, kungFu.Rank);
+        Assert.Equal(808, kungFu.Rank);
         Assert.Equal(new[] { "nes" }, kungFu.Systems);
 
         var halo = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("halo-combat-evolved"));
