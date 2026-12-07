@@ -95,7 +95,7 @@ public sealed partial class NesPlayback : Control
         _sight.Hide();
         _title = title;
         _fileSha1 = fileSha1;
-        _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings);
+        _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings, game.N64Bindings);
         ConfigureSpeaker((float)game.SampleRate);
         Show();
         if (savepoint is { } frame)
@@ -645,13 +645,19 @@ public sealed partial class NesPlayback : Control
         {
             if (system == GameSystem.N64)
             {
-                if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.B;
-                if (Pressed(JoyButton.X, Key.Z)) buttons |= NesButtons.Y;
-                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
-                if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= NesButtons.R;
-                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f ||
-                    keyboard && Input.IsPhysicalKeyPressed(Key.C))
-                    buttons |= NesButtons.L2;
+                var map = game.N64Bindings;
+                if (Pressed(JoyButton.A, Key.X)) buttons |= map.South.Input;
+                if (Pressed(JoyButton.X, Key.Z)) buttons |= map.West.Input;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= map.LeftBumper.Input;
+                if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= map.RightBumper.Input;
+                if (controller >= 0)
+                {
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.B)) buttons |= map.East.Input;
+                    if (Input.IsJoyButtonPressed(controller, JoyButton.Y)) buttons |= map.North.Input;
+                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= map.LeftTrigger.Input;
+                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= map.RightTrigger.Input;
+                }
+                if (keyboard && Input.IsPhysicalKeyPressed(Key.C)) buttons |= N64PadBindings.Standard.LeftTrigger.Input;
             }
             else if (system == GameSystem.PlayStation)
             {

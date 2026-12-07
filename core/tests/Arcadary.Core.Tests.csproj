@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
     <PackageReference Include="xunit.v3.mtp-off" Version="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <None Update="fixtures/mario-kart-64.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fixtures/controller-core.c" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fixtures/*.webm" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../src/Arcadary.Core.csproj" />

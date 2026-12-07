@@ -34,6 +34,8 @@ internal sealed partial class NesControlsScreen : Control
     private bool _usesZapper;
     private SnesPadBindings _snesBindings = new();
 
+    private N64PadBindings _n64Bindings = N64PadBindings.Standard;
+
     internal bool HasMapping => _mapping.Count > 0;
 
     public override void _Ready()
@@ -85,16 +87,19 @@ internal sealed partial class NesControlsScreen : Control
         layout.AddChild(HintBar(_footer));
     }
 
-    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper, SnesPadBindings snesBindings)
+    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper,
+        SnesPadBindings snesBindings, N64PadBindings n64Bindings)
     {
         _system = system;
         _snesBindings = snesBindings;
+        _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
         _mapping.Clear();
         foreach (var entry in entries ?? [])
         {
             if ((entry?.Button is "a" or "b" or "start" or "select" or "dpad" ||
-                system == GameSystem.Snes && entry?.Button is "x" or "y" or "l" or "r") &&
+                system == GameSystem.Snes && entry?.Button is "x" or "y" or "l" or "r" ||
+                system == GameSystem.N64 && entry?.Button is "stick" or "c-buttons" or "l" or "r" or "z") &&
                 !string.IsNullOrWhiteSpace(entry.Action))
                 _mapping.TryAdd(entry.Button, entry);
         }
@@ -177,13 +182,23 @@ internal sealed partial class NesControlsScreen : Control
         }
         else if (_system == GameSystem.N64)
         {
+            var map = keyboard ? N64PadBindings.Standard : _n64Bindings;
             AddRow(_left, "stick", keyboard ? "WASD" : "Left stick", "left-stick");
-            AddRow(_left, "l", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-            AddRow(_left, "z", keyboard ? "C" : dualSense ? "L2" : "LT", "l2");
+            AddRow(_left, map.LeftBumper.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+            AddRow(_left, map.LeftTrigger.Key, keyboard ? "C" : dualSense ? "L2" : "LT", "l2");
             AddRow(_right, "c-buttons", keyboard ? "IJKL" : "Right stick", "right-stick");
-            AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
-            AddRow(_right, "r", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
+            var faceRows = new (string Key, string Caption, string Mark)[]
+            {
+                (map.South.Key, keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a"),
+                (map.East.Key, dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b"),
+                (map.West.Key, keyboard ? "Z" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x"),
+                (map.North.Key, dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y"),
+                (map.RightTrigger.Key, dualSense ? "R2" : "RT", "r2"),
+            };
+            foreach (var group in faceRows.Where(row => row.Key.Length > 0).GroupBy(row => row.Key))
+                AddRow(_right, group.Key, string.Join(" / ", group.Select(row => row.Caption)),
+                    group.Select(row => row.Mark).ToArray());
+            AddRow(_right, map.RightBumper.Key, keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
         }
         else if (_system == GameSystem.Snes)
         {

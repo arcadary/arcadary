@@ -72,6 +72,7 @@ public sealed unsafe class NesSession : IDisposable
     public double SampleRate { get; private set; }
     public float AspectRatio { get; private set; }
     public GameSystem System { get; }
+    public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
     internal ZapperInput Zapper { get; private set; }
@@ -91,6 +92,7 @@ public sealed unsafe class NesSession : IDisposable
         GameSystem system = GameSystem.Nes)
     {
         System = system;
+        N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         library = Path.GetFullPath(library);
