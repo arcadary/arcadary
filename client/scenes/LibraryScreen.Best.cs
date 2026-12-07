@@ -347,7 +347,8 @@ public partial class LibraryScreen
         };
         button.FocusExited += () => _bestOpenHint.Hide();
         _bestRows.AddChild(button);
-        button.AnchorRight = 1;
+        button.SetAnchor(Side.Right, 1, keepOffset: true);
+        button.OffsetRight = 0;
         return row;
     }
 

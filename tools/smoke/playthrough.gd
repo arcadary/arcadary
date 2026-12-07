@@ -442,6 +442,9 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(last) and last.accessibility_name == "Raiders of the Lost Ark",
 			"All-Time Best renders the final master rank offline"):
 		return false
+	if not check(is_equal_approx(last.size.x, ranks.size.x),
+			"a ranking row bound after scrolling spans the list width"):
+		return false
 	last.grab_focus()
 	await tap(JOY_BUTTON_DPAD_UP)
 	if not check(viewport.gui_get_focus_owner().name == "Rank999", "last ranks support controller navigation"):
