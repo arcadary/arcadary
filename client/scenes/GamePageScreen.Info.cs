@@ -81,12 +81,13 @@ internal sealed partial class GamePageScreen
             DashedOutline(poster, 3);
         if (_details.AllTimeRank is { } rank)
         {
-            var label = Text($"#{rank.Rank}", 17, FooterColor, bold: true);
+            var label = Text($"#{rank.Rank}", 13, InkColor);
             label.AccessibilityName = $"All-time rank {rank.Rank}";
-            var badge = Panel(label, Surface(new Color("#dfe5ec"), 0, 4), 9, 2);
-            badge.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+            var badge = Panel(label, Surface(new Color(FooterColor, 0.82f), 0, 3), 5, 1);
+            badge.Name = "DetailRankBadge";
+            badge.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             badge.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-            var corner = Inset(12, 12);
+            var corner = Inset(8, 8);
             corner.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
             corner.AddChild(badge);
             poster.AddChild(corner);

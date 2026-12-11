@@ -561,6 +561,16 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	if not check(button_named(launcher, "Game info") != null and label_shown(launcher, "Library Fixture 26"),
 			"a recycled ranking row opens its bound game"):
 		return false
+	var detail_rank := launcher.find_child("DetailRankBadge", true, false) as PanelContainer
+	if not check(detail_rank != null and detail_rank.is_visible_in_tree()
+			and label_shown(detail_rank, "#" + String(fixture_rank).trim_prefix("Rank")),
+			"the opened game shows its rank over the fallback poster"):
+		return false
+	var poster := detail_rank.get_parent().get_parent() as Control
+	var badge_offset := detail_rank.global_position - poster.global_position
+	if not check(badge_offset.x < 16 and badge_offset.y < 16,
+			"the detail rank stays in the poster's upper-left corner"):
+		return false
 	await tap(JOY_BUTTON_B)
 	for _frame in 3:
 		await get_tree().process_frame
