@@ -15,17 +15,15 @@ internal sealed partial class GamePageScreen
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#eef2f7" stroke-width="1.65" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>
         """);
     private static readonly Texture2D ReplayIcon = LoadIcon("""
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#eef2f7" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5.5h9c2.4 0 3.8 1.7 4.3 4l1.2 6.7c.5 2.8-1.6 4.2-3.7 2.5L15 16h-6l-3.3 2.7c-2.1 1.7-4.2.3-3.7-2.5l1.2-6.7c.5-2.3 1.9-4 4.3-4Z M6 10.6h4m-2-2v4"/><path d="m14 8.6 4 2.3-4 2.3Z" fill="#eef2f7" stroke="none"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#eef2f7">
+          <path d="M8 5h8c3 0 4 2 5 5l1 6c1 4-2 5-4 3l-3-3H9l-3 3c-2 2-5 1-4-3l1-6c1-3 2-5 5-5Z" fill="none" stroke="#eef2f7" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M7 8h2v2h2v2H9v2H7v-2H5v-2h2Z M13 8l6 3-6 3Z"/>
+        </svg>
         """);
 
     private VBoxContainer BuildReleases()
     {
         var content = Stack(9);
-        int owned = _details.OwnedReleaseCount;
-        int files = _details.Releases.Sum(release => release.OwnedFiles.Count);
-        content.AddChild(Text($"{owned} {(owned == 1 ? "release" : "releases")} owned · " +
-            $"{files} {(files == 1 ? "file" : "files")}", 14, QuietColor));
-
         var systems = _details.Releases.GroupBy(release => release.SystemLabel).ToArray();
         foreach (var system in systems)
         {

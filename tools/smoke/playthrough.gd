@@ -142,13 +142,13 @@ func run() -> void:
 	var nes_row := viewport.gui_get_focus_owner() as Button
 	var sequence := []
 	for node in scroll_ancestor(nes_row).find_children("*", "", true, false):
-		if node is Label and node.text in ["NES", "Atari 7800"]:
+		if node is Label and (node.text in ["NES", "Atari 7800"] or node.text.contains(" owned · ")):
 			sequence.append(node.text)
 		elif node is Button:
 			sequence.append(node.accessibility_name)
 	if not check(sequence == ["NES", "NES · USA", "NES · Europe",
 			"Atari 7800", "Atari 7800 · USA", "Atari 7800 · Europe"],
-			"each system has one heading followed by its installed and uninstalled releases"):
+			"Releases opens with system headings and their release rows, without a count summary"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_DPAD_DOWN)
