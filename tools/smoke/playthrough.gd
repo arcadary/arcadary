@@ -478,7 +478,14 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 			"opening All-Time Best creates only a viewport of ranking buttons"):
 		return false
 	var picker := launcher.find_child("BestSystemPicker", true, false) as OptionButton
-	if not check(picker.item_count == 68 and chip_texts(first) == ["Amiga", "GB", "NES", "+10"]
+	var systems := ["All systems", "Atari 2600", "PlayStation"]
+	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join("mesen_libretro.so")):
+		systems.insert(2, "NES")
+	var choices := range(picker.item_count).map(func(index): return picker.get_item_text(index))
+	if not check(choices == systems,
+			"the picker lists only installed Arcadary cores, even with an Atari 7800 ROM in the library"):
+		return false
+	if not check(chip_texts(first) == ["Amiga", "GB", "NES", "+10"]
 			and chips_fit(first) and first.accessibility_description.contains("Elektronika 60"),
 			"Tetris shows Amiga, GB, NES and +10 on one line with all 13 systems described"):
 		return false
@@ -507,11 +514,17 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
 	if not check(not picker.get_popup().visible and picker.selected == 1
-			and label_with(launcher, "You have 0 of ", " 3DO games"), "D-pad and A select 3DO in the menu"):
+			and label_shown(launcher, "You have 0 of 52 Atari 2600 games"),
+			"D-pad and A select the first installed system in the menu"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	scroll.scroll_vertical = 0
+	for _frame in 3:
+		await get_tree().process_frame
 	first = launcher.find_child("Rank1", true, false) as Button
+	if not check(is_instance_valid(first), "L2 and scrolling return to the first global rank"):
+		return false
 	first.grab_focus()
 	for _step in 20:
 		await tap(JOY_BUTTON_DPAD_DOWN)
@@ -561,8 +574,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 			and ranked.accessibility_description.contains("NES (in library)"),
 			"a recycled one-system row shows just its owned NES chip"):
 		return false
-	var counts := {"Amiga": 88, "Commodore 64": 83, "Nintendo 64": 85, "PlayStation": 145,
-		"NES": 114, "SNES": 115, "Atari 2600": 52, "Atari 7800": 26, "PDP-1": 1, "Arcade": 84}
+	var counts := {"Atari 2600": 52, "NES": 114, "PlayStation": 145}
 	for index in range(1, picker.item_count):
 		await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 		await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
@@ -571,14 +583,8 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 		if not check(picker.selected == index and String(focused.name).begins_with("Rank")
 				and focused.accessibility_description.contains(system), "R2 filters and focuses " + system):
 			return false
-		if counts.has(system):
-			var count_text := "You have %d of %d %s games" % [int(system == "NES"), counts[system], system]
-			if not check(label_shown(launcher, count_text), count_text):
-				return false
-			counts.erase(system)
-		if system == "Commodore 64" and not check(chip_texts(focused).has("C64"), "the filter system gets a visible chip"):
-			return false
-		if system == "PDP-1" and not check(focused.name == "Rank379", "Spacewar! keeps its global rank"):
+		var count_text := "You have %d of %d %s games" % [int(system == "NES"), counts[system], system]
+		if not check(label_shown(launcher, count_text), count_text):
 			return false
 		if system == "PlayStation":
 			await tap(JOY_BUTTON_X)
@@ -592,10 +598,14 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	if not check(picker.selected == picker.item_count - 1, "L2 wraps to the final system"):
 		return false
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	if not check(counts.is_empty() and picker.selected == 0 and label_shown(launcher, "You have 1 of 1000 games"),
-			"all expected systems were selectable and triggers return to All"):
+	if not check(DirAccess.remove_absolute(OS.get_environment("ARCADARY_SWANSTATION")) == OK,
+			"the installed PlayStation fixture can be removed"):
+		return false
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(picker.item_count == choices.size() - 1 and picker.selected == 0
+			and label_shown(launcher, "You have 1 of 1000 games"),
+			"returning to rankings falls back to All systems when the selected core was removed"):
 		return false
 	await tap(JOY_BUTTON_X)
 	if not check(viewport.gui_get_focus_owner().name == fixture_rank, "owned-only keeps the ranked game focused"):

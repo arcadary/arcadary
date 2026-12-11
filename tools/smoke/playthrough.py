@@ -154,10 +154,17 @@ def main():
             (stage / "libdav1d.so.7").symlink_to(Path(library).resolve())
 
         subprocess.run(["dotnet", "build", str(project / "Arcadary.Client.csproj"), "--nologo"], check=True)
+        # These fixtures exercise installation detection without starting the cores.
+        for system in ("tia", "swanstation"):
+            (stage / f"{system}-fixture.so").touch()
         env = {
             **os.environ,
             "ARCADARY_DAV1D": str(Path(library).resolve()),
             "ARCADARY_PROSYSTEM": str(stage / "missing-prosystem.so"),
+            "ARCADARY_TIA": str(stage / "tia-fixture.so"),
+            "ARCADARY_BSNES": str(stage / "missing-bsnes.so"),
+            "ARCADARY_MUPEN64PLUS": str(stage / "missing-mupen64plus.so"),
+            "ARCADARY_SWANSTATION": str(stage / "swanstation-fixture.so"),
             "XDG_DATA_HOME": str(stage / "xdg-data"),
             "XDG_CONFIG_HOME": str(stage / "xdg-config"),
             "XDG_CACHE_HOME": str(stage / "xdg-cache"),
