@@ -13,6 +13,10 @@ public partial class LibraryScreen : Control
     private const int GridColumns = 6;
     private const int CardGap = 16;
     private const int GridCardWidth = 184;
+    private const int GridCardHeight = 276;
+    private const int RecentCardHeight = 208;
+    private const int RecentCardWidth = (GridCardWidth * RecentCardHeight + GridCardHeight / 2) / GridCardHeight;
+    private const int FeaturedCardWidth = GridColumns * GridCardWidth - (GridColumns - 1) * RecentCardWidth;
     private const string TileRankName = "AllTimeRank";
 
     private NesPlayback _playback = null!;
@@ -52,6 +56,8 @@ public partial class LibraryScreen : Control
     private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
     private Task<bool>? _libraryCatalogRefresh;
+    private string? _featuredArtworkUrl;
+    private Task<bool>? _featuredArtworkLoad;
     private Task _libraryScrollRestore = Task.CompletedTask;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
     private readonly Dictionary<string, ImageTexture> _tileCovers = new(StringComparer.Ordinal);
@@ -201,10 +207,10 @@ public partial class LibraryScreen : Control
         }
 
         UpdateAutoCompression();
-        if (_libraryCatalogRefresh is { IsCompleted: true } refresh && _libraryScrollRestore.IsCompleted)
+        if (_libraryScrollRestore.IsCompleted)
         {
-            _libraryCatalogRefresh = null;
-            if (refresh.IsCompletedSuccessfully && refresh.Result)
+            bool artworkChanged = FinishRefresh(ref _featuredArtworkLoad);
+            if (FinishRefresh(ref _libraryCatalogRefresh) || artworkChanged)
                 RefreshAfterCatalogLookup();
         }
 
@@ -227,6 +233,14 @@ public partial class LibraryScreen : Control
             if (RefreshLibrary() && CanNavigateLibrary)
                 FocusLibrary();
         }
+    }
+
+    private static bool FinishRefresh(ref Task<bool>? pending)
+    {
+        if (pending is not { IsCompleted: true } finished)
+            return false;
+        pending = null;
+        return finished.IsCompletedSuccessfully && finished.Result;
     }
 
     public override void _ExitTree()
@@ -574,12 +588,23 @@ public partial class LibraryScreen : Control
             .OrderByDescending(game => game.LastPlayed).ThenBy(TileName, StringComparer.Ordinal)
             .Take(GridColumns).ToArray();
         _recentSection.Visible = recent.Length != 0;
+        string? featuredArtwork = recent.FirstOrDefault()?.Catalog?.LandscapePicture?.Url;
+        bool newFeaturedArtwork = _featuredArtworkUrl != featuredArtwork;
+        if (newFeaturedArtwork)
+        {
+            _featuredArtworkUrl = featuredArtwork;
+            _featuredArtworkLoad = null;
+        }
+        if (featuredArtwork is not null && _featuredArtworkLoad is null && (newFeaturedArtwork || refreshCatalog) &&
+            _core.GetCachedScreenshotPath(featuredArtwork) is null)
+            _featuredArtworkLoad = LoadFeaturedArtworkAsync(featuredArtwork);
         Clear(_recent);
         for (int index = 0; index < recent.Length; index++)
         {
             bool featured = index == 0;
             var game = recent[index];
-            var tile = AddTile(_recent, game, featured ? 432 : 134, 208, featured ? 21 : 15, featured);
+            var tile = AddTile(_recent, game, featured ? FeaturedCardWidth : RecentCardWidth, RecentCardHeight,
+                featured ? 21 : 15, featured ? featuredArtwork : null);
             tile.FocusEntered += () => ShowRecentDetail(game);
         }
         if (recent.Length != 0)
@@ -600,7 +625,7 @@ public partial class LibraryScreen : Control
     {
         Clear(grid);
         foreach (var game in games)
-            AddTile(grid, game, GridCardWidth, 276, 16).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            AddTile(grid, game, GridCardWidth, GridCardHeight, 16).SizeFlagsHorizontal = SizeFlags.ExpandFill;
         // Keep a partial first row the same width as a full row.
         for (int column = games.Count; column < GridColumns; column++)
         {
@@ -617,7 +642,8 @@ public partial class LibraryScreen : Control
         ? $"Game_Catalog_{Convert.ToHexString(Encoding.UTF8.GetBytes(id))}"
         : $"Game_{game.Default.LocalGame!.FileSha1}";
 
-    private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize, bool featured = false)
+    private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize,
+        string? preferredArtwork = null)
     {
         var release = game.Default;
         if (parent == _games && _systemFilter is { } system && release.LocalGame?.System != system)
@@ -645,7 +671,7 @@ public partial class LibraryScreen : Control
                 tile.AddThemeColorOverride(state, QuietColor);
 
         TextureRect? backlight = null;
-        if (TileCover(game.Catalog?.LibraryPictureFor(file.System)?.Url) is { } cover)
+        if ((TileCover(preferredArtwork) ?? TileCover(game.Catalog?.LibraryPictureFor(file.System)?.Url)) is { } cover)
         {
             backlight = TileArtwork(cover, glow: true);
             backlight.ShowBehindParent = true;
@@ -725,6 +751,16 @@ public partial class LibraryScreen : Control
         if (cover is not null)
             _tileCovers[url] = cover;
         return cover;
+    }
+
+    private async Task<bool> LoadFeaturedArtworkAsync(string url)
+    {
+        try { return await _core.GetScreenshotPathAsync(url) is not null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
+            InvalidDataException or OperationCanceledException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     private void ShowRecentDetail(NesGameDetails game)
