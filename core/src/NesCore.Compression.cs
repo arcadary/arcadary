@@ -3,13 +3,14 @@ using System.Text;
 namespace Arcadary.Core;
 
 public sealed record GameCompressionStatus(bool Enabled, bool Complete, int Checked, int Total, long SavedBytes, int Failed);
+public sealed record GameCompressionResult(long SavedBytes, int Compressed, int Skipped, int Failed);
 
 public sealed partial class NesCore
 {
     private sealed record CompressionCheckpoint(Guid Id = default, string? LastFile = null,
         int Checked = 0, int Total = 0, long SavedBytes = 0, int Failed = 0, bool Complete = false);
 
-    private int _compressingLibrary;
+    private readonly SemaphoreSlim _compressionGate = new(1, 1);
 
     public bool CanCompressGameFiles => CartridgeCompression.IsAvailable;
 
@@ -45,7 +46,7 @@ public sealed partial class NesCore
     /// <summary>Continue the opted-in library pass while the launcher permits background work.</summary>
     public bool ContinueGameCompression(CancellationToken cancellationToken)
     {
-        if (!CanCompressGameFiles || Interlocked.Exchange(ref _compressingLibrary, 1) != 0)
+        if (!CanCompressGameFiles || !_compressionGate.Wait(0))
             return false;
 
         try
@@ -60,8 +61,7 @@ public sealed partial class NesCore
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 files = ReadLibrary()
-                    .Where(file => file.Extension != PlayStationDiscExtension &&
-                        Path.GetExtension(file.Extension) != CartridgeCompression.Extension &&
+                    .Where(file => IsUncompressedCartridge(file) &&
                         string.CompareOrdinal(file.FileSha1, progress.LastFile) > 0)
                     .OrderBy(file => file.FileSha1, StringComparer.Ordinal)
                     .ToArray();
@@ -101,8 +101,48 @@ public sealed partial class NesCore
             }
             return SaveCompressionCheckpoint(progress with { Complete = true }, cancellationToken);
         }
-        finally { Volatile.Write(ref _compressingLibrary, 0); }
+        finally { _compressionGate.Release(); }
     }
+
+    /// <summary>Compress installed cartridges without changing the automatic compression preference.</summary>
+    public GameCompressionResult CompressExistingGames()
+    {
+        if (!CanCompressGameFiles)
+            throw new InvalidOperationException("Zstandard is unavailable on this device.");
+        _compressionGate.Wait();
+        try
+        {
+            NesLibraryGame[] files;
+            lock (_libraryLock)
+                files = ReadLibrary().Where(IsUncompressedCartridge).ToArray();
+
+            long saved = 0;
+            int compressed = 0, skipped = 0, failed = 0;
+            foreach (var file in files)
+            {
+                try
+                {
+                    long? recovered = CompressInstalledCartridge(file, null, CancellationToken.None);
+                    if (recovered is null)
+                        skipped++;
+                    else if (recovered > 0)
+                    {
+                        compressed++;
+                        saved += recovered.Value;
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    failed++;
+                }
+            }
+            return new GameCompressionResult(saved, compressed, skipped, failed);
+        }
+        finally { _compressionGate.Release(); }
+    }
+
+    private static bool IsUncompressedCartridge(NesLibraryGame file) =>
+        file.Extension != PlayStationDiscExtension && Path.GetExtension(file.Extension) != CartridgeCompression.Extension;
 
     private static bool IsCurrentCompressionPass(Settings settings, Guid id) =>
         settings.CompressGameFiles && (settings.Compression?.Id ?? Guid.Empty) == id;
@@ -120,7 +160,7 @@ public sealed partial class NesCore
         }
     }
 
-    private long? CompressInstalledCartridge(NesLibraryGame file, Guid passId, CancellationToken cancellationToken)
+    private long? CompressInstalledCartridge(NesLibraryGame file, Guid? passId, CancellationToken cancellationToken)
     {
         string source = GamePath(file.FileSha1, file.Extension);
         FileInfo original;
@@ -151,7 +191,7 @@ public sealed partial class NesCore
         lock (_settingsLock)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_playing is not null || !IsCurrentCompressionPass(ReadSettings(), passId))
+            if (_playing is not null || (passId is { } id && !IsCurrentCompressionPass(ReadSettings(), id)))
                 return null;
             if (GamePath(file.FileSha1) != source)
                 return 0;

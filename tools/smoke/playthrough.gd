@@ -306,6 +306,8 @@ func run() -> void:
 
 	if not await check_rankings(launcher, viewport):
 		return
+	if not await check_disk_usage(launcher, viewport):
+		return
 	if not await check_licence_controls(launcher):
 		return
 	print("Playthrough launcher smoke passed.")
@@ -623,6 +625,55 @@ func chips_fit(row: Control) -> bool:
 			return false
 		right = chip.position.x + chip.size.x
 	return row.size.y == 46 and row.get_global_rect().encloses(cell.get_global_rect())
+
+
+func check_disk_usage(launcher: Node, viewport: Window) -> bool:
+	await tap(JOY_BUTTON_START)
+	if not check(button_named(launcher, "Compress game files") == null, "Settings has no compression toggle"):
+		return false
+	button_named(launcher, "Disk usage").grab_focus()
+	await tap(JOY_BUTTON_A)
+	var toggle := button_named(launcher, "Auto-compress ROMs")
+	var bulk := button_named(launcher, "Compress existing games")
+	if not check(toggle != null and toggle.toggle_mode, "Disk usage shows an automatic compression toggle"):
+		return false
+	if not toggle.disabled:
+		if not check(bulk != null and bulk.global_position.y >= toggle.get_global_rect().end.y
+				and not toggle.button_pressed and label_shown(launcher, toggle.accessibility_description),
+				"the bulk action sits below the off-by-default switch and controller focus shows help"):
+			return false
+		await tap(JOY_BUTTON_DPAD_DOWN)
+		var hover := InputEventMouseMotion.new()
+		hover.position = toggle.get_global_rect().get_center()
+		viewport.push_input(hover, true)
+		await get_tree().process_frame
+		if not check(not toggle.has_focus() and label_shown(launcher, toggle.accessibility_description),
+				"hovering shows automatic compression help without moving controller focus"):
+			return false
+		await tap(JOY_BUTTON_DPAD_RIGHT)
+		await tap(JOY_BUTTON_DPAD_DOWN)
+		var row := viewport.gui_get_focus_owner()
+		if not check(row != toggle and label_shown(launcher, row.accessibility_name)
+				and not label_shown(launcher, toggle.accessibility_description),
+				"controller focus shows the row's help with the pointer still over the switch"):
+			return false
+		await tap(JOY_BUTTON_DPAD_RIGHT)
+		await tap(JOY_BUTTON_A)
+		await tap(JOY_BUTTON_B)
+		await tap(JOY_BUTTON_A)
+		if not check(toggle.has_focus() and toggle.button_pressed, "the D-pad can reach the switch and A saves the setting"):
+			return false
+		await tap(JOY_BUTTON_A)
+		await tap(JOY_BUTTON_Y)
+		var deadline := Time.get_ticks_msec() + 3000
+		while bulk.disabled and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		if not check(label_with(launcher, "Saved about ", ".") and not toggle.button_pressed,
+				"Y compresses existing games independently of the automatic setting"):
+			return false
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_B)
+	return true
 
 
 func check_licence_controls(launcher: Node) -> bool:

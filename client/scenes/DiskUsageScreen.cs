@@ -11,6 +11,9 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
     private const string SystemHelp = "The game files in Arcadary's library folder, all releases together. Saves are counted separately.";
     private const string SystemFollowUp = "To free space, remove a game on its game page under Manage, or sort by Size on the web page.";
     private const string MediaBudgetHelp = "Arcadary keeps up to 500 MB of videos and pictures together and removes the oldest when it needs room.";
+    private const string CompressionTitle = "Auto-compress ROMs";
+    private const string CompressionHelp = "Compresses new cartridge games when it saves space and checks your library when the launcher is idle. Compressed games stay compressed when you turn this off.";
+    private const string CompressionUnavailable = "ROM compression is unavailable on this device.";
     private static readonly Color HelpColor = new("#b8c2cf");
     private static readonly Color ClearedColor = new("#5cb83c");
     private static readonly string[] SizeUnits = ["B", "KB", "MB", "GB", "TB"];
@@ -22,8 +25,9 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
     private UsageRow? _focused, _cleared;
     private Label _budget = null!, _heading = null!, _help = null!, _followUp = null!, _notice = null!, _error = null!;
     private readonly SettingsScreen.ToggleIndicator _compression = new();
-    private Label _compressionStatus = null!;
-    private Button _compress = null!;
+    private Label _compressionStatus = null!, _manualCompressionStatus = null!;
+    private Button _autoCompress = null!, _compressExisting = null!;
+    private bool _compressionHovered, _autoCompressionEnabled;
     private double _compressionPoll;
     private long _compressionSaved;
     private bool _compressionFailed;
@@ -52,14 +56,18 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         var content = Stack(16);
         inset.AddChild(content);
 
-        var header = Stack(4);
-        header.AddChild(Text("Disk usage", 38, bold: true));
+        var header = Row(24);
+        var summary = Stack(4);
+        summary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        header.AddChild(summary);
+        summary.AddChild(Text("Disk usage", 38, bold: true));
         _subline = new RichTextLabel { BbcodeEnabled = true, FitContent = true, ScrollActive = false };
         _subline.AddThemeFontSizeOverride("normal_font_size", 17);
         _subline.AddThemeFontSizeOverride("bold_font_size", 17);
         _subline.AddThemeFontOverride("bold_font", BoldFont);
         _subline.AddThemeColorOverride("default_color", QuietColor);
-        header.AddChild(_subline);
+        summary.AddChild(_subline);
+        header.AddChild(BuildCompressionControls());
         content.AddChild(header);
         SetSubline("—", "—");
 
@@ -124,22 +132,10 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         _help = Paragraph("", 14, HelpColor);
         _notice = Paragraph("", 14, ClearedColor, bold: true);
         _followUp = Paragraph("", 14, HelpColor);
-        var switchContent = Row(14);
-        var switchTitle = Text("Auto-compress ROMs", 16, bold: true);
-        switchTitle.VerticalAlignment = VerticalAlignment.Center;
-        switchTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        switchContent.AddChild(switchTitle);
-        switchContent.AddChild(_compression.Track);
-        _compress = ListButton(switchContent, 48, ToggleCompression);
-        _compress.AccessibilityName = "Auto-compress ROMs";
-        _compress.Disabled = !core.CanCompressGameFiles;
-        _compress.FocusEntered += DescribeCompressionSwitch;
-        explanation.AddChild(_compress);
-        explanation.AddChild(Paragraph(core.CanCompressGameFiles
-            ? "Compress new and existing cartridges to save space."
-            : "ROM compression is unavailable on this device.", 14, HelpColor));
         _compressionStatus = Paragraph("", 14, HelpColor);
+        _manualCompressionStatus = Paragraph("", 14, HelpColor);
         explanation.AddChild(_compressionStatus);
+        explanation.AddChild(_manualCompressionStatus);
         explanation.AddChild(_heading);
         explanation.AddChild(_help);
         explanation.AddChild(_notice);
@@ -151,14 +147,69 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         page.AddChild(HintBar(_hints, _error));
     }
 
+    private VBoxContainer BuildCompressionControls()
+    {
+        const int sideInset = 16;
+        var controls = Stack(6);
+        var switchContent = Row(14);
+        var switchTitle = Text(CompressionTitle, 16, bold: true);
+        switchTitle.VerticalAlignment = VerticalAlignment.Center;
+        switchTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        switchContent.AddChild(switchTitle);
+        switchContent.AddChild(_compression.Track);
+        _autoCompress = ListButton(switchContent, 44, ToggleCompression, sideInset);
+        _autoCompress.CustomMinimumSize = new Vector2(switchContent.GetCombinedMinimumSize().X + 2 * sideInset, 44);
+        _autoCompress.AccessibilityName = CompressionTitle;
+        _autoCompress.Disabled = !core.CanCompressGameFiles;
+        _autoCompress.AccessibilityDescription = _autoCompress.Disabled ? CompressionUnavailable : CompressionHelp;
+        _autoCompress.ToggleMode = true;
+        _autoCompress.AddThemeStyleboxOverride("pressed", Surface(ButtonColor));
+        _autoCompress.AddThemeStyleboxOverride("hover_pressed", Surface(new Color("#303d4e")));
+        _autoCompress.FocusEntered += DescribeFocusedControl;
+        _autoCompress.FocusExited += DescribeFocusedControl;
+        _autoCompress.MouseEntered += () =>
+        {
+            _compressionHovered = true;
+            DescribeFocusedControl();
+        };
+        _autoCompress.MouseExited += () =>
+        {
+            _compressionHovered = false;
+            DescribeFocusedControl();
+        };
+        _autoCompress.GuiInput += input =>
+        {
+            if (!_compressionHovered && input is InputEventMouseMotion motion && motion.Relative != Vector2.Zero)
+            {
+                _compressionHovered = true;
+                DescribeFocusedControl();
+            }
+        };
+        controls.AddChild(_autoCompress);
+
+        var label = Text("Compress existing games", 15, bold: true);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        _compressExisting = ListButton(label, 36, () => _ = CompressExistingAsync(), sideInset);
+        _compressExisting.CustomMinimumSize = new Vector2(label.GetCombinedMinimumSize().X + 2 * sideInset, 36);
+        _compressExisting.AccessibilityName = label.Text;
+        // Y is available from the switch and from every usage row.
+        _compressExisting.FocusMode = FocusModeEnum.None;
+        _compressExisting.Visible = !_autoCompress.Disabled;
+        controls.AddChild(_compressExisting);
+        return controls;
+    }
+
     internal void Open()
     {
         _cleared = null;
+        _compressionHovered = false;
+        if (!_compressExisting.Disabled)
+            _manualCompressionStatus.Text = "";
         Show();
-        if (_compress.Disabled)
+        if (_autoCompress.Disabled)
             _videos.Button.GrabFocus();
         else
-            _compress.GrabFocus();
+            _autoCompress.GrabFocus();
         UpdateCompressionStatus();
         SetProcess(true);
         Refresh();
@@ -166,6 +217,11 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
 
     internal bool HandleInput(InputEvent input)
     {
+        if (_compressExisting.Visible && IsShortcut(input, JoyButton.Y, Key.Y))
+        {
+            _ = CompressExistingAsync();
+            return true;
+        }
         if (!IsShortcut(input, JoyButton.B, Key.Escape))
             return false;
 
@@ -203,6 +259,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            _autoCompress.SetPressedNoSignal(_autoCompressionEnabled);
             GD.PushWarning(error.Message);
             _error.Text = "Could not save compression settings.";
         }
@@ -220,9 +277,10 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
             return;
         }
 
-        _compression.Set(status.Enabled);
-        _compress.AccessibilityDescription = status.Enabled ? "On" : "Off";
-        _compressionStatus.Visible = status.Enabled && !_compress.Disabled;
+        _autoCompressionEnabled = status.Enabled && !_autoCompress.Disabled;
+        _autoCompress.SetPressedNoSignal(_autoCompressionEnabled);
+        _compression.Set(_autoCompressionEnabled);
+        _compressionStatus.Visible = status.Enabled && !_autoCompress.Disabled;
         if (!_compressionStatus.Visible)
             return;
         if (_compressionFailed)
@@ -242,6 +300,42 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         {
             _compressionSaved = status.SavedBytes;
             Refresh();
+        }
+    }
+
+    private async Task CompressExistingAsync()
+    {
+        if (_clearing)
+            return;
+
+        _clearing = true;
+        _compressExisting.Disabled = true;
+        DescribeFocusedControl();
+        _error.Text = "";
+        _manualCompressionStatus.Text = "Compressing existing games…";
+        try
+        {
+            if (_refresh is { } pending)
+                await pending;
+            var result = await Task.Run(core.CompressExistingGames);
+            _manualCompressionStatus.Text = result.Compressed == 0 ? "No additional space saved."
+                : $"Saved about {FormatSize(result.SavedBytes)} across {result.Compressed} {(result.Compressed == 1 ? "game" : "games")}.";
+            if (result.Skipped > 0)
+                _manualCompressionStatus.Text += $" Skipped {result.Skipped} in use or changed.";
+            if (result.Failed > 0)
+                _manualCompressionStatus.Text += $" Could not compress {result.Failed}.";
+            await UpdateAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            GD.PushWarning(error.Message);
+            _manualCompressionStatus.Text = "Could not compress game files.";
+        }
+        finally
+        {
+            _compressExisting.Disabled = false;
+            _clearing = false;
+            DescribeFocusedControl();
         }
     }
 
@@ -277,13 +371,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
             GD.PushWarning(error.Message);
             _error.Text = "Could not update disk usage.";
         }
-        finally
-        {
-            if (_compress.HasFocus())
-                DescribeCompressionSwitch();
-            else if (_focused is { } focused)
-                Describe(focused);
-        }
+        finally { DescribeFocusedControl(); }
     }
 
     private void ApplyReport(DiskUsageReport report)
@@ -297,7 +385,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
                 row.Count!.Text = $"{usage.GameFileCount} {(usage.GameFileCount == 1 ? "game" : "games")}";
         }
         UpdateFocusOrder();
-        if (IsVisibleInTree() && !_compress.HasFocus() && _focused is { Button.Visible: false })
+        if (IsVisibleInTree() && !_autoCompress.HasFocus() && _focused is { Button.Visible: false })
             _videos.Button.GrabFocus();
 
         SetBytes(_saves, report.SavesBytes + report.ResumeStatesBytes);
@@ -341,7 +429,10 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         button.FocusEntered += () =>
         {
             button.AddThemeStyleboxOverride("normal", highlighted);
-            Describe(row);
+            _focused = row;
+            _compressionHovered = false;
+            _autoCompress.FocusNeighborLeft = _autoCompress.GetPathTo(button);
+            DescribeFocusedControl();
         };
         button.FocusExited += () => button.AddThemeStyleboxOverride("normal", normal);
         if (clear is not null)
@@ -351,44 +442,54 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         return row;
     }
 
-    private void Describe(UsageRow row)
+    private void DescribeFocusedControl()
     {
-        _focused = row;
-        _compress.FocusNeighborLeft = _compress.GetPathTo(row.Button);
-        bool cleared = row == _cleared;
-        _heading.Visible = true;
-        _heading.Text = row.Title;
-        _help.Text = row.Help;
-        _help.Visible = !cleared;
-        _notice.Text = cleared ? $"Cleared, {FormatSize(_freedBytes)} freed." : "";
-        _notice.Visible = cleared;
-        _followUp.Text = row.Clear is not null && !cleared ? "Clear frees the space now. " + row.FollowUp : row.FollowUp;
-        _followUp.Visible = row.FollowUp.Length > 0;
-        if (row.Clear is null)
-            SetHints(_hints, ("B", "Back"));
-        else
-            SetHints(_hints, ("A", "Clear"), ("B", "Back"));
-    }
+        bool switchFocused = _autoCompress.HasFocus();
+        var hints = new List<(string, string)>();
+        if (switchFocused)
+            hints.Add(("A", "Switch"));
+        else if (_focused?.Clear is not null)
+            hints.Add(("A", "Clear"));
+        if (_compressExisting.Visible && !_compressExisting.Disabled)
+            hints.Add(("Y", "Compress games"));
+        hints.Add(("B", "Back"));
+        SetHints(_hints, hints.ToArray());
 
-    private void DescribeCompressionSwitch()
-    {
-        _heading.Hide();
-        _help.Hide();
-        _notice.Hide();
-        _followUp.Hide();
-        SetHints(_hints, ("A", "Switch"), ("B", "Back"));
+        if (switchFocused || _compressionHovered)
+        {
+            _heading.Text = CompressionTitle;
+            _help.Text = _autoCompress.AccessibilityDescription;
+            _help.Show();
+            _notice.Hide();
+            _followUp.Hide();
+        }
+        else if (_focused is { } row)
+        {
+            bool cleared = row == _cleared;
+            _heading.Text = row.Title;
+            _help.Text = row.Help;
+            _help.Visible = !cleared;
+            _notice.Text = cleared ? $"Cleared, {FormatSize(_freedBytes)} freed." : "";
+            _notice.Visible = cleared;
+            _followUp.Text = row.Clear is not null && !cleared ? "Clear frees the space now. " + row.FollowUp : row.FollowUp;
+            _followUp.Visible = row.FollowUp.Length > 0;
+        }
     }
 
     private void UpdateFocusOrder()
     {
         var buttons = _rows.Where(row => row.Button.Visible).Select(row => row.Button).ToArray();
-        SetVerticalFocus(buttons);
-        if (_compress.Disabled)
+        if (_autoCompress.Disabled)
+        {
+            SetVerticalFocus(buttons);
             return;
+        }
+
+        SetVerticalFocus(buttons.Prepend(_autoCompress).ToArray());
         foreach (var button in buttons)
-            button.FocusNeighborRight = button.GetPathTo(_compress);
+            button.FocusNeighborRight = button.GetPathTo(_autoCompress);
         Button side = _focused is { Button.Visible: true } focused ? focused.Button : _saves.Button;
-        _compress.FocusNeighborLeft = _compress.GetPathTo(side);
+        _autoCompress.FocusNeighborLeft = _autoCompress.GetPathTo(side);
     }
 
     private void SetSubline(string total, string free) => _subline.Text =
