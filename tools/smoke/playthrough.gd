@@ -723,6 +723,14 @@ func label_shown(launcher: Node, text: String) -> bool:
 	return false
 
 
+func label_with(launcher: Node, prefix: String, suffix: String) -> bool:
+	for node in launcher.find_children("*", "Label", true, false):
+		var label := node as Label
+		if label.is_visible_in_tree() and label.text.begins_with(prefix) and label.text.ends_with(suffix):
+			return true
+	return false
+
+
 func button_named(launcher: Node, title: String) -> Button:
 	for node in launcher.find_children("*", "Button", true, false):
 		var button := node as Button
