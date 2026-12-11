@@ -41,6 +41,8 @@ The launcher uses the device's `libzstd.so.1` on SteamOS and the installed `libz
 
 Turning on **Auto-compress ROMs** in Disk usage also starts a pass over existing cartridges when the launcher is idle. Input and gameplay pause the pass. It checkpoints after each cartridge and continues after restart. Arcadary verifies each replacement before removing the source, preserving its title, date added and checksum-keyed progress. Disk usage reports the stored file sizes and estimates the space recovered by the pass in 4 KiB blocks. Turning the switch off stops automatic compression, and previously compressed cartridges remain playable.
 
+Choose **Compress existing games** or press Y in Disk usage to run a one-time pass using the same conversion. This preserves the automatic compression preference.
+
 Gameplay speed depends on the game and device because the Nintendo 64 preview uses software rendering. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together.
 
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.

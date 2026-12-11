@@ -109,6 +109,31 @@ public sealed class CartridgeCompressionTests
     }
 
     [Fact]
+    public void OneTimePassCompressesExistingCartridgesWithoutEnablingAutoCompression()
+    {
+        var data = Directory.CreateTempSubdirectory("arcadary-compression-tests-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            Assert.SkipUnless(core.CanCompressGameFiles, "libzstd is required for Zstandard tests.");
+            byte[] image = NesCoreTests.Cartridge();
+            core.Import(new MemoryStream(image), "Existing.nes");
+
+            var result = core.CompressExistingGames();
+            Assert.Equal(1, result.Compressed);
+            Assert.True(result.SavedBytes > 0);
+            Assert.False(core.CompressGameFiles);
+            Assert.Equal(".nes.zst", Assert.Single(core.ListGames()).Extension);
+            Assert.Equal(new GameCompressionResult(0, 0, 0, 0), core.CompressExistingGames());
+
+            image[^1] ^= 1;
+            var next = core.Import(new MemoryStream(image), "New.nes");
+            Assert.True(File.Exists(Path.Combine(data.FullName, "library", next.FileSha1 + ".nes")));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void CodecRequiresABlockSavingAndRejectsOversizeOrTrailingData()
     {
         Assert.SkipUnless(CartridgeCompression.IsAvailable, "libzstd is required for Zstandard tests.");

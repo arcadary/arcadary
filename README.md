@@ -4,4 +4,4 @@ Arcadary is a retro game launcher for Steam Machine and Steam Deck. Bring your o
 
 Add Games accepts NES `.nes`, SNES `.sfc` and `.smc`, Atari 2600 `.a26`, and Atari 7800 `.a78` cartridges. A headerless Atari `.bin` needs an exact catalog checksum to identify its system when first added. Atari 2600 play supports standard joysticks.
 
-Add Games also accepts ZIPs containing one supported cartridge. Turn on **Auto-compress ROMs** under Disk usage to save space on new and existing cartridges.
+Add Games also accepts ZIPs containing one supported cartridge. In **Disk usage**, turn on **Auto-compress ROMs** for new and existing cartridges, or choose **Compress existing games** for a one-time pass.
