@@ -2,10 +2,13 @@ using System.Text;
 
 namespace Arcadary.Core;
 
-public sealed record GameCompressionResult(long SavedBytes, int Compressed, int Skipped, int Failed);
+public sealed record GameCompressionStatus(bool Enabled, bool Complete, int Checked, int Total, long SavedBytes, int Failed);
 
 public sealed partial class NesCore
 {
+    private sealed record CompressionCheckpoint(Guid Id = default, string? LastFile = null,
+        int Checked = 0, int Total = 0, long SavedBytes = 0, int Failed = 0, bool Complete = false);
+
     private int _compressingLibrary;
 
     public bool CanCompressGameFiles => CartridgeCompression.IsAvailable;
@@ -18,78 +21,140 @@ public sealed partial class NesCore
             if (value && !CanCompressGameFiles)
                 throw new InvalidOperationException("Zstandard is unavailable on this device.");
             lock (_settingsLock)
-                WriteSettings(ReadSettings() with { CompressGameFiles = value });
+            {
+                var settings = ReadSettings();
+                if (settings.CompressGameFiles == value)
+                    return;
+                WriteSettings(settings with
+                {
+                    CompressGameFiles = value,
+                    Compression = value ? new CompressionCheckpoint(Guid.NewGuid()) : null,
+                });
+            }
         }
     }
 
-    /// <summary>Compress installed cartridges and return the estimated space recovered in 4 KiB blocks.</summary>
-    public GameCompressionResult CompressExistingGames()
+    public GameCompressionStatus GetGameCompressionStatus()
     {
-        if (!CanCompressGameFiles)
-            throw new InvalidOperationException("Zstandard is unavailable on this device.");
-        if (Interlocked.Exchange(ref _compressingLibrary, 1) != 0)
-            throw new InvalidOperationException("Games are already being compressed.");
+        var settings = ReadSettings();
+        var progress = settings.Compression ?? new CompressionCheckpoint();
+        return new GameCompressionStatus(settings.CompressGameFiles, progress.Complete, progress.Checked,
+            progress.Total, progress.SavedBytes, progress.Failed);
+    }
+
+    /// <summary>Continue the opted-in library pass while the launcher permits background work.</summary>
+    public bool ContinueGameCompression(CancellationToken cancellationToken)
+    {
+        if (!CanCompressGameFiles || Interlocked.Exchange(ref _compressingLibrary, 1) != 0)
+            return false;
 
         try
         {
+            var settings = ReadSettings();
+            var progress = settings.Compression ?? new CompressionCheckpoint();
+            if (!settings.CompressGameFiles || progress.Complete)
+                return true;
+
             NesLibraryGame[] files;
             lock (_libraryLock)
-                files = ReadLibrary();
-            long saved = 0;
-            int compressed = 0, skipped = 0, failed = 0;
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                files = ReadLibrary()
+                    .Where(file => file.Extension != PlayStationDiscExtension &&
+                        Path.GetExtension(file.Extension) != CartridgeCompression.Extension &&
+                        string.CompareOrdinal(file.FileSha1, progress.LastFile) > 0)
+                    .OrderBy(file => file.FileSha1, StringComparer.Ordinal)
+                    .ToArray();
+            }
+
+            progress = progress with { Total = progress.Checked + files.Length };
+            if (!SaveCompressionCheckpoint(progress, cancellationToken))
+                return false;
+
             foreach (var file in files)
             {
-                if (file.Extension == PlayStationDiscExtension || Path.GetExtension(file.Extension) == CartridgeCompression.Extension)
-                    continue;
-
+                cancellationToken.ThrowIfCancellationRequested();
+                int failed = 0;
+                long? recovered;
                 try
                 {
-                    long? recovered = CompressInstalledCartridge(file);
+                    recovered = CompressInstalledCartridge(file, progress.Id, cancellationToken);
                     if (recovered is null)
-                        skipped++;
-                    else if (recovered > 0)
-                    {
-                        compressed++;
-                        saved += recovered.Value;
-                    }
+                        return false;
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
-                    failed++;
+                    failed = 1;
+                    recovered = 0;
                 }
+
+                progress = progress with
+                {
+                    LastFile = file.FileSha1,
+                    Checked = progress.Checked + 1,
+                    SavedBytes = progress.SavedBytes + recovered.Value,
+                    Failed = progress.Failed + failed,
+                };
+                // Record a completed cartridge even if the launcher just became busy.
+                if (!SaveCompressionCheckpoint(progress))
+                    return false;
             }
-            return new GameCompressionResult(saved, compressed, skipped, failed);
+            return SaveCompressionCheckpoint(progress with { Complete = true }, cancellationToken);
         }
         finally { Volatile.Write(ref _compressingLibrary, 0); }
     }
 
-    private long? CompressInstalledCartridge(NesLibraryGame file)
+    private static bool IsCurrentCompressionPass(Settings settings, Guid id) =>
+        settings.CompressGameFiles && (settings.Compression?.Id ?? Guid.Empty) == id;
+
+    private bool SaveCompressionCheckpoint(CompressionCheckpoint progress, CancellationToken cancellationToken = default)
+    {
+        lock (_settingsLock)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var settings = ReadSettings();
+            if (!IsCurrentCompressionPass(settings, progress.Id))
+                return false;
+            WriteSettings(settings with { Compression = progress });
+            return true;
+        }
+    }
+
+    private long? CompressInstalledCartridge(NesLibraryGame file, Guid passId, CancellationToken cancellationToken)
     {
         string source = GamePath(file.FileSha1, file.Extension);
         FileInfo original;
         byte[] image;
         lock (_libraryLock)
         {
-            if (_playing?.File == file.FileSha1 || GamePath(file.FileSha1) != source || !File.Exists(source))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_playing is not null)
                 return null;
 
             CheckLibraryDirectory();
             RejectLink(source);
             original = new FileInfo(source);
-            if (CartridgeCompression.BlocksBytes(original.Length) <= 4096)
+            if (GamePath(file.FileSha1) != source || !original.Exists ||
+                CartridgeCompression.BlocksBytes(original.Length) <= 4096)
                 return 0;
             image = ReadInstalledGame(source, file.FileSha1).Image!;
         }
 
         // Encoding can take time for large cartridges. Let other library operations run while it works.
+        cancellationToken.ThrowIfCancellationRequested();
         var encoded = CartridgeCompression.Compress(image, original.Length);
+        cancellationToken.ThrowIfCancellationRequested();
         if (encoded.IsEmpty)
             return 0;
 
         lock (_libraryLock)
+        lock (_settingsLock)
         {
-            if (_playing?.File == file.FileSha1 || GamePath(file.FileSha1) != source)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_playing is not null || !IsCurrentCompressionPass(ReadSettings(), passId))
                 return null;
+            if (GamePath(file.FileSha1) != source)
+                return 0;
             CheckLibraryDirectory();
             RejectLink(source);
             var current = new FileInfo(source);
@@ -112,12 +177,14 @@ public sealed partial class NesCore
                     File.Delete(target + ".title");
                 else
                     AtomicFile.Write(target + ".title", Encoding.UTF8.GetBytes(title));
+                cancellationToken.ThrowIfCancellationRequested();
                 File.Delete(source);
             }
             catch
             {
-                // A failed conversion leaves the original as the library entry.
+                // A failed or paused conversion leaves the original as the library entry.
                 DeleteCartridgeCopy(target);
+                DeleteCartridgeCopy(target + ".title");
                 throw;
             }
             DeleteCartridgeCopy(source + ".title");

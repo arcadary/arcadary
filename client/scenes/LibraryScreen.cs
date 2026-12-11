@@ -88,10 +88,11 @@ public partial class LibraryScreen : Control
         BuildAddGames();
         _add.Hide();
         BuildCatalogPrompt();
-        _settings = new SettingsScreen(_core, ShowLibrary) { Name = "SettingsScreen" };
+        _settings = new SettingsScreen(_core, ShowLibrary, SetAutoCompressionPending) { Name = "SettingsScreen" };
         _settings.Hide();
         AddChild(_settings);
         _settings.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        ReadAutoCompressionPreference();
         _gamePage = new GamePageScreen(_core, Play, CloseGamePage);
         _gamePage.Hide();
         AddChild(_gamePage);
@@ -125,6 +126,7 @@ public partial class LibraryScreen : Control
 
     public override void _Input(InputEvent input)
     {
+        ObserveCompressionInput(input);
         if (HandleLibraryDirection(input) || HandleLibrarySystemTrigger(input))
         {
             GetViewport().SetInputAsHandled();
@@ -198,6 +200,7 @@ public partial class LibraryScreen : Control
             return;
         }
 
+        UpdateAutoCompression();
         if (_libraryCatalogRefresh is { IsCompleted: true } refresh && _libraryScrollRestore.IsCompleted)
         {
             _libraryCatalogRefresh = null;
@@ -232,6 +235,7 @@ public partial class LibraryScreen : Control
         Input.JoyConnectionChanged -= OnLibraryJoyConnectionChanged;
         _terminationSignal?.Dispose();
         _session?.Dispose();
+        PauseAutoCompression();
         StopBestRefresh();
         _core?.Dispose();
     }

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
-using Arcadary.Core;
+using System.Text.Json.Nodes;
+using System.Threading;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -21,7 +22,11 @@ public sealed class CartridgeCompressionTests
             string target = source + ".zst";
             Directory.CreateDirectory(target);
 
-            var failed = core.CompressExistingGames();
+            Assert.True(core.ContinueGameCompression(CancellationToken.None));
+            Assert.Equal(image, File.ReadAllBytes(source));
+            core.CompressGameFiles = true;
+            Assert.True(core.ContinueGameCompression(CancellationToken.None));
+            var failed = core.GetGameCompressionStatus();
             Assert.Equal(1, failed.Failed);
             Assert.Equal(0, failed.SavedBytes);
             Assert.Equal(image, File.ReadAllBytes(source));
@@ -31,12 +36,74 @@ public sealed class CartridgeCompressionTests
             File.WriteAllBytes(target, [1, 2, 3]); // Simulate an interrupted conversion.
             Assert.Equal(".nes", Assert.Single(core.ListGames()).Extension);
             Assert.Equal(1, Assert.Single(core.GetDiskUsage().GameFiles).GameFileCount);
-            var repaired = core.CompressExistingGames();
-            Assert.Equal(new GameCompressionResult(CartridgeCompression.BlocksBytes(image.Length) -
-                CartridgeCompression.BlocksBytes(new FileInfo(target).Length), 1, 0, 0), repaired);
+            core.CompressGameFiles = false;
+            core.CompressGameFiles = true;
+            Assert.True(core.ContinueGameCompression(CancellationToken.None));
+            var repaired = core.GetGameCompressionStatus();
+            long saved = CartridgeCompression.BlocksBytes(image.Length) -
+                CartridgeCompression.BlocksBytes(new FileInfo(target).Length);
+            Assert.Equal(new GameCompressionStatus(true, true, 1, 1, saved, 0), repaired);
             Assert.Equal(image, CartridgeCompression.Decompress(File.ReadAllBytes(target), image.Length));
             Assert.Equal("Game", Assert.Single(core.ListGames()).Title);
-            Assert.Equal(new GameCompressionResult(0, 0, 0, 0), core.CompressExistingGames());
+            Assert.True(core.ContinueGameCompression(CancellationToken.None));
+            Assert.Equal(repaired, core.GetGameCompressionStatus());
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void ResumesFromTheSavedCheckpointAndStopsWhenDisabled()
+    {
+        var data = Directory.CreateTempSubdirectory("arcadary-compression-tests-");
+        try
+        {
+            Assert.SkipUnless(CartridgeCompression.IsAvailable, "libzstd is required for Zstandard tests.");
+            byte[] first = NesCoreTests.Cartridge();
+            byte[] next = (byte[])first.Clone();
+            next[^1] ^= 1;
+            if (string.CompareOrdinal(GameChecksum.Sha1(first), GameChecksum.Sha1(next)) > 0)
+                (first, next) = (next, first);
+
+            long firstSavings;
+            using (var core = new NesCore(data.FullName))
+            {
+                core.Import(new MemoryStream(first), "First.nes");
+                core.CompressGameFiles = true;
+                Assert.True(core.ContinueGameCompression(CancellationToken.None));
+                firstSavings = core.GetGameCompressionStatus().SavedBytes;
+                Assert.True(firstSavings > 0);
+            }
+
+            // Restore the state left at the first checkpoint of a two-cartridge pass.
+            string settingsPath = Path.Combine(data.FullName, "settings.json");
+            var settings = JsonNode.Parse(File.ReadAllText(settingsPath))!;
+            settings["Compression"]!["Total"] = 2;
+            settings["Compression"]!["Complete"] = false;
+            File.WriteAllText(settingsPath, settings.ToJsonString());
+            string nextPath = Path.Combine(data.FullName, "library", GameChecksum.Sha1(next) + ".nes");
+            File.WriteAllBytes(nextPath, next);
+
+            using var reopened = new NesCore(data.FullName);
+            Assert.Equal(new GameCompressionStatus(true, false, 1, 2, firstSavings, 0), reopened.GetGameCompressionStatus());
+            using (var paused = new CancellationTokenSource())
+            {
+                paused.Cancel();
+                Assert.Throws<OperationCanceledException>(() => reopened.ContinueGameCompression(paused.Token));
+            }
+            Assert.True(File.Exists(nextPath));
+            Assert.True(reopened.ContinueGameCompression(CancellationToken.None));
+            Assert.False(File.Exists(nextPath));
+            var complete = reopened.GetGameCompressionStatus();
+            Assert.True(complete.Complete);
+            Assert.Equal(2, complete.Checked);
+            Assert.True(complete.SavedBytes > firstSavings);
+
+            reopened.CompressGameFiles = false;
+            next[^1] ^= 2;
+            var newest = reopened.Import(new MemoryStream(next), "Newest.nes");
+            Assert.True(reopened.ContinueGameCompression(CancellationToken.None));
+            Assert.True(File.Exists(Path.Combine(data.FullName, "library", newest.FileSha1 + ".nes")));
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(data.FullName, "library"), "*.nes.zst").Length);
         }
         finally { data.Delete(recursive: true); }
     }

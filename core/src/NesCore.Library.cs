@@ -152,6 +152,8 @@ public sealed partial class NesCore
                 extension = identified;
                 identity = extension == ".a26" ? IdentifyCartridge(upload.Image.Span, extension) : identity;
             }
+            // The preference may have changed while the upload was checked or compressed.
+            upload = ChooseCartridgeStorage(upload);
             extension = upload.StoredExtension(extension);
             if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
             {
