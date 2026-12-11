@@ -308,6 +308,8 @@ func run() -> void:
 		return
 	if not await check_disk_usage(launcher, viewport):
 		return
+	if not await check_recent_artwork(launcher):
+		return
 	if not await check_licence_controls(launcher):
 		return
 	print("Playthrough launcher smoke passed.")
@@ -674,6 +676,95 @@ func check_disk_usage(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_B)
 	return true
+
+
+func check_recent_artwork(launcher: Node) -> bool:
+	button_named(launcher, "LIBRARY").pressed.emit()
+	await get_tree().process_frame
+	var grid := launcher.find_child("AllGames", true, false)
+	var recent := launcher.find_child("RecentGames", true, false)
+	var data := ""
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--data="):
+			data = argument.trim_prefix("--data=")
+			break
+	var played := data.path_join("played")
+	var media := data.path_join("cache/media")
+	DirAccess.make_dir_recursive_absolute(played)
+	DirAccess.make_dir_recursive_absolute(media)
+	var tiles: Array[StringName] = []
+	var history: Array[String] = []
+	var landscape_path := ""
+	for fixture: String in ["library-smoke-24", "library-smoke-25"]:
+		var tile_name: String = "Game_Catalog_" + fixture.to_utf8_buffer().hex_encode().to_upper()
+		var document := FileAccess.get_file_as_string(fixture_document(tile_name)).split("\n", true, 1)
+		var game: Dictionary = JSON.parse_string(document[1])
+		var sha1: String = game.releases[0].files[0].sha1
+		tiles.append(tile_name)
+		history.append(played.path_join(sha1))
+		FileAccess.open(history.back(), FileAccess.WRITE).close()
+		for picture in game.pictures:
+			var width := 36 if picture.kind == "landscape" else 12
+			var image := Image.create_empty(width, 18, false, Image.FORMAT_RGBA8)
+			image.fill(Color.ROYAL_BLUE if picture.kind == "landscape" else Color.ORANGE)
+			var path := media.path_join(picture.url.sha256_text() + ".png")
+			image.save_png(path)
+			if picture.kind == "landscape":
+				landscape_path = path
+		await get_tree().create_timer(0.05).timeout
+	await refresh_recent_shelf(grid)
+	var lead := recent.get_child(0) as Button
+	var portrait := recent.get_node(NodePath(tiles[0])) as Button
+	var grid_portrait := grid.get_node(NodePath(tiles[0])) as Button
+	var grid_lead := grid.get_node(NodePath(tiles[1])) as Button
+	if not check(lead.is_visible_in_tree() and lead.name == tiles[1] and tile_texture_size(lead) == Vector2(36, 18)
+			and tile_texture_size(portrait) == Vector2(12, 18)
+			and tile_texture_size(grid_lead) == Vector2(12, 18),
+			"Recently Played prefers the lead landscape and preserves the other posters"):
+		return false
+	if not check(absf(portrait.size.x - portrait.size.y * grid_portrait.size.x / grid_portrait.size.y) <= 1.0,
+			"Recently Played and All Games use matching portrait proportions"):
+		return false
+	if "--smoke-headless" not in OS.get_cmdline_user_args():
+		lead.grab_focus()
+		for _frame in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		lead = recent.get_child(0)
+		portrait = recent.get_node(NodePath(tiles[0]))
+		var viewport := lead.get_viewport()
+		var image := viewport.get_texture().get_image()
+		var scale := Vector2(image.get_size()) / viewport.get_visible_rect().size
+		var lead_color := image.get_pixelv(Vector2i(lead.get_global_rect().get_center() * scale))
+		var portrait_color := image.get_pixelv(Vector2i(portrait.get_global_rect().get_center() * scale))
+		if not check(lead_color.b > lead_color.r and portrait_color.r > portrait_color.b,
+				"the lead landscape and adjacent poster both render"):
+			return false
+	DirAccess.remove_absolute(landscape_path)
+	await refresh_recent_shelf(grid)
+	lead = recent.get_child(0)
+	if not check(lead.name == tiles[1] and tile_texture_size(lead) == Vector2(12, 18),
+			"an uncached landscape falls back to the poster while offline"):
+		return false
+	DirAccess.remove_absolute(history[1])
+	await refresh_recent_shelf(grid)
+	lead = recent.get_child(0)
+	return check(lead.name == tiles[0] and tile_texture_size(lead) == Vector2(12, 18),
+			"a featured game without landscape art falls back to its poster")
+
+
+func refresh_recent_shelf(grid: Node) -> void:
+	(grid.get_child(0) as Button).grab_focus()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_B)
+	await get_tree().process_frame
+
+
+func tile_texture_size(tile: Button) -> Vector2:
+	for child in tile.get_children():
+		if child is TextureRect and not child.show_behind_parent:
+			return child.texture.get_size()
+	return Vector2.ZERO
 
 
 func check_licence_controls(launcher: Node) -> bool:

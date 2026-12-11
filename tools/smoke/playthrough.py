@@ -109,8 +109,14 @@ def seed(data):
     for pattern in range(4, 27):
         game_id = "mega-man-5" if pattern == 26 else f"library-smoke-{pattern}"
         title = f"Library Fixture {pattern:02d}"
+        pictures = []
+        if pattern in (24, 25):
+            pictures.append({"kind": "poster", "url": f"{MEDIA}/{pattern}-poster.png"})
+        if pattern == 25:
+            pictures.append({"kind": "landscape", "url": f"{MEDIA}/{pattern}-landscape.png"})
         write_document(docs, f"games/{game_id}", {
             "id": game_id, "title": title, "releases": [owned_release(pattern, title, game_id, "USA")],
+            "pictures": pictures,
         })
 
 
