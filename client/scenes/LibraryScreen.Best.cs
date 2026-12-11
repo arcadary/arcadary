@@ -80,9 +80,13 @@ public partial class LibraryScreen
         var filters = Row(8);
         filters.AddChild(Glyph("L2"));
         _bestSystemPicker = new OptionButton { Name = "BestSystemPicker", AccessibilityName = "Filter by system", FitToLongestItem = false };
+        _bestSystemPicker.AddThemeFontOverride("font", ThemeDB.FallbackFont);
+        _bestSystemPicker.AddThemeFontSizeOverride("font_size", 17);
         foreach (var system in BestSystems)
             _bestSystemPicker.AddItem(system is null ? "All systems" : AllTimeBest.Label(system));
-        _bestSystemPicker.GetPopup().WindowInput += HandleBestMenuInput;
+        var bestSystemMenu = _bestSystemPicker.GetPopup();
+        bestSystemMenu.AddThemeFontSizeOverride("font_size", 17);
+        bestSystemMenu.WindowInput += HandleBestMenuInput;
         _bestSystemPicker.ItemSelected += index => SelectBestSystem(BestSystems[index]);
         filters.AddChild(_bestSystemPicker);
         filters.AddChild(Glyph("R2"));
@@ -354,8 +358,8 @@ public partial class LibraryScreen
         return row;
     }
 
-    private const int ChipFontSize = 12;
-    private const int ChipHeight = 20;
+    private const int ChipFontSize = 14;
+    private const int ChipHeight = 22;
     private const int ChipGap = 4;
     private static readonly StyleBoxFlat OwnedChipStyle = Surface(OwnedChipColor, 0, 3);
     private static readonly StyleBoxFlat ReleasedChipStyle = Surface(Colors.Transparent, 1, 3);
@@ -364,7 +368,8 @@ public partial class LibraryScreen
     private int ChipWidth(string label)
     {
         if (!_chipWidths.TryGetValue(label, out int width))
-            _chipWidths[label] = width = (int)Math.Ceiling(BoldFont.GetStringSize(label, fontSize: ChipFontSize).X) + 12;
+            _chipWidths[label] = width =
+                (int)Math.Ceiling(ThemeDB.FallbackFont.GetStringSize(label, fontSize: ChipFontSize).X) + 10;
         return width;
     }
 
@@ -407,7 +412,8 @@ public partial class LibraryScreen
                 label = column.GetChild<Label>(index);
             else
             {
-                label = Text("", ChipFontSize, bold: true);
+                label = Text("", ChipFontSize);
+                label.AddThemeFontOverride("font", ThemeDB.FallbackFont);
                 label.HorizontalAlignment = HorizontalAlignment.Center;
                 label.VerticalAlignment = VerticalAlignment.Center;
                 column.AddChild(label);
@@ -415,7 +421,7 @@ public partial class LibraryScreen
             int width = ChipWidth(text);
             label.Text = text;
             label.AddThemeStyleboxOverride("normal", owned ? OwnedChipStyle : ReleasedChipStyle);
-            label.AddThemeColorOverride("font_color", owned ? FooterColor : QuietColor);
+            label.AddThemeColorOverride("font_color", owned ? FooterColor : InkColor);
             label.Position = new Vector2(x, 0);
             label.Size = new Vector2(width, ChipHeight);
             x += width + ChipGap;
