@@ -855,8 +855,6 @@ public partial class LibraryScreen : Control
         }
         else if (_favorites.Visible)
             FocusGameGrid(_favoritesFocus, _favoritesGrid.GetChild<Button>(0), _favoritesScroll, _favoritesScrollOffset);
-        else if (_emptyFavorites.Visible)
-            _favoritesTab.GrabFocus();
     }
 
     private void FocusGameGrid(TileFocus? focus, Button first, ScrollContainer scroll, int offset)
