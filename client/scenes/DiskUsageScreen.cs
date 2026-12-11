@@ -163,6 +163,8 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         _autoCompress.Disabled = !core.CanCompressGameFiles;
         _autoCompress.AccessibilityDescription = _autoCompress.Disabled ? CompressionUnavailable : CompressionHelp;
         _autoCompress.ToggleMode = true;
+        _autoCompress.AddThemeStyleboxOverride("pressed", Surface(ButtonColor));
+        _autoCompress.AddThemeStyleboxOverride("hover_pressed", Surface(new Color("#303d4e")));
         _autoCompress.FocusEntered += DescribeFocusedControl;
         _autoCompress.FocusExited += DescribeFocusedControl;
         _autoCompress.MouseEntered += () =>
@@ -174,6 +176,14 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         {
             _compressionHovered = false;
             DescribeFocusedControl();
+        };
+        _autoCompress.GuiInput += input =>
+        {
+            if (!_compressionHovered && input is InputEventMouseMotion motion && motion.Relative != Vector2.Zero)
+            {
+                _compressionHovered = true;
+                DescribeFocusedControl();
+            }
         };
         controls.AddChild(_autoCompress);
 
@@ -193,6 +203,8 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
     {
         _cleared = null;
         _compressionHovered = false;
+        if (!_compressExisting.Disabled)
+            _manualCompressionStatus.Text = "";
         Show();
         if (_autoCompress.Disabled)
             _videos.Button.GrabFocus();
@@ -298,6 +310,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
 
         _clearing = true;
         _compressExisting.Disabled = true;
+        DescribeFocusedControl();
         _error.Text = "";
         _manualCompressionStatus.Text = "Compressing existing games…";
         try
@@ -322,6 +335,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         {
             _compressExisting.Disabled = false;
             _clearing = false;
+            DescribeFocusedControl();
         }
     }
 
@@ -416,6 +430,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
         {
             button.AddThemeStyleboxOverride("normal", highlighted);
             _focused = row;
+            _compressionHovered = false;
             _autoCompress.FocusNeighborLeft = _autoCompress.GetPathTo(button);
             DescribeFocusedControl();
         };
@@ -435,7 +450,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
             hints.Add(("A", "Switch"));
         else if (_focused?.Clear is not null)
             hints.Add(("A", "Clear"));
-        if (_compressExisting.Visible)
+        if (_compressExisting.Visible && !_compressExisting.Disabled)
             hints.Add(("Y", "Compress games"));
         hints.Add(("B", "Back"));
         SetHints(_hints, hints.ToArray());

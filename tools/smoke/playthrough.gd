@@ -650,8 +650,13 @@ func check_disk_usage(launcher: Node, viewport: Window) -> bool:
 		if not check(not toggle.has_focus() and label_shown(launcher, toggle.accessibility_description),
 				"hovering shows automatic compression help without moving controller focus"):
 			return false
-		hover.position = Vector2.ZERO
-		viewport.push_input(hover, true)
+		await tap(JOY_BUTTON_DPAD_RIGHT)
+		await tap(JOY_BUTTON_DPAD_DOWN)
+		var row := viewport.gui_get_focus_owner()
+		if not check(row != toggle and label_shown(launcher, row.accessibility_name)
+				and not label_shown(launcher, toggle.accessibility_description),
+				"controller focus shows the row's help with the pointer still over the switch"):
+			return false
 		await tap(JOY_BUTTON_DPAD_RIGHT)
 		await tap(JOY_BUTTON_A)
 		await tap(JOY_BUTTON_B)
