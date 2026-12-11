@@ -97,11 +97,12 @@ The launcher has one 500 MB (500,000,000-byte) budget per app data directory for
 
 ### Ranked platform data
 
-The All-Time Best picker uses the union of the bundled ranking's platform IDs, the
-catalog release registry, and systems found on catalog releases. Refresh the
-supplemental snapshot alongside the ranking. Export the following JSON with a
-read-only Rails runner in the catalog service, or assemble the same two fields
-from the live MCP create_release system enum and every page of search_releases.
+The All-Time Best picker offers systems whose emulator cores Arcadary supports
+and can find in the local installation. All systems still includes every rank.
+The row chips use the bundled ranking, catalog releases, and local copies.
+Refresh the supplemental snapshot alongside the ranking. Export the following
+JSON with a read-only Rails runner in the catalog service, or assemble the same
+two fields from the live MCP create_release system enum and every page of search_releases.
 
 ```ruby
 puts JSON.generate(systems: Release::SYSTEMS, releases: Release.joins(:game).distinct.pluck("games.public_id", :system))

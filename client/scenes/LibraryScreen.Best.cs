@@ -9,7 +9,7 @@ public partial class LibraryScreen
 {
     private static readonly IReadOnlyList<RankedGame> BestRanks = AllTimeRanking.Entries;
     private static readonly Color OwnedChipColor = new("#dfe5ec");
-    private static readonly string?[] BestSystems = [null, .. AllTimeBest.Systems];
+    private string?[] _bestSystems = [null];
     private OptionButton _bestSystemPicker = null!;
     private readonly HashSet<(int Device, JoyAxis Axis)> _heldBestTriggers = [];
     private const int BestRowHeight = 46;
@@ -82,12 +82,10 @@ public partial class LibraryScreen
         _bestSystemPicker = new OptionButton { Name = "BestSystemPicker", AccessibilityName = "Filter by system", FitToLongestItem = false };
         _bestSystemPicker.AddThemeFontOverride("font", ThemeDB.FallbackFont);
         _bestSystemPicker.AddThemeFontSizeOverride("font_size", 17);
-        foreach (var system in BestSystems)
-            _bestSystemPicker.AddItem(system is null ? "All systems" : AllTimeBest.Label(system));
         var bestSystemMenu = _bestSystemPicker.GetPopup();
         bestSystemMenu.AddThemeFontSizeOverride("font_size", 17);
         bestSystemMenu.WindowInput += HandleBestMenuInput;
-        _bestSystemPicker.ItemSelected += index => SelectBestSystem(BestSystems[index]);
+        _bestSystemPicker.ItemSelected += index => SelectBestSystem(_bestSystems[index]);
         filters.AddChild(_bestSystemPicker);
         filters.AddChild(Glyph("R2"));
         filters.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -143,9 +141,11 @@ public partial class LibraryScreen
         var held = (trigger.Device, trigger.Axis);
         if (trigger.AxisValue >= 0.5f && _heldBestTriggers.Add(held))
         {
+            if (_bestSystems.Length == 1)
+                return;
             int step = trigger.Axis == JoyAxis.TriggerLeft ? -1 : 1;
-            int index = Array.IndexOf(BestSystems, _bestSystem);
-            SelectBestSystem(BestSystems[(index + step + BestSystems.Length) % BestSystems.Length]);
+            int index = Array.IndexOf(_bestSystems, _bestSystem);
+            SelectBestSystem(_bestSystems[(index + step + _bestSystems.Length) % _bestSystems.Length]);
         }
         else if (trigger.AxisValue <= 0.25f)
             _heldBestTriggers.Remove(held);
@@ -170,7 +170,7 @@ public partial class LibraryScreen
         popup.SetInputAsHandled();
         popup.Hide();
         if (button.ButtonIndex == JoyButton.A && index >= 0)
-            SelectBestSystem(BestSystems[index]);
+            SelectBestSystem(_bestSystems[index]);
     }
 
     private void SelectBestSystem(string? system)
@@ -180,6 +180,25 @@ public partial class LibraryScreen
         _bestSystem = system;
         BuildBestRows();
         FocusBestTab();
+    }
+
+    private void RefreshBestSystems()
+    {
+        var installed = Enum.GetValues<GameSystem>()
+            .Where(system => File.Exists(NativeLibraryPath.ForSystem(system)))
+            .Select(system => system.Key()).ToHashSet(StringComparer.Ordinal);
+        string?[] systems = [null, .. AllTimeBest.Systems.Where(installed.Contains)];
+        if (!_bestSystems.SequenceEqual(systems) || _bestSystemPicker.ItemCount == 0)
+        {
+            _bestSystems = systems;
+            _bestSystemPicker.Clear();
+            foreach (var system in systems)
+                _bestSystemPicker.AddItem(system is null ? "All systems" : AllTimeBest.Label(system));
+        }
+        int index = Array.IndexOf(_bestSystems, _bestSystem);
+        if (index < 0)
+            _bestSystem = null;
+        _bestSystemPicker.Select(Math.Max(0, index));
     }
 
     private void BuildBestRows()
@@ -210,12 +229,12 @@ public partial class LibraryScreen
         _bestFilter.Show();
         _bestFilterAction.Show();
         _bestTable.Show();
+        RefreshBestSystems();
         _rankedOwned = _listedGames.Where(game => game.GameId is not null).ToDictionary(game => game.GameId!, StringComparer.Ordinal);
         var view = AllTimeBest.Build(BestRanks, AllTimeBest.OwnedSystems(_listedGames), _bestSystem, _bestOwnedOnly);
         _bestCount.Text = view.Counter;
         _bestProgress.MaxValue = Math.Max(1, view.Total);
         _bestProgress.Value = view.Owned;
-        _bestSystemPicker.Select(Array.IndexOf(BestSystems, _bestSystem));
         _bestFilterLabel.Text = $"In library only: {(_bestOwnedOnly ? "ON" : "off")}";
         _bestFilterLabel.AddThemeColorOverride("font_color", _bestOwnedOnly ? InkColor : QuietColor);
         _bestFilterHint.Text = _bestOwnedOnly ? "SHOW ALL" : "IN LIBRARY";
