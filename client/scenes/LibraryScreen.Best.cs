@@ -443,8 +443,6 @@ public partial class LibraryScreen
         {
             if (_bestSystemPicker.IsVisibleInTree())
                 _bestSystemPicker.GrabFocus();
-            else
-                _bestTab.GrabFocus();
             return;
         }
         int index = 0;

@@ -33,8 +33,6 @@ public partial class LibraryScreen
         _libraryTab = TabButton("LIBRARY", () => SelectLibraryTab(LibraryTab.Library));
         _favoritesTab = TabButton("FAVORITES", () => SelectLibraryTab(LibraryTab.Favorites));
         _bestTab = TabButton("ALL-TIME BEST", () => SelectLibraryTab(LibraryTab.Best));
-        foreach (var tab in new[] { _libraryTab, _favoritesTab, _bestTab })
-            tab.FocusMode = FocusModeEnum.All;
         tabs.AddChild(Glyph("L1"));
         tabs.AddChild(_libraryTab);
         tabs.AddChild(_favoritesTab);
