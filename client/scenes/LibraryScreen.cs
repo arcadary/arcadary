@@ -294,18 +294,7 @@ public partial class LibraryScreen : Control
         content.AddChild(_recentSection);
 
         var all = Stack(10);
-        _gameCount = Text(string.Empty, 13, QuietColor);
-        var allHeader = Row(16);
-        allHeader.AddChild(_gameCount);
-        allHeader.AddChild(Hint("L2|R2", Text("SYSTEM", 12)));
-        all.AddChild(allHeader);
-        _systemPicker = new HFlowContainer { Name = "SystemPicker" };
-        _systemPicker.AddThemeConstantOverride("h_separation", 10);
-        _systemPicker.AddThemeConstantOverride("v_separation", 8);
-        all.AddChild(_systemPicker);
-        // The fixed-width game grid can be wider than the scroll viewport.
-        GetViewport().SizeChanged += ResizeSystemPicker;
-        ResizeSystemPicker();
+        all.AddChild(BuildSystemPicker());
         _games = GamesGrid("AllGames");
         all.AddChild(_games);
         content.AddChild(all);

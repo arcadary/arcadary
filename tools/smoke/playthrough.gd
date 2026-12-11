@@ -315,23 +315,49 @@ func run() -> void:
 func check_library_controls(launcher: Node, viewport: Window) -> bool:
 	var games := launcher.find_child("AllGames", true, false)
 	var original_count := games.get_child_count()
-	var picker := launcher.find_child("SystemPicker", true, false) as HFlowContainer
+	var picker := launcher.find_child("SystemPicker", true, false) as HBoxContainer
 	var pills := picker.find_children("*", "Button", false, false)
 	if not check(pills.map(func(pill): return pill.text) == ["All systems", "Atari 7800", "NES"]
 			and picker.is_visible_in_tree() and pills.filter(func(pill): return pill.button_pressed) == [pills[0]],
 			"All systems is selected ahead of the installed systems in order, excluding catalog-only SNES"):
 		return false
+	var strip := scroll_ancestor(pills[0])
+	var row := strip.get_parent() as HBoxContainer
+	var left := row.get_child(0) as Control
+	var right := row.get_child(2) as Control
+	if not check(label_shown(left, "L2") and label_shown(right, "R2")
+			and left.get_global_rect().end.x <= pills[0].global_position.x
+			and right.global_position.x - pills[-1].get_global_rect().end.x == row.get_theme_constant("separation")
+			and absf(left.get_global_rect().get_center().y - pills[0].get_global_rect().get_center().y) <= 1
+			and absf(right.global_position.y - left.global_position.y) <= 1,
+			"L2 and R2 flank the system choices on one row"):
+		return false
 	var original_size := viewport.content_scale_size
 	var aspect := viewport.content_scale_aspect
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 	viewport.content_scale_size = Vector2i(320, 720)
 	for _frame in 4:
 		await get_tree().process_frame
-	if not check(pills[-1].position.y > pills[0].position.y
-			and picker.get_global_rect().encloses(pills[-1].get_global_rect())
-			and viewport.get_visible_rect().encloses(picker.get_global_rect()),
-			"the installed-system pills wrap within a narrow viewport"):
+	if not check(pills[-1].button_pressed and strip.scroll_horizontal > 0
+			and strip.get_global_rect().encloses(pills[-1].get_global_rect())
+			and viewport.get_visible_rect().encloses(row.get_global_rect())
+			and games.is_ancestor_of(viewport.gui_get_focus_owner()),
+			"narrowing the strip keeps the L2-selected last pill and both triggers visible with tile focus retained"):
 		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if not check(pills[0].button_pressed and strip.scroll_horizontal == 0,
+			"R2 wraps back to the start of the narrow system strip"):
+		return false
+	await tap(JOY_BUTTON_DPAD_UP)
+	for _step in 2:
+		await tap(JOY_BUTTON_DPAD_RIGHT)
+	if not check(pills[-1].has_focus() and strip.get_global_rect().encloses(pills[-1].get_global_rect())
+			and pills[0].button_pressed, "D-pad focus reveals the last pill without changing the filter"):
+		return false
+	await tap(JOY_BUTTON_DPAD_DOWN)
 	viewport.content_scale_size = original_size
 	viewport.content_scale_aspect = aspect
 	for _frame in 4:
@@ -365,7 +391,8 @@ func check_library_controls(launcher: Node, viewport: Window) -> bool:
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	if not check(pills[1].button_pressed and not pills[0].button_pressed and label_shown(launcher, "ALL GAMES (1)")
+	if not check(pills[1].button_pressed and not pills[0].button_pressed
+			and games.find_children("*", "Button", false, false).size() == 1 and label_shown(launcher, "1 game")
 			and games.is_ancestor_of(viewport.gui_get_focus_owner()), "repressing R2 filters All Games and retains tile focus"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)

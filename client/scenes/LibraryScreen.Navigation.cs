@@ -20,7 +20,8 @@ public partial class LibraryScreen
     private GameSystem? _systemFilter;
     private GameSystem?[] _systemChoices = [];
     private readonly TriggerPresses _systemTriggers = new();
-    private HFlowContainer _systemPicker = null!;
+    private HBoxContainer _systemRow = null!, _systemPicker = null!;
+    private ScrollContainer _systemScroll = null!;
     private Button _libraryTab = null!, _favoritesTab = null!, _bestTab = null!;
 
     private bool CanNavigateLibrary => _library.IsVisibleInTree() && !_pairingPrompt.Visible;
@@ -75,8 +76,53 @@ public partial class LibraryScreen
         return true;
     }
 
-    private void ResizeSystemPicker() => _systemPicker.CustomMaximumSize =
-        new Vector2(Math.Max(1, GetViewportRect().Size.X - 2 * PageSideInset), -1);
+    private Control BuildSystemPicker()
+    {
+        _systemRow = Row(10);
+        _systemRow.AddChild(Glyph("L2"));
+        _systemScroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            FollowFocus = true,
+        };
+        _systemPicker = Row(10);
+        _systemPicker.Name = "SystemPicker";
+        _systemScroll.AddChild(_systemPicker);
+        _systemRow.AddChild(_systemScroll);
+        _systemRow.AddChild(Glyph("R2"));
+        _gameCount = Text(string.Empty, 13, QuietColor);
+        _systemRow.AddChild(_gameCount);
+
+        // Keep R2 beside the last pill when they fit, and both triggers visible on overflow.
+        _systemPicker.MinimumSizeChanged += () => _systemScroll.CustomMaximumSize =
+            new Vector2(_systemPicker.GetCombinedMinimumSize().X, -1);
+        _systemScroll.Resized += QueueSystemReveal;
+        GetViewport().SizeChanged += ResizeSystemPicker;
+        ResizeSystemPicker();
+        return _systemRow;
+    }
+
+    // The fixed-width game grid can make the parent wider than the viewport.
+    private void ResizeSystemPicker()
+    {
+        float width = Math.Max(1, GetViewportRect().Size.X - 2 * PageSideInset);
+        _systemRow.CustomMaximumSize = new Vector2(width, -1);
+        // On very narrow layouts, give the selected system name priority over the count.
+        _gameCount.Visible = width >= 320;
+    }
+
+    // Wait for the scroll range to reflect a resize or a rebuilt list of choices.
+    private void QueueSystemReveal() => Callable.From(RevealCurrentSystem).CallDeferred();
+
+    private void RevealCurrentSystem()
+    {
+        int selected = Array.IndexOf(_systemChoices, _systemFilter);
+        if (selected >= 0)
+            _systemScroll.EnsureControlVisible(PickerFocused() ? GetViewport().GuiGetFocusOwner() :
+                _systemPicker.GetChild<Button>(selected));
+    }
 
     private bool PickerFocused() => _systemPicker.IsVisibleInTree() &&
         GetViewport().GuiGetFocusOwner() is { } focus && _systemPicker.IsAncestorOf(focus);
@@ -112,10 +158,14 @@ public partial class LibraryScreen
         var selected = (StyleBoxFlat)normal.Duplicate();
         selected.BgColor = new Color("#aadfff");
         selected.BorderColor = selected.BgColor;
+        var focusRing = FocusRing(glow: false);
+        focusRing.SetCornerRadiusAll(17);
         foreach (var system in choices)
         {
-            var pill = Action(system?.Label() ?? "All systems", () => SelectSystem(system), 15, 0, 34);
+            var pill = Action(system?.Label() ?? "All systems", () => SelectSystem(system), 17, 0, 34);
             pill.ToggleMode = true;
+            pill.AddThemeFontOverride("font", ThemeDB.FallbackFont);
+            pill.AddThemeStyleboxOverride("focus", focusRing);
             foreach (var state in new[] { "normal", "hover" })
                 pill.AddThemeStyleboxOverride(state, normal);
             foreach (var state in new[] { "pressed", "hover_pressed" })
@@ -129,6 +179,7 @@ public partial class LibraryScreen
         }
         if (hadFocus)
             _systemPicker.GetChild<Button>(Array.IndexOf(choices, _systemFilter)).GrabFocus();
+        QueueSystemReveal();
     }
 
     private void CycleSystem(int step)
@@ -146,6 +197,7 @@ public partial class LibraryScreen
         var focus = GetViewport().GuiGetFocusOwner();
         string? tile = focus is not null && _games.IsAncestorOf(focus) ? focus.Name.ToString() : null;
         BuildAllGames();
+        _systemScroll.EnsureControlVisible(_systemPicker.GetChild<Button>(Array.IndexOf(_systemChoices, system)));
         if (tile is not null)
             (_games.GetNodeOrNull<Button>(tile) ?? _games.GetChild<Button>(0)).GrabFocus();
     }
@@ -155,7 +207,7 @@ public partial class LibraryScreen
         var games = _listedGames;
         if (_systemFilter is { } system)
             games = games.Where(game => NesCore.OwnedFiles(game).Any(file => file.System == system)).ToArray();
-        _gameCount.Text = $"ALL GAMES ({games.Count})";
+        _gameCount.Text = games.Count == 1 ? "1 game" : $"{games.Count} games";
         for (int i = 0; i < _systemChoices.Length; i++)
             _systemPicker.GetChild<Button>(i).SetPressedNoSignal(_systemChoices[i] == _systemFilter);
         BuildGameGrid(_games, games);
