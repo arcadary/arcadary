@@ -191,6 +191,17 @@ internal static class LauncherLayout
             row.AddChild(Hint(mark, Text(action.ToUpperInvariant(), 12)));
     }
 
+    internal static PanelContainer Box(Control child, int horizontal, int vertical) =>
+        Panel(child, Surface(SurfaceColor), horizontal, vertical);
+
+    internal static Button Action(string label, System.Action pressed, int size, int width, int height)
+    {
+        var button = new Button { Text = label, CustomMinimumSize = new Vector2(width, height) };
+        button.AddThemeFontSizeOverride("font_size", size);
+        button.Pressed += pressed;
+        return button;
+    }
+
     internal static Button TabButton(string name, System.Action select)
     {
         var button = new Button

@@ -6,7 +6,7 @@ namespace Arcadary.Core;
 public sealed partial class NesCore
 {
     // Include room for ZIP metadata and Deflate overhead on an incompressible 64 MiB image.
-    private const int MaxCartridgeArchiveBytes = MaxN64CartridgeBytes + 1024 * 1024;
+    private const int MaxCartridgeArchiveBytes = CartridgeIdentification.MaxN64CartridgeBytes + 1024 * 1024;
     private static readonly uint[] ZipCrcTable = CreateZipCrcTable();
 
     private readonly record struct CartridgeUpload(ReadOnlyMemory<byte> Image, string? FileName,
@@ -73,7 +73,7 @@ public sealed partial class NesCore
         }
         if (cartridge is null)
             throw new InvalidDataException("Use a ZIP file containing one supported cartridge.");
-        if (cartridge.Length <= 0 || cartridge.Length > MaxBytesFor(extension))
+        if (cartridge.Length <= 0 || cartridge.Length > CartridgeIdentification.MaxBytesFor(extension))
             throw new InvalidDataException("The cartridge inside the ZIP exceeds its system's size limit or is empty.");
 
         byte[] image = new byte[cartridge.Length];

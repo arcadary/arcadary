@@ -102,7 +102,7 @@ public sealed partial class NesCore
         string extension = upload.Extension;
         if (!GameSystems.CartridgeFileExtensions.Contains(extension))
             throw new InvalidDataException("Expected a supported cartridge.");
-        var identity = IdentifyCartridge(upload.Image.Span, extension);
+        var identity = CartridgeIdentification.Identify(upload.Image.Span, extension);
         cancellationToken.ThrowIfCancellationRequested();
         upload = ChooseCartridgeStorage(upload);
         if (TryImportBrowserImage(upload, identity, checkOnline: true) is { } result)
@@ -148,9 +148,9 @@ public sealed partial class NesCore
                         "No Atari cartridge catalog match for this .bin";
                     return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
                 }
-                ValidateIdentifiedRawSize(upload.Image.Length, identified);
+                CartridgeIdentification.ValidateIdentifiedRawSize(upload.Image.Length, identified);
                 extension = identified;
-                identity = extension == ".a26" ? IdentifyCartridge(upload.Image.Span, extension) : identity;
+                identity = extension == ".a26" ? CartridgeIdentification.Identify(upload.Image.Span, extension) : identity;
             }
             // The preference may have changed while the upload was checked or compressed.
             upload = ChooseCartridgeStorage(upload);

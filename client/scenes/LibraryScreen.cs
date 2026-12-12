@@ -25,6 +25,7 @@ public partial class LibraryScreen : Control
     private Label _playError = null!;
     private NesCore _core = null!;
     private LanGameImportSession? _session;
+    private PairingPrompt _pairingPrompt = null!;
     private VBoxContainer _library = null!;
     private VBoxContainer _add = null!;
     private VBoxContainer _results = null!;
@@ -114,7 +115,9 @@ public partial class LibraryScreen : Control
         _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
-        BuildPairingPrompt();
+        _pairingPrompt = new PairingPrompt(FocusLibrary);
+        AddChild(_pairingPrompt);
+        _pairingPrompt.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _pairingPrompt.VisibilityChanged += () => _heldLibraryDirection = null;
         _systemTriggers.Sync();
         Input.JoyConnectionChanged += OnLibraryJoyConnectionChanged;
@@ -160,10 +163,7 @@ public partial class LibraryScreen : Control
 
         if (_pairingPrompt.Visible)
         {
-            if (IsShortcut(input, JoyButton.B, Key.Escape))
-                ClosePairingPrompt();
-            if (input is not InputEventMouse)
-                GetViewport().SetInputAsHandled();
+            _pairingPrompt.HandleInput(input);
             return;
         }
 
@@ -532,13 +532,23 @@ public partial class LibraryScreen : Control
         }
     }
 
+    private void UpdatePairingPrompt(LanGameImportSession session)
+    {
+        if (!_library.Visible)
+            return;
+        if (_pairingPrompt.Visible)
+            _pairingPrompt.UpdateStatus();
+        else if (session.TakePairingRequest())
+            _pairingPrompt.Open(session, _address.Text, _code.Text);
+    }
+
     private async Task ShowAddressAsync(LanGameImportSession session)
     {
         var address = await session.Address;
         if (!IsInsideTree() || _session != session)
             return;
         _address.Text = address.GetLeftPart(UriPartial.Authority);
-        _promptAddress.Text = _address.Text;
+        _pairingPrompt.UpdateAddress(_address.Text);
         _receiving.Text = $"Receiving games at {_address.Text}";
     }
 
@@ -1081,17 +1091,6 @@ public partial class LibraryScreen : Control
             content.AddChild(detail);
         row.AddChild(content);
         return row;
-    }
-
-    private PanelContainer Box(Control child, int horizontal, int vertical) =>
-        Panel(child, Surface(SurfaceColor), horizontal, vertical);
-
-    private Button Action(string label, System.Action pressed, int size, int width, int height)
-    {
-        var button = new Button { Text = label, CustomMinimumSize = new Vector2(width, height) };
-        button.AddThemeFontSizeOverride("font_size", size);
-        button.Pressed += pressed;
-        return button;
     }
 
     private static void SetText(Label label, string value)
