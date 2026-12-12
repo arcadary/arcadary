@@ -19,7 +19,7 @@ internal sealed partial class GamePageScreen
           <path d="M17 10l6-4v12l-6-4Z"/>
         </svg>
         """);
-    private static readonly Texture2D ReplayIcon = LoadIcon("""
+    private static readonly Texture2D ReplayIcon = LoadReplayIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
           <path fill="#ffffff" d="M7 4h10q4 0 5 5l1.5 8c.7 4-2.5 6-5.5 3l-3-3H9l-3 3c-3 3-6.2 1-5.5-3L2 9q1-5 5-5Z"/>
           <path fill="#101017" d="M6 8h2v2h2v2H8v2H6v-2H4v-2h2Z M13 7l7 4-7 4Z"/>
@@ -249,10 +249,23 @@ internal sealed partial class GamePageScreen
         return line;
     }
 
+    private static ImageTexture LoadReplayIcon(string svg)
+    {
+        // The 24px mip keeps the D-pad sharp at 720p. At 1080p the 36px icon
+        // blends the 24px and 48px levels. Extend edge colors to avoid dark fringes.
+        using var image = new Image();
+        image.LoadSvgFromString(svg, 8f);
+        image.FixAlphaEdges();
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
+    }
+
     private static Control MediaIcon(Texture2D texture)
     {
         var icon = Icon(texture);
         icon.CustomMinimumSize = new Vector2(24, 24);
+        if (texture == ReplayIcon)
+            icon.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
         return icon;
     }
 
