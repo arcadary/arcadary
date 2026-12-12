@@ -101,9 +101,17 @@ public partial class LibraryScreen
     {
         if (_core.CatalogConsent is not true)
             return;
-        _bestSystem = system;
+        ResetBestSystem(system);
         BuildBestRows();
         FocusBestTab();
+    }
+
+    private void ResetBestSystem(string? system)
+    {
+        _bestSystem = system;
+        _bestFocus = null;
+        _bestScroll.ScrollVertical = 0;
+        _heldLibraryDirection = null;
     }
 
     private void RefreshBestSystems()
@@ -113,7 +121,7 @@ public partial class LibraryScreen
             .Select(system => system.Key()).ToHashSet(StringComparer.Ordinal);
         _bestSystems = [null, .. AllTimeBest.Systems.Where(installed.Contains)];
         if (!_bestSystems.Contains(_bestSystem))
-            _bestSystem = null;
+            ResetBestSystem(null);
         _bestSystemPicker.SetChoices(_bestSystems.Select(key => key is null ? "All systems" : AllTimeBest.ChipLabel(key)).ToArray(),
             Array.IndexOf(_bestSystems, _bestSystem));
     }
@@ -157,7 +165,8 @@ public partial class LibraryScreen
     {
         if (_displayedRanks.Count == 0 || !_bestRows.IsVisibleInTree())
             return;
-        float offset = _bestScroll.GlobalPosition.Y - _bestRows.GlobalPosition.Y;
+        // Scroll changes take effect before the container repositions its children.
+        float offset = _bestScroll.ScrollVertical;
         int start = Math.Clamp((int)Math.Floor(offset / BestRowPitch) - BestOverscan, 0, _displayedRanks.Count);
         int end = Math.Clamp((int)Math.Ceiling((offset + _bestScroll.Size.Y) / BestRowPitch) + BestOverscan,
             start, _displayedRanks.Count);

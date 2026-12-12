@@ -635,18 +635,43 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	scroll.scroll_vertical = 0
-	for _frame in 3:
-		await get_tree().process_frame
-	first = launcher.find_child("Rank1", true, false) as Button
-	if not check(is_instance_valid(first), "LT and scrolling return to the first global rank"):
+	if not check(viewport.gui_get_focus_owner().name == "Rank1" and scroll.scroll_vertical == 0,
+			"LT returns to the first global rank without manual scrolling"):
 		return false
-	first.grab_focus()
 	for _step in 20:
 		await tap(JOY_BUTTON_DPAD_DOWN)
 	if not check(viewport.gui_get_focus_owner().name == "Rank21" and scroll.scroll_vertical > 0
 			and columns.global_position.y == heading_y and columns.get_global_rect().end.y <= scroll.global_position.y
 			and ranks.get_child_count() <= pool_limit, "the D-pad crosses recycled windows under fixed headings"):
+		return false
+	await move_axis(JOY_AXIS_LEFT_Y, 1.0)
+	var elapsed := 0.0
+	var early_rank := 0
+	while elapsed < 2.0:
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
+		if early_rank == 0 and elapsed >= 1.0:
+			early_rank = String(viewport.gui_get_focus_owner().name).trim_prefix("Rank").to_int()
+	await move_axis(JOY_AXIS_LEFT_Y, 0.0)
+	var late_rank := String(viewport.gui_get_focus_owner().name).trim_prefix("Rank").to_int()
+	if not check(early_rank - 21 in range(7, 12) and late_rank - early_rank > early_rank - 21 + 4
+			and ranks.get_child_count() <= pool_limit,
+			"a sustained downward stick accelerates through rankings after the normal first second"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if not check(button_named(picker, "2600").button_pressed and scroll.scroll_vertical == 0
+			and viewport.gui_get_focus_owner().position.y == 0 and viewport.gui_get_focus_owner().get_parent() == ranks,
+			"changing system deep in the rankings focuses the first matching row and scrolls to the top"):
+		return false
+	for _step in 15:
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	if not check(scroll.scroll_vertical > 0, "the filtered ranking scrolls under the fixed header"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	if not check(scroll.scroll_vertical == 0 and viewport.gui_get_focus_owner().name == "Rank1",
+			"returning to All systems from a scrolled system focuses rank one"):
 		return false
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 	for _frame in 3:
@@ -707,6 +732,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 		var system: String = systems[index]
 		var focused := viewport.gui_get_focus_owner()
 		if not check(button_named(picker, system).button_pressed and String(focused.name).begins_with("Rank")
+				and scroll.scroll_vertical == 0 and focused.position.y == 0
 				and focused.accessibility_description.contains("PlayStation" if system == "PS1" else system), "RT filters and focuses " + system):
 			return false
 		var count_text := "%d of %d in library" % [int(system == "NES"), counts[system]]
