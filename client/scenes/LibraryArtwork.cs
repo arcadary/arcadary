@@ -7,15 +7,27 @@ namespace Arcadary.Client;
 // A button may live for the whole library visit. Its texture lives only near the viewport.
 internal sealed class LibraryArtwork
 {
-    private sealed class Tile(Button button, string? preferred, string? poster, TextureRect art, TextureRect glow)
+    private sealed class Tile(Button button, string? preferred, string? poster, TextureRect art)
     {
         internal readonly string? Preferred = preferred, Poster = poster;
         internal bool Requested;
         private ImageTexture? _texture;
+        private bool _placeholder;
 
-        internal void Set(ImageTexture? texture)
+        internal void MoveTo(Tile next)
         {
-            art.Texture = glow.Texture = texture;
+            if (_texture is null)
+                return;
+            // Rapid steps can move a temporary poster again before its decode finishes.
+            next.Requested = !_placeholder && Requested && Preferred == next.Preferred && Poster == next.Poster;
+            next.Set(_texture, placeholder: !next.Requested);
+            _texture = null; // TreeExiting must not dispose the new owner's image.
+        }
+
+        internal void Set(ImageTexture? texture, bool placeholder = false)
+        {
+            _placeholder = placeholder;
+            art.Texture = texture;
             button.Text = texture is null ? button.AccessibilityName : string.Empty;
             _texture?.Dispose();
             _texture = texture;
@@ -35,20 +47,27 @@ internal sealed class LibraryArtwork
         _tiles.Clear();
     }
 
-    internal TextureRect Add(Button button, string? preferred, string? poster)
+    internal void Transfer(Button previous, Button next)
     {
-        var glow = TileArtwork(null, glow: true);
-        glow.ShowBehindParent = true;
-        glow.Hide();
-        button.AddChild(glow);
-        glow.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        const float bleed = 23;
-        glow.OffsetLeft = glow.OffsetTop = -bleed;
-        glow.OffsetRight = glow.OffsetBottom = bleed;
+        if (_tiles.TryGetValue(previous, out var from) && _tiles.TryGetValue(next, out var to))
+        {
+            from.MoveTo(to);
+            _previous.Add(to);
+        }
+    }
+
+    internal void Refresh(Button button)
+    {
+        if (_tiles.TryGetValue(button, out var tile))
+            tile.Requested = false;
+    }
+
+    internal void Add(Button button, string? preferred, string? poster)
+    {
         var art = TileArtwork(null, glow: false);
         button.AddChild(art);
         art.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        var tile = new Tile(button, preferred, poster, art, glow);
+        var tile = new Tile(button, preferred, poster, art);
         _tiles.Add(button, tile);
         button.TreeExiting += () =>
         {
@@ -57,10 +76,9 @@ internal sealed class LibraryArtwork
             _previous.Remove(tile);
             tile.Set(null);
         };
-        return glow;
     }
 
-    internal void Update(NesCore core, ScrollContainer scroll, GridContainer grid, HBoxContainer? recent, int stride)
+    internal void Update(NesCore core, ScrollContainer scroll, GridContainer grid, Control? recent, int stride)
     {
         _visible.Clear();
         if (grid.IsVisibleInTree())
@@ -92,7 +110,7 @@ internal sealed class LibraryArtwork
         }
     }
 
-    private void Include(Container shelf, int first, int end)
+    private void Include(Control shelf, int first, int end)
     {
         for (int i = first; i < end; i++)
             if (shelf.GetChild(i) is Button button && _tiles.TryGetValue(button, out var tile))

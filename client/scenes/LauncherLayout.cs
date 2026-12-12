@@ -8,13 +8,13 @@ internal static class LauncherLayout
     internal const int PageSideInset = 48;
     internal const int PageVerticalInset = 22;
     internal static readonly Color InkColor = new("#eef2f7");
-    internal static readonly Color QuietColor = new("#95a1b2");
-    internal static readonly Color SurfaceColor = new("#1b222c");
-    internal static readonly Color TileColor = new("#1f2731");
-    internal static readonly Color ButtonColor = new("#252e3a");
-    internal static readonly Color LineColor = new("#36404d");
-    internal static readonly Color FocusColor = new("#1a9fff");
-    internal static readonly Color FooterColor = new("#0a0d12");
+    internal static readonly Color QuietColor = new("#bdbcc8");
+    internal static readonly Color SurfaceColor = new("#1c1c25");
+    internal static readonly Color TileColor = new("#21212b");
+    internal static readonly Color ButtonColor = new("#292933");
+    internal static readonly Color LineColor = new("#41414d");
+    internal static readonly Color FocusColor = new("#ffbc74");
+    internal static readonly Color FooterColor = new("#101017");
     internal static readonly Color ErrorColor = new("#ffaca2");
     internal static readonly FontVariation BoldFont = new() { BaseFont = ThemeDB.FallbackFont, VariationEmbolden = 1.1f };
 
@@ -28,7 +28,7 @@ internal static class LauncherLayout
             Gradient = new Gradient
             {
                 Offsets = [0f, 0.55f, 1f],
-                Colors = [new Color("#1f2b3b"), new Color("#121820"), FooterColor],
+                Colors = [new Color("#211d28"), new Color("#15151d"), FooterColor],
             },
         },
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
@@ -282,7 +282,7 @@ internal static class LauncherLayout
         margin.AddThemeConstantOverride("margin_bottom", vertical);
     }
 
-    internal static void Clear(Container parent)
+    internal static void Clear(Control parent)
     {
         foreach (var child in parent.GetChildren())
         {
