@@ -33,6 +33,13 @@ def seed(data):
         directory.mkdir(parents=True)
     (data / "settings.json").write_text('{"CatalogConsent":true}', encoding="utf-8")
 
+    for game_id, genre in (
+        ("tetris", "Puzzle"),
+        ("the-legend-of-zelda-ocarina-of-time", "Action-Adventure with Exploration and Puzzle Solving / Fantasy"),
+        ("final-fantasy-vii", "Role-Playing / Turn-Based"),
+    ):
+        write_document(docs, f"games/{game_id}", {"id": game_id, "genre": genre})
+
     chapters = []
     for index, title in enumerate(("Opening", "Second chapter"), start=1):
         name = f"chapter-{index:03d}.webm"

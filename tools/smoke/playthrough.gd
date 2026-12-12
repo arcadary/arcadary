@@ -568,21 +568,41 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	if not check(best_choices(picker) == systems.slice(0, 3) and button_named(picker, "All systems").button_pressed,
 			"the picker starts with All systems followed by installed cores"):
 		return false
-	var tetris := ["GB", "NES", "Arcade", "C64", "+9"]
+	var zelda := ranks.get_node("Rank2") as Button
+	var genre := "Action-Adventure with Exploration and Puzzle Solving"
+	var fantasy := ranks.get_node("Rank7") as Button
+	var genre_deadline := Time.get_ticks_msec() + 4000
+	while not label_shown(fantasy, "RPG") and Time.get_ticks_msec() < genre_deadline:
+		await get_tree().process_frame
+	if not check(label_shown(columns, "GENRE") and label_shown(first, "Puzzle")
+			and label_shown(zelda, genre) and zelda.accessibility_description.contains(genre + " / Fantasy")
+			and label_shown(fantasy, "RPG") and fantasy.accessibility_description.contains("Role-Playing / Turn-Based")
+			and ranks.get_node("Rank3").find_child("Genre", true, false).text == "—",
+			"ranked genres show the primary label or abbreviation and retain the full accessible genre"):
+		return false
+	var tetris := ["GB", "NES", "Arcade", "+10"]
 	if not check(chip_texts(first) == tetris and chips_fit(first)
 			and first.accessibility_description.contains("Elektronika 60"),
-			"Tetris keeps four relevant systems and the remaining count on one line"):
+			"Tetris keeps three relevant systems and the remaining count on one line"):
 		return false
 	var original_size := viewport.content_scale_size
 	var aspect := viewport.content_scale_aspect
 	viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	viewport.content_scale_size = Vector2i(900, 720)
+	for _frame in 4:
+		await get_tree().process_frame
+	if not check(chip_texts(first) == ["GB", "NES", "+11"] and chips_fit(first),
+			"medium rankings keep two systems and update the remaining count"):
+		return false
 	viewport.content_scale_size = Vector2i(640, 720)
 	for _frame in 4:
 		await get_tree().process_frame
-	var narrow := chip_texts(first)
-	if not check(narrow.size() >= 2 and narrow.size() < tetris.size() and narrow[0] == "GB"
-			and narrow[-1] == "+%d" % (14 - narrow.size())
-			and chips_fit(first) and viewport.get_visible_rect().encloses(first.find_child("Systems", true, false).get_global_rect()),
+	if not check(zelda.accessibility_name == "The Legend of Zelda: Ocarina of Time" and zelda.size.y == 52
+			and clipped_cell(zelda, zelda.accessibility_name) and clipped_cell(zelda, genre),
+			"narrow rankings keep long titles and genres on one line with ellipses"):
+		return false
+	if not check(chip_texts(first) == ["GB", "+12"] and chips_fit(first)
+			and viewport.get_visible_rect().encloses(first.find_child("Systems", true, false).get_global_rect()),
 			"narrow Tetris keeps GB, the exact remaining count and fixed row height"):
 		return false
 	viewport.content_scale_aspect = aspect
@@ -731,6 +751,17 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 func best_choices(picker: Control) -> Array:
 	return picker.find_children("*", "Button", false, false).filter(func(pill): return pill.visible).map(
 			func(pill): return pill.text)
+
+
+func clipped_cell(row: Control, text: String) -> bool:
+	for label: Label in row.find_children("*", "Label", true, false):
+		if label.text == text:
+			var width := label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+					label.get_theme_font_size("font_size")).x
+			return (label.size.x < width and label.get_line_count() == 1
+					and label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+					and row.get_global_rect().encloses(label.get_global_rect()))
+	return false
 
 
 func chip_texts(row: Control) -> Array:
