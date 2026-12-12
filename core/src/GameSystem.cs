@@ -8,6 +8,7 @@ public enum GameSystem
     Snes,
     N64,
     PlayStation,
+    GameBoy,
 }
 
 public static class GameSystems
@@ -19,6 +20,7 @@ public static class GameSystems
         GameSystem.Snes => "snes",
         GameSystem.N64 => "n64",
         GameSystem.PlayStation => "ps1",
+        GameSystem.GameBoy => "gb",
         _ => "nes",
     };
 
@@ -29,6 +31,7 @@ public static class GameSystems
         GameSystem.Snes => "SNES",
         GameSystem.N64 => "Nintendo 64",
         GameSystem.PlayStation => "PlayStation",
+        GameSystem.GameBoy => "Game Boy",
         _ => "NES",
     };
 
@@ -38,6 +41,7 @@ public static class GameSystems
         "atari2600" => GameSystem.Atari2600.Label(),
         "n64" => GameSystem.N64.Label(),
         "ps1" => GameSystem.PlayStation.Label(),
+        "gb" => GameSystem.GameBoy.Label(),
         { Length: > 0 } => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
     };
@@ -54,12 +58,13 @@ public static class GameSystems
         GameSystem.Snes => "bsnes",
         GameSystem.N64 => "Mupen64Plus-Next",
         GameSystem.PlayStation => "SwanStation",
+        GameSystem.GameBoy => "SameBoy",
         _ => "Mesen",
     };
 
     internal const string CartridgeArchiveExtension = ".zip";
     internal static readonly string[] CartridgeFileExtensions =
-        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64"];
+        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
     // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
@@ -82,8 +87,9 @@ public static class GameSystems
         ".sfc" or ".smc" => GameSystem.Snes,
         ".z64" or ".v64" or ".n64" => GameSystem.N64,
         ".chd" => GameSystem.PlayStation,
+        ".gb" => GameSystem.GameBoy,
         _ => GameSystem.Nes,
     };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb";
 }

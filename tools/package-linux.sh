@@ -42,6 +42,14 @@ IFS=$'\t' read -r bsnes_repo bsnes_commit bsnes_tree bsnes_image <<< "$bsnes_pin
 bsnes_source="$bsnes_tree.tar.gz"
 bsnes_sha256=$(core_pins release bsnes linux-x64)
 
+sameboy_pin=$(core_pins build sameboy linux-x64)
+IFS=$'\t' read -r sameboy_repo sameboy_commit sameboy_tree sameboy_image <<< "$sameboy_pin"
+rgbds_pin=$(core_pins build-tool sameboy rgbds linux-x64)
+IFS=$'\t' read -r rgbds_repo rgbds_commit <<< "$rgbds_pin"
+sameboy_source="$sameboy_tree.tar.gz"
+rgbds_source="rgbds-${rgbds_commit:0:7}.tar.gz"
+sameboy_sha256=$(core_pins release sameboy linux-x64)
+
 tia_binary_pin=$(core_pins binary tia linux-x64)
 IFS=$'\t' read -r tia_binary_path tia_sha256 <<< "$tia_binary_pin"
 
@@ -153,6 +161,26 @@ if ! bsnes_built; then
 fi
 release_pinned "$bsnes" "$bsnes_sha256"
 
+sameboy_build="$root/build/sameboy/linux-x64"
+sameboy="$sameboy_build/sameboy_libretro.so"
+sameboy_provenance="$sameboy_build/provenance.txt"
+sameboy_built() {
+  grep -qxF "source $sameboy_repo commit $sameboy_commit" "$sameboy_provenance" 2>/dev/null &&
+    grep -qxF "target linux-x64" "$sameboy_provenance" &&
+    grep -qxF "image $sameboy_image" "$sameboy_provenance" &&
+    grep -qxF "rgbds $rgbds_repo commit $rgbds_commit" "$sameboy_provenance" &&
+    grep -qxF "recipe $(shasum -a 256 "$root/tools/sameboy.sh" | cut -d' ' -f1)" "$sameboy_provenance" &&
+    pinned "$sameboy" "$(awk '$2 == "sameboy_libretro.so" {print $1}' "$sameboy_provenance")" &&
+    pinned "$sameboy_build/$sameboy_source" "$(awk -v source="$sameboy_source" '$2 == source {print $1}' "$sameboy_provenance")" &&
+    pinned "$sameboy_build/$rgbds_source" "$(awk -v source="$rgbds_source" '$2 == source {print $1}' "$sameboy_provenance")"
+}
+sameboy_built || bash "$root/tools/sameboy.sh" linux-x64
+if ! sameboy_built; then
+  echo 'The Linux x86-64 SameBoy build and sources do not match provenance.txt.' >&2
+  exit 1
+fi
+release_pinned "$sameboy" "$sameboy_sha256"
+
 tia=${ARCADARY_LINUX_TIA:-$(bash "$root/tools/fetch.sh" "$tia_binary_path")}
 if ! pinned "$tia" "$tia_sha256"; then
   echo 'Missing or unexpected Linux x86-64 Tia core. Set ARCADARY_LINUX_TIA to the pinned local build.' >&2
@@ -229,6 +257,7 @@ done
 cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 install -m 755 "$bsnes" "$stage/output/bsnes_libretro.so"
+install -m 755 "$sameboy" "$stage/output/sameboy_libretro.so"
 install -m 755 "$tia" "$stage/output/tia_libretro.so"
 tia_root="tia-$tia_commit"
 tia_oracle="$tia_root/tests/oracle/csim"
@@ -254,17 +283,21 @@ cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{core-pins.py,fetch.s
 cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
 cp "$bsnes_build/$bsnes_source" "$root/tools/bsnes.sh" "$stage/output/source/"
 cp "$bsnes_build/provenance.txt" "$stage/output/source/bsnes-provenance.txt"
+cp "$sameboy_build/$sameboy_source" "$sameboy_build/$rgbds_source" "$root/tools/sameboy.sh" "$stage/output/source/"
+cp "$sameboy_provenance" "$stage/output/source/sameboy-provenance.txt"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.so \
   "$tia_archive_sha256" "$tia_archive" \
   "$prosystem_sha256" prosystem_libretro.so \
   "$prosystem_source_sha256" "$prosystem_archive" \
   "$(shasum -a 256 "$mesen_build/$mesen_source" | cut -d' ' -f1)" "source/$mesen_source" \
   "$bsnes_sha256" bsnes_libretro.so \
+  "$sameboy_sha256" sameboy_libretro.so \
   "$(shasum -a 256 "$bsnes_build/$bsnes_source" | cut -d' ' -f1)" "source/$bsnes_source" \
   "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
 (
   cd "$stage/output"
   shasum -a 256 source/{emulator-cores.json,core-pins.py,fetch.sh,downloads.tsv} >> SHA256SUMS
+  shasum -a 256 "source/$sameboy_source" "source/$rgbds_source" source/{sameboy.sh,sameboy-provenance.txt} >> SHA256SUMS
 )
 {
   printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
@@ -276,6 +309,11 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
     printf '\n\n'
     cat "$root/docs/licenses/$notice.txt"
   done
+  printf '\n\n%s\n%s\n\n' "SameBoy $(sed -n 's/^version //p' "$sameboy_provenance") (MIT/Expat)" \
+    "The corresponding source and build instructions are in source/$sameboy_source, source/sameboy.sh and source/sameboy-provenance.txt. RGBDS is a build tool, with its source in source/$rgbds_source."
+  cat "$root/docs/licenses/sameboy-LICENSE.txt"
+  printf '\n\n%s\n\n' 'RGBDS (MIT, build tool)'
+  tar -xOzf "$sameboy_build/$rgbds_source" "${rgbds_source%.tar.gz}/LICENSE"
   printf '\n\n%s\n\n' 'dav1d 1.5.5 (BSD-2-Clause)'
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'

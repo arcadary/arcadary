@@ -679,6 +679,26 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task UploadedGameBoyCartridgeAppearsInTheLibrarySystemViewAndFilter()
+    {
+        using var browser = new Browser();
+        using var page = await browser.SendAsync("GET", "/");
+        var html = await page.Content.ReadAsStringAsync(Cancellation);
+        Assert.Contains("data-view=\"gb\">Game Boy <span id=\"gb-count\">", html);
+        Assert.Contains("<option value=\"Game Boy\">System: Game Boy</option>", html);
+        Assert.Contains("gb: 'Game Boy'", html);
+
+        string token = await browser.PairAsync();
+        using var upload = await browser.SendAsync("POST", "/upload?name=Sample.GB", token, bytes: GameBoyTests.Cartridge());
+        Assert.Equal("Added", (await JsonAsync(upload)).GetProperty("result").GetString());
+
+        using var library = await browser.SendAsync("GET", "/api/library", token);
+        var game = Assert.Single((await JsonAsync(library)).GetProperty("games").EnumerateArray());
+        Assert.Equal("Sample", game.GetProperty("title").GetString());
+        Assert.Equal("Game Boy", Assert.Single(game.GetProperty("systems").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task AddsOneSelfContainedPlayStationDiscAndMatchesItsExactFile()
     {
         byte[] image = PlayStationTests.DiscImage();
