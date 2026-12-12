@@ -30,7 +30,7 @@ func run() -> void:
 	if not check(library.scroll_vertical == 24, "the Library can scroll before opening game details"):
 		return
 	await tap(JOY_BUTTON_A)
-	if not check(button_named(launcher, "Game info") != null and button_named(launcher, "Playthrough") == null,
+	if not check(button_named(launcher, "Game Info") != null and button_named(launcher, "Playthrough") == null,
 			"a game with only an SNES playthrough and no owned SNES release keeps the Playthrough tab hidden"):
 		return
 
@@ -133,7 +133,7 @@ func run() -> void:
 	for _frame in 5:
 		await tree.process_frame
 	if not check(is_instance_valid(lower_restored) and not lower_restored.is_visible_in_tree()
-			and button_named(launcher, "Game info") != null,
+			and button_named(launcher, "Game Info") != null,
 			"reopening details defers the pending Library rebuild without stealing focus"):
 		return
 	var fixture := fixture_document(lower_tile)
@@ -167,18 +167,21 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
+	if not await check_game_info(launcher):
+		return
 	if not check(is_instance_valid(button_named(launcher, "Sample play")), "a sample has its own tab label"):
 		return
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var sample_deadline := Time.get_ticks_msec() + 8000
 	while visible_video(launcher) == null and Time.get_ticks_msec() < sample_deadline:
 		await tree.process_frame
-	if not check(visible_video(launcher) != null, "selecting Sample Play autoplays the sample"):
+	if not check(visible_video(launcher) != null and not label_shown(launcher, "LT")
+			and not label_shown(launcher, "RT"), "a single sample autoplays without a system picker"):
 		return
 	await tap(JOY_BUTTON_X)
 	var sample_savepoint := launcher.find_child("SavepointPanel", true, false) as Control
-	if not check(not sample_savepoint.is_visible_in_tree() and not label_shown(launcher, "PLAY FROM HERE"),
-			"a sample with a matching recording offers no savepoint action"):
+	if not check(not sample_savepoint.is_visible_in_tree() and not label_shown(launcher, "Play from here")
+			and label_shown(launcher, "Unmute"), "X mutes the sample without offering a savepoint"):
 		return
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_DPAD_LEFT)
@@ -186,7 +189,7 @@ func run() -> void:
 	var tab := button_named(launcher, "Playthrough")
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
-	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var nes_row := viewport.gui_get_focus_owner() as Button
 	if not check(nes_row.accessibility_name == "NES · USA" and label_shown(launcher, "All known releases")
 			and button_named(launcher, "NES · Europe") == null and button_named(launcher, "Atari 7800 · Europe") == null,
@@ -217,20 +220,35 @@ func run() -> void:
 	if not check((viewport.gui_get_focus_owner() as Button).accessibility_description.contains("Default for launch")
 			and not label_shown(launcher, "Set as default"), "Y changes the game-wide default to Atari"):
 		return
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	var system_label := launcher.find_child("PlaythroughSystem", true, false) as Label
+	if not check(system_label != null and system_label.text == "7800 1/2"
+			and button_named(launcher, "Atari opening") != null, "changing the launch default also changes the first video"):
+		return
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	if not check(system_label.text == "NES", "LT wraps from the first Atari video to NES"):
+		return
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	# Attempt Play with the missing ProSystem core; the runner checks the persisted launch record.
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	if not check(button_named(launcher, "Opening") != null and label_shown(launcher, "VIDEO"),
+	if not check(button_named(launcher, "Game Info").button_pressed, "R1 wraps from Releases to Game Info"):
+		return
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	system_label = launcher.find_child("PlaythroughSystem", true, false) as Label
+	if not check(button_named(launcher, "Opening") != null and system_label.text == "NES"
+			and label_shown(system_label.get_parent(), "LT") and label_shown(system_label.get_parent(), "RT"),
 			"the Playthrough starts on the owned default system with a video switch hint"):
 		return
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.6)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	var atari_opening := button_named(launcher, "Atari opening")
 	if not check(atari_opening != null and viewport.gui_get_focus_owner() == atari_opening
-			and not label_shown(launcher, "PLAY FROM HERE"),
+			and not label_shown(launcher, "Play from here"),
 			"one trigger press switches once and focuses the new system's first chapter"):
 		return
 	var atari_deadline := Time.get_ticks_msec() + 8000
@@ -242,21 +260,34 @@ func run() -> void:
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var second_quest := button_named(launcher, "Atari second quest")
-	if not check(second_quest != null and viewport.gui_get_focus_owner() == second_quest,
+	if not check(second_quest != null and viewport.gui_get_focus_owner() == second_quest
+			and system_label.text == "7800 2/2" and system_label.get_parent().get_global_rect().end.x <= viewport.get_visible_rect().end.x,
 			"the second recording on the same Atari system has its own selectable video"):
 		return
 	atari_deadline = Time.get_ticks_msec() + 8000
-	while not label_shown(launcher, "PLAY FROM HERE") and Time.get_ticks_msec() < atari_deadline:
+	while not label_shown(launcher, "Play from here") and Time.get_ticks_msec() < atari_deadline:
 		await tree.process_frame
-	if not check(label_shown(launcher, "PLAY FROM HERE"), "the second Atari video offers its matching recording"):
+	if not check(label_shown(launcher, "Play from here"), "the second Atari video offers its matching recording"):
 		return
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var opening := button_named(launcher, "Opening")
 	var chapter_viewport := scroll_ancestor(opening)
-	if not check(chapter_viewport != null and chapter_viewport.get_v_scroll_bar().visible
-			and chapter_viewport.scroll_vertical == 0 and viewport.gui_get_focus_owner() == opening,
-			"a scrollable Playthrough opens with the first chapter and its top inset visible"):
+	await tree.process_frame
+	var frame := launcher.find_child("PlaythroughVideo", true, false) as Button
+	var info := button_named(launcher, "Game Info")
+	var releases_tab := button_named(launcher, "Releases")
+	if not check(tab.button_pressed and info.global_position.x < tab.global_position.x
+			and tab.global_position.x < releases_tab.global_position.x and not label_shown(launcher, "B Compatible Fixture")
+			and label_shown(launcher, "Chapters") and label_shown(launcher, "(18)"),
+			"Playthrough sits between Game Info and Releases with a chapter count and no repeated title"):
+		return
+	if not check(chapter_viewport != null and chapter_viewport.get_v_scroll_bar().max_value > chapter_viewport.size.y
+			and chapter_viewport.scroll_vertical == 0 and viewport.gui_get_focus_owner() == opening
+			and frame.size.x > chapter_viewport.size.x and absf(frame.size.x - frame.size.y * 4.0 / 3.0) <= 1.0
+			and frame.get_global_rect().end.x < chapter_viewport.global_position.x
+			and frame.global_position.y < chapter_viewport.global_position.y,
+			"4:3 video and a separately scrollable chapter list open side by side"):
 		return
 	var second := button_named(launcher, "Second chapter")
 	if not check(is_instance_valid(second), "the Playthrough tab lists the fixture chapters"):
@@ -278,7 +309,12 @@ func run() -> void:
 		if video != null and second.get_meta("playing", false):
 			break
 		await tree.process_frame
-	if not check(video != null and second.get_meta("playing", false), "the selected chapter decodes a 64 × 48 frame"):
+	if not check(video != null and second.get_meta("playing", false) and label_shown(second, "▶")
+			and label_shown(second, "0:01") and label_shown(opening, "01"),
+			"the selected chapter decodes a 64 × 48 frame and shows the playing marker beside its timestamp"):
+		return
+	if not check(video.stretch_mode == TextureRect.STRETCH_SCALE and video.get_global_rect() == frame.get_global_rect(),
+			"video scales to fill the 4:3 frame, including encodes with non-square pixels"):
 		return
 	if not OS.get_cmdline_user_args().has("--smoke-headless"):
 		if not check(DisplayServer.get_name() != "headless", "a display is available for framebuffer readback"):
@@ -295,6 +331,10 @@ func run() -> void:
 	await tap(JOY_BUTTON_A)
 	await tree.process_frame
 	if not check(paused.is_visible_in_tree(), "A on the video pauses and shows the pause icon"):
+		return
+	await tap(JOY_BUTTON_Y)
+	if not check(label_shown(launcher, "Unmute") and label_shown(launcher, "Play from here"),
+			"Y mutes a recorded video and leaves X available for Play from here"):
 		return
 	await tap(JOY_BUTTON_X)
 	var savepoint := launcher.find_child("SavepointPanel", true, false) as Control
@@ -327,7 +367,12 @@ func run() -> void:
 		return
 
 	var later := button_named(launcher, "Chapter 12")
+	var video_rect := frame.get_global_rect()
 	later.grab_focus()
+	await tree.process_frame
+	if not check(chapter_viewport.scroll_vertical > 0 and frame.get_global_rect() == video_rect,
+			"moving down the chapter list leaves the video in place"):
+		return
 	tap(JOY_BUTTON_A)
 	await hold_key(KEY_COMMA, true)
 	deadline = Time.get_ticks_msec() + 4000
@@ -612,7 +657,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	var offset := scroll.scroll_vertical
 	var grid_tile := launcher.find_child("AllGames", true, false).get_child(0)
 	await tap(JOY_BUTTON_A)
-	if not check(button_named(launcher, "Game info") != null and label_shown(launcher, "Library Fixture 26"),
+	if not check(button_named(launcher, "Game Info") != null and label_shown(launcher, "Library Fixture 26"),
 			"a recycled ranking row opens its bound game"):
 		return false
 	var detail_rank := launcher.find_child("DetailRankBadge", true, false) as PanelContainer
@@ -779,7 +824,7 @@ func check_recent_artwork(launcher: Node) -> bool:
 		history.append(played.path_join(sha1))
 		FileAccess.open(history.back(), FileAccess.WRITE).close()
 		for picture in game.pictures:
-			var width := 36 if picture.kind == "landscape" else 12
+			var width: int = {"landscape": 36, "poster": 12, "title": 24}[picture.kind]
 			var image := Image.create_empty(width, 18, false, Image.FORMAT_RGBA8)
 			image.fill(Color.ROYAL_BLUE if picture.kind == "landscape" else Color.ORANGE)
 			var path := media.path_join(picture.url.sha256_text() + ".png")
@@ -832,12 +877,47 @@ func check_recent_artwork(launcher: Node) -> bool:
 	if not check(lead.name == tiles[1] and tile_texture_size(lead) == Vector2(12, 18),
 			"an uncached landscape falls back to the poster while offline"):
 		return false
+	if not await check_info_backdrop(grid, tiles[1], Vector2(12, 18), true, "offline landscape"):
+		return false
+	if not await check_info_backdrop(grid, tiles[0], Vector2(12, 18), true, "absent landscape"):
+		return false
+	# A larger cached landscape gives the small poster and title screenshot time to
+	# decode first. No fallback should flash while the landscape is still pending.
+	var wide := Image.create_empty(2048, 1024, false, Image.FORMAT_RGBA8)
+	wide.fill(Color.ROYAL_BLUE)
+	wide.save_png(landscape_path)
+	if not await check_info_backdrop(grid, tiles[1], Vector2(1280, 640), false, "cached landscape"):
+		return false
+	DirAccess.remove_absolute(landscape_path)
 	DirAccess.remove_absolute(history[1])
 	await refresh_recent_shelf(grid)
 	await wait_for_artwork(recent, [tiles[0]])
 	lead = recent.get_child(0)
 	return check(lead.name == tiles[0] and tile_texture_size(lead) == Vector2(12, 18),
 			"a featured game without landscape art falls back to its poster")
+
+
+func check_info_backdrop(grid: Node, tile: StringName, expected: Vector2, soft: bool, scenario: String) -> bool:
+	var button := grid.get_node(NodePath(tile)) as Button
+	button.grab_focus()
+	button.pressed.emit()
+	var launcher := get_tree().current_scene
+	var loading := launcher.find_child("DetailBackdrop", true, false) as TextureRect
+	if not soft and not check(loading != null and loading.texture == null, "Game info starts dark while loading the landscape"):
+		return false
+	var deadline := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline:
+		var backdrop := launcher.find_child("DetailBackdrop", true, false) as TextureRect
+		if backdrop != null and backdrop.texture != null:
+			var shader := backdrop.material as ShaderMaterial
+			if not check(backdrop.texture.get_size() == expected and shader.get_shader_parameter("soft") == soft
+					and label_shown(launcher, "Screenshots"),
+					"Game info shows the correct first texture and softening for " + scenario):
+				return false
+			await return_to_updated_grid(grid)
+			return true
+		await get_tree().process_frame
+	return check(false, "Game info loaded art for " + scenario)
 
 
 func wait_for_artwork(shelf: Node, tiles: Array[StringName]) -> void:
@@ -903,6 +983,31 @@ func check_licence_controls(launcher: Node) -> bool:
 
 func scan_failed(launcher: Node) -> bool:
 	return label_shown(launcher, "Not available offline") or label_shown(launcher, "Chapter unavailable")
+
+
+func check_game_info(launcher: Node) -> bool:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var chips := launcher.find_child("GameSystems", true, false)
+	if not check(chips != null and label_shown(chips.get_child(0), "NES") and label_shown(chips, "+1"),
+			"Game info shows the installed system first and counts distinct other systems"):
+		return false
+	var verdict := chips.find_child("DeviceVerdict", true, false) as Control
+	if not check(verdict != null and verdict.is_visible_in_tree() and verdict.tooltip_text.begins_with("Works on "),
+			"Game info keeps a positive device verdict visible"):
+		return false
+	var play := launcher.find_child("PlayGame", true, false) as Button
+	var favorite := launcher.find_child("FavoriteGame", true, false) as Button
+	if not check(play != null and play.has_focus() and favorite != null
+			and favorite.global_position.x > play.get_global_rect().end.x + 200,
+			"Play takes focus with secondary actions grouped separately"):
+		return false
+	var poster := launcher.find_child("DetailPoster", true, false) as Control
+	var why := launcher.find_child("GameImpact", true, false) as RichTextLabel
+	return check(poster != null and why != null and why.global_position.y > poster.get_global_rect().end.y
+			and label_shown(launcher, "About the sample.") and label_shown(launcher, "Why it matters")
+			and why.get_parsed_text() == "Literal [b]text[/b]. Context.",
+			"Game info groups impact and significance below the poster and keeps catalog text literal")
 
 
 func label_shown(launcher: Node, text: String) -> bool:

@@ -23,7 +23,12 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
                 continue;
 
             var playable = group.OrderBy(video => video.Position ?? int.MaxValue)
-                .Select(NesPlaythrough.FromVideo).OfType<NesPlaythrough>().ToArray();
+                .Select(NesPlaythrough.FromVideo).OfType<NesPlaythrough>()
+                // Separate recordings may share chapter assets. Only legacy videos lack an ID.
+                .DistinctBy(video => string.IsNullOrWhiteSpace(video.VideoId)
+                    ? (Id: false, Key: string.Join("\n", video.Chapters.Select(chapter => chapter.Url)))
+                    : (Id: true, Key: video.VideoId))
+                .ToArray();
             for (int index = 0; index < playable.Length; index++)
             {
                 var video = playable[index];

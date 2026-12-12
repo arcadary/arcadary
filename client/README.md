@@ -8,6 +8,8 @@ Use L1 and R1 anywhere in the Library to switch between Library, Favorites, and 
 
 Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. Releases starts with your installed copies. Press X to switch between all known releases and installed copies. On an installed release, A plays it and Y sets it as the default.
 
+Game info keeps the poster sharp in front of a wide, darkened landscape so the title and controls stay readable. The background stays dark while the landscape loads. If the landscape is missing or fails to load, a softened copy of the poster fills the background. A screenshot serves as the fallback when the poster is also unavailable.
+
 In All-time best, L2 and R2 pick a system: All, NES, SNES, Atari 2600 or Atari 7800. A system shows every ranked game that came out on it, with its global rank. X shows only games in your library. The Systems column has a chip for each system a game came out on, filled where it is in your library.
 
 Playthrough shows videos only for systems you have a release of. It starts with the default release’s system when a video is available for it. Press L2 or R2 to switch systems or choose another playthrough for the same system. Hold the right stick left or right to rewind or fast-forward at 4–12× without sound. On a keyboard, hold comma or period for 4×. X continues from the moment shown using an installed release with a matching recording for that video. Your default release takes priority when it matches. B cancels while the savepoint is created.
