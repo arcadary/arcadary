@@ -864,7 +864,7 @@ public partial class LibraryScreen : Control
             if (savepoint is null)
                 _core.RecordLaunchAttempt(game, catalog?.Title);
             var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
-            _gamePage.Close();
+            _gamePage.SuspendForPlayback();
             string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
             _playback.Open(session, title, game.FileSha1, catalog?.ControlsFor(game.System), savepoint?.Picture);
         }
@@ -890,7 +890,11 @@ public partial class LibraryScreen : Control
 
     private void RecordPlay(string fileSha1)
     {
-        try { _core.RecordPlay(fileSha1); }
+        try
+        {
+            _core.RecordPlay(fileSha1);
+            _gamePage.MarkPlayed(fileSha1);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             GD.PushWarning(error.ToString());
@@ -900,6 +904,8 @@ public partial class LibraryScreen : Control
     private void ReturnFromGame(string? error)
     {
         RequestLibraryRefresh();
+        if (_gamePage.ReturnFromPlayback(error))
+            return;
         ShowPlayError(error);
         _library.Show();
         FocusLibrary();
