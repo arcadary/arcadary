@@ -120,6 +120,37 @@ public sealed class PlaythroughPlayerTests
     }
 
     [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
+    public async Task MutedScanRecyclesDueFramesBetweenRendersAndRewindsFromTheShownPicture()
+    {
+        using var player = new PlaythroughPlayer(Dav1dPath, Chapters, (index, _) => Task.FromResult(Fixture(index)));
+        player.Play();
+        await Ready(player);
+        var held = Assert.IsType<PlaythroughFrame>(player.CurrentFrame);
+        var luma = held.Y.ToArray();
+
+        // Consume more than a queue of 12 fps video without polling State to help the decoder.
+        await Until(() =>
+        {
+            player.ScanForward(Math.Min(0.2, 0.9 - player.Position));
+            return player.Position >= 0.9;
+        });
+        Assert.True(held.Y.Span.SequenceEqual(luma));
+        var shown = Assert.IsType<PlaythroughFrame>(player.CurrentFrame);
+        Assert.InRange(shown.Timestamp, 0.65, 0.9);
+
+        player.Pause();
+        player.ScanForward(0.2);
+        Assert.Equal(0.9, player.Position);
+        player.SeekTo(shown.Timestamp - 0.25);
+        await Ready(player);
+        var rewound = Assert.IsType<PlaythroughFrame>(player.CurrentFrame);
+        Assert.InRange(shown.Timestamp - rewound.Timestamp, 0.249, 0.335);
+        player.Play();
+        Assert.Equal(480, player.ReadAudio(new short[960]));
+        Assert.True(player.Position < shown.Timestamp);
+    }
+
+    [Fact(Skip = "Set ARCADARY_TEST_DAV1D to a local dav1d build.", SkipUnless = nameof(HasDav1d))]
     public async Task SeekUsesTheCatalogAndLaterCueAndPauseStopsTheClock()
     {
         int openingRequests = 0;

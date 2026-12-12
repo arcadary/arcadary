@@ -141,11 +141,16 @@ public sealed class PlaythroughPlayer : IDisposable
         lock (_gate) RequestSeek(WebmTime.FramesFromSeconds(WebmTime.SecondsFromFrames(_seeking ? _target : _position) + delta));
     }
 
+    public void SeekTo(double seconds)
+    {
+        lock (_gate) RequestSeek(WebmTime.FramesFromSeconds(seconds));
+    }
+
     public void SeekToChapter(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _starts.Length);
-        lock (_gate) RequestSeek(WebmTime.FramesFromSeconds(_starts[index]));
+        SeekTo(_starts[index]);
     }
 
     private void RequestSeek(long target)
@@ -167,6 +172,16 @@ public sealed class PlaythroughPlayer : IDisposable
     public int ReadAudio(Span<short> stereoInterleaved)
     {
         stereoInterleaved.Clear();
+        return AdvanceAudio(stereoInterleaved, stereoInterleaved.Length / 2);
+    }
+
+    // Consume muted PCM without copying it. One 12x tick at 60 Hz needs 200 ms;
+    // slow decoders should slow the scan instead of accumulating seconds of lag.
+    public void ScanForward(double seconds) =>
+        AdvanceAudio([], (int)Math.Min(SampleRate, WebmTime.FramesFromSeconds(seconds)));
+
+    private int AdvanceAudio(Span<short> output, int requested)
+    {
         lock (_gate)
         {
             if (!_playing || _seeking || _disposed)
@@ -175,7 +190,10 @@ public sealed class PlaythroughPlayer : IDisposable
             bool needsAudio = false;
             while (_active is { } chapter)
             {
-                int count = chapter.Audio.Read(stereoInterleaved[(2 * written)..]);
+                int remaining = requested - written;
+                if (output.IsEmpty && !chapter.VideoDone)
+                    remaining = (int)Math.Clamp(chapter.DecodedThrough + SampleRate / 4 - _position, 0, remaining);
+                int count = chapter.Audio.Read(output.IsEmpty ? [] : output[(2 * written)..], remaining);
                 written += count;
                 _position += count;
                 needsAudio |= chapter.Audio.Count < AudioLowWater;
@@ -198,7 +216,7 @@ public sealed class PlaythroughPlayer : IDisposable
                     break;
                 }
             }
-            if (needsAudio)
+            if (needsAudio || _video.Count == VideoCapacity)
                 Wake();
             return written;
         }
@@ -502,8 +520,17 @@ public sealed class PlaythroughPlayer : IDisposable
         int slot;
         lock (_gate)
         {
-            if (chapter.VideoDone || _video.Count >= VideoCapacity || _chapterIndex > chapter.Index && _active is not null)
+            if (chapter.VideoDone || _chapterIndex > chapter.Index && _active is not null)
                 return false;
+            if (_video.Count == VideoCapacity)
+            {
+                // Only coalesce when the clock has passed the entire active queue.
+                // Keep the newest due frame and leave the held display slot alone.
+                if (_active != chapter || _position <= chapter.DecodedThrough)
+                    return false;
+                while (_video.Count > 1)
+                    _freeFrameSlots.Enqueue(_video.Dequeue().Slot);
+            }
             slot = _freeFrameSlots.Dequeue();
         }
 
@@ -516,7 +543,7 @@ public sealed class PlaythroughPlayer : IDisposable
             }
             if (!chapter.Decoder.TryReadFrame(_dav1d!, token, ref _frameBuffers[slot], out var frame))
             {
-                chapter.VideoDone = true;
+                lock (_gate) chapter.VideoDone = true;
                 return true;
             }
 
@@ -525,6 +552,7 @@ public sealed class PlaythroughPlayer : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (!_ended && (_active is null || _chapterIndex <= chapter.Index))
                 {
+                    chapter.DecodedThrough = chapter.Start + WebmTime.FramesFromNanoseconds(frame.Timestamp);
                     _video.Enqueue(new BufferedFrame(chapter.Index, slot, frame));
                     slot = -1;
                 }
@@ -569,11 +597,13 @@ public sealed class PlaythroughPlayer : IDisposable
         internal long Start { get; } = start;
         internal WebmChapter Decoder { get; } = decoder;
         internal readonly AudioBuffer Audio = new();
+        internal long DecodedThrough;
         internal bool AudioDone, VideoStarted, VideoDone;
 
         internal void StartAt(long target)
         {
             Decoder.Start(target);
+            DecodedThrough = Start + target;
             Audio.Clear();
             AudioDone = VideoStarted = VideoDone = false;
         }
@@ -604,13 +634,16 @@ public sealed class PlaythroughPlayer : IDisposable
             Count += samples.Length / 2;
         }
 
-        internal int Read(Span<short> output)
+        internal int Read(Span<short> output, int requested)
         {
-            int count = Math.Min(Count, output.Length / 2);
-            int start = 2 * _head;
-            int first = Math.Min(2 * count, _samples.Length - start);
-            _samples.AsSpan(start, first).CopyTo(output);
-            _samples.AsSpan(0, 2 * count - first).CopyTo(output[first..]);
+            int count = Math.Min(Count, requested);
+            if (!output.IsEmpty)
+            {
+                int start = 2 * _head;
+                int first = Math.Min(2 * count, _samples.Length - start);
+                _samples.AsSpan(start, first).CopyTo(output);
+                _samples.AsSpan(0, 2 * count - first).CopyTo(output[first..]);
+            }
             _head = (_head + count) % AudioCapacity;
             Count -= count;
             return count;
