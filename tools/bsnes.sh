@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repository=https://github.com/libretro/bsnes-libretro.git
-commit=f9344df74b3a6de49996cd4841038443ef595502
-source_archive="bsnes-${commit:0:7}.tar.gz"
-image="registry.gitlab.steamos.cloud/steamrt/sniper/sdk@sha256:bb30053d3cd19d35c76ae69b2790dbaa1430448006f8240cb6d7e723f2d1940e"
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ ${1:-} == --container ]]; then
+    repository=$2
+    commit=$3
+    source_directory=$4
+    image=$5
+else
+    pin=$(python3 "$script_dir/core-pins.py" build bsnes "${1:-}")
+    IFS=$'\t' read -r repository commit source_directory image <<< "$pin"
+fi
+source_archive="$source_directory.tar.gz"
 
 die() { echo "bsnes: $*" >&2; exit 1; }
 hash_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 build() {
     local target="$1" source="$2" work="$3" library compiler highest suffix="+${commit:0:7}"
-    local recipe_hash
+    local recipe_hash version
     recipe_hash="$(hash_of "${BASH_SOURCE[0]}")"
     cd "$work"
     tar -xzf "$source"
-    cd "bsnes-${commit:0:7}"
+    cd "$source_directory"
+    version=$(sed -nE 's/^[[:space:]]*static const string Version[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' bsnes/emulator/emulator.hpp)
+    [[ $version =~ ^[a-zA-Z0-9._+-]+$ ]] || die "could not read the pinned source version"
     if [ "$target" = linux-x64 ]; then
         library=bsnes_libretro.so
         compiler=g++
@@ -45,7 +54,7 @@ build() {
     {
         echo "target $target"
         echo "source $repository commit $commit"
-        echo "version 115$suffix"
+        echo "version $version$suffix"
         echo "recipe $recipe_hash"
         echo "compiler $("$compiler" --version | sed -n '1p')"
         [ "$target" != linux-x64 ] || echo "image $image"
@@ -68,7 +77,7 @@ case "$target" in
     linux-x64) ;;
     *) die "usage: $0 macos-arm64|linux-x64" ;;
 esac
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root=$(cd "$script_dir/.." && pwd)
 cache="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads/bsnes"
 destination="$root/build/bsnes/$target"
 mkdir -p "$root/build/bsnes" "$cache"
@@ -80,7 +89,7 @@ if [ ! -f "$cache/$source_archive" ]; then
     git init -q "$tmp/git"
     git -C "$tmp/git" fetch -q --depth 1 "$repository" "$commit"
     [ "$(git -C "$tmp/git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || die "fetched the wrong commit"
-    git -C "$tmp/git" archive --format=tar.gz --prefix="bsnes-${commit:0:7}/" \
+    git -C "$tmp/git" archive --format=tar.gz --prefix="$source_directory/" \
         -o "$tmp/$source_archive" "$commit" -- . \
         ':(exclude)bsnes/gb/.github' ':(exclude)bsnes/target-bsnes/resource/system/ipl.rom'
     mv "$tmp/$source_archive" "$cache/$source_archive"
@@ -89,8 +98,8 @@ fi
 if [ "$target" = linux-x64 ]; then
     docker image inspect "$image" > /dev/null 2>&1 || docker pull --platform linux/amd64 "$image"
     docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
-        -v "$cache:/inputs:ro" -v "$tmp/work:/work" -v "$root/tools/bsnes.sh:/bsnes.sh:ro" \
-        "$image" bash /bsnes.sh --container
+        -v "$cache:/inputs:ro" -v "$tmp/work:/work" -v "$script_dir/bsnes.sh:/bsnes.sh:ro" \
+        "$image" bash /bsnes.sh --container "$repository" "$commit" "$source_directory" "$image"
 else
     build "$target" "$cache/$source_archive" "$tmp/work"
 fi

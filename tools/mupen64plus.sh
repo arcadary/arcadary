@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repository=https://github.com/libretro/mupen64plus-libretro-nx.git
-commit=8623e490a8773fcb6c10f424cebbdb0ac44e88ea
-source_directory="Mupen64Plus-Next-${commit:0:7}"
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ ${1:-} == --container ]]; then
+    repository=$2
+    commit=$3
+    source_directory=$4
+    image=$5
+else
+    pin=$(python3 "$script_dir/core-pins.py" build mupen64plus "${1:-}")
+    IFS=$'\t' read -r repository commit source_directory image <<< "$pin"
+fi
 source_archive="$source_directory.tar.gz"
-image="registry.gitlab.steamos.cloud/steamrt/sniper/sdk@sha256:bb30053d3cd19d35c76ae69b2790dbaa1430448006f8240cb6d7e723f2d1940e"
 nasm_path=build/downloads/libmpv-linux/nasm-3.02.tar.xz
 
 die() { echo "mupen64plus: $*" >&2; exit 1; }
@@ -53,7 +59,7 @@ case "$target" in
     linux-x64) ;;
     *) die "usage: $0 macos-arm64|linux-x64" ;;
 esac
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root=$(cd "$script_dir/.." && pwd)
 cache="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads/mupen64plus"
 destination="$root/build/mupen64plus/$target"
 mkdir -p "$root/build/mupen64plus" "$cache"
@@ -72,12 +78,12 @@ fi
 
 mkdir "$tmp/work"
 if [ "$target" = linux-x64 ]; then
-    nasm="$(bash "$root/tools/fetch.sh" "$nasm_path")"
+    nasm="$(bash "$script_dir/fetch.sh" "$nasm_path")"
     docker image inspect "$image" > /dev/null 2>&1 || docker pull --platform linux/amd64 "$image"
     docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
         -v "$cache/$source_archive:/inputs/$source_archive:ro" -v "$nasm:/inputs/nasm-3.02.tar.xz:ro" \
-        -v "$tmp/work:/work" -v "$root/tools/mupen64plus.sh:/mupen64plus.sh:ro" \
-        "$image" bash /mupen64plus.sh --container
+        -v "$tmp/work:/work" -v "$script_dir/mupen64plus.sh:/mupen64plus.sh:ro" \
+        "$image" bash /mupen64plus.sh --container "$repository" "$commit" "$source_directory" "$image"
 else
     build "$target" "$cache/$source_archive" "$tmp/work"
 fi

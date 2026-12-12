@@ -15,7 +15,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 | Task | Behavior at bootstrap |
 | --- | --- |
-| `mise run check` | Checks the shell scripts and runs the headless core tests. |
+| `mise run check` | Validates the emulator lock, checks the shell scripts, and runs the headless core tests. |
 | `mise run test:playthrough` | Runs the launcher on synthetic NES games and cached catalog/chapter fixtures. Set `ARCADARY_DAV1D` to dav1d 1.5.5. CI checks rendered pixels under Xvfb. Pass `-- --headless` to check decoding and texture delivery without pixel readback. |
 | `mise run test` | Runs the headless C# core tests with `dotnet test`. |
 | `mise run dav1d -- macos-arm64\|linux-x64` | Fetches the pinned sources and builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
@@ -47,7 +47,7 @@ Gameplay speed depends on the game and device because the Nintendo 64 preview us
 
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.
 
-The build fetches commit `631f0fb31b809e0f889d7c551fe695788e39c1d3` with git, checks the commit ID and keeps the source archive in the Arcadary cache. The Linux build uses the same pinned Steam Runtime SDK as the other cores and pulls it if it is not installed.
+The build fetches the SwanStation commit from the emulator lock with git, checks the commit ID and keeps the source archive in the Arcadary cache. The Linux build uses the same pinned Steam Runtime SDK as the other cores and pulls it if it is not installed.
 
 ```sh
 mise run swanstation -- macos-arm64
@@ -66,26 +66,26 @@ Set `ARCADARY_TEST_TIA` and `ARCADARY_TEST_PROSYSTEM` to the pinned native cores
 
 ProSystem runs without an Atari BIOS. An optional local BIOS goes in `saves/prosystem/system` under the launcher data directory, as `7800 BIOS (U).rom` for NTSC or `7800 BIOS (E).rom` for PAL.
 
-The Linux package checks and includes the ProSystem binary, its licence notices, and the source with build files for revision `8a88014287c7a01cd568067e5a557d0a2b2a051f`. Set `ARCADARY_LINUX_PROSYSTEM` and `ARCADARY_PROSYSTEM_SOURCE` to point packaging at local copies of the pinned artifacts.
+The Linux package checks and includes the ProSystem binary, its licence notices, and the corresponding source with build files. Set `ARCADARY_LINUX_PROSYSTEM` and `ARCADARY_PROSYSTEM_SOURCE` to point packaging at local copies of the pinned artifacts.
 
-The package also checks the Tia core and source for revision `6ae5bf998fe7a7842294089db17fc86fd73db1f0`. The source archive includes the build files and excludes the simulation oracle under `tests/oracle/csim` and the prebuilt unit test fixture at `tests/unit/roms/6502_functional_test.bin`. Set `ARCADARY_LINUX_TIA` and `ARCADARY_TIA_SOURCE` to use local copies of the pinned artifacts.
+The package also checks the Tia core and corresponding source. The source archive includes the build files and excludes the simulation oracle under `tests/oracle/csim` and the prebuilt unit test fixture at `tests/unit/roms/6502_functional_test.bin`. Set `ARCADARY_LINUX_TIA` and `ARCADARY_TIA_SOURCE` to use local copies of the pinned artifacts.
 
 ```sh
 mise run dav1d -- macos-arm64
 ARCADARY_TEST_DAV1D="$PWD/build/dav1d/macos-arm64/libdav1d.dylib" mise run test
 ```
 
-`tools/fetch.sh` keeps the pinned inputs listed in `tools/downloads.tsv` in the Arcadary cache at `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. It downloads a missing or changed file and refuses any download whose SHA-256 differs from its row. `tools/dav1d.sh` and `tools/package-linux.sh` call it for their inputs.
+`tools/fetch.sh` uses the emulator lock for core downloads and `tools/downloads.tsv` for other pinned dependencies. It stores verified inputs in `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. Pass `--offline` to check a cached item without downloading it.
 
 `tools/dav1d.sh` builds from the dav1d 1.5.5 source and Meson. Apple Silicon uses system clang and Ninja on PATH. The Linux build also uses NASM and pulls the digest-pinned Steam Runtime 3 sniper SDK Docker image if it is not installed. The build itself runs with networking disabled. Its output is `build/dav1d/linux-x64/libdav1d.so.7`.
 
-`tools/mesen.sh` builds the Mesen libretro core from libretro/Mesen commit `db07fcf`, the `commit` line at its top. It fetches that one commit with git, checks the commit ID and keeps `Mesen-db07fcf.tar.gz` in the Arcadary cache. Linux builds run in the same sniper image as dav1d with networking disabled, link the C++ runtime statically and must not need more than GLIBC 2.31. Apple Silicon uses system clang. The output is `build/mesen/<target>/mesen_libretro.so` or `.dylib`, the source archive and `provenance.txt`. Run the native Mesen tests against a local build with `ARCADARY_TEST_MESEN="$PWD/build/mesen/macos-arm64/mesen_libretro.dylib" mise run test`. To move to another Mesen commit, change `commit` and the version shown in `core/src/LauncherLicences.cs` together.
+`tools/mesen.sh` fetches the single Mesen commit from the emulator lock with git, checks the commit ID and keeps its source archive in the Arcadary cache. Linux builds run in the same sniper image as dav1d with networking disabled, link the C++ runtime statically and must not need more than GLIBC 2.31. Apple Silicon uses system clang. The output is `build/mesen/<target>/mesen_libretro.so` or `.dylib`, the source archive and `provenance.txt`. Run the native Mesen tests against a local build with `ARCADARY_TEST_MESEN="$PWD/build/mesen/macos-arm64/mesen_libretro.dylib" mise run test`.
 
 The bsnes build uses the same Linux SDK and GLIBC limit. On Apple Silicon, build with `mise run bsnes -- macos-arm64` before `mise run run`. Set `ARCADARY_BSNES` to select another local core and `ARCADARY_TEST_BSNES` to run the synthetic SNES gameplay tests against it. The launcher keeps the original cartridge bytes and uses the ROM SHA-1 without any 512-byte copier header for catalog matching.
 
-Packaging uses the Godot 4.7.1 .NET export templates, the Mesen build and pinned Linux x86-64 builds of Tia, ProSystem and dav1d. `mise run package` fetches what is missing and builds Mesen and dav1d when `build/mesen/linux-x64/` or `build/dav1d/linux-x64/` lacks them. Packaging refuses a Mesen core whose SHA-256 differs from the `mesen_libretro.so` line in its `provenance.txt`, rebuilding it first. Set `GODOT_EXPORT_TEMPLATES` or `ARCADARY_LINUX_DAV1D` to use a local copy instead. The Tia and ProSystem rows point at libretro nightly builds. A fresh fetch requires a match with the pin. The archive includes the executable, resource pack, .NET runtime, native libraries and their notices, and the Mesen source with `tools/mesen.sh` and the build's `provenance.txt` in `source/`.
+Packaging uses the Godot 4.7.1 .NET export templates, the pinned Mesen and bsnes source builds and pinned Linux x86-64 builds of Tia, ProSystem and dav1d. `mise run package` fetches what is missing and builds Mesen and dav1d when `build/mesen/linux-x64/` or `build/dav1d/linux-x64/` lacks them. Packaging refuses a Mesen core or source archive whose SHA-256 differs from its entry in `provenance.txt`, rebuilding it first. Set `GODOT_EXPORT_TEMPLATES` or `ARCADARY_LINUX_DAV1D` to use a local copy instead. The Tia and ProSystem URLs point at libretro nightly builds. A fresh fetch fails unless the downloaded binary matches the locked checksum. Keep a copy of the exact artifacts in the Arcadary cache. The archive includes the executable, resource pack, .NET runtime, native libraries and their notices, and the Mesen source with `tools/mesen.sh` and the build's `provenance.txt` in `source/`.
 
-The package also builds bsnes from commit `f9344df` when needed. It includes the verified core, license notices, source archive, build script and provenance. The source archive omits the upstream Game Boy CI cartridge fixtures and the unused standalone IPL file. The libretro build includes the IPL bytes embedded by upstream.
+The package builds bsnes from its locked commit when needed. It includes the verified core, license notices, source archive, build script and provenance. The source archive omits the upstream Game Boy CI cartridge fixtures and the unused standalone IPL file. The libretro build includes the IPL bytes embedded by upstream.
 
 Deployment verifies the archive and checks the native libraries and corresponding source bundles against `SHA256SUMS`. It checks library dependencies and startup on the target before updating `~/.local/opt/arcadary-upload/current/launch.sh`. Add that script to Steam as a non-Steam shortcut. The preview uses its own `arcadary-upload` directory under `XDG_DATA_HOME` or `~/.local/share`. Open Add Games and use the address displayed on the launcher from a browser on the same network. Turn on **Start automatically** there to start the listener on future launches. Opening the upload page can then bring up a pairing code while the Library is visible. **End session** stops the current listener until Add Games opens again or the launcher restarts with automatic start enabled.
 
@@ -94,6 +94,50 @@ For crash diagnosis, read `launches.jsonl` in the launcher's app data directory.
 The video tab shows **Sample Play** when the catalog marks the selected video with `is_sample: true`. Samples play on tab entry and are watch-only. Full runs and older catalogs use **Playthrough**.
 
 The launcher has one 500 MB (500,000,000-byte) budget per app data directory for screenshots in `cache/media/` and playthrough chapters in `cache/videos/`. It retains downloaded title screenshots and selected covers from cached game documents, including across restarts. Other screenshots and chapters are downloaded on demand and rotate by least recent use across both folders. The requested file and open or prefetched chapters are protected until released. The cache can exceed its budget while files are protected or if retained artwork alone exceeds it. Playthrough inputs in `cache/recordings/` stay outside the media budget.
+
+### Emulator version pins
+
+[emulator-cores.json](../core/src/data/emulator-cores.json) locks the native cores.
+A source pin lists the upstream repository, exact commit and build targets. A
+prebuilt pin lists the exact binary checksums by target and the corresponding
+source archive checksum. The Launcher licence screen reads optional display
+versions from the same file. These labels do not establish binary identity.
+Explicit development overrides still work.
+
+Source builds for Steam Linux x64 share the digest-pinned Steam Runtime SDK
+under `toolchains`. The top-level `mise.toml` pins .NET and Godot separately.
+For a macOS development build, keep the generated provenance and record
+`xcode-select -p` and `xcrun clang --version`; macOS uses the installed tools.
+Mac builds are development-only today. A new release target would need
+explicit approved binary hashes for that target.
+
+Add a new core to `cores` with `kind: source` or `kind: prebuilt`. For a source
+build, keep compiler options and patches in its build script. Read its Git
+revision, source archive stem and toolchain with
+`python3 tools/core-pins.py build <core> <target>`. Pin any additional Git
+build tools independently in that core's `build_tools` with their full commit and
+applicable targets. A recipe reads one with
+`python3 tools/core-pins.py build-tool <core> <tool> <target>`.
+For prebuilt binaries, use `python3 tools/core-pins.py binary <core> <target>`
+to get the cache path and SHA-256. `tools/fetch.sh --offline` checks those cached
+bytes without downloading. A core entry alone does not enable or ship that core.
+
+Run `bash tools/package-linux.sh --check-cores` to validate the pins and the
+targets used by the current package and development recipes, without building
+or downloading. This is part of `mise run check`. A package compares each native
+core against its approved release SHA-256 independently of local build provenance.
+For source builds, record that approved value under `release_sha256` for the
+release target. The prebuilt binary checksum is already its approved value.
+Package generation checks the staged binaries again and ships the lock and
+artifact identities in `source/` and `SHA256SUMS`.
+
+For an update, change the relevant source, toolchain or artifact pin in a
+candidate checkout and build locally. Review the corresponding source and
+licence notices. Qualify the exact candidate Launcher assembly and binary
+against the sealed recordings, including save/resume and the Play from here
+handoff where supported. Retain the package checksums and test results together.
+Once the binary is approved, enter its SHA-256 explicitly before packaging.
+Builds never rewrite approved hashes automatically.
 
 ### Ranked platform data
 

@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="data/all-time-rank.json" LogicalName="Arcadary.AllTimeRank.json" />
+    <EmbeddedResource Include="data/emulator-cores.json" LogicalName="Arcadary.EmulatorCores.json" />
     <EmbeddedResource Include="data/ranked-catalog-systems.json" LogicalName="Arcadary.RankedCatalogSystems.json" />
     <EmbeddedResource Include="LanPage/*" LogicalName="LanPage.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Arcadary.Core.Tests" />

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repository=https://github.com/libretro/swanstation.git
-commit=631f0fb31b809e0f889d7c551fe695788e39c1d3
-source_directory="SwanStation-${commit:0:7}"
-image="registry.gitlab.steamos.cloud/steamrt/sniper/sdk@sha256:bb30053d3cd19d35c76ae69b2790dbaa1430448006f8240cb6d7e723f2d1940e"
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+pin=$(python3 "$script_dir/core-pins.py" build swanstation "${1:-}")
+IFS=$'\t' read -r repository commit source_directory image <<< "$pin"
 
 if [[ $# != 1 || ! $1 =~ ^(macos-arm64|linux-x64)$ ]]; then
     echo "Usage: $0 macos-arm64|linux-x64" >&2
@@ -12,7 +11,7 @@ if [[ $# != 1 || ! $1 =~ ^(macos-arm64|linux-x64)$ ]]; then
 fi
 
 target=$1
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$script_dir/.." && pwd)
 cache="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/downloads/swanstation"
 destination="$root/build/swanstation/$target"
 mkdir -p "$root/build/swanstation" "$cache"
