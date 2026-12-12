@@ -56,7 +56,12 @@ internal sealed partial class GamePageScreen
         _filterAction.Visible = CanFilterReleases;
         _filterHint.Text = _installedOnly ? "All known releases" : "Installed only";
         var content = Stack(20);
-        var scroll = Scrolling(content);
+        // Godot hit-tests later siblings first, regardless of ZIndex. Only headings intercept input.
+        var table = new MarginContainer();
+        var headings = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        table.AddChild(content);
+        table.AddChild(headings);
+        var scroll = Scrolling(table);
         scroll.AddThemeStyleboxOverride("panel", Surface(new Color("#101017"), 0, 0));
         scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         var systems = _details.Releases.Where(release => !_installedOnly || release.LocalGame is not null)
@@ -66,18 +71,20 @@ internal sealed partial class GamePageScreen
             var section = Stack(2);
             content.AddChild(section);
             string name = system.Key == "SNES" ? "Super NES" : system.Key;
-            var slot = new Control { CustomMinimumSize = new Vector2(0, HeadingHeight), ZIndex = 1 };
+            var slot = new Control { CustomMinimumSize = new Vector2(0, HeadingHeight), MouseFilter = MouseFilterEnum.Ignore };
             section.AddChild(slot);
             var heading = ReleaseHeading(name, system.Count());
-            slot.AddChild(heading);
             heading.Name = "ReleaseHeading";
+            heading.MouseFilter = MouseFilterEnum.Stop;
+            headings.AddChild(heading);
             slot.Resized += () => heading.Size = slot.Size;
 
             // The slot reserves space while each heading travels only within its own section.
             void PinHeading()
             {
-                float offset = scroll.ScrollVertical - PageVerticalInset - section.Position.Y;
-                heading.Position = new Vector2(0, Math.Clamp(offset, 0, Math.Max(0, section.Size.Y - slot.Size.Y)));
+                float top = section.Position.Y;
+                float bottom = top + Math.Max(0, section.Size.Y - HeadingHeight);
+                heading.Position = new Vector2(0, Math.Clamp(scroll.ScrollVertical - PageVerticalInset, top, bottom));
             }
             scroll.GetVScrollBar().ValueChanged += _ => PinHeading();
             section.ItemRectChanged += PinHeading;
