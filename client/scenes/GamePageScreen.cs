@@ -307,12 +307,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         Texture2D? texture = null;
         try
         {
-            await _pictureSlots.WaitAsync(token);
-            try
-            {
-                texture = await ReadTextureAsync(url, token);
-            }
-            finally { _pictureSlots.Release(); }
+            texture = await ReadTextureAsync(url, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
@@ -331,9 +326,15 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var path = _core.GetCachedScreenshotPath(url) ?? await _core.GetScreenshotPathAsync(url, token);
         if (path is null || token.IsCancellationRequested)
             return null;
-        bool backdrop = url == _backdropUrl;
-        using var picture = await Task.Run(() => LoadPicture(path, backdrop), token);
-        return token.IsCancellationRequested ? null : ArtworkTexture(picture);
+        // A slow download must never occupy a decode slot needed by cached artwork.
+        await _pictureSlots.WaitAsync(token);
+        try
+        {
+            bool backdrop = url == _backdropUrl;
+            using var picture = await Task.Run(() => LoadPicture(path, backdrop), token);
+            return token.IsCancellationRequested ? null : ArtworkTexture(picture);
+        }
+        finally { _pictureSlots.Release(); }
     }
 
     private void ShowPicture(string url, Texture2D? texture)
