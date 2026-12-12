@@ -11,7 +11,7 @@ internal sealed class NesCatalog : IDisposable
 {
     private const int MaxJsonBytes = 1024 * 1024;
     private const int MaxRecordingBytes = 8 * 1024 * 1024;
-    private const int MaxMediaBytes = 480 * 1024 * 1024;
+    private const int MaxVideoBytes = 480 * 1024 * 1024;
     private const long DefaultMediaCacheBytes = 500_000_000;
     private const string MediaHost = "media.arcadary.org";
     internal const string MediaDirectory = "media";
@@ -254,7 +254,9 @@ internal sealed class NesCatalog : IDisposable
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new HttpRequestException("Unexpected catalog media response.", null, response.StatusCode);
             await AtomicFile.WriteNewAsync(path,
-                file => CopyResponseAsync(response.Content, file, MaxMediaBytes, cancellationToken, _mediaInactivityTimeout),
+                file => CopyResponseAsync(response.Content, file,
+                    Path.GetExtension(path) is ".webp" or ".png" ? ArtworkFile.MaxBytes : MaxVideoBytes,
+                    cancellationToken, _mediaInactivityTimeout),
                 cancellationToken).ConfigureAwait(false);
             lock (_mediaGate)
             {
@@ -381,10 +383,9 @@ internal sealed class NesCatalog : IDisposable
         if (!_mediaNeedsTrim || !evict)
             return;
         _retainedArtwork ??= ReadRetainedArtwork();
-        foreach (var entry in entries.OrderBy(entry => entry.LastUsed))
+        // Prefer keeping library art, but never exempt it from the disk budget.
+        foreach (var entry in entries.OrderBy(entry => _retainedArtwork.Contains(entry.Path)).ThenBy(entry => entry.LastUsed))
         {
-            if (_retainedArtwork.Contains(entry.Path))
-                continue;
             try { File.Delete(entry.Path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             bytes -= entry.Length;

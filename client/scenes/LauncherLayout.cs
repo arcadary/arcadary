@@ -1,3 +1,4 @@
+using Arcadary.Core;
 using Godot;
 
 namespace Arcadary.Client;
@@ -338,6 +339,27 @@ internal static class LauncherLayout
         var material = new ShaderMaterial { Shader = _artworkShader ??= GD.Load<Shader>("res://scenes/Artwork.gdshader") };
         material.SetShaderParameter("tile_effect", effect);
         return material;
+    }
+
+    internal static Image? ReadArtwork(string path)
+    {
+        if (ArtworkFile.Read(path) is not { } bytes)
+            return null;
+        var image = new Image();
+        var error = Path.GetExtension(path) == ".png" ? image.LoadPngFromBuffer(bytes) : image.LoadWebpFromBuffer(bytes);
+        if (error == Error.Ok && !image.IsEmpty())
+            return image;
+        image.Dispose();
+        return null;
+    }
+
+    internal static void FitArtwork(Image image, int longest)
+    {
+        int width = image.GetWidth(), height = image.GetHeight();
+        double scale = (double)longest / Math.Max(width, height);
+        if (scale < 1)
+            image.Resize(Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)),
+                Image.Interpolation.Bilinear);
     }
 
     internal static ImageTexture? ArtworkTexture(Image? image)

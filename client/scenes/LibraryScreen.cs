@@ -60,7 +60,7 @@ public partial class LibraryScreen : Control
     private Task<bool>? _featuredArtworkLoad;
     private Task _libraryScrollRestore = Task.CompletedTask;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
-    private readonly Dictionary<string, ImageTexture> _tileCovers = new(StringComparer.Ordinal);
+    private readonly LibraryArtwork _covers = new();
     private bool _libraryUnavailable;
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
@@ -200,6 +200,8 @@ public partial class LibraryScreen : Control
         if (BestSelected && _best.IsVisibleInTree())
             UpdateBestWindow();
         RepeatLibraryDirection(delta);
+        _covers.Update(_core, FavoritesSelected ? _favoritesScroll : _libraryScroll,
+            FavoritesSelected ? _favoritesGrid : _games, FavoritesSelected ? null : _recent, GridCardHeight + CardGap);
         if (_quitRequested)
         {
             GetTree().Quit();
@@ -581,7 +583,6 @@ public partial class LibraryScreen : Control
         _favoritesCount.Text = $"FAVORITES ({_favoriteEntries.Count})";
         _listedGames = library.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(TileName, StringComparer.Ordinal).ToArray();
-        _tileCovers.Clear();
         BuildAllGames();
 
         var recent = library.Where(game => game.LastPlayed.HasValue)
@@ -671,21 +672,11 @@ public partial class LibraryScreen : Control
                 tile.AddThemeColorOverride(state, QuietColor);
 
         TextureRect? backlight = null;
-        if ((TileCover(preferredArtwork) ?? TileCover(game.Catalog?.LibraryPictureFor(file.System)?.Url)) is { } cover)
+        string? poster = game.Catalog?.LibraryPictureFor(file.System)?.Url;
+        if (preferredArtwork is not null || poster is not null)
         {
-            backlight = TileArtwork(cover, glow: true);
-            backlight.ShowBehindParent = true;
-            backlight.Hide();
-            tile.AddChild(backlight);
-            backlight.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            const float bleed = 23;
-            backlight.OffsetLeft = backlight.OffsetTop = -bleed;
-            backlight.OffsetRight = backlight.OffsetBottom = bleed;
+            backlight = _covers.Add(tile, preferredArtwork, poster);
             tile.AddThemeStyleboxOverride("focus", FocusRing(4, glow: false));
-            var artwork = TileArtwork(cover, glow: false);
-            tile.AddChild(artwork);
-            artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            tile.Text = string.Empty;
         }
         else if (!game.Default.VerifiedCopy)
             DashedOutline(tile, 1);
@@ -735,22 +726,6 @@ public partial class LibraryScreen : Control
             corner.Hide();
         };
         return tile;
-    }
-
-    private ImageTexture? TileCover(string? url)
-    {
-        if (url is null)
-            return null;
-        if (_tileCovers.TryGetValue(url, out var cover))
-            return cover;
-        if (_core.GetCachedScreenshotPath(url) is not { } path)
-            return null;
-
-        using var image = Image.LoadFromFile(path);
-        cover = ArtworkTexture(image);
-        if (cover is not null)
-            _tileCovers[url] = cover;
-        return cover;
     }
 
     private async Task<bool> LoadFeaturedArtworkAsync(string url)

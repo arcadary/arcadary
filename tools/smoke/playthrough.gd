@@ -733,14 +733,15 @@ func check_recent_artwork(launcher: Node) -> bool:
 				landscape_path = path
 		await get_tree().create_timer(0.05).timeout
 	await refresh_recent_shelf(grid)
+	await wait_for_artwork(recent, tiles)
 	var lead := recent.get_child(0) as Button
 	var portrait := recent.get_node(NodePath(tiles[0])) as Button
 	var grid_portrait := grid.get_node(NodePath(tiles[0])) as Button
 	var grid_lead := grid.get_node(NodePath(tiles[1])) as Button
 	if not check(lead.is_visible_in_tree() and lead.name == tiles[1] and tile_texture_size(lead) == Vector2(36, 18)
 			and tile_texture_size(portrait) == Vector2(12, 18)
-			and tile_texture_size(grid_lead) == Vector2(12, 18),
-			"Recently Played prefers the lead landscape and preserves the other posters"):
+			and tile_texture_size(grid_lead) == Vector2.ZERO,
+			"Recently Played loads landscape and poster without decoding the distant grid row"):
 		return false
 	if not check(absf(portrait.size.x - portrait.size.y * grid_portrait.size.x / grid_portrait.size.y) <= 1.0,
 			"Recently Played and All Games use matching portrait proportions"):
@@ -760,17 +761,41 @@ func check_recent_artwork(launcher: Node) -> bool:
 		if not check(lead_color.b > lead_color.r and portrait_color.r > portrait_color.b,
 				"the lead landscape and adjacent poster both render"):
 			return false
+	grid_lead.grab_focus()
+	await wait_for_artwork(grid, tiles)
+	if not check(tile_texture_size(grid_lead) == Vector2(12, 18), "scrolling to the grid loads the poster"):
+		return false
+	lead.grab_focus()
+	for _frame in 5:
+		await get_tree().process_frame
+	if not check(tile_texture_size(grid_lead) == Vector2.ZERO, "scrolling away releases distant posters"):
+		return false
 	DirAccess.remove_absolute(landscape_path)
 	await refresh_recent_shelf(grid)
+	await wait_for_artwork(recent, tiles)
 	lead = recent.get_child(0)
 	if not check(lead.name == tiles[1] and tile_texture_size(lead) == Vector2(12, 18),
 			"an uncached landscape falls back to the poster while offline"):
 		return false
 	DirAccess.remove_absolute(history[1])
 	await refresh_recent_shelf(grid)
+	await wait_for_artwork(recent, [tiles[0]])
 	lead = recent.get_child(0)
 	return check(lead.name == tiles[0] and tile_texture_size(lead) == Vector2(12, 18),
 			"a featured game without landscape art falls back to its poster")
+
+
+func wait_for_artwork(shelf: Node, tiles: Array[StringName]) -> void:
+	var deadline := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline:
+		var ready := true
+		for tile in tiles:
+			var button := shelf.get_node_or_null(NodePath(tile)) as Button
+			if not button or tile_texture_size(button) == Vector2.ZERO:
+				ready = false
+		if ready:
+			return
+		await get_tree().process_frame
 
 
 func refresh_recent_shelf(grid: Node) -> void:
@@ -782,7 +807,7 @@ func refresh_recent_shelf(grid: Node) -> void:
 
 func tile_texture_size(tile: Button) -> Vector2:
 	for child in tile.get_children():
-		if child is TextureRect and not child.show_behind_parent:
+		if child is TextureRect and not child.show_behind_parent and child.texture != null:
 			return child.texture.get_size()
 	return Vector2.ZERO
 
