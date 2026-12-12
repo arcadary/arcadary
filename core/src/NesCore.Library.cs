@@ -357,41 +357,16 @@ public sealed partial class NesCore
             if (_playing is { } playing && files.Contains(playing.File))
                 throw new GameRunningException();
 
-            // Refuse redirected app-data directories before touching any game or progress.
-            string config = Path.Combine(_data, "config");
-            foreach (string directory in new[] { _data, LibraryDirectory, SaveDirectory,
-                Path.Combine(_data, "played"), config, DefaultReleaseDirectory }
-                .Concat(Enum.GetValues<GameSystem>().Select(CoreSaveDirectory)))
-                RejectLink(directory);
-            RejectLink(SettingsPath);
-
+            CheckRemovalPaths();
             if (!files.Any(file => File.Exists(GamePath(file))))
                 return false;
 
-            var defaults = DefaultReleasesFor(files).ToArray();
-            var paths = files.Select(DeletionPaths).ToArray();
-            foreach (string path in paths.SelectMany(group => group))
+            var paths = DefaultReleasesFor(files).Concat(files.SelectMany(DeletionPaths)).Distinct().ToArray();
+            foreach (string path in paths)
                 RejectLink(path);
 
-            // Keep the cartridge visible until its associated files are gone so a failed removal can be retried.
-            foreach (string path in defaults)
-                File.Delete(path);
-            foreach (string[] group in paths)
-                foreach (string path in group)
-                {
-                    try { File.Delete(path); }
-                    catch (DirectoryNotFoundException) { }
-                }
-
             lock (_settingsLock)
-            {
-                var settings = ReadSettings();
-                if (settings.FavoriteGames is { } favorites && files.Any(favorites.Contains))
-                {
-                    favorites.ExceptWith(files);
-                    WriteSettings(settings);
-                }
-            }
+                StageRemoval(files, paths);
             return true;
         }
     }
@@ -440,6 +415,8 @@ public sealed partial class NesCore
     {
         RejectLink(_data);
         RejectLink(LibraryDirectory);
+        if (Directory.Exists(PendingRemoval))
+            throw new IOException("Restart Arcadary to finish recovering the library.");
     }
 
     private void ReleasePlayingFile(NesSession session)

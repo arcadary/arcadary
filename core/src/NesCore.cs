@@ -34,6 +34,7 @@ public sealed partial class NesCore : IDisposable
     public NesCore(string appDataDirectory, Uri? service = null, HttpMessageHandler? transport = null)
     {
         _data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDataDirectory));
+        RecoverRemoval();
         _catalog = new NesCatalog(service ?? new Uri("https://api.arcadary.org/"), Path.Combine(_data, "cache"), transport);
     }
 
