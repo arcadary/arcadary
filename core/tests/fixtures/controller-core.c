@@ -61,6 +61,15 @@ bool retro_load_game(const struct game_info *game)
     if (named)
         environment(35, (void *)named_ports);
     battery = calls = setup_pixel = 0;
+#ifndef TEST_N64
+    // Report the sprite option in bit 1 of blue. Flag unexpected values or raw catalog options.
+    struct { const char *key, *value; } option = {"mesen_nospritelimit", NULL};
+    if (environment(15, &option))
+        setup_pixel |= option.value && strcmp(option.value, "enabled") == 0 ? 2 : 128;
+    option.key = "mesen_palette";
+    if (environment(15, &option))
+        setup_pixel |= 128;
+#endif
     return loaded;
 }
 void retro_unload_game(void) { loaded = false; }

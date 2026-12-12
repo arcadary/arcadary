@@ -255,8 +255,10 @@ public sealed class NesCoreTests : IDisposable
     [InlineData("""{"expansion_port":"none"}""", false, true)]
     [InlineData("""{"expansion_port":"none","future_setting":"future_value"}""", true, true)]
     [InlineData("""{"controller_port_2":"zapper"}""", false, false, true)]
-    public async Task CachedMatchingReleaseConfiguresControllersBeforeFirstFrameAndResume(
-        string inputOverrides, bool advertisesNone, bool disconnectsExpansion, bool zapper = false)
+    [InlineData("""{"remove_sprite_limit":"enabled","mesen_palette":"Raw"}""", false, false, false, true)]
+    [InlineData("""{"remove_sprite_limit":"disabled","mesen_nospritelimit":"enabled"}""", false, false)]
+    public async Task CachedMatchingReleaseConfiguresMesenBeforeFirstFrameAndResume(
+        string inputOverrides, bool advertisesNone, bool disconnectsExpansion, bool zapper = false, bool removeSpriteLimit = false)
     {
         var cancellation = TestContext.Current.CancellationToken;
         var cartridge = Cartridge();
@@ -269,7 +271,7 @@ public sealed class NesCoreTests : IDisposable
                 {
                   "id":"game-1",
                   "releases":[
-                    {"system":"nes","region":"Japan","input_overrides":{"expansion_port":"none"},
+                    {"system":"nes","region":"Japan","input_overrides":{"expansion_port":"none","remove_sprite_limit":"enabled"},
                      "files":[{"sha1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
                     {"system":"nes","region":"USA",{{overridesField}}"files":[{"sha1":"{{identity.CatalogSha1}}"}]}
                   ]
@@ -297,7 +299,8 @@ public sealed class NesCoreTests : IDisposable
         else
             Assert.Equal(JsonSerializer.Deserialize<Dictionary<string, string>>(inputOverrides), release.InputOverrides);
 
-        byte[] expected = [1, zapper ? (byte)2 : (byte)1, disconnectsExpansion ? (byte)1 : (byte)0, 255];
+        byte options = (byte)((disconnectsExpansion ? 1 : 0) | (removeSpriteLimit ? 2 : 0));
+        byte[] expected = [1, zapper ? (byte)2 : (byte)1, options, 255];
         using (var session = offline.Start(library, identity.FileSha1))
         {
             Assert.Equal(zapper, session.UsesZapper);
@@ -309,6 +312,10 @@ public sealed class NesCoreTests : IDisposable
             Assert.True(reopened.TryResume());
             Assert.Equal(expected, reopened.Step().Rgba.ToArray());
         }
+        using var replay = offline.Open(library, identity.FileSha1, ownSaveDirectory: true, replay: true);
+        replay.Step();
+        var original = replay.CreateSavepoint(identity.FileSha1, null);
+        Assert.Equal(new byte[] { 1, 1, 0, 255 }, original.Picture.Rgba.ToArray());
     }
 
     [Fact]

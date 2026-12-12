@@ -37,7 +37,7 @@ internal sealed unsafe class Libretro : IDisposable
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
-    private nint _gameBoyModel;
+    private nint _gameBoyModel, _mesenNoSpriteLimit;
     private GCHandle _gameData;
     private string? _cartridgeDirectory;
     private uint? _zapperDevice;
@@ -97,6 +97,8 @@ internal sealed unsafe class Libretro : IDisposable
                 string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
                 _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
             }
+            if (system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("remove_sprite_limit") == "enabled")
+                _mesenNoSpriteLimit = Marshal.StringToCoTaskMemUTF8("enabled");
             if (system == GameSystem.N64)
             {
                 _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
@@ -195,10 +197,12 @@ internal sealed unsafe class Libretro : IDisposable
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
-            case 15 when core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy: // Core option
+            case 15 when core._mesenNoSpriteLimit != 0 ||
+                core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy: // Core option
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
                 {
+                    "mesen_nospritelimit" => core._mesenNoSpriteLimit,
                     "mupen64plus-rdp-plugin" or "swanstation_GPU_Renderer" => core._renderer,
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
                     "mupen64plus-astick-sensitivity" => core._n64StickSensitivity,
@@ -327,6 +331,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         Marshal.FreeCoTaskMem(_gameBoyModel);
+        Marshal.FreeCoTaskMem(_mesenNoSpriteLimit);
         if (_library != 0) NativeLibrary.Free(_library);
         NesCore.DeleteScratch(_cartridgeDirectory);
         Interlocked.CompareExchange(ref s_active, null, this);
