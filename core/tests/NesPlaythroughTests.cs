@@ -37,7 +37,6 @@ public sealed class NesPlaythroughTests
         Assert.Equal(Media + "first.webm", Assert.Single(choices.Systems[0].Video.Chapters).Url);
         Assert.Equal(Media + "second.webm", Assert.Single(choices.Systems[1].Video.Chapters).Url);
         Assert.Equal(Media + "atari.webm", Assert.Single(choices.Systems[2].Video.Chapters).Url);
-        Assert.Null(choices.MissingDefaultSystemLabel);
 
         var nesOnly = (details with { Releases = [atari with { LocalGame = null }, nes] }).GetPlaythroughs();
         Assert.Equal(new[] { "nes", "nes" }, nesOnly.Systems.Select(system => system.Key));
@@ -68,7 +67,7 @@ public sealed class NesPlaythroughTests
     }
 
     [Fact]
-    public void FallsBackToTheFirstOwnedSystemWithAPlayableVideoAndReportsASingleMissingDefault()
+    public void FallsBackToTheFirstOwnedSystemWithAPlayableVideo()
     {
         var details = NesGameDetails.Local(new NesLibraryGame(new string('a', 40), "Local copy") { Extension = ".a78" });
         var ownedNes = new NesReleaseDetails(null, new NesLibraryGame(new string('b', 40), "NES copy"), false, null, null);
@@ -82,7 +81,6 @@ public sealed class NesPlaythroughTests
 
         var multiple = owned.GetPlaythroughs();
         Assert.Equal("atari2600", multiple.Systems[multiple.StartIndex].Key);
-        Assert.Null(multiple.MissingDefaultSystemLabel);
 
         var recordedNes = ownedNes with { Catalog = new("nes", "USA", null, null, null, null, null, null,
             [new("recording", "nes-video")]) };
@@ -100,14 +98,14 @@ public sealed class NesPlaythroughTests
 
         var single = (owned with { Catalog = game with { Videos = [unavailable, atari] } }).GetPlaythroughs();
         Assert.Equal("atari2600", Assert.Single(single.Systems).Key);
-        Assert.Equal("Atari 7800", single.MissingDefaultSystemLabel);
+        Assert.Equal(0, single.StartIndex);
 
         var notOwned = (owned with { Releases = [details.Default, ownedNes] }).GetPlaythroughs();
         Assert.Equal("nes", Assert.Single(notOwned.Systems).Key);
 
         var none = (owned with { Catalog = game with { Videos = [unavailable] } }).GetPlaythroughs();
         Assert.Empty(none.Systems);
-        Assert.Null(none.MissingDefaultSystemLabel);
+        Assert.Equal(-1, none.StartIndex);
     }
 
     [Fact]

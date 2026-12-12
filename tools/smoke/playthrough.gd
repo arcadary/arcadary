@@ -49,13 +49,15 @@ func run() -> void:
 		return
 	if not check(label_shown(launcher, "All known releases") and label_shown(launcher, "Set as default")
 			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
-			and label_shown(launcher, "Compatibility") and label_shown(launcher, "Recorded here")
-			and label_shown(launcher, "Play from here"), "Releases initially lists only installed copies with a fixed legend"):
+			and release_legend(launcher, false, false), "installed rows without video icons show only Compatibility"):
 		return
 	await tap(JOY_BUTTON_X)
 	await tree.process_frame
 	var expanded := viewport.gui_get_focus_owner()
-	if not check(expanded.accessibility_name == "Europe" and label_shown(launcher, "Installed only")
+	if not check(release_legend(launcher, false, true),
+			"a replay on an offscreen uninstalled release adds only Play from here"):
+		return
+	if not check(expanded.accessibility_name == "NES · Europe" and label_shown(launcher, "Installed only")
 			and expanded.size.y > 53 and button_named(launcher, "USA").size.y == 53
 			and scroll_ancestor(expanded).scroll_vertical == 0,
 			"X expands all known releases without moving off the selected installed copy"):
@@ -64,12 +66,13 @@ func run() -> void:
 	var unowned := viewport.gui_get_focus_owner() as Button
 	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_A)
-	if not check(unowned == viewport.gui_get_focus_owner() and unowned.accessibility_name == "Region 0"
+	if not check(unowned == viewport.gui_get_focus_owner() and unowned.accessibility_name == "NES · Region 0"
 			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set as default"),
 			"an uninstalled row can be inspected without offering play or default actions"):
 		return
 	await tap(JOY_BUTTON_X)
-	if not check(viewport.gui_get_focus_owner().accessibility_name == "USA" and button_named(launcher, "Region 0") == null,
+	if not check(viewport.gui_get_focus_owner().accessibility_name == "USA" and button_named(launcher, "Region 0") == null
+			and release_legend(launcher, false, false),
 			"filtering out the focused uninstalled copy falls back to the installed default"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
@@ -109,7 +112,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_Y)
 	var selected := viewport.gui_get_focus_owner() as Button
 	var refreshed := scroll_ancestor(selected)
-	if not check(selected != null and selected.accessibility_name == "Europe"
+	if not check(selected != null and selected.accessibility_name == "NES · Europe"
 			and refreshed != null and refreshed.get_instance_id() != old_viewport
 			and saved_offset > 0 and refreshed.scroll_vertical == saved_offset,
 			"changing the default preserves Releases focus and scroll offset"):
@@ -198,6 +201,10 @@ func run() -> void:
 		return
 	if not check(is_instance_valid(button_named(launcher, "Sample play")), "a sample has its own tab label"):
 		return
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	if not check(release_legend(launcher, true, false), "a recorded sample adds only Recorded here"):
+		return
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var sample_deadline := Time.get_ticks_msec() + 8000
 	while visible_video(launcher) == null and Time.get_ticks_msec() < sample_deadline:
@@ -218,6 +225,8 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var nes_row := viewport.gui_get_focus_owner() as Button
+	if not check(release_legend(launcher, true, true), "the legend covers icons on other installed releases"):
+		return
 	if not check(nes_row.accessibility_name == "NES · USA" and label_shown(launcher, "All known releases")
 			and button_named(launcher, "NES · Europe") == null and button_named(launcher, "Atari 7800 · Europe") == null,
 			"opening a different game resets Releases to installed copies"):
@@ -237,6 +246,8 @@ func run() -> void:
 			"known releases are grouped by system without a count summary"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
+	if not check(release_legend(launcher, true, true), "focusing a row without media keeps both legend entries"):
+		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	var atari_row := viewport.gui_get_focus_owner() as Button
 	if not check(nes_row.accessibility_name == "NES · USA" and atari_row.accessibility_name == "Atari 7800 · USA"
@@ -1141,6 +1152,13 @@ func check_game_info(launcher: Node) -> bool:
 			and label_shown(launcher, "About the sample.") and label_shown(launcher, "Why it matters")
 			and why.get_parsed_text() == "Literal [b]text[/b]. Context.",
 			"Game info groups impact and significance below the poster and keeps catalog text literal")
+
+
+func release_legend(launcher: Node, footage: bool, replay: bool) -> bool:
+	var legend := launcher.find_child("ReleaseLegend", true, false)
+	var icons := legend.find_children("*", "TextureRect", true, false).filter(func(icon): return icon.is_visible_in_tree())
+	return (icons.size() == 1 + int(footage) + int(replay) and label_shown(legend, "Compatibility")
+			and label_shown(legend, "Recorded here") == footage and label_shown(legend, "Play from here") == replay)
 
 
 func label_shown(launcher: Node, text: String) -> bool:

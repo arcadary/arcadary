@@ -7,7 +7,7 @@ public sealed record NesPlaythroughSystem(string Key, NesPlaythrough Video, NesL
     public string Label { get; init; } = GameSystems.LabelForKey(Key);
 }
 
-public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems, int StartIndex, string? MissingDefaultSystemLabel)
+public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems, int StartIndex)
 {
     internal static NesPlaythroughs For(NesGameDetails details)
     {
@@ -45,9 +45,7 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
         }
 
         int preferred = systems.FindIndex(system => system.Key == defaultSystem);
-        string? missing = preferred < 0 && systems.Count > 0 && systems.All(choice => choice.Key == systems[0].Key)
-            ? GameSystems.LabelForKey(defaultSystem) : null;
-        return new NesPlaythroughs(systems.AsReadOnly(), systems.Count == 0 ? -1 : Math.Max(0, preferred), missing);
+        return new NesPlaythroughs(systems.AsReadOnly(), systems.Count == 0 ? -1 : Math.Max(0, preferred));
     }
 }
 
