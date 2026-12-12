@@ -149,7 +149,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         heading.AddChild(_chapterCount);
         if (CanSwitchVideo)
         {
-            _chapterCount.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            heading.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
             heading.AddChild(LauncherHeader.ShoulderGlyph("LT"));
             _systemLabel = Text("", 16, LauncherHeader.Accent, bold: true);
             _systemLabel.Name = "PlaythroughSystem";

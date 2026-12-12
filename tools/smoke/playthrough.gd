@@ -204,7 +204,7 @@ func run() -> void:
 		await tree.process_frame
 	if not check(visible_video(launcher) != null and not label_shown(launcher, "LT")
 			and not label_shown(launcher, "RT") and not label_shown(launcher, "Chapters")
-			and launcher.get_viewport().gui_get_focus_owner().name == "PlaythroughVideo",
+			and viewport.gui_get_focus_owner() == launcher.find_child("PlaythroughVideo", true, false),
 			"a single-segment sample autoplays with video focus and no chapter list or system picker"):
 		return
 	await tap(JOY_BUTTON_X)
