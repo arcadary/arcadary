@@ -47,9 +47,7 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
         int preferred = systems.FindIndex(system => system.Key == defaultSystem);
         string? missing = preferred < 0 && systems.Count > 0 && systems.All(choice => choice.Key == systems[0].Key)
             ? GameSystems.LabelForKey(defaultSystem) : null;
-        if (preferred < 0 && systems.Count > 0)
-            preferred = Math.Max(0, systems.FindIndex(system => system.RecordingId is not null));
-        return new NesPlaythroughs(systems.AsReadOnly(), preferred, missing);
+        return new NesPlaythroughs(systems.AsReadOnly(), systems.Count == 0 ? -1 : Math.Max(0, preferred), missing);
     }
 }
 

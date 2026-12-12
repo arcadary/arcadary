@@ -94,8 +94,9 @@ public sealed class NesPlaythroughTests
         };
         var replay = withReplay.GetPlaythroughs();
         Assert.Equal(2, replay.Systems.Count);
-        Assert.Equal("nes", replay.Systems[replay.StartIndex].Key);
-        Assert.Equal(0, (withReplay with { Default = ownedAtari2600 }).GetPlaythroughs().StartIndex);
+        Assert.Equal("recording", replay.Systems[1].RecordingId);
+        Assert.Equal("atari2600", replay.Systems[replay.StartIndex].Key);
+        Assert.Equal(1, (withReplay with { Default = recordedNes }).GetPlaythroughs().StartIndex);
 
         var single = (owned with { Catalog = game with { Videos = [unavailable, atari] } }).GetPlaythroughs();
         Assert.Equal("atari2600", Assert.Single(single.Systems).Key);

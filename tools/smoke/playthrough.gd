@@ -187,7 +187,10 @@ func run() -> void:
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_X)
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(button_named(launcher, "Game Info").button_pressed, "R1 wraps from Releases to Game Info"):
+		return
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	system_label = launcher.find_child("PlaythroughSystem", true, false) as Label
 	if not check(button_named(launcher, "Opening") != null and system_label.text == "NES"
 			and label_shown(system_label.get_parent(), "LT") and label_shown(system_label.get_parent(), "RT"),
@@ -261,6 +264,9 @@ func run() -> void:
 	if not check(video != null and second.get_meta("playing", false) and label_shown(second, "▶")
 			and label_shown(second, "0:01") and label_shown(opening, "01"),
 			"the selected chapter decodes a 64 × 48 frame and shows the playing marker beside its timestamp"):
+		return
+	if not check(video.stretch_mode == TextureRect.STRETCH_SCALE and video.get_global_rect() == frame.get_global_rect(),
+			"video scales to fill the 4:3 frame, including encodes with non-square pixels"):
 		return
 	if not OS.get_cmdline_user_args().has("--smoke-headless"):
 		if not check(DisplayServer.get_name() != "headless", "a display is available for framebuffer readback"):

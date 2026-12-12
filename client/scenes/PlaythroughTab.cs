@@ -16,7 +16,8 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly TextureRect _video = new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        // The parent sets the display aspect. NES encodes use non-square pixels.
+        StretchMode = TextureRect.StretchModeEnum.Scale,
         MouseFilter = MouseFilterEnum.Ignore,
         TextureFilter = TextureFilterEnum.Nearest,
         Visible = false,

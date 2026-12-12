@@ -392,8 +392,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _infoTab.SetPressedNoSignal(tab == PageTab.Info);
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
-        _info.Visible = tab == PageTab.Info;
         _hint.CustomMinimumSize = new Vector2(0, tab == PageTab.Playthrough ? 38 : 0);
+        _info.Visible = tab == PageTab.Info;
         QueueRedraw();
         _releases.Visible = _releaseLegend.Visible = tab == PageTab.Releases;
         if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
