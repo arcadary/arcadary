@@ -6,7 +6,7 @@ Close or B returns to the Library while a paired browser can finish sending. End
 
 Use L1 and R1 anywhere in the Library to switch between Library, Favorites, and All-Time Best. Above All Games, the highlighted pill shows the current system filter. L2 selects the previous pill and R2 selects the next, wrapping through All systems and each installed system in the order shown. You can also focus a pill and press A or click it directly.
 
-Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. In Releases, A plays the selected installed release and X makes it the default.
+Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. Releases starts with your installed copies. Press X to switch between all known releases and installed copies. On an installed release, A plays it and Y sets it as the default.
 
 In All-time best, L2 and R2 pick a system: All, NES, SNES, Atari 2600 or Atari 7800. A system shows every ranked game that came out on it, with its global rank. X shows only games in your library. The Systems column has a chip for each system a game came out on, filled where it is in your library.
 

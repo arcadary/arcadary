@@ -22,6 +22,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly VBoxContainer _body = PageViewport();
     private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!;
     private readonly HBoxContainer _hint = Hints();
+    private Control _pageFooter = null!, _releaseFooter = null!;
     private Label _error = null!;
     private ScrollContainer _info = null!, _releases = null!;
     private PlaythroughTab? _playthrough;
@@ -78,7 +79,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
         errorInset.AddChild(_error);
         AddChild(errorInset);
         errorInset.Hide();
-        AddChild(HintBar(_hint));
+        _pageFooter = HintBar(_hint);
+        AddChild(_pageFooter);
+        _releaseFooter = BuildReleaseFooter();
+        AddChild(_releaseFooter);
         BuildGalleryViewer();
         BuildOverlays();
     }
@@ -88,6 +92,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     internal void Open(NesLibraryGame game, bool catalogEnabled)
     {
         LibraryChanged = false;
+        _installedOnly = true;
         var cached = catalogEnabled ? _core.GetCachedGameDetails(game, DeviceBadge.IsDeck) : null;
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
@@ -179,13 +184,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
         if (_activeTab == PageTab.Playthrough)
             return _playthrough!.HandleInput(input);
-        if (_activeTab == PageTab.Releases && IsShortcut(input, JoyButton.X, Key.X))
-        {
-            var focus = GetViewport().GuiGetFocusOwner();
-            if (_releaseRows.FirstOrDefault(row => row.Button == focus).Release is { } release)
-                SetDefaultRelease(release);
+        if (_activeTab == PageTab.Releases && HandleReleaseInput(input))
             return true;
-        }
         if (_activeTab == PageTab.Info && HandleGalleryNavigation(input))
             return true;
 
@@ -364,14 +364,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ResetBody();
         _info = Scrolling(BuildInfo());
         _info.FollowFocus = true;
-        _releases = Scrolling(BuildReleases());
-        _releases.FollowFocus = true;
+        _releases = BuildReleases();
         _body.AddChild(_info);
         _body.AddChild(_releases);
-        _releaseLegend = BuildReleaseLegend();
-        _body.AddChild(_releaseLegend);
         var playthroughs = _details.GetPlaythroughs();
-        _releasesTab.Text = $"Releases ({_details.OwnedReleaseCount})";
         if (playthroughs.Systems.Count > 0)
         {
             _playthrough = new PlaythroughTab(_core, playthroughs, _details.Title, Play);
@@ -406,9 +402,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
         _info.Visible = tab == PageTab.Info;
-        _pageTitle.Text = tab == PageTab.Info ? "" : _details.Title;
+        _pageTitle.Text = tab == PageTab.Playthrough ? _details.Title : "";
         QueueRedraw();
-        _releases.Visible = _releaseLegend.Visible = tab == PageTab.Releases;
+        _pageFooter.Visible = tab != PageTab.Releases;
+        _releases.Visible = _releaseFooter.Visible = tab == PageTab.Releases;
         if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
         {
             playthrough.Visible = tab == PageTab.Playthrough;
@@ -442,16 +439,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private bool CanSetDefaultRelease(NesReleaseDetails release) =>
         _details.GameId is not null && release.LocalGame is not null && release != _details.Default;
-
-    private void UpdateReleaseHint(NesReleaseDetails release)
-    {
-        if (release.LocalGame is null)
-            SetHints(_hint, ("L1|R1", "Tabs"), ("B", "Back"));
-        else if (CanSetDefaultRelease(release))
-            SetHints(_hint, ("L1|R1", "Tabs"), ("X", "Set as default"), ("B", "Back"), ("A", "Play"));
-        else
-            SetHints(_hint, ("L1|R1", "Tabs"), ("B", "Back"), ("A", "Play"));
-    }
 
     private void ShowPlaythroughHints()
     {

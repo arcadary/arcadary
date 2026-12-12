@@ -40,20 +40,46 @@ func run() -> void:
 	if not check(alternate != null and alternate.accessibility_name == "Europe",
 			"Releases focuses the second owned copy"):
 		return
-	var releases := scroll_ancestor(alternate)
+	if not check(label_shown(launcher, "All known releases") and label_shown(launcher, "Set as default")
+			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
+			and label_shown(launcher, "Compatibility") and label_shown(launcher, "Recorded here")
+			and label_shown(launcher, "Play from here"), "Releases initially lists only installed copies with a fixed legend"):
+		return
+	await tap(JOY_BUTTON_X)
+	await tree.process_frame
+	var expanded := viewport.gui_get_focus_owner()
+	if not check(expanded.accessibility_name == "Europe" and label_shown(launcher, "Installed only")
+			and expanded.size.y == 53 and button_named(launcher, "USA").size.y == 53
+			and scroll_ancestor(expanded).scroll_vertical == 0,
+			"X expands all known releases without moving off the selected installed copy"):
+		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	var unowned := viewport.gui_get_focus_owner() as Button
-	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_A)
 	if not check(unowned == viewport.gui_get_focus_owner() and unowned.accessibility_name == "Region 0"
-			and not label_shown(launcher, "PLAY") and not label_shown(launcher, "SET AS DEFAULT"),
+			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set as default"),
 			"an uninstalled row can be inspected without offering play or default actions"):
 		return
-	await tap(JOY_BUTTON_DPAD_UP)
+	await tap(JOY_BUTTON_X)
+	if not check(viewport.gui_get_focus_owner().accessibility_name == "USA" and button_named(launcher, "Region 0") == null,
+			"filtering out the focused uninstalled copy falls back to the installed default"):
+		return
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_X)
+	var releases := scroll_ancestor(viewport.gui_get_focus_owner())
 	releases.scroll_vertical = 40
+	await tree.process_frame
 	var saved_offset := releases.scroll_vertical
 	var old_viewport := releases.get_instance_id()
-	await tap(JOY_BUTTON_X)
+	var heading := releases.find_child("ReleaseHeading", true, false) as Control
+	if not check(is_equal_approx(heading.global_position.y, releases.global_position.y)
+			and heading.get_global_rect().end.y <= viewport.gui_get_focus_owner().global_position.y
+			and heading.get_global_rect().end.x <= releases.get_global_rect().end.x
+			and not releases.is_ancestor_of(launcher.find_child("ReleaseLegend", true, false)),
+			"the system heading stays pinned and the legend remains outside the scroll area"):
+		return
+	await tap(JOY_BUTTON_Y)
 	var selected := viewport.gui_get_focus_owner() as Button
 	var refreshed := scroll_ancestor(selected)
 	if not check(selected != null and selected.accessibility_name == "Europe"
@@ -148,6 +174,12 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var nes_row := viewport.gui_get_focus_owner() as Button
+	if not check(nes_row.accessibility_name == "NES · USA" and label_shown(launcher, "All known releases")
+			and button_named(launcher, "NES · Europe") == null and button_named(launcher, "Atari 7800 · Europe") == null,
+			"opening a different game resets Releases to installed copies"):
+		return
+	await tap(JOY_BUTTON_X)
+	nes_row = viewport.gui_get_focus_owner() as Button
 	var sequence := []
 	for node in scroll_ancestor(nes_row).find_children("*", "", true, false):
 		if node is Label and (node.text in ["NES", "Atari 7800"] or node.text.contains(" owned · ")):
@@ -156,7 +188,7 @@ func run() -> void:
 			sequence.append(node.accessibility_name)
 	if not check(sequence == ["NES", "NES · USA", "NES · Europe",
 			"Atari 7800", "Atari 7800 · USA", "Atari 7800 · Europe"],
-			"Releases opens with system headings and their release rows, without a count summary"):
+			"known releases are grouped by system without a count summary"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_DPAD_DOWN)
@@ -167,15 +199,15 @@ func run() -> void:
 			and atari_row.accessibility_description.contains("Play from here is available"),
 			"system headings distinguish both USA rows, with footage and replay attributed independently"):
 		return
-	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
 	if not check((viewport.gui_get_focus_owner() as Button).accessibility_description.contains("Default for launch")
-			and not label_shown(launcher, "SET AS DEFAULT"), "X changes the game-wide default to Atari"):
+			and not label_shown(launcher, "Set as default"), "Y changes the game-wide default to Atari"):
 		return
 	# Attempt Play with the missing ProSystem core; the runner checks the persisted launch record.
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_DPAD_UP)
-	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	if not check(button_named(launcher, "Opening") != null and label_shown(launcher, "VIDEO"),
 			"the Playthrough starts on the owned default system with a video switch hint"):

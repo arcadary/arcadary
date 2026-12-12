@@ -6,10 +6,12 @@ namespace Arcadary.Client;
 
 internal sealed partial class GamePageScreen
 {
-    private static readonly int[] ColumnWidths = [260, 68, 160, 130, 120, 115];
-    private Control _releaseLegend = null!;
-    private Label _releaseDetail = null!, _legendVerdict = null!;
-    private TextureRect _legendStatusIcon = null!;
+    private static readonly int[] ReleaseWidths = [25, 9, 20, 16, 14, 16];
+    private static readonly Color ReleaseAccent = new("#ffbc74"), ReleaseMuted = new("#bdbcc8");
+    private const int HeadingHeight = 77;
+    private bool _installedOnly;
+    private Label _filterHint = null!;
+    private Control _defaultHint = null!, _playHint = null!;
 
     private static readonly Texture2D FootageIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#eef2f7" stroke-width="1.65" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>
@@ -21,22 +23,81 @@ internal sealed partial class GamePageScreen
         </svg>
         """);
 
-    private VBoxContainer BuildReleases()
+    private bool HandleReleaseInput(InputEvent input)
     {
-        var content = Stack(9);
-        var systems = _details.Releases.GroupBy(release => release.SystemLabel).ToArray();
+        bool toggle = IsShortcut(input, JoyButton.X, Key.X);
+        if (!toggle && !IsShortcut(input, JoyButton.Y, Key.Y))
+            return false;
+
+        var focus = GetViewport().GuiGetFocusOwner();
+        var release = _releaseRows.FirstOrDefault(row => row.Button == focus).Release;
+        if (toggle)
+        {
+            _installedOnly = !_installedOnly;
+            _body.RemoveChild(_releases);
+            _releases.QueueFree();
+            _releaseRows.Clear();
+            _releases = BuildReleases();
+            _body.AddChild(_releases);
+            var target = release?.LocalGame is not null ? release : _details.Default;
+            _releaseRows.First(row => row.Release == target).Button.GrabFocus();
+        }
+        else if (release is not null)
+            SetDefaultRelease(release);
+        return true;
+    }
+
+    private ScrollContainer BuildReleases()
+    {
+        var content = Stack(20);
+        var scroll = Scrolling(content);
+        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
+        var systems = _details.Releases.Where(release => !_installedOnly || release.LocalGame is not null)
+            .GroupBy(release => release.SystemLabel).ToArray();
         foreach (var system in systems)
         {
-            string systemName = system.Key == "SNES" ? "Super NES" : system.Key;
-            content.AddChild(Text(systemName, 22, bold: true));
-            var headings = new[] { "REGION / RELEASE", "YEAR", "PUBLISHER", "YOUR COPY", "LAST PLAYED", "" };
-            content.AddChild(Panel(ReleaseColumns(headings.Select(name => Text(name, 13, QuietColor)).ToArray()),
-                new StyleBoxEmpty(), 15, 0));
+            var section = Stack(2);
+            content.AddChild(section);
+            string name = system.Key == "SNES" ? "Super NES" : system.Key;
+            var slot = new Control { CustomMinimumSize = new Vector2(0, HeadingHeight), ZIndex = 1 };
+            section.AddChild(slot);
+            var heading = ReleaseHeading(name, system.Count());
+            slot.AddChild(heading);
+            heading.Name = "ReleaseHeading";
+            slot.Resized += () => heading.Size = slot.Size;
+
+            // The slot reserves space while each heading travels only within its own section.
+            void PinHeading()
+            {
+                float offset = scroll.ScrollVertical - PageVerticalInset - section.Position.Y;
+                heading.Position = new Vector2(0, Math.Clamp(offset, 0, Math.Max(0, section.Size.Y - slot.Size.Y)));
+            }
+            scroll.GetVScrollBar().ValueChanged += _ => PinHeading();
+            section.ItemRectChanged += PinHeading;
             foreach (var release in system)
-                content.AddChild(ReleaseRow(release, systems.Length > 1 ? $"{systemName} · {release.Label}" : release.Label));
+                section.AddChild(ReleaseRow(release, systems.Length > 1 ? $"{name} · {release.Label}" : release.Label));
         }
         SetVerticalFocus(_releaseRows.Select(row => row.Button).ToArray());
-        return content;
+        return scroll;
+    }
+
+    private static Control ReleaseHeading(string name, int count)
+    {
+        var heading = Stack(2);
+        var system = Row(9);
+        system.CustomMinimumSize = new Vector2(0, 40);
+        foreach (var label in new[] { Text(name, 19, ReleaseAccent, bold: true), Text($"({count})", 15, ReleaseMuted) })
+        {
+            label.VerticalAlignment = VerticalAlignment.Center;
+            system.AddChild(label);
+        }
+        var background = Surface(new Color("#191922"), 0, 0);
+        heading.AddChild(Panel(system, background, 12, 0));
+        string[] labels = ["REGION / RELEASE", "YEAR", "PUBLISHER", "YOUR COPY", "LAST PLAYED", ""];
+        var titles = ReleaseColumns(labels.Select(label => Text(label, 13, ReleaseMuted, bold: true)).ToArray());
+        titles.CustomMinimumSize = new Vector2(0, 35);
+        heading.AddChild(Panel(titles, background, 0, 0));
+        return heading;
     }
 
     private Control ReleaseRow(NesReleaseDetails release, string accessibleName)
@@ -55,8 +116,23 @@ internal sealed partial class GamePageScreen
         string publisher = release.Catalog?.Publisher ?? "—";
         string copy = installed ? "Installed" : "Not installed";
         string played = installed ? Played(release.LastPlayed) : "—";
-        var columns = ReleaseColumns(ReleaseIdentity(release, isDefault), Text(year, 16), Paragraph(publisher, 16), Text(copy, 16),
-            Paragraph(played, 16), symbols);
+        string title = release.Subtitle.Length == 0 ? release.DisplayName : $"{release.DisplayName} · {release.Subtitle}";
+        var name = Paragraph(title, 18, ReleaseMuted, bold: true);
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var identity = Row(8);
+        identity.AddChild(name);
+        if (isDefault)
+        {
+            // Keep the badge beside short names while allowing long names to wrap.
+            name.CustomMaximumSize = new Vector2(Mathf.Ceil(BoldFont.GetStringSize(title, fontSize: 18).X) + 2, -1);
+            var badge = Surface(Colors.Transparent, radius: 5);
+            badge.BorderColor = new Color("#ffbc7466");
+            var pill = Panel(Text("Default", 13, ReleaseAccent), badge, 7, 1);
+            pill.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            identity.AddChild(pill);
+        }
+        var facts = new[] { year, publisher, copy, played }.Select(value => Paragraph(value, 16, ReleaseMuted)).ToArray();
+        var columns = ReleaseColumns([identity, .. facts, symbols]);
 
         var detail = new List<string>();
         if (isDefault)
@@ -72,88 +148,71 @@ internal sealed partial class GamePageScreen
         string description = string.Join(" ", detail);
 
         var row = new PanelContainer();
-        var styleBox = installed ? Surface(SurfaceColor) : Surface(Colors.Transparent, 0);
-        styleBox.SetContentMarginAll(0);
-        row.AddThemeStyleboxOverride("panel", styleBox);
-        if (!installed)
-            DashedOutline(row, 4);
+        row.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
         var button = new Button
         {
-            Flat = true,
-            CustomMinimumSize = new Vector2(0, 62),
+            CustomMinimumSize = new Vector2(0, 53),
             AccessibilityName = accessibleName,
             AccessibilityDescription = string.Join(" ", new[] {
                 year == "—" ? null : $"Released in {year}.", publisher == "—" ? null : $"Published by {publisher}.",
                 installed ? $"Installed. Last played: {played}." : null, $"{verdict}.", description,
             }.Where(part => part is not null)),
         };
+        var normal = Surface(new Color("#1c1c25"), 0);
+        foreach (string state in new[] { "normal", "hover", "pressed" })
+            button.AddThemeStyleboxOverride(state, normal);
+        button.AddThemeStyleboxOverride("focus", Surface(new Color("#342c27"), 0));
         if (release.LocalGame is { } game)
             button.Pressed += () => Play(game);
+
+        void Tint(Color color)
+        {
+            name.AddThemeColorOverride("font_color", color);
+            foreach (var label in facts)
+                label.AddThemeColorOverride("font_color", color);
+        }
         button.FocusEntered += () =>
         {
-            UpdateReleaseHint(release);
-            _releaseDetail.Text = description;
-            _legendVerdict.Text = verdict;
-            _legendStatusIcon.Texture = DeviceBadge.StatusTexture(release.DeviceResult?.Status);
-            var scroll = _releases;
-            Callable.From(() =>
-            {
-                if (GodotObject.IsInstanceValid(button) && button.HasFocus() &&
-                    button.GetGlobalRect().End.Y - scroll.GlobalPosition.Y + scroll.ScrollVertical <= scroll.Size.Y)
-                    scroll.ScrollVertical = 0;
-            }).CallDeferred();
+            Tint(Colors.White);
+            _filterHint.Text = _installedOnly ? "All known releases" : "Installed only";
+            _playHint.Visible = installed;
+            _defaultHint.Visible = CanSetDefaultRelease(release);
+            _ = RevealReleaseAsync(button);
         };
+        button.FocusExited += () => Tint(ReleaseMuted);
         row.AddChild(button);
         _releaseRows.Add((button, release));
-        var padding = Inset(15, 9);
+        var padding = Inset(0, 6);
         padding.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-        columns.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         padding.AddChild(columns);
         row.AddChild(padding);
         return row;
     }
 
-    private static Control ReleaseIdentity(NesReleaseDetails release, bool isDefault)
+    private async Task RevealReleaseAsync(Button button)
     {
-        var identity = Stack(2);
-        var names = new HFlowContainer();
-        names.AddThemeConstantOverride("h_separation", 8);
-        names.AddThemeConstantOverride("v_separation", 2);
-        var name = Text(release.DisplayName, 18, bold: true);
-        if (name.GetMinimumSize().X > ColumnWidths[0])
-        {
-            name.CustomMinimumSize = new Vector2(ColumnWidths[0], 0);
-            name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        }
-        names.AddChild(name);
-        if (isDefault)
-        {
-            var style = Surface(new Color("#283646"), radius: 14);
-            style.BorderColor = new Color("#718398");
-            var pill = Panel(Text("DEFAULT", 11), style, 7, 1);
-            pill.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            names.AddChild(pill);
-        }
-        identity.AddChild(names);
-        if (release.Subtitle.Length > 0)
-            identity.AddChild(Paragraph(release.Subtitle, 15, QuietColor));
-        return identity;
+        // Filtering rebuilds the list. Wait for the new row positions before scrolling.
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!GodotObject.IsInstanceValid(button) || !button.HasFocus())
+            return;
+        float top = button.GlobalPosition.Y - _releases.GlobalPosition.Y;
+        if (top < HeadingHeight + 2)
+            _releases.ScrollVertical += (int)top - HeadingHeight - 2;
+        else
+            _releases.EnsureControlVisible(button);
     }
 
     private static HBoxContainer ReleaseColumns(params Control[] cells)
     {
-        var line = Row(14);
+        var line = Row(0);
         for (int i = 0; i < cells.Length; i++)
         {
-            var cell = cells[i];
-            cell.CustomMinimumSize = new Vector2(ColumnWidths[i], 0);
-            cell.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            if (i is 0 or 2)
-            {
-                cell.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                cell.SizeFlagsStretchRatio = i == 0 ? 1.6f : 1;
-            }
-            line.AddChild(cell);
+            var padding = Inset(12, 0);
+            padding.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            padding.SizeFlagsStretchRatio = ReleaseWidths[i];
+            cells[i].SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            padding.AddChild(cells[i]);
+            line.AddChild(padding);
         }
         return line;
     }
@@ -161,38 +220,34 @@ internal sealed partial class GamePageScreen
     private static Control MediaIcon(Texture2D texture)
     {
         var icon = Icon(texture);
-        icon.CustomMinimumSize = new Vector2(24, 24);
+        icon.CustomMinimumSize = new Vector2(19, 19);
         return icon;
     }
 
-    private Control BuildReleaseLegend()
+    private Control BuildReleaseFooter()
     {
-        var content = Stack(10);
-        _releaseDetail = Paragraph("", 16);
-        content.AddChild(_releaseDetail);
-        content.AddChild(new HSeparator());
-        var legend = Row(32);
+        var footer = Row(22);
+        var legend = Row(19);
+        legend.Name = "ReleaseLegend";
+        legend.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        footer.AddChild(legend);
         void Key(Control icon, string label)
         {
-            var entry = Row(8);
+            var entry = Row(6);
             entry.AddChild(icon);
-            entry.AddChild(Text(label, 15, QuietColor));
+            entry.AddChild(Text(label, 14, ReleaseMuted));
             legend.AddChild(entry);
         }
-        var device = Row(4);
-        device.AddChild(DeviceBadge.DeviceIcon());
-        _legendStatusIcon = DeviceBadge.StatusIcon(null);
-        device.AddChild(_legendStatusIcon);
-        var deviceKey = Row(8);
-        deviceKey.AddChild(device);
-        _legendVerdict = Text("", 15, QuietColor);
-        deviceKey.AddChild(_legendVerdict);
-        legend.AddChild(deviceKey);
-        Key(MediaIcon(FootageIcon), "Recorded on this release");
+        Key(DeviceBadge.DeviceIcon(), "Compatibility");
+        Key(MediaIcon(FootageIcon), "Recorded here");
         Key(MediaIcon(ReplayIcon), "Play from here");
-        content.AddChild(legend);
-        var margin = Inset(PageSideInset, 12);
-        margin.AddChild(content);
-        return margin;
+        _filterHint = Text("", 15);
+        footer.AddChild(Hint("X", _filterHint));
+        _defaultHint = Hint("Y", Text("Set as default", 15));
+        footer.AddChild(_defaultHint);
+        footer.AddChild(Hint("B", Text("Back", 15)));
+        _playHint = Hint("A", Text("Play", 15));
+        footer.AddChild(_playHint);
+        return Bar(footer, footer: true, verticalPadding: 15);
     }
 }
