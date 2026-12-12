@@ -1179,6 +1179,17 @@ func check_game_info(launcher: Node) -> bool:
 			and favorite.global_position.x > play.get_global_rect().end.x + 200,
 			"Play takes focus with secondary actions grouped separately"):
 		return false
+	await move_axis(JOY_AXIS_LEFT_X, 0.9)
+	if not check(favorite.has_focus(), "left stick moves from Play to the first icon"):
+		return false
+	await move_axis(JOY_AXIS_LEFT_X, 1.0)
+	if not check(favorite.has_focus(), "a held stick does not skip icons"):
+		return false
+	await move_axis(JOY_AXIS_LEFT_X, 0.0)
+	await move_axis(JOY_AXIS_LEFT_X, -0.9)
+	await move_axis(JOY_AXIS_LEFT_X, 0.0)
+	if not check(play.has_focus(), "left stick can return to Play"):
+		return false
 	var poster := launcher.find_child("DetailPoster", true, false) as Control
 	var why := launcher.find_child("GameImpact", true, false) as RichTextLabel
 	return check(poster != null and why != null and why.global_position.y > poster.get_global_rect().end.y
