@@ -372,6 +372,16 @@ func run() -> void:
 		return
 	if not await check_licence_controls(launcher):
 		return
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_B)
+	button_named(launcher, "Arcadary service").grab_focus()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_B)
+	button_named(launcher, "All-Time Best").pressed.emit()
+	if not check(label_shown(launcher, "Turn on catalog lookup in Settings to see the rankings.")
+			and not label_shown(launcher, "IN LIBRARY ONLY") and not label_shown(launcher, "SHOW ALL GAMES"),
+			"rankings hide the X filter when catalog lookup is disabled"):
+		return
 	print("Playthrough launcher smoke passed.")
 	tree.quit()
 
@@ -788,12 +798,34 @@ func check_recent_artwork(launcher: Node) -> bool:
 		await get_tree().process_frame
 	if not check(tile_texture_size(grid_lead) == Vector2.ZERO, "scrolling away releases distant posters"):
 		return false
-	lead.grab_focus()
+	var picker := launcher.find_child("SystemPicker", true, false)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	if not check(grid.is_ancestor_of(launcher.get_viewport().gui_get_focus_owner()),
+			"Down from Recently Played goes straight to the grid"):
+		return false
+	await tap(JOY_BUTTON_DPAD_UP)
+	if not check(picker.is_ancestor_of(launcher.get_viewport().gui_get_focus_owner()) and label_shown(launcher, "SELECT SYSTEM"),
+			"Up from the first row reaches the system picker even with a carousel"):
+		return false
+	await tap(JOY_BUTTON_DPAD_UP)
+	if not check(lead.has_focus(), "Up from the system picker returns to the carousel"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	if not check(lead.has_focus() and button_named(picker, "NES").button_pressed,
+			"LT cycles systems without moving carousel focus"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var poster := tile_texture(portrait)
 	for name in [tiles[0], tiles[1]]:
 		await tap(JOY_BUTTON_DPAD_RIGHT)
 		var centered := launcher.get_viewport().gui_get_focus_owner()
 		if not check(is_instance_valid(centered) and centered.name == name and centered.get_meta("featured", false),
 				"right on the carousel centers the next game and wraps"):
+			return false
+		if not check(tile_texture(recent.get_node(NodePath(tiles[0]))) == poster,
+				"the same poster stays visible while stepping through the carousel"):
 			return false
 	DirAccess.remove_absolute(landscape_path)
 	await refresh_recent_shelf(grid)
@@ -874,11 +906,16 @@ func return_to_updated_grid(grid: Node) -> void:
 		await get_tree().process_frame
 
 
-func tile_texture_size(tile: Button) -> Vector2:
+func tile_texture(tile: Button) -> Texture2D:
 	for child in tile.get_children():
 		if child is TextureRect and not child.show_behind_parent and child.texture != null:
-			return child.texture.get_size()
-	return Vector2.ZERO
+			return child.texture
+	return null
+
+
+func tile_texture_size(tile: Button) -> Vector2:
+	var texture := tile_texture(tile)
+	return texture.get_size() if texture else Vector2.ZERO
 
 
 func check_licence_controls(launcher: Node) -> bool:

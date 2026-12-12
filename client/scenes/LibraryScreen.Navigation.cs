@@ -289,10 +289,7 @@ public partial class LibraryScreen
         int index = tile.GetIndex();
         if (direction == Side.Top && index < GridColumns)
         {
-            if (!FavoritesSelected && _recentCenter is not null)
-                _recentCenter.GrabFocus();
-            else
-                CurrentPicker.FocusSelection();
+            CurrentPicker.FocusSelection();
             return true;
         }
 
@@ -344,9 +341,9 @@ public partial class LibraryScreen
             BuildFavoriteGames();
         else
             Clear(_favoritesGrid);
-        UpdateLibraryFooter();
         if (BestSelected)
             BuildBestRows();
+        UpdateLibraryFooter();
     }
 
     private bool HandleLibraryDirection(InputEvent input)

@@ -32,7 +32,7 @@ public partial class LibraryScreen : Control
     private Label _gameCount = null!;
     private NesGameDetails? _focusedLibraryGame;
     private Label _secondaryHint = null!, _favoriteHint = null!, _acceptHint = null!;
-    private Control _favoriteHintGroup = null!;
+    private Control _secondaryHintGroup = null!, _favoriteHintGroup = null!;
     private Control _acceptHintGroup = null!;
     private Control _libraryFooter = null!;
     private TileFocus? _libraryFocus, _favoritesFocus;
@@ -321,13 +321,14 @@ public partial class LibraryScreen : Control
         _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
         _secondaryHint = Text("ADD GAMES", 12);
-        footer.AddChild(FooterHint("X", _secondaryHint, () =>
+        _secondaryHintGroup = FooterHint("X", _secondaryHint, () =>
         {
             if (BestSelected)
                 ToggleBestFilter();
             else
                 OpenAddGames();
-        }));
+        });
+        footer.AddChild(_secondaryHintGroup);
         _favoriteHint = Text("FAVORITE", 12);
         _favoriteHintGroup = FooterHint("Y", _favoriteHint, ToggleLibraryFavorite);
         footer.AddChild(_favoriteHintGroup);
@@ -351,6 +352,7 @@ public partial class LibraryScreen : Control
     private void UpdateLibraryFooter()
     {
         var game = SelectedLibraryGame;
+        _secondaryHintGroup.Visible = !BestSelected || _bestSystemPicker.Visible;
         SetText(_secondaryHint, !BestSelected ? "ADD GAMES" : _bestOwnedOnly ? "SHOW ALL GAMES" : "IN LIBRARY ONLY");
         _favoriteHintGroup.Visible = game is not null;
         SetText(_favoriteHint, game is not null && _favoriteEntries.Contains(game) ? "UNFAVORITE" : "FAVORITE");

@@ -282,7 +282,7 @@ internal static class LauncherLayout
         margin.AddThemeConstantOverride("margin_bottom", vertical);
     }
 
-    internal static void Clear(Container parent)
+    internal static void Clear(Control parent)
     {
         foreach (var child in parent.GetChildren())
         {

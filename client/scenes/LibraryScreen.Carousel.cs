@@ -79,15 +79,18 @@ public partial class LibraryScreen
     {
         _landscapeRequest?.Cancel();
         _recentCenter = null;
-        foreach (var child in _recent.GetChildren())
-        {
-            _recent.RemoveChild(child);
-            child.QueueFree();
-        }
         int count = _recentGames.Length;
         _recentSection.Visible = count != 0;
+        if (step == 0)
+            Clear(_recent);
         if (count == 0)
             return;
+
+        // The same game can move between portrait and landscape. Keep its texture
+        // visible until the replacement arrives, without caching offscreen covers.
+        var previous = _recent.GetChildren().OfType<Button>().ToDictionary(tile => tile.Name);
+        foreach (var tile in previous.Values)
+            tile.Name = $"Old_{tile.Name}";
 
         // Put the unpaired neighbor on the right in a short, even-length history.
         int left = Math.Min(2, (count - 1) / 2);
@@ -96,11 +99,18 @@ public partial class LibraryScreen
         {
             var game = _recentGames[(_recentIndex + slot + count) % count];
             var tile = AddTile(_recent, game, 0, 0, slot == 0 ? 23 : 15, slot);
+            if (previous.TryGetValue(tile.Name, out var old))
+                _tileCovers.Transfer(old, tile);
             tile.SetAnchorsPreset(LayoutPreset.Center);
             tile.ZIndex = slot == 0 ? 1 : 0;
             PositionRecentTile(tile, slot, step);
             if (slot == 0)
                 _recentCenter = tile;
+        }
+        foreach (var old in previous.Values)
+        {
+            _recent.RemoveChild(old);
+            old.QueueFree();
         }
         UpdateRecentArtwork();
     }

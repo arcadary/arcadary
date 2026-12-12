@@ -12,9 +12,21 @@ internal sealed class LibraryArtwork
         internal readonly string? Preferred = preferred, Poster = poster;
         internal bool Requested;
         private ImageTexture? _texture;
+        private bool _placeholder;
 
-        internal void Set(ImageTexture? texture)
+        internal void MoveTo(Tile next)
         {
+            if (_texture is null)
+                return;
+            // Rapid steps can move a temporary poster again before its decode finishes.
+            next.Requested = !_placeholder && Requested && Preferred == next.Preferred && Poster == next.Poster;
+            next.Set(_texture, placeholder: !next.Requested);
+            _texture = null; // TreeExiting must not dispose the new owner's image.
+        }
+
+        internal void Set(ImageTexture? texture, bool placeholder = false)
+        {
+            _placeholder = placeholder;
             art.Texture = texture;
             button.Text = texture is null ? button.AccessibilityName : string.Empty;
             _texture?.Dispose();
@@ -33,6 +45,15 @@ internal sealed class LibraryArtwork
         _visible.Clear();
         _previous.Clear();
         _tiles.Clear();
+    }
+
+    internal void Transfer(Button previous, Button next)
+    {
+        if (_tiles.TryGetValue(previous, out var from) && _tiles.TryGetValue(next, out var to))
+        {
+            from.MoveTo(to);
+            _previous.Add(to);
+        }
     }
 
     internal void Refresh(Button button)
