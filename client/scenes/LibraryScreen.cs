@@ -108,8 +108,11 @@ public partial class LibraryScreen : Control
         _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
-        _pairingPrompt = new PairingPrompt(FocusLibrary);
-        AddChild(_pairingPrompt);
+        // The carousel and pinned headings draw above their siblings on the library canvas.
+        var pairingLayer = new CanvasLayer();
+        AddChild(pairingLayer);
+        _pairingPrompt = new PairingPrompt(FocusLibrary) { Name = "PairingPrompt", Theme = Theme };
+        pairingLayer.AddChild(_pairingPrompt);
         _pairingPrompt.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _pairingPrompt.VisibilityChanged += () => _heldLibraryDirection = null;
         _systemTriggers.Sync();

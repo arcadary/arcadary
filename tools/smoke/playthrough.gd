@@ -895,6 +895,8 @@ func check_recent_artwork(launcher: Node) -> bool:
 		await get_tree().process_frame
 	if not check(tile_texture_size(grid_lead) == Vector2.ZERO, "scrolling away releases distant posters"):
 		return false
+	if not await check_pairing_overlay(launcher, lead):
+		return false
 	var picker := launcher.find_child("SystemPicker", true, false)
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	if not check(grid.is_ancestor_of(launcher.get_viewport().gui_get_focus_owner()),
@@ -949,6 +951,33 @@ func check_recent_artwork(launcher: Node) -> bool:
 	lead = recent.get_child(0)
 	return check(lead.name == tiles[0] and tile_texture_size(lead) == Vector2(12, 18),
 			"a featured game without landscape art falls back to its poster")
+
+
+func check_pairing_overlay(launcher: Node, lead: Button) -> bool:
+	# Show the actual prompt over a focused landscape without opening a network listener.
+	var prompt := launcher.find_child("PairingPrompt", true, false) as ColorRect
+	var viewport := lead.get_viewport()
+	if not check(lead.has_focus() and lead.get_meta("featured", false), "the carousel is highlighted before pairing"):
+		return false
+	prompt.ShowRequest("http://console.test:8080", "123   456")
+	await get_tree().process_frame
+	var layer := prompt.get_canvas_layer_node()
+	if not check(layer != null and layer.layer > 0 and prompt.get_global_rect() == viewport.get_visible_rect()
+			and label_shown(prompt, "123   456") and viewport.gui_get_focus_owner() == null,
+			"the pairing code and full-screen backdrop occupy a layer above the library"):
+		return false
+	if "--smoke-headless" not in OS.get_cmdline_user_args():
+		await RenderingServer.frame_post_draw
+		var image := viewport.get_texture().get_image()
+		var scale := Vector2(image.get_size()) / viewport.get_visible_rect().size
+		var cover := lead.get_global_rect()
+		var dimmed := image.get_pixelv(Vector2i((cover.position + Vector2(32, 32)) * scale))
+		var panel := image.get_pixelv(Vector2i(cover.get_center() * scale))
+		if not check(dimmed.b < 0.6 and absf(panel.b - panel.r) < 0.15,
+				"the pairing backdrop dims the blue landscape and its dialog covers the center"):
+			return false
+	await tap(JOY_BUTTON_B)
+	return check(not prompt.visible and lead.has_focus(), "B dismisses pairing and restores the carousel")
 
 
 func check_info_backdrop(grid: Node, tile: StringName, expected: Vector2, soft: bool, scenario: String) -> bool:

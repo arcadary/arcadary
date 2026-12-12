@@ -51,14 +51,19 @@ internal sealed partial class PairingPrompt(System.Action closed) : ColorRect
     internal void Open(LanGameImportSession session, string address, string code)
     {
         _session = session;
+        _pairingCount = session.PairingCount;
+        _until = Time.GetTicksMsec() + 120_000;
+        ShowRequest(address, code);
+        session.SetPairingOpen(true);
+    }
+
+    private void ShowRequest(string address, string code)
+    {
         _address.Text = address;
         _code.Text = code;
         _status.Text = "Waiting for the code…";
-        _pairingCount = session.PairingCount;
-        _until = Time.GetTicksMsec() + 120_000;
         GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
         Show();
-        session.SetPairingOpen(true);
     }
 
     internal void HandleInput(InputEvent input)
