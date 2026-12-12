@@ -184,6 +184,55 @@ public sealed class NesCatalogTests : IDisposable
             Assert.Null(Assert.IsType<NesCatalogLookup>(result).Game);
     }
 
+    [Theory]
+    [InlineData(GameRoute, "game-1", "game-2")]
+    [InlineData(FileRoute, CatalogSha1, ExactSha1)]
+    [InlineData(FileRoute, "nes", "snes")]
+    public async Task MismatchedDocumentPreservesOfflineBodyAndValidator(string route, string from, string to)
+    {
+        await SeedCacheAsync();
+        using (var core = new NesCore(_data, transport: new CatalogTransport(request =>
+        {
+            if (request.RequestUri!.AbsolutePath != route)
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent((route == FileRoute ? FileJson : GameJson).Replace(from, to)),
+                Headers = { ETag = new EntityTagHeaderValue("\"wrong\"") },
+            };
+        })))
+            await Assert.ThrowsAsync<InvalidDataException>(() => core.LookupAsync(Identity, Cancellation));
+
+        using var reopened = new NesCore(_data, transport: new CatalogTransport(request =>
+        {
+            Assert.Equal(TagFor(request), Assert.Single(request.Headers.IfNoneMatch));
+            throw new HttpRequestException("Offline");
+        }));
+        var result = Assert.IsType<NesCatalogLookup>(await reopened.LookupAsync(Identity, Cancellation));
+        Assert.True(result.IsCached);
+        Assert.Equal("Platform Game", result.Game?.Title);
+    }
+
+    [Fact]
+    public async Task UnreadableBodyAfterNotModifiedRetriesWithoutValidator()
+    {
+        await SeedCacheAsync();
+        var directory = Path.Combine(_data, "cache", "documents");
+        var path = Assert.Single(Directory.GetFiles(directory), file => File.ReadAllText(file).Contains("Platform Game"));
+        File.WriteAllText(path, "\"game\"\n{");
+        var transport = new CatalogTransport(request =>
+        {
+            if (request.Headers.IfNoneMatch.Count != 0)
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            Assert.Equal(GameRoute, request.RequestUri!.AbsolutePath);
+            return Document(request);
+        });
+        using var core = new NesCore(_data, transport: transport);
+        Assert.Equal("Platform Game", (await core.LookupAsync(Identity, Cancellation))?.Game?.Title);
+        Assert.Equal(4, transport.Requests);
+        Assert.Equal("Platform Game", core.GetCachedGame(Identity)?.Game?.Title);
+    }
+
     [Fact]
     public async Task OversizedDocumentIsRejectedBeforeCaching()
     {
