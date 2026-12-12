@@ -42,17 +42,23 @@ fi
 if [[ -z ${ARCADARY_SWANSTATION:-} && -f $local_swanstation ]]; then
   export ARCADARY_SWANSTATION="$local_swanstation"
 fi
+cached_core() {
+  local pin path
+  pin=$(python3 "$root/tools/core-pins.py" binary "$1" macos-arm64) || return
+  IFS=$'\t' read -r path _ <<< "$pin"
+  bash "$root/tools/fetch.sh" --offline "$path"
+}
 if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
   local_bsnes="$root/build/bsnes/macos-arm64/bsnes_libretro.dylib"
   if [[ -z ${ARCADARY_BSNES:-} && -f $local_bsnes ]]; then
     export ARCADARY_BSNES="$local_bsnes"
   fi
-  local_tia="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/cores/macos-arm64/tia_libretro.dylib"
-  if [[ -z ${ARCADARY_TIA:-} && -f $local_tia ]]; then
+  if [[ -z ${ARCADARY_TIA:-} ]] &&
+    local_tia=$(cached_core tia 2>/dev/null); then
     export ARCADARY_TIA="$local_tia"
   fi
-  local_prosystem="${ARCADARY_CACHE:-$HOME/.cache/arcadary}/cores/macos-arm64/prosystem_libretro.dylib"
-  if [[ -z ${ARCADARY_PROSYSTEM:-} && -f $local_prosystem ]]; then
+  if [[ -z ${ARCADARY_PROSYSTEM:-} ]] &&
+    local_prosystem=$(cached_core prosystem 2>/dev/null); then
     export ARCADARY_PROSYSTEM="$local_prosystem"
   fi
 fi

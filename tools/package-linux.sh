@@ -2,10 +2,13 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+core_pins() { python3 "$root/tools/core-pins.py" "$@"; }
 pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --status; }
 
+core_pins check
+
 archive_name=arcadary-linux-x64.tar.gz
-if [[ ${1:-} == --device ]]; then
+if [[ ${1:-} == --device || ${1:-} == --check-cores ]]; then
   ARCADARY_INCLUDE_N64_PREVIEW=1
   ARCADARY_INCLUDE_PS1_PREVIEW=1
   archive_name=arcadary-linux-x64-private-device.tar.gz
@@ -13,13 +16,69 @@ elif [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   archive_name=arcadary-linux-x64-private-ps1.tar.gz
 fi
 
+if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
+  swanstation_pin=$(core_pins build swanstation linux-x64)
+  IFS=$'\t' read -r swanstation_repo swanstation_commit swanstation_tree swanstation_image <<< "$swanstation_pin"
+  swanstation_library=swanstation_libretro.so
+  swanstation_source="$swanstation_tree.tar.gz"
+  swanstation_sha256=$(core_pins release swanstation linux-x64)
+fi
+
+if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
+  mupen_pin=$(core_pins build mupen64plus linux-x64)
+  IFS=$'\t' read -r mupen_repo mupen_commit mupen_tree mupen_image <<< "$mupen_pin"
+  mupen_library=mupen64plus_next_libretro.so
+  mupen_source="$mupen_tree.tar.gz"
+  mupen_sha256=$(core_pins release mupen64plus linux-x64)
+fi
+
+mesen_pin=$(core_pins build mesen linux-x64)
+IFS=$'\t' read -r mesen_repo mesen_commit mesen_tree mesen_image <<< "$mesen_pin"
+mesen_source="$mesen_tree.tar.gz"
+mesen_sha256=$(core_pins release mesen linux-x64)
+
+bsnes_pin=$(core_pins build bsnes linux-x64)
+IFS=$'\t' read -r bsnes_repo bsnes_commit bsnes_tree bsnes_image <<< "$bsnes_pin"
+bsnes_source="$bsnes_tree.tar.gz"
+bsnes_sha256=$(core_pins release bsnes linux-x64)
+
+tia_binary_pin=$(core_pins binary tia linux-x64)
+IFS=$'\t' read -r tia_binary_path tia_sha256 <<< "$tia_binary_pin"
+
+prosystem_binary_pin=$(core_pins binary prosystem linux-x64)
+IFS=$'\t' read -r prosystem_binary_path prosystem_sha256 <<< "$prosystem_binary_pin"
+
+tia_source_pin=$(core_pins source tia)
+IFS=$'\t' read -r tia_commit tia_upstream_path tia_source_sha256 <<< "$tia_source_pin"
+
+prosystem_source_pin=$(core_pins source prosystem)
+IFS=$'\t' read -r _ prosystem_source_path prosystem_source_sha256 <<< "$prosystem_source_pin"
+
+if [[ ${1:-} == --check-cores ]]; then
+  for core in mesen bsnes mupen64plus swanstation; do
+    core_pins build "$core" macos-arm64 >/dev/null
+  done
+  for core in tia prosystem; do
+    core_pins binary "$core" macos-arm64 >/dev/null
+  done
+  exit 0
+fi
+
+release_pinned() {
+  if ! pinned "$1" "$2"; then
+    printf 'Refusing to package %s: binary SHA-256 differs from the approved release pin (%s).\n' "$1" "$2" >&2
+    exit 1
+  fi
+}
+
 preview_build() {
-  local core=$1 repository=$2 commit=$3 library=$4 source=$5
+  local core=$1 repository=$2 commit=$3 image=$4 library=$5 source=$6
   local build provenance
   for build in "$root/build/$core/linux-x64" "${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/$core/linux-x64"; do
     provenance="$build/provenance.txt"
     if grep -qxF "source $repository commit $commit" "$provenance" 2>/dev/null &&
        grep -qxF 'target linux-x64' "$provenance" &&
+       grep -qxF "image $image" "$provenance" &&
        pinned "$build/$library" "$(awk -v file="$library" '$2 == file { print $1 }' "$provenance")" &&
        pinned "$build/$source" "$(awk -v file="$source" '$2 == file { print $1 }' "$provenance")"; then
       printf '%s\n' "$build"
@@ -30,34 +89,30 @@ preview_build() {
 }
 
 if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
-  swanstation_commit=$(sed -n 's/^commit=//p' "$root/tools/swanstation.sh")
-  swanstation_library=swanstation_libretro.so
-  swanstation_source="SwanStation-${swanstation_commit:0:7}.tar.gz"
   swanstation_built() {
-    swanstation_build=$(preview_build swanstation https://github.com/libretro/swanstation.git \
-      "$swanstation_commit" "$swanstation_library" "$swanstation_source")
+    swanstation_build=$(preview_build swanstation "$swanstation_repo" \
+      "$swanstation_commit" "$swanstation_image" "$swanstation_library" "$swanstation_source")
   }
   swanstation_built || bash "$root/tools/swanstation.sh" linux-x64
   if ! swanstation_built; then
     echo 'The Linux x86-64 SwanStation core and source do not match provenance.txt.' >&2
     exit 1
   fi
+  release_pinned "$swanstation_build/$swanstation_library" "$swanstation_sha256"
   swanstation_provenance="$swanstation_build/provenance.txt"
 fi
 
 if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
-  mupen_commit=$(sed -n 's/^commit=//p' "$root/tools/mupen64plus.sh")
-  mupen_library=mupen64plus_next_libretro.so
-  mupen_source="Mupen64Plus-Next-${mupen_commit:0:7}.tar.gz"
   mupen_built() {
-    mupen_build=$(preview_build mupen64plus https://github.com/libretro/mupen64plus-libretro-nx.git \
-      "$mupen_commit" "$mupen_library" "$mupen_source")
+    mupen_build=$(preview_build mupen64plus "$mupen_repo" \
+      "$mupen_commit" "$mupen_image" "$mupen_library" "$mupen_source")
   }
   mupen_built || bash "$root/tools/mupen64plus.sh" linux-x64
   if ! mupen_built; then
     echo 'The Linux x86-64 Mupen64Plus-Next core and source do not match provenance.txt.' >&2
     exit 1
   fi
+  release_pinned "$mupen_build/$mupen_library" "$mupen_sha256"
   mupen_provenance="$mupen_build/provenance.txt"
 fi
 
@@ -67,29 +122,27 @@ if [[ ! -f $archive ]]; then
   exit 1
 fi
 
-mesen_commit=$(sed -n 's/^commit=//p' "$root/tools/mesen.sh")
-mesen_source="Mesen-${mesen_commit:0:7}.tar.gz"
 mesen_build="$root/build/mesen/linux-x64"
 mesen="$mesen_build/mesen_libretro.so"
 mesen_built() {
-  grep -qxF "source https://github.com/libretro/Mesen commit $mesen_commit" "$mesen_build/provenance.txt" 2>/dev/null &&
+  grep -qxF "source $mesen_repo commit $mesen_commit" "$mesen_build/provenance.txt" 2>/dev/null &&
+    grep -qxF "image $mesen_image" "$mesen_build/provenance.txt" &&
     pinned "$mesen" "$(awk '$1 == "mesen_libretro.so" {print $2}' "$mesen_build/provenance.txt")" &&
-    [[ -r $mesen_build/$mesen_source ]]
+    pinned "$mesen_build/$mesen_source" "$(awk -v source="$mesen_source" '$1 == source {print $2}' "$mesen_build/provenance.txt")"
 }
 mesen_built || bash "$root/tools/mesen.sh" linux-x64
 if ! mesen_built; then
   echo "The Linux x86-64 Mesen core in $mesen_build does not match its provenance.txt." >&2
   exit 1
 fi
-mesen_sha256=$(shasum -a 256 "$mesen" | cut -d' ' -f1)
+release_pinned "$mesen" "$mesen_sha256"
 
-bsnes_commit=$(sed -n 's/^commit=//p' "$root/tools/bsnes.sh")
-bsnes_source="bsnes-${bsnes_commit:0:7}.tar.gz"
 bsnes_build="$root/build/bsnes/linux-x64"
 bsnes="$bsnes_build/bsnes_libretro.so"
 bsnes_built() {
   grep -qxF "recipe $(shasum -a 256 "$root/tools/bsnes.sh" | cut -d' ' -f1)" "$bsnes_build/provenance.txt" 2>/dev/null &&
-  grep -qxF "source https://github.com/libretro/bsnes-libretro.git commit $bsnes_commit" "$bsnes_build/provenance.txt" 2>/dev/null &&
+  grep -qxF "source $bsnes_repo commit $bsnes_commit" "$bsnes_build/provenance.txt" 2>/dev/null &&
+    grep -qxF "image $bsnes_image" "$bsnes_build/provenance.txt" &&
     pinned "$bsnes" "$(awk '$1 == "bsnes_libretro.so" {print $2}' "$bsnes_build/provenance.txt")" &&
     pinned "$bsnes_build/$bsnes_source" "$(awk -v source="$bsnes_source" '$1 == source {print $2}' "$bsnes_build/provenance.txt")"
 }
@@ -98,35 +151,28 @@ if ! bsnes_built; then
   echo "The Linux x86-64 bsnes core and source in $bsnes_build do not match provenance.txt." >&2
   exit 1
 fi
+release_pinned "$bsnes" "$bsnes_sha256"
 
-tia=${ARCADARY_LINUX_TIA:-$(bash "$root/tools/fetch.sh" cores/linux-x64/tia_libretro.so)}
-tia_sha256=0f5af470c52a72113c3d3265d1b95a2974197f02fbc215e4b9b8d375ab61ea21
+tia=${ARCADARY_LINUX_TIA:-$(bash "$root/tools/fetch.sh" "$tia_binary_path")}
 if ! pinned "$tia" "$tia_sha256"; then
   echo 'Missing or unexpected Linux x86-64 Tia core. Set ARCADARY_LINUX_TIA to the pinned local build.' >&2
   exit 1
 fi
 
-tia_upstream_path=build/downloads/tia-6ae5bf9-upstream.tar.gz
-tia_source_sha256=$(awk -F '\t' -v path="$tia_upstream_path" '$1 == path { print $3 }' "$root/tools/downloads.tsv")
-if [[ ! $tia_source_sha256 =~ ^[0-9a-f]{64}$ ]]; then
-  echo 'The Tia corresponding source must be pinned in tools/downloads.tsv before packaging.' >&2
-  exit 1
-fi
 tia_source=${ARCADARY_TIA_SOURCE:-$(bash "$root/tools/fetch.sh" "$tia_upstream_path")}
 if ! pinned "$tia_source" "$tia_source_sha256"; then
   echo 'Missing or unexpected Tia source. Set ARCADARY_TIA_SOURCE to the pinned source archive.' >&2
   exit 1
 fi
 
-prosystem=${ARCADARY_LINUX_PROSYSTEM:-$(bash "$root/tools/fetch.sh" cores/linux-x64/prosystem_libretro.so)}
-prosystem_sha256=5e11828417eaeafef64e842d6a1e2ddb8cd0b210b3daf7cba82d7a74b8efbe23
+prosystem=${ARCADARY_LINUX_PROSYSTEM:-$(bash "$root/tools/fetch.sh" "$prosystem_binary_path")}
 if ! pinned "$prosystem" "$prosystem_sha256"; then
   echo 'Missing or unexpected Linux x86-64 ProSystem core. Set ARCADARY_LINUX_PROSYSTEM to the pinned local build.' >&2
   exit 1
 fi
 
-prosystem_source=${ARCADARY_PROSYSTEM_SOURCE:-$(bash "$root/tools/fetch.sh" build/downloads/prosystem-8a88014-source.tar.gz)}
-prosystem_source_sha256=23401c8b104ef24db111bbc4b13e37f224ffe16febfb89c704c70cdb269603bc
+prosystem_source=${ARCADARY_PROSYSTEM_SOURCE:-$(bash "$root/tools/fetch.sh" "$prosystem_source_path")}
+prosystem_archive=${prosystem_source_path##*/}
 if ! pinned "$prosystem_source" "$prosystem_source_sha256"; then
   echo 'Missing or unexpected ProSystem source. Set ARCADARY_PROSYSTEM_SOURCE to the pinned source archive.' >&2
   exit 1
@@ -184,7 +230,7 @@ cp "$root/LICENSE" "$stage/output/LICENSE"
 install -m 755 "$mesen" "$stage/output/mesen_libretro.so"
 install -m 755 "$bsnes" "$stage/output/bsnes_libretro.so"
 install -m 755 "$tia" "$stage/output/tia_libretro.so"
-tia_root=tia-6ae5bf998fe7a7842294089db17fc86fd73db1f0
+tia_root="tia-$tia_commit"
 tia_oracle="$tia_root/tests/oracle/csim"
 tia_test_rom="$tia_root/tests/unit/roms/6502_functional_test.bin"
 mkdir "$stage/tia-source"
@@ -197,27 +243,32 @@ if [[ -n $(find "$stage/tia-source" \( -iname '*.bin' -o -iname '*.rom' -o -inam
   echo 'The Tia source package contains a ROM image.' >&2
   exit 1
 fi
-tia_archive=tia-6ae5bf9-source.tar.gz
+tia_archive="tia-${tia_commit:0:7}-source.tar.gz"
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/output/$tia_archive" -C "$stage/tia-source" "$tia_root"
 tia_archive_sha256=$(shasum -a 256 "$stage/output/$tia_archive" | awk '{ print $1 }')
 install -m 755 "$prosystem" "$stage/output/prosystem_libretro.so"
-install -m 644 "$prosystem_source" "$stage/output/prosystem-8a88014-source.tar.gz"
+install -m 644 "$prosystem_source" "$stage/output/$prosystem_archive"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
 mkdir "$stage/output/source"
+cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{core-pins.py,fetch.sh,downloads.tsv} "$stage/output/source/"
 cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
 cp "$bsnes_build/$bsnes_source" "$root/tools/bsnes.sh" "$stage/output/source/"
 cp "$bsnes_build/provenance.txt" "$stage/output/source/bsnes-provenance.txt"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.so \
   "$tia_archive_sha256" "$tia_archive" \
   "$prosystem_sha256" prosystem_libretro.so \
-  "$prosystem_source_sha256" prosystem-8a88014-source.tar.gz \
+  "$prosystem_source_sha256" "$prosystem_archive" \
   "$(shasum -a 256 "$mesen_build/$mesen_source" | cut -d' ' -f1)" "source/$mesen_source" \
-  "$(shasum -a 256 "$bsnes" | cut -d' ' -f1)" bsnes_libretro.so \
+  "$bsnes_sha256" bsnes_libretro.so \
   "$(shasum -a 256 "$bsnes_build/$bsnes_source" | cut -d' ' -f1)" "source/$bsnes_source" \
   "$dav1d_sha256" libdav1d.so.7 > "$stage/output/SHA256SUMS"
+(
+  cd "$stage/output"
+  shasum -a 256 source/{emulator-cores.json,core-pins.py,fetch.sh,downloads.tsv} >> SHA256SUMS
+)
 {
   printf '%s\n%s\n\n' "Mesen ${mesen_commit:0:7} (GPL-3.0-or-later)" \
-    "Built from https://github.com/libretro/Mesen commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
+    "Built from $mesen_repo commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
   cat "$root/docs/licenses/mesen-LICENSE.txt"
   printf '\n\n%s\n%s\n' "bsnes $(sed -n 's/^version //p' "$bsnes_build/provenance.txt") (GPL-3.0-or-later, ISC, MIT)" \
     "The corresponding source and build instructions are in source/$bsnes_source, source/bsnes.sh and source/bsnes-provenance.txt."
@@ -241,7 +292,8 @@ if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   cp "$mupen_provenance" "$stage/output/source/mupen64plus-provenance.txt"
   (
     cd "$stage/output"
-    shasum -a 256 "$mupen_library" "source/$mupen_source" >> SHA256SUMS
+    printf '%s  %s\n' "$mupen_sha256" "$mupen_library" >> SHA256SUMS
+    shasum -a 256 "source/$mupen_source" >> SHA256SUMS
   )
   {
     printf '\n\n%s\n%s\n\n' "Mupen64Plus-Next ${mupen_commit:0:7} (GPL-2.0)" \
@@ -256,7 +308,8 @@ if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   cp "$swanstation_provenance" "$stage/output/source/swanstation-provenance.txt"
   (
     cd "$stage/output"
-    shasum -a 256 "$swanstation_library" "source/$swanstation_source" \
+    printf '%s  %s\n' "$swanstation_sha256" "$swanstation_library" >> SHA256SUMS
+    shasum -a 256 "source/$swanstation_source" \
       source/swanstation.sh source/swanstation-provenance.txt >> SHA256SUMS
   )
   {
@@ -277,6 +330,7 @@ mkdir -p "$data"
 exec "$root/Arcadary.x86_64" --log-file "$data/godot.log" -- "--data=$data"
 EOF
 chmod +x "$stage/output/launch.sh"
+(cd "$stage/output" && shasum -a 256 -c --status SHA256SUMS)
 COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/$archive_name" -C "$stage/output" .
 mv -f "$stage/$archive_name" "$root/build/$archive_name"
 printf 'Packaged %s\n' "$root/build/$archive_name"
