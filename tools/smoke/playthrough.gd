@@ -781,13 +781,6 @@ func check_recent_artwork(launcher: Node) -> bool:
 		await get_tree().process_frame
 	if not check(tile_texture_size(grid_lead) == Vector2.ZERO, "scrolling away releases distant posters"):
 		return false
-	# A larger cached landscape gives the small poster and title screenshot time to
-	# decode first. No fallback should flash while the landscape is still pending.
-	var wide := Image.create_empty(2048, 1024, false, Image.FORMAT_RGBA8)
-	wide.fill(Color.ROYAL_BLUE)
-	wide.save_png(landscape_path)
-	if not await check_info_backdrop(grid, tiles[1], Vector2(1280, 640), false, "cached landscape"):
-		return false
 	DirAccess.remove_absolute(landscape_path)
 	await refresh_recent_shelf(grid)
 	await wait_for_artwork(recent, tiles)
@@ -799,6 +792,14 @@ func check_recent_artwork(launcher: Node) -> bool:
 		return false
 	if not await check_info_backdrop(grid, tiles[0], Vector2(12, 18), true, "absent landscape"):
 		return false
+	# A larger cached landscape gives the small poster and title screenshot time to
+	# decode first. No fallback should flash while the landscape is still pending.
+	var wide := Image.create_empty(2048, 1024, false, Image.FORMAT_RGBA8)
+	wide.fill(Color.ROYAL_BLUE)
+	wide.save_png(landscape_path)
+	if not await check_info_backdrop(grid, tiles[1], Vector2(1280, 640), false, "cached landscape"):
+		return false
+	DirAccess.remove_absolute(landscape_path)
 	DirAccess.remove_absolute(history[1])
 	await refresh_recent_shelf(grid)
 	await wait_for_artwork(recent, [tiles[0]])
