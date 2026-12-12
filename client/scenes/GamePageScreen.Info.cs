@@ -323,14 +323,11 @@ internal sealed partial class GamePageScreen
 
     private static Image? LoadPicture(string path, bool backdrop)
     {
-        var image = Image.LoadFromFile(path);
-        if (backdrop && image is not null && !image.IsEmpty())
+        var image = ReadArtwork(path);
+        if (image is not null)
         {
-            // Shrinking and scaling back up softens the picture cheaply and keeps the scene recognisable.
-            const int Small = 480;
-            int height = Math.Max(1, (int)Math.Round((double)Small * image.GetHeight() / image.GetWidth()));
-            image.Resize(Small, height, Image.Interpolation.Lanczos);
-            image.Resize(Small * 4, height * 4, Image.Interpolation.Cubic);
+            // Keep the backdrop soft without expanding it back to full display size.
+            FitArtwork(image, backdrop ? 480 : 1600);
         }
         return image;
     }

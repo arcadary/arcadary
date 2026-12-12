@@ -20,7 +20,7 @@ if [[ ${2:-} == --device ]] &&
   echo 'The private device preview needs both the Nintendo 64 and PlayStation cores.' >&2
   exit 1
 fi
-native_libraries=(./mesen_libretro.so ./bsnes_libretro.so ./tia_libretro.so ./prosystem_libretro.so ./libdav1d.so.7)
+native_libraries=(./mesen_libretro.so ./bsnes_libretro.so ./sameboy_libretro.so ./tia_libretro.so ./prosystem_libretro.so ./libdav1d.so.7)
 if [[ -f ./mupen64plus_next_libretro.so ]]; then native_libraries+=(./mupen64plus_next_libretro.so); fi
 if [[ -f ./swanstation_libretro.so ]]; then native_libraries+=(./swanstation_libretro.so); fi
 dependencies=$(ldd "${native_libraries[@]}")

@@ -112,8 +112,9 @@ public partial class LibraryScreen
             _landscapeRequest?.Cancel();
             return;
         }
-        if (_recentCenter is { } tile && !tile.HasMeta("landscape") &&
-            _recentGames[_recentIndex].Catalog?.LandscapePicture?.Url is { } url)
+        if (_recentCenter is { } tile &&
+            _recentGames[_recentIndex].Catalog?.LandscapePicture?.Url is { } url &&
+            _core.GetCachedScreenshotPath(url) is null)
             _ = LoadLandscapeAsync(tile, url);
     }
 
@@ -157,15 +158,9 @@ public partial class LibraryScreen
         _landscapeRequest = request;
         try
         {
-            var path = await _core.GetScreenshotPathAsync(url, request.Token);
-            if (path is null || request.IsCancellationRequested)
-                return;
-            using var image = await Task.Run(() => LoadTileImage(path, 960), request.Token);
-            if (!request.IsCancellationRequested && _recentCenter == tile && ArtworkTexture(image) is { } texture)
-            {
-                SetTileCover(tile, texture);
-                tile.SetMeta("landscape", true);
-            }
+            if (await _core.GetScreenshotPathAsync(url, request.Token) is not null &&
+                !request.IsCancellationRequested && _recentCenter == tile)
+                _tileCovers.Refresh(tile);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
             InvalidDataException or OperationCanceledException or ArgumentException) { }

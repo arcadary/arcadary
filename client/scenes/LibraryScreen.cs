@@ -59,7 +59,7 @@ public partial class LibraryScreen : Control
     private Label _loadingLibrary = null!;
     private Task _libraryScrollRestore = Task.CompletedTask;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
-    private readonly Dictionary<string, ImageTexture> _tileCovers = new(StringComparer.Ordinal);
+    private readonly LibraryArtwork _tileCovers = new();
     private bool _libraryUnavailable;
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
@@ -211,6 +211,8 @@ public partial class LibraryScreen : Control
         if (BestSelected && _best.IsVisibleInTree())
             UpdateBestWindow();
         RepeatLibraryDirection(delta);
+        _tileCovers.Update(_core, FavoritesSelected ? _favoritesScroll : _libraryScroll,
+            FavoritesSelected ? _favoritesGrid : _games, FavoritesSelected ? null : _recent, GridCardHeight + CardGap);
         if (_quitRequested)
         {
             GetTree().Quit();
@@ -757,8 +759,9 @@ public partial class LibraryScreen : Control
         tile.AddThemeStyleboxOverride("focus", focusRing);
 
         var poster = game.Catalog?.LibraryPictureFor(file.System)?.Url;
-        if (TileCover(poster) is { } cover)
-            SetTileCover(tile, cover);
+        var landscape = featured ? game.Catalog?.LandscapePicture?.Url : null;
+        if (landscape is not null || poster is not null)
+            _tileCovers.Add(tile, landscape, poster);
         else if (!release.VerifiedCopy)
             DashedOutline(tile, 1);
         if (game.AllTimeRank is { } rank)
@@ -799,52 +802,6 @@ public partial class LibraryScreen : Control
                 RevealGridTile(tile);
         };
         return tile;
-    }
-
-    private static void SetTileCover(Button tile, ImageTexture cover)
-    {
-        if (tile.GetNodeOrNull<TextureRect>("Cover") is { } artwork)
-            artwork.Texture = cover;
-        else
-        {
-            artwork = TileArtwork(cover, glow: false);
-            artwork.Name = "Cover";
-            tile.AddChild(artwork);
-            tile.MoveChild(artwork, 0);
-            artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            tile.Text = string.Empty;
-        }
-    }
-
-    private static Image? LoadTileImage(string path, int limit)
-    {
-        var image = Image.LoadFromFile(path);
-        if (image is null || image.IsEmpty())
-            return image;
-        int longest = Math.Max(image.GetWidth(), image.GetHeight());
-        if (longest > limit)
-        {
-            float scale = (float)limit / longest;
-            image.Resize(Math.Max(1, Mathf.RoundToInt(image.GetWidth() * scale)),
-                Math.Max(1, Mathf.RoundToInt(image.GetHeight() * scale)), Image.Interpolation.Lanczos);
-        }
-        return image;
-    }
-
-    private ImageTexture? TileCover(string? url)
-    {
-        if (url is null)
-            return null;
-        if (_tileCovers.TryGetValue(url, out var cover))
-            return cover;
-        if (_core.GetCachedScreenshotPath(url) is not { } path)
-            return null;
-
-        using var image = LoadTileImage(path, 480);
-        cover = ArtworkTexture(image);
-        if (cover is not null)
-            _tileCovers[url] = cover;
-        return cover;
     }
 
     private void OpenGamePage(NesLibraryGame game)

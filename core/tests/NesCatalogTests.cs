@@ -675,16 +675,35 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task OversizedMediaIsRejectedBeforePublishing()
+    public async Task RetainedPicturesStillRespectTheCacheBudget()
+    {
+        const string other = "https://media.arcadary.org/catalog/poster.webp";
+        using var catalog = new NesCatalog(new Uri("https://api.arcadary.org"), _data,
+            new CatalogTransport(request => request.RequestUri!.AbsolutePath == GameRoute
+                ? new(HttpStatusCode.OK) { Content = new StringContent($$"""
+                    {"id":"game-1","cover_picture":{"url":"{{CoverUrl}}"},"pictures":[{"kind":"poster","url":"{{other}}"}]}
+                    """) }
+                : MediaResponse()), mediaCacheBytes: 3);
+        await catalog.RefreshGameAsync("game-1", Cancellation);
+        string first = await catalog.GetScreenshotPathAsync(CoverUrl, Cancellation);
+        string second = await catalog.GetScreenshotPathAsync(other, Cancellation);
+        Assert.False(File.Exists(first));
+        Assert.True(File.Exists(second));
+    }
+
+    [Theory]
+    [InlineData(CoverUrl, 16)]
+    [InlineData(ChapterUrl, 480)]
+    public async Task OversizedMediaIsRejectedBeforePublishing(string url, int limitMiB)
     {
         using var core = new NesCore(_data, transport: new CatalogTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([]) { Headers = { ContentLength = 480 * 1024 * 1024 + 1 } },
+            Content = new ByteArrayContent([]) { Headers = { ContentLength = limitMiB * 1024 * 1024 + 1 } },
         }));
         await core.SetCatalogConsentAsync(true, Cancellation);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => core.GetMediaPathAsync(CoverUrl, Cancellation));
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "cache", "media")));
+        await Assert.ThrowsAsync<InvalidDataException>(() => core.GetMediaPathAsync(url, Cancellation));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_data, "cache"), "*", SearchOption.AllDirectories));
     }
 
     private async Task SeedCacheAsync(bool fileTag = true)

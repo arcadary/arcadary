@@ -38,6 +38,7 @@ public sealed partial class NesCore : IDisposable
     {
         GameSystems.CartridgeArchiveExtension => MaxCartridgeArchiveBytes,
         ".z64" or ".v64" or ".n64" => CartridgeIdentification.MaxN64CartridgeBytes,
+        ".gb" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
         PlayStationDiscExtension => MaxPlayStationDiscBytes,
         _ => CartridgeIdentification.MaxCartridgeBytes,
     };

@@ -18,6 +18,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
     private readonly Dictionary<string, Texture2D> _pictureTextures = [];
     private readonly HashSet<string> _pictureLoads = [];
+    private readonly SemaphoreSlim _pictureSlots = new(2);
     private readonly VBoxContainer _body = PageViewport();
     private Button _infoTab = null!, _releasesTab = null!, _playthroughTab = null!;
     private readonly HBoxContainer _hint = Hints();
@@ -296,11 +297,6 @@ internal sealed partial class GamePageScreen : VBoxContainer
         {
             if (_pictureTextures.TryGetValue(url, out var texture))
                 ShowPicture(url, texture);
-            else if (_core.GetCachedScreenshotPath(url) is { } path)
-            {
-                using var image = LoadPicture(path, url == _backdropUrl);
-                ShowPicture(url, ArtworkTexture(image));
-            }
             else if (_pictureLoads.Add(url))
                 _ = LoadPictureAsync(url, token);
         }
@@ -311,14 +307,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         Texture2D? texture = null;
         try
         {
-            var path = await _core.GetScreenshotPathAsync(url, token);
-            if (path is not null && !token.IsCancellationRequested)
-            {
-                bool backdrop = url == _backdropUrl;
-                using var picture = await Task.Run(() => LoadPicture(path, backdrop), token);
-                if (!token.IsCancellationRequested)
-                    texture = ArtworkTexture(picture);
-            }
+            texture = await ReadTextureAsync(url, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
@@ -330,6 +319,22 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return;
         _pictureLoads.Remove(url);
         ShowPicture(url, texture);
+    }
+
+    private async Task<Texture2D?> ReadTextureAsync(string url, CancellationToken token)
+    {
+        var path = _core.GetCachedScreenshotPath(url) ?? await _core.GetScreenshotPathAsync(url, token);
+        if (path is null || token.IsCancellationRequested)
+            return null;
+        // A slow download must never occupy a decode slot needed by cached artwork.
+        await _pictureSlots.WaitAsync(token);
+        try
+        {
+            bool backdrop = url == _backdropUrl;
+            using var picture = await Task.Run(() => LoadPicture(path, backdrop), token);
+            return token.IsCancellationRequested ? null : ArtworkTexture(picture);
+        }
+        finally { _pictureSlots.Release(); }
     }
 
     private void ShowPicture(string url, Texture2D? texture)
