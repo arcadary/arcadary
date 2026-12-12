@@ -11,20 +11,25 @@ public sealed class AllTimeRankingTests
     {
         var ranks = AllTimeRanking.Entries;
         Assert.Equal(Enumerable.Range(1, 1000), ranks.Select(entry => entry.Rank));
+        Assert.Distinct(ranks.Select(entry => entry.Game));
         Assert.Equal("Tetris", ranks[0].Title);
         Assert.Equal("gb", ranks[0].Systems[0]);
         Assert.Equal("Raiders of the Lost Ark", ranks[^1].Title);
-        Assert.Equal(13, AllTimeRanking.Find("super-mario-bros-3")?.Rank);
+        Assert.Equal(62, AllTimeRanking.Find("super-mario-bros-3")?.Rank);
         Assert.Equal("atari2600", AllTimeRanking.Find("pitfall")?.Systems[0]);
         Assert.Equal(new[] { "atari7800" }, AllTimeRanking.Find("ninja-golf")?.Systems);
 
         var kungFu = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("kung-fu"));
-        Assert.Equal(802, kungFu.Rank);
+        Assert.Equal(739, kungFu.Rank);
         Assert.Equal(new[] { "nes" }, kungFu.Systems);
 
-        var halo = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("halo-combat-evolved"));
-        Assert.Equal(14, halo.Rank);
-        Assert.Equal(new[] { "xbox" }, halo.Systems);
+        Assert.Equal((4, "boulder-dash", "c64"), (ranks[3].Rank, ranks[3].Game, ranks[3].Systems[0]));
+        Assert.Equal((9, "speedball-2-brutal-deluxe", "amiga"), (ranks[8].Rank, ranks[8].Game, ranks[8].Systems[0]));
+        Assert.Equal("ps1", AllTimeRanking.Find("doom")?.Systems[0]);
+        // Hardware scope keeps later releases on eligible systems.
+        Assert.Equal("dreamcast", AllTimeRanking.Find("rez")?.Systems[0]);
+        Assert.Equal("gbc", AllTimeRanking.Find("shantae")?.Systems[0]);
+        Assert.Null(AllTimeRanking.Find("halo-combat-evolved"));
         Assert.Null(AllTimeRanking.Find("unranked-game"));
         Assert.Null(AllTimeRanking.Find(null));
     }

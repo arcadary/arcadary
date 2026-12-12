@@ -562,21 +562,22 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	var picker := launcher.find_child("BestSystemPicker", true, false) as HBoxContainer
 	var columns := launcher.find_child("BestColumns", true, false) as Control
 	var heading_y := columns.global_position.y
+	var counts := {"2600": 81, "NES": 134, "PS1": 155}
 	var systems := ["All systems", "2600", "PS1"]
 	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join("mesen_libretro.so")):
 		systems.insert(2, "NES")
 	if not check(best_choices(picker) == systems.slice(0, 3) and button_named(picker, "All systems").button_pressed,
 			"the picker starts with All systems followed by installed cores"):
 		return false
-	var zelda := ranks.get_node("Rank2") as Button
+	var zelda := ranks.get_node("Rank5") as Button
 	var genre := "Action-Adventure with Exploration and Puzzle Solving"
-	var fantasy := ranks.get_node("Rank7") as Button
+	var pokemon := ranks.get_node("Rank8") as Button
 	var genre_deadline := Time.get_ticks_msec() + 4000
-	while not label_shown(fantasy, "RPG") and Time.get_ticks_msec() < genre_deadline:
+	while not label_shown(pokemon, "RPG") and Time.get_ticks_msec() < genre_deadline:
 		await get_tree().process_frame
 	if not check(label_shown(columns, "GENRE") and label_shown(first, "Puzzle")
 			and label_shown(zelda, genre) and zelda.accessibility_description.contains(genre + " / Fantasy")
-			and label_shown(fantasy, "RPG") and fantasy.accessibility_description.contains("Role-Playing / Turn-Based")
+			and label_shown(pokemon, "RPG") and pokemon.accessibility_description.contains("Role-Playing / Turn-Based")
 			and ranks.get_node("Rank3").find_child("Genre", true, false).text == "—",
 			"ranked genres show the primary label or abbreviation and retain the full accessible genre"):
 		return false
@@ -616,7 +617,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
 	if not check(button_named(picker, "2600").button_pressed
-			and label_shown(launcher, "0 of 52 in library"),
+			and label_shown(launcher, "0 of %d in library" % counts["2600"]),
 			"D-pad and A select the first installed system"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
@@ -651,11 +652,11 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await hold_key(KEY_UP, true)
 	await hold_key(KEY_UP, false)
 	var ranked := viewport.gui_get_focus_owner()
-	while ranked.accessibility_name != "Mega Man 5" and ranked.name != "Rank1":
+	while ranked.accessibility_name != "Double Dragon II: The Revenge" and ranked.name != "Rank1":
 		await tap(JOY_BUTTON_DPAD_UP)
 		ranked = viewport.gui_get_focus_owner()
 	var fixture_rank := ranked.name
-	if not check(ranked.accessibility_name == "Mega Man 5",
+	if not check(ranked.accessibility_name == "Double Dragon II: The Revenge",
 			"keyboard and controller reach the ranked library fixture"):
 		return false
 	var offset := scroll.scroll_vertical
@@ -687,7 +688,6 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 			and ranked.accessibility_description.contains("NES (in library)"),
 			"a recycled one-system row shows just its owned NES chip"):
 		return false
-	var counts := {"2600": 52, "NES": 114, "PS1": 145}
 	for index in range(1, systems.size()):
 		await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 		await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
