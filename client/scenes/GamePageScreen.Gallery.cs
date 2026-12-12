@@ -28,7 +28,7 @@ internal sealed partial class GamePageScreen
 
         var gallery = Stack(10);
         gallery.AddChild(new ColorRect { Color = new Color("#ffffff19"), CustomMinimumSize = new Vector2(0, 1) });
-        gallery.AddChild(Text("Gameplay", 24, Paper, bold: true));
+        gallery.AddChild(Text("Screenshots", 24, Paper, bold: true));
         _galleryScroll = new ScrollContainer
         {
             Name = "PictureStrip",

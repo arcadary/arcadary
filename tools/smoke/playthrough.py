@@ -90,6 +90,7 @@ def seed(data):
         if pattern == 3:
             video["is_sample"] = True
             releases.extend({"system": "snes", "region": region} for region in ("USA", "Europe"))
+            releases[0]["verification"] = {device: {"status": "works"} for device in ("steam_machine", "steam_deck")}
             story = {"about": "About the sample.", "impact": "Literal [b]text[/b].", "significance": "Context."}
         videos = [video]
         if pattern == 1:
@@ -116,6 +117,7 @@ def seed(data):
         pictures = []
         if pattern in (24, 25):
             pictures.append({"kind": "poster", "url": f"{MEDIA}/{pattern}-poster.png"})
+            pictures.append({"kind": "title", "url": f"{MEDIA}/{pattern}-title.png"})
         if pattern == 25:
             pictures.append({"kind": "landscape", "url": f"{MEDIA}/{pattern}-landscape.png"})
         write_document(docs, f"games/{game_id}", {

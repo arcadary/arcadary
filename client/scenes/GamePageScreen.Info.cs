@@ -153,10 +153,10 @@ internal sealed partial class GamePageScreen
             unverified.AddChild(Text("Unverified", 15));
             chips.AddChild(Panel(unverified, Surface(ButtonColor), 8, 3));
         }
-        else if (_details.Default.DeviceResult?.Status is "attention" or "does_not_work")
+        if (_details.Default.DeviceResult?.Status is { } status)
         {
-            string? status = _details.Default.DeviceResult.Status;
             var device = Panel(DeviceBadge.Pair(status), Surface(ButtonColor), 8, 3);
+            device.Name = "DeviceVerdict";
             device.TooltipText = device.AccessibilityName = $"{DeviceBadge.StatusText(status)} on {DeviceBadge.Name}";
             chips.AddChild(device);
         }
@@ -339,13 +339,19 @@ internal sealed partial class GamePageScreen
 
     private void UpdateBackdrop()
     {
-        if (_backdrop is null)
+        if (_backdrop is null || _backdrop.Texture is not null)
             return;
-        var landscape = _backdropUrl is null ? null : _pictureTextures.GetValueOrDefault(_backdropUrl);
-        // Share the decoded gallery or poster texture. The shader softens only the background.
-        _backdrop.Texture = landscape ?? _galleryPictures.FirstOrDefault().Texture?.Texture
-            ?? _pictures.FirstOrDefault().Texture?.Texture;
-        ((ShaderMaterial)_backdrop.Material).SetShaderParameter("soft", landscape is null);
+        foreach (string url in PictureUrls)
+        {
+            // Wait for higher-priority artwork instead of flashing a faster fallback.
+            if (!_pictureTextures.TryGetValue(url, out var texture))
+                return;
+            if (texture is null)
+                continue;
+            ((ShaderMaterial)_backdrop.Material).SetShaderParameter("soft", url != _backdropUrl);
+            _backdrop.Texture = texture;
+            return;
+        }
     }
 
     private static Image? LoadPicture(string path, bool backdrop)
