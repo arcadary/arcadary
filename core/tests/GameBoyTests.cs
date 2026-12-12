@@ -99,7 +99,7 @@ public sealed class GameBoyTests
         finally { data.Delete(recursive: true); }
     }
 
-    private static byte[] Cartridge()
+    internal static byte[] Cartridge()
     {
         byte[] image = new byte[32 * 1024];
         byte[] entry = [0x00, 0xc3, 0x50, 0x01]; // nop; jp $0150
