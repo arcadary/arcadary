@@ -242,9 +242,9 @@ binary_format/architecture="x86_64"
 dotnet/embed_build_outputs=false
 EOF
 
-dotnet new sln --format sln --name Arcadary.Client --output "$stage/client"
+dotnet new sln --verbosity quiet --format sln --name Arcadary.Client --output "$stage/client"
 dotnet sln "$stage/client/Arcadary.Client.sln" add "$stage/client/Arcadary.Client.csproj"
-"$godot" --headless --path "$stage/client" --export-release Linux "$stage/output/Arcadary.x86_64"
+"$godot" --headless --quiet --path "$stage/client" --export-release Linux "$stage/output/Arcadary.x86_64"
 test -x "$stage/output/Arcadary.x86_64"
 test -s "$stage/output/Arcadary.pck"
 runtime="$stage/output/data_Arcadary.Client_linuxbsd_x86_64"

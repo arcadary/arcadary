@@ -10,11 +10,11 @@ trap 'rm -rf "$stage"' EXIT
 test "$(uname -m)" = x86_64
 
 cat > "$stage/package.tar.gz"
-printf '%s  %s\n' "$1" "$stage/package.tar.gz" | sha256sum -c -
+printf '%s  %s\n' "$1" "$stage/package.tar.gz" | sha256sum --quiet -c -
 mkdir "$stage/app"
 tar -xzf "$stage/package.tar.gz" -C "$stage/app"
 cd "$stage/app"
-sha256sum -c SHA256SUMS
+sha256sum --quiet -c SHA256SUMS
 if [[ ${2:-} == --device ]] &&
    [[ ! -s ./mupen64plus_next_libretro.so || ! -s ./swanstation_libretro.so ]]; then
   echo 'The private device preview needs both the Nintendo 64 and PlayStation cores.' >&2
