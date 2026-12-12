@@ -414,7 +414,7 @@ public sealed partial class NesCore
     private string[] DeletionPaths(string sha1)
     {
         string game = GamePath(sha1);
-        string save = SavePrefix(sha1);
+        var progress = new ResumeSave(SavePrefix(sha1));
         // The core names mapper-specific saves after the cartridge basename.
         string corePath = CoreSaveDirectory(GameSystems.ForExtension(LibraryFileInfo(game)?.Extension ?? ".nes"));
         var coreSaves = Directory.Exists(corePath) ? Directory.EnumerateFiles(corePath, sha1 + ".*") : [];
@@ -422,7 +422,7 @@ public sealed partial class NesCore
         var alternatives = GameSystems.LibraryFileExtensions.Select(extension => GamePath(sha1, extension))
             .Where(path => path != game)
             .SelectMany(path => new[] { path + ".title", path });
-        return [.. coreSaves, NesSession.BatteryPath(save), NesSession.ResumePath(save),
+        return [.. coreSaves, progress.Backup, progress.Staged, progress.Battery, progress.State,
             PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), .. alternatives, game];
     }
 

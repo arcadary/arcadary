@@ -54,7 +54,7 @@ public sealed unsafe class NesSession : IDisposable
     private const int MaxFrameDimension = 1024;
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
-    private readonly string _batteryPath, _resumePath;
+    private readonly ResumeSave _save;
     private readonly Action<NesSession> _onClosed;
     private readonly byte[] _coreHash;
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
@@ -84,9 +84,6 @@ public sealed unsafe class NesSession : IDisposable
     public static bool UsesZapperWith(GameSystem system, IReadOnlyDictionary<string, string>? inputOverrides) =>
         system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
 
-    internal static string BatteryPath(string savePrefix) => savePrefix + ".srm";
-    internal static string ResumePath(string savePrefix) => savePrefix + ".state";
-
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         string cartridgeCache, Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
         GameSystem system = GameSystem.Nes)
@@ -105,8 +102,7 @@ public sealed unsafe class NesSession : IDisposable
         {
             throw EmulatorLoadException.For(System, $"Could not read the {System.CoreName()} core library.", error);
         }
-        _batteryPath = BatteryPath(savePrefix);
-        _resumePath = ResumePath(savePrefix);
+        _save = new ResumeSave(savePrefix);
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
@@ -115,9 +111,11 @@ public sealed unsafe class NesSession : IDisposable
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
                 throw EmulatorLoadException.For(System, $"{System.CoreName()} did not start with usable audio and video timing.");
+            if (!replay)
+                _save.Recover();
             var ram = SaveRam();
             // A recording starts with empty battery RAM.
-            if (!replay && !ram.IsEmpty && ReadSave(_batteryPath, ram.Length) is { } saved)
+            if (!replay && !ram.IsEmpty && ReadSave(_save.Battery, ram.Length) is { } saved)
                 saved.AsSpan().CopyTo(ram);
             _lastBattery = ram.ToArray();
         }
@@ -261,7 +259,8 @@ public sealed unsafe class NesSession : IDisposable
 
         "AN01"u8.CopyTo(bytes);
         _coreHash.CopyTo(bytes.AsSpan(4));
-        SHA256.HashData(SaveRam(), bytes.AsSpan(36, 32));
+        var ram = SaveRam();
+        SHA256.HashData(ram, bytes.AsSpan(36, 32));
         SHA256.HashData(payload, bytes.AsSpan(68, 32));
 
         var picture = bytes.AsSpan(StateHeaderBytes + size);
@@ -269,10 +268,12 @@ public sealed unsafe class NesSession : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(picture[36..], _height);
         _rgba.CopyTo(picture[PictureHeaderBytes..]);
         SHA256.HashData(picture[32..], picture[..32]);
-        // A session started from a savepoint writes its battery RAM here for the first time.
+        // Keep replay RAM isolated through a failed Save, including on disposal.
+        bool changed = !ram.IsEmpty && !ram.SequenceEqual(_lastBattery);
+        _save.Write(bytes, changed ? ram : []);
+        if (changed)
+            _lastBattery = ram.ToArray();
         _holdBattery = false;
-        FlushBattery();
-        AtomicFile.Write(_resumePath, bytes);
     }
 
     private byte[]? ReadResume(out bool batteryChanged, out NesResumePicture? picture, bool includePicture)
@@ -285,7 +286,7 @@ public sealed unsafe class NesSession : IDisposable
 
         try
         {
-            using var file = File.OpenRead(_resumePath);
+            using var file = File.OpenRead(_save.State);
             int stateLength = StateHeaderBytes + size;
             if (file.Length < stateLength)
                 return null;
@@ -367,7 +368,8 @@ public sealed unsafe class NesSession : IDisposable
         var ram = SaveRam();
         if (!ram.IsEmpty && !ram.SequenceEqual(_lastBattery))
         {
-            AtomicFile.Write(_batteryPath, ram);
+            _save.Recover();
+            AtomicFile.Write(_save.Battery, ram);
             _lastBattery = ram.ToArray();
         }
     }
