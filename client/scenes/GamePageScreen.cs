@@ -7,7 +7,7 @@ namespace Arcadary.Client;
 
 internal sealed partial class GamePageScreen : VBoxContainer
 {
-    private enum PageTab { Info, Releases, Playthrough }
+    private enum PageTab { Info, Playthrough, Releases }
 
     private const float ScrollStickDeadZone = 0.2f;
     private const float ScrollSpeed = 720;
@@ -34,8 +34,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
-    private MarginContainer _tabBar = null!;
-    private Label _pageTitle = null!;
+    private Control _tabBar = null!;
     private string? _backdropUrl;
     private TextureRect? _backdrop;
 
@@ -51,26 +50,10 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         AddThemeConstantOverride("separation", 0);
         Resized += QueueRedraw;
-        // The title and an equal spacer share the room beside the tabs, which keeps the tabs centred.
-        var bar = Row(0);
-        _pageTitle = Text("", 16, QuietColor);
-        _pageTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _pageTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _pageTitle.VerticalAlignment = VerticalAlignment.Center;
-        bar.AddChild(_pageTitle);
-        var tabs = Row(26);
-        tabs.AddChild(Glyph("L1"));
-        _infoTab = Tab("Game info", PageTab.Info);
-        _releasesTab = Tab("Releases", PageTab.Releases);
-        _playthroughTab = Tab("Playthrough", PageTab.Playthrough);
-        tabs.AddChild(_infoTab);
-        tabs.AddChild(_releasesTab);
-        tabs.AddChild(_playthroughTab);
-        tabs.AddChild(Glyph("R1"));
-        bar.AddChild(tabs);
-        bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
-        _tabBar = Inset(PageSideInset, 12);
-        _tabBar.AddChild(bar);
+        _infoTab = LauncherHeader.Tab("Game Info", () => SelectTab(PageTab.Info));
+        _playthroughTab = LauncherHeader.Tab("Playthrough", () => SelectTab(PageTab.Playthrough));
+        _releasesTab = LauncherHeader.Tab("Releases", () => SelectTab(PageTab.Releases));
+        _tabBar = LauncherHeader.Build(_back, _infoTab, _playthroughTab, _releasesTab);
         AddChild(_tabBar);
 
         AddChild(_body);
@@ -173,8 +156,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
         bool previous = IsShortcut(input, JoyButton.LeftShoulder, Key.Bracketleft);
         if (previous || IsShortcut(input, JoyButton.RightShoulder, Key.Bracketright))
         {
-            int count = _playthrough is null ? 2 : 3;
-            SelectTab((PageTab)(((int)_activeTab + (previous ? count - 1 : 1)) % count));
+            var next = _activeTab;
+            do
+            {
+                next = (PageTab)(((int)next + (previous ? 2 : 1)) % 3);
+            } while (next == PageTab.Playthrough && _playthrough is null);
+            SelectTab(next);
             return true;
         }
 
@@ -405,8 +392,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _infoTab.SetPressedNoSignal(tab == PageTab.Info);
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
+        _hint.CustomMinimumSize = new Vector2(0, tab == PageTab.Playthrough ? 38 : 0);
         _info.Visible = tab == PageTab.Info;
-        _pageTitle.Text = tab == PageTab.Info ? "" : _details.Title;
         QueueRedraw();
         _releases.Visible = _releaseLegend.Visible = tab == PageTab.Releases;
         if (_playthrough is { } playthrough && playthrough.Visible != (tab == PageTab.Playthrough))
@@ -464,15 +451,18 @@ internal sealed partial class GamePageScreen : VBoxContainer
             SetHints(_hint, ("B", tab.Hint));
             return;
         }
-        // The reference lists X first among the actions (game-pt-multi).
-        var hints = new List<(string Mark, string Action)>();
+        Clear(_hint);
+        void Add(string glyph, string action)
+        {
+            var hint = Hint(glyph, Text(action, 16, bold: true));
+            _hint.AddChild(hint);
+        }
+        Add("RS", "Seek");
         if (tab.OffersContinue)
-            hints.Add(("X", "Play from here"));
-        hints.Add(("RS", "Hold ◀ ▶: rewind / fast 4–12×"));
-        if (tab.CanSwitchVideo)
-            hints.Add(("L2|R2", tab.SelectorHint));
-        hints.AddRange([("L1|R1", "Tabs"), ("B", "Back"), ("A", tab.Hint)]);
-        SetHints(_hint, hints.ToArray());
+            Add("X", "Play from here");
+        Add(tab.HasRecording ? "Y" : "X", tab.Muted ? "Unmute" : "Mute");
+        Add("B", "Back");
+        Add("A", tab.Hint);
     }
 
     private void SetDefaultRelease(NesReleaseDetails release)
