@@ -7,6 +7,7 @@ internal static class CartridgeIdentification
 {
     internal const int MaxCartridgeBytes = 16 * 1024 * 1024;
     internal const int MaxN64CartridgeBytes = 64 * 1024 * 1024;
+    internal const int MaxGameBoyCartridgeBytes = 8 * 1024 * 1024;
     private const int A78HeaderBytes = 128;
     private const int MaxAtariPayloadBytes = 1024 * 1024;
     private const int MaxAtari2600Bytes = 512 * 1024;
@@ -48,6 +49,8 @@ internal static class CartridgeIdentification
             return IdentifySnes(image);
         if (system == GameSystem.N64)
             return IdentifyN64(image);
+        if (system == GameSystem.GameBoy)
+            return IdentifyGameBoy(image);
 
         bool headered = image.Length >= A78HeaderBytes && image[1..10].SequenceEqual("ATARI7800"u8);
         bool expectsHeader = extension == ".a78";
@@ -113,12 +116,43 @@ internal static class CartridgeIdentification
         return new NesIdentity(full, headerBytes == 0 ? full : GameChecksum.Sha1(rom)) { System = GameSystem.Snes };
     }
 
+    private static NesIdentity IdentifyGameBoy(ReadOnlySpan<byte> image)
+    {
+        const int bankBytes = 16 * 1024;
+        if (image.Length < 2 * bankBytes || image.Length > MaxGameBoyCartridgeBytes || image.Length % bankBytes != 0)
+            throw new InvalidDataException("Expected a complete Game Boy cartridge image.");
+
+        int banks = image[0x148] switch
+        {
+            <= 8 and var shift => 2 << shift,
+            0x52 => 72,
+            0x53 => 80,
+            0x54 => 96,
+            _ => 0,
+        };
+        if (banks == 0 || banks * bankBytes > image.Length)
+            throw new InvalidDataException("The Game Boy cartridge is truncated or its header size is invalid.");
+
+        byte checksum = 0;
+        foreach (byte value in image[0x134..0x14d])
+            checksum = unchecked((byte)(checksum - value - 1));
+        if (image[0x14d] != checksum)
+            throw new InvalidDataException("The Game Boy cartridge header checksum is invalid.");
+
+        if (image[0x143] == 0xc0)
+            throw new InvalidDataException("This cartridge requires a Game Boy Color.");
+
+        string full = GameChecksum.Sha1(image);
+        return new NesIdentity(full, full) { System = GameSystem.GameBoy };
+    }
+
     internal static int MaxBytesFor(string extension) => extension switch
     {
         ".a78" => MaxAtariPayloadBytes + A78HeaderBytes,
         ".a26" => MaxAtari2600Bytes,
         ".bin" => MaxAtariPayloadBytes,
         ".z64" or ".v64" or ".n64" => MaxN64CartridgeBytes,
+        ".gb" => MaxGameBoyCartridgeBytes,
         _ => MaxCartridgeBytes,
     };
 

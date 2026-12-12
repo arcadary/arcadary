@@ -22,6 +22,7 @@ internal static class LauncherLicences
             new("Mesen NES emulator", CoreVersion(cores, "mesen", " (", ")"), "GPL-3.0-or-later", Notice("mesen-LICENSE.txt")),
             new("bsnes SNES emulator", CoreVersion(cores, "bsnes", "+"), "GPL-3.0-or-later, ISC, MIT",
                 Notice("bsnes-LICENSE.txt") + "\n\n" + Notice("bsnes-GPLv3.txt") + "\n\n" + Notice("bsnes-SameBoy-LICENSE.txt")),
+            new("SameBoy Game Boy emulator", CoreVersion(cores, "sameboy", "+"), "MIT/Expat", Notice("sameboy-LICENSE.txt")),
             new("Tia Atari 2600 emulator", CoreVersion(cores, "tia", "+"), "GPL-2.0-or-later",
                 Notice("tia-NOTICE.txt") + "\n\n" + Notice("tia-COPYING.txt")),
             new("ProSystem Atari 7800 emulator", CoreVersion(cores, "prosystem", " "), "GPL-2.0-or-later",

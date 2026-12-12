@@ -102,6 +102,9 @@
         "linux-x64"
       ],
       "display_version": "1.0.5",
+      "release_sha256": {
+        "linux-x64": "586cc920eede4314d134ad87a4dbd0883975dc492e075cce18d8acc703716f8d"
+      },
       "build_tools": {
         "rgbds": {
           "repository": "https://github.com/gbdev/rgbds.git",

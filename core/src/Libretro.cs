@@ -37,6 +37,7 @@ internal sealed unsafe class Libretro : IDisposable
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
+    private nint _gameBoyModel;
     private GCHandle _gameData;
     private string? _cartridgeDirectory;
     private uint? _zapperDevice;
@@ -109,6 +110,8 @@ internal sealed unsafe class Libretro : IDisposable
                 _ps1MemoryCard = Marshal.StringToCoTaskMemUTF8("Libretro");
                 _ps1SecondCard = Marshal.StringToCoTaskMemUTF8("None");
             }
+            if (system == GameSystem.GameBoy)
+                _gameBoyModel = Marshal.StringToCoTaskMemUTF8("Game Boy");
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
             _initialized = true;
@@ -192,7 +195,7 @@ internal sealed unsafe class Libretro : IDisposable
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
-            case 15 when core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
+            case 15 when core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy: // Core option
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
                 {
@@ -201,11 +204,12 @@ internal sealed unsafe class Libretro : IDisposable
                     "mupen64plus-astick-sensitivity" => core._n64StickSensitivity,
                     "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
                     "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
+                    "sameboy_model" => core._gameBoyModel,
                     _ => 0,
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
             case 17: *(byte*)data = 0; return 1; // Options never changed
-            case 27 when core._session.System is GameSystem.N64 or GameSystem.PlayStation:
+            case 27 when core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -221,6 +225,10 @@ internal sealed unsafe class Libretro : IDisposable
                 return 1;
             case 37: core._session.SetAspect(((Geometry*)data)->Aspect); return 1;
             case 52: *(uint*)data = 0; return 1; // Legacy options
+            case 81 | 0x10000 when core._session.System == GameSystem.GameBoy: // Target sample rate
+                // SameBoy otherwise emits audio at half the Game Boy's CPU clock rate.
+                *(uint*)data = 48000;
+                return 1;
             default: return 0;
         }
     }
@@ -318,6 +326,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_n64StickSensitivity);
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
+        Marshal.FreeCoTaskMem(_gameBoyModel);
         if (_library != 0) NativeLibrary.Free(_library);
         NesCore.DeleteScratch(_cartridgeDirectory);
         Interlocked.CompareExchange(ref s_active, null, this);

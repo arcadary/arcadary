@@ -26,14 +26,17 @@ case "$(uname -sm)" in
   'Darwin arm64')
     local_mupen="$root/build/mupen64plus/macos-arm64/mupen64plus_next_libretro.dylib"
     local_swanstation="$root/build/swanstation/macos-arm64/swanstation_libretro.dylib"
+    local_sameboy="$root/build/sameboy/macos-arm64/sameboy_libretro.dylib"
     ;;
   'Linux x86_64')
     local_mupen="$root/build/mupen64plus/linux-x64/mupen64plus_next_libretro.so"
     local_swanstation="$root/build/swanstation/linux-x64/swanstation_libretro.so"
+    local_sameboy="$root/build/sameboy/linux-x64/sameboy_libretro.so"
     ;;
   *)
     local_mupen=""
     local_swanstation=""
+    local_sameboy=""
     ;;
 esac
 if [[ -z ${ARCADARY_MUPEN64PLUS:-} && -f $local_mupen ]]; then
@@ -48,6 +51,9 @@ cached_core() {
   IFS=$'\t' read -r path _ <<< "$pin"
   bash "$root/tools/fetch.sh" --offline "$path"
 }
+if [[ -z ${ARCADARY_SAMEBOY:-} && -f $local_sameboy ]]; then
+  export ARCADARY_SAMEBOY="$local_sameboy"
+fi
 if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
   local_bsnes="$root/build/bsnes/macos-arm64/bsnes_libretro.dylib"
   if [[ -z ${ARCADARY_BSNES:-} && -f $local_bsnes ]]; then
