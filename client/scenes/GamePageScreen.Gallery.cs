@@ -6,7 +6,7 @@ namespace Arcadary.Client;
 
 internal sealed partial class GamePageScreen
 {
-    private const int GalleryPictureHeight = 196;
+    private const int GalleryPictureHeight = 164;
     private const int GalleryPictureBorder = 1;
     private readonly List<(Button Button, TextureRect Texture, Label Placeholder, string Url)> _galleryPictures = [];
     private ScrollContainer _galleryScroll = null!;
@@ -26,14 +26,9 @@ internal sealed partial class GamePageScreen
         if (ordered is not { Length: > 0 })
             return;
 
-        var gallery = Stack(8);
-        var heading = Row(16);
-        heading.AddChild(Text("Pictures", 20, bold: true));
-        var hint = Text("Ⓐ   View full screen", 14, QuietColor);
-        hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        hint.HorizontalAlignment = HorizontalAlignment.Right;
-        heading.AddChild(hint);
-        gallery.AddChild(heading);
+        var gallery = Stack(10);
+        gallery.AddChild(new ColorRect { Color = new Color("#ffffff19"), CustomMinimumSize = new Vector2(0, 1) });
+        gallery.AddChild(Text("Gameplay", 24, Paper, bold: true));
         _galleryScroll = new ScrollContainer
         {
             Name = "PictureStrip",
@@ -42,7 +37,7 @@ internal sealed partial class GamePageScreen
             FollowFocus = true,
         };
         var gutter = Inset(5, 5);
-        var strip = Row(12);
+        var strip = Row(16);
         gutter.AddChild(strip);
         _galleryScroll.AddChild(gutter);
         gallery.AddChild(_galleryScroll);

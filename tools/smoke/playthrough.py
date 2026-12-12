@@ -86,8 +86,11 @@ def seed(data):
             releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))
         video = {"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
                  "position": 1, "duration": len(chapters), "chapters": chapters}
+        story = {}
         if pattern == 3:
             video["is_sample"] = True
+            releases.extend({"system": "snes", "region": region} for region in ("USA", "Europe"))
+            story = {"about": "About the sample.", "impact": "Literal [b]text[/b].", "significance": "Context."}
         videos = [video]
         if pattern == 1:
             atari = owned_atari_release(pattern, title, game_id)
@@ -104,6 +107,7 @@ def seed(data):
             "title": title,
             "releases": releases,
             "videos": videos,
+            **story,
         })
 
     for pattern in range(4, 27):

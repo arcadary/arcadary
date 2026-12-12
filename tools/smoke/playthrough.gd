@@ -127,6 +127,8 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
+	if not await check_game_info(launcher):
+		return
 	if not check(is_instance_valid(button_named(launcher, "Sample play")), "a sample has its own tab label"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
@@ -857,6 +859,27 @@ func check_licence_controls(launcher: Node) -> bool:
 
 func scan_failed(launcher: Node) -> bool:
 	return label_shown(launcher, "Not available offline") or label_shown(launcher, "Chapter unavailable")
+
+
+func check_game_info(launcher: Node) -> bool:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var chips := launcher.find_child("GameSystems", true, false)
+	if not check(chips != null and label_shown(chips.get_child(0), "NES") and label_shown(chips, "+1"),
+			"Game info shows the installed system first and counts distinct other systems"):
+		return false
+	var play := launcher.find_child("PlayGame", true, false) as Button
+	var favorite := launcher.find_child("FavoriteGame", true, false) as Button
+	if not check(play != null and play.has_focus() and favorite != null
+			and favorite.global_position.x > play.get_global_rect().end.x + 200,
+			"Play takes focus with secondary actions grouped separately"):
+		return false
+	var poster := launcher.find_child("DetailPoster", true, false) as Control
+	var why := launcher.find_child("GameImpact", true, false) as RichTextLabel
+	return check(poster != null and why != null and why.global_position.y > poster.get_global_rect().end.y
+			and label_shown(launcher, "About the sample.") and label_shown(launcher, "Why it matters")
+			and why.get_parsed_text() == "Literal [b]text[/b]. Context.",
+			"Game info groups impact and significance below the poster and keeps catalog text literal")
 
 
 func label_shown(launcher: Node, text: String) -> bool:

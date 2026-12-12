@@ -36,7 +36,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private MarginContainer _tabBar = null!;
     private Label _pageTitle = null!;
     private string? _backdropUrl;
-    private Texture2D? _backdrop;
+    private TextureRect? _backdrop;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> playGame,
         System.Action back)
@@ -344,17 +344,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
             _pictureTextures[url] = texture;
             SizeGalleryPictures(url, texture);
         }
-        if (url == _backdropUrl)
-        {
-            _backdrop = texture;
-            QueueRedraw();
-        }
         foreach (var tile in _pictures.Where(picture => picture.Url == url))
         {
             tile.Texture.Texture = texture;
             tile.Placeholder.Text = tile.Fallback;
             tile.Placeholder.Visible = texture is null;
         }
+        UpdateBackdrop();
         if (IsGalleryOpen)
             UpdateGalleryViewer();
     }
@@ -363,6 +359,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         ResetBody();
         _info = Scrolling(BuildInfo());
+        _info.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _info.FollowFocus = true;
         _releases = Scrolling(BuildReleases());
         _releases.FollowFocus = true;
