@@ -25,6 +25,9 @@ public sealed class NesPlaythroughTests
             new NesLibraryGame(new string('b', 40), "Atari copy") { Extension = ".a78" }, false, null, null);
         var details = new NesGameDetails(game, null, [atari, nes], nes, NesCatalogState.Found);
 
+        var duplicate = videos[0] with { Position = 6 };
+        var repeated = details with { Catalog = game with { Videos = [.. videos, duplicate] } };
+        Assert.Equal(3, repeated.GetPlaythroughs().Systems.Count);
         var choices = (details with { Default = atari }).GetPlaythroughs();
         Assert.Equal(new[] { "nes", "nes", "atari7800" }, choices.Systems.Select(system => system.Key));
         Assert.Equal(0, details.GetPlaythroughs().StartIndex);
@@ -80,6 +83,19 @@ public sealed class NesPlaythroughTests
         var multiple = owned.GetPlaythroughs();
         Assert.Equal("atari2600", multiple.Systems[multiple.StartIndex].Key);
         Assert.Null(multiple.MissingDefaultSystemLabel);
+
+        var recordedNes = ownedNes with { Catalog = new("nes", "USA", null, null, null, null, null, null,
+            [new("recording", "nes-video")]) };
+        var recorded = nes with { Id = "nes-video" };
+        var withReplay = owned with
+        {
+            Releases = [details.Default, recordedNes, ownedAtari2600],
+            Catalog = game with { Videos = [atari, recorded, recorded with { Position = 3 }] }
+        };
+        var replay = withReplay.GetPlaythroughs();
+        Assert.Equal(2, replay.Systems.Count);
+        Assert.Equal("nes", replay.Systems[replay.StartIndex].Key);
+        Assert.Equal(0, (withReplay with { Default = ownedAtari2600 }).GetPlaythroughs().StartIndex);
 
         var single = (owned with { Catalog = game with { Videos = [unavailable, atari] } }).GetPlaythroughs();
         Assert.Equal("atari2600", Assert.Single(single.Systems).Key);

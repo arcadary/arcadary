@@ -366,14 +366,6 @@ internal sealed partial class GamePageScreen
         _favorite.AccessibilityName = _favorite.TooltipText = favorite ? "Remove from Favorites" : "Add to Favorites";
     }
 
-    private Button Tab(string name, PageTab tab)
-    {
-        var button = TabButton(name, () => SelectTab(tab));
-        button.CustomMinimumSize = new Vector2(0, 32);
-        button.AddThemeFontSizeOverride("font_size", 15);
-        return button;
-    }
-
     private PanelContainer Picture(string? url, string fallback, out TextureRect texture, out Label placeholder, bool cover = false)
     {
         var style = Surface(TileColor);
