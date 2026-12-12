@@ -14,9 +14,6 @@ public partial class LibraryScreen : Control
     private const int CardGap = 16;
     private const int GridCardWidth = 184;
     private const int GridCardHeight = 276;
-    private const int RecentCardHeight = 208;
-    private const int RecentCardWidth = (GridCardWidth * RecentCardHeight + GridCardHeight / 2) / GridCardHeight;
-    private const int FeaturedCardWidth = GridColumns * GridCardWidth - (GridColumns - 1) * RecentCardWidth;
     private const string TileRankName = "AllTimeRank";
 
     private NesPlayback _playback = null!;
@@ -32,12 +29,10 @@ public partial class LibraryScreen : Control
     private CenterContainer _empty = null!;
     private MarginContainer _owned = null!;
     private ScrollContainer _libraryScroll = null!;
-    private VBoxContainer _recentSection = null!;
-    private HBoxContainer _recent = null!;
-    private Label _recentTitle = null!;
-    private Label _recentTime = null!;
     private Label _gameCount = null!;
-    private Label _acceptHint = null!;
+    private NesGameDetails? _focusedLibraryGame;
+    private Label _secondaryHint = null!, _favoriteHint = null!, _acceptHint = null!;
+    private Control _favoriteHintGroup = null!;
     private Control _acceptHintGroup = null!;
     private Control _libraryFooter = null!;
     private TileFocus? _libraryFocus, _favoritesFocus;
@@ -62,8 +57,6 @@ public partial class LibraryScreen : Control
     private bool _refreshCatalog;
     private Task<LibrarySnapshot>? _libraryRead;
     private Label _loadingLibrary = null!;
-    private string? _featuredArtworkUrl;
-    private Task<bool>? _featuredArtworkLoad;
     private Task _libraryScrollRestore = Task.CompletedTask;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
     private readonly Dictionary<string, ImageTexture> _tileCovers = new(StringComparer.Ordinal);
@@ -71,7 +64,7 @@ public partial class LibraryScreen : Control
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
 
-    private sealed record TileFocus(Container Shelf, string Name, string FileSha1);
+    private sealed record TileFocus(Control Shelf, string Name, string FileSha1, int Index);
 
     public override void _Ready()
     {
@@ -186,10 +179,15 @@ public partial class LibraryScreen : Control
             GetViewport().SetInputAsHandled();
             focused.EmitSignal(Button.SignalName.Pressed);
         }
-        else if (_library.Visible && !BestSelected && IsShortcut(input, JoyButton.Y, Key.Y))
+        else if (_library.Visible && !BestSelected && IsShortcut(input, JoyButton.X, Key.X))
         {
             GetViewport().SetInputAsHandled();
             OpenAddGames();
+        }
+        else if (_library.Visible && IsShortcut(input, JoyButton.Y, Key.Y))
+        {
+            GetViewport().SetInputAsHandled();
+            ToggleLibraryFavorite();
         }
         else if (_library.Visible && IsShortcut(input, JoyButton.Start, Key.F1))
         {
@@ -255,7 +253,6 @@ public partial class LibraryScreen : Control
 
     public override void _ExitTree()
     {
-        GetViewport().SizeChanged -= ResizeSystemPicker;
         Input.JoyConnectionChanged -= OnLibraryJoyConnectionChanged;
         _terminationSignal?.Dispose();
         _session?.Dispose();
@@ -280,7 +277,7 @@ public partial class LibraryScreen : Control
         var subtitle = Text("Add game files from a laptop or phone on the same network.", 17, QuietColor);
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         empty.AddChild(subtitle);
-        _emptyAdd = Action("Ⓨ  Add games", OpenAddGames, 20, 205, 54);
+        _emptyAdd = Action("Ⓧ  Add games", OpenAddGames, 20, 205, 54);
         _emptyAdd.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         empty.AddChild(_emptyAdd);
 
@@ -290,47 +287,26 @@ public partial class LibraryScreen : Control
         errorBanner.Hide();
         body.AddChild(errorBanner);
 
-        const int focusGutter = 24;
-        _owned = Inset(PageSideInset - focusGutter, 0);
+        _owned = Inset(0, 0);
         _owned.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(_owned);
         _libraryScroll = Scroll();
-        _libraryScroll.FollowFocus = true;
         _libraryScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _owned.AddChild(_libraryScroll);
-        // Give the scroll area enough padding to show the focus border on its edges.
-        var inset = Inset(focusGutter, 16);
+        var inset = Inset(PageSideInset, 12);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _libraryScroll.AddChild(inset);
-        var content = Stack(22);
+        var content = Stack(5);
         inset.AddChild(content);
-
-        _recentSection = Stack(10);
-        _recentSection.AddChild(Text("RECENTLY PLAYED", 13, QuietColor));
-        _recent = new HBoxContainer { Name = "RecentGames" };
-        _recent.AddThemeConstantOverride("separation", CardGap);
-        _recentSection.AddChild(_recent);
-        var recentDetail = new HBoxContainer();
-        recentDetail.AddThemeConstantOverride("separation", CardGap);
-        _recentTitle = Text(string.Empty, 16, bold: true);
-        _recentTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _recentTime = Text(string.Empty, 13, QuietColor);
-        _recentTime.VerticalAlignment = VerticalAlignment.Center;
-        recentDetail.AddChild(_recentTitle);
-        recentDetail.AddChild(_recentTime);
-        _recentSection.AddChild(recentDetail);
-        content.AddChild(_recentSection);
-
-        var all = Stack(10);
-        all.AddChild(BuildSystemPicker());
+        content.AddChild(BuildRecentSection());
         _games = GamesGrid("AllGames");
-        all.AddChild(_games);
-        content.AddChild(all);
+        _systemPicker = CreatePicker("SystemPicker");
+        content.AddChild(GridSection("All games", _libraryScroll, _games, _systemPicker, out _gameCount));
 
         _libraryFooter = BuildLibraryFooter();
         _library.AddChild(_libraryFooter);
-        BuildFavoritesTab(body, focusGutter);
-        BuildBestTab(body, focusGutter);
+        BuildFavoritesTab(body);
+        BuildBestTab(body);
     }
 
     private Control BuildLibraryFooter()
@@ -342,11 +318,60 @@ public partial class LibraryScreen : Control
         _receiving.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _receiving.VerticalAlignment = VerticalAlignment.Center;
         footer.AddChild(_receiving);
-        footer.AddChild(FooterHint("Y", Text("ADD GAMES", 12), OpenAddGames));
+        _secondaryHint = Text("ADD GAMES", 12);
+        footer.AddChild(FooterHint("X", _secondaryHint, () =>
+        {
+            if (BestSelected)
+                ToggleBestFilter();
+            else
+                OpenAddGames();
+        }));
+        _favoriteHint = Text("FAVORITE", 12);
+        _favoriteHintGroup = FooterHint("Y", _favoriteHint, ToggleLibraryFavorite);
+        footer.AddChild(_favoriteHintGroup);
         _acceptHint = Text(string.Empty, 12);
         _acceptHintGroup = FooterHint("A", _acceptHint);
         footer.AddChild(_acceptHintGroup);
         return Bar(footer, footer: true, verticalPadding: 8);
+    }
+
+    private void SetFocusedLibraryGame(NesGameDetails? game)
+    {
+        _focusedLibraryGame = game;
+        UpdateLibraryFooter();
+    }
+
+    private NesGameDetails? SelectedLibraryGame =>
+        !CanNavigateLibrary || CurrentPicker.PickerFocused || _empty.Visible ||
+        (FavoritesSelected && _emptyFavorites.Visible) || GetViewport().GuiGetFocusOwner() is not Button
+            ? null : _focusedLibraryGame;
+
+    private void UpdateLibraryFooter()
+    {
+        var game = SelectedLibraryGame;
+        SetText(_secondaryHint, !BestSelected ? "ADD GAMES" : _bestOwnedOnly ? "SHOW ALL GAMES" : "IN LIBRARY ONLY");
+        _favoriteHintGroup.Visible = game is not null;
+        SetText(_favoriteHint, game is not null && _favoriteEntries.Contains(game) ? "UNFAVORITE" : "FAVORITE");
+        _acceptHintGroup.Visible = _empty.Visible || CurrentPicker.PickerFocused || game is not null;
+        SetText(_acceptHint, _empty.Visible ? "ADD GAMES" : CurrentPicker.PickerFocused ? "SELECT SYSTEM" : "OPEN GAME");
+    }
+
+    private void ToggleLibraryFavorite()
+    {
+        if (SelectedLibraryGame is not { } game)
+            return;
+        try
+        {
+            _core.SetFavorite(game, !_core.IsFavorite(game));
+            // Coalesce with any pending snapshot without starting a catalog refresh.
+            _libraryDirty = true;
+            ShowPlayError(null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning(error.Message);
+            ShowPlayError("Could not save your Favorites.");
+        }
     }
 
     private Control FooterHint(string mark, Label action, System.Action? pressed = null)
@@ -357,6 +382,7 @@ public partial class LibraryScreen : Control
 
         // The whole hint responds to pointer input without entering controller focus.
         var hitArea = new Button { Flat = true, FocusMode = FocusModeEnum.None, AccessibilityName = action.Text };
+        action.MinimumSizeChanged += () => hitArea.AccessibilityName = action.Text;
         hitArea.Pressed += pressed;
         var wrapper = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
         wrapper.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
@@ -593,7 +619,6 @@ public partial class LibraryScreen : Control
     // publish a stale snapshot after an import, removal or change of catalog consent.
     private void UpdateLibrary()
     {
-        _libraryDirty |= FinishRefresh(ref _featuredArtworkLoad);
         _libraryDirty |= FinishRefresh(ref _libraryCatalogRefresh);
         if (_libraryRead is { IsCompleted: false })
             return;
@@ -650,42 +675,16 @@ public partial class LibraryScreen : Control
 
     private void ApplyLibrary(LibrarySnapshot snapshot)
     {
-        bool refreshCatalog = _refreshCatalog;
         _listedGames = snapshot.Games;
         StartCatalogRefresh();
         _favoriteEntries = snapshot.Favorites;
         UpdateSystemChoices(_listedGames);
-        _favoritesCount.Text = $"FAVORITES ({_favoriteEntries.Count})";
         _tileCovers.Clear();
         BuildAllGames();
 
-        var recent = _listedGames.Where(game => game.LastPlayed.HasValue)
-            .OrderByDescending(game => game.LastPlayed).ThenBy(TileName, StringComparer.Ordinal)
-            .Take(GridColumns).ToArray();
-        _recentSection.Visible = recent.Length != 0;
-        string? featuredArtwork = recent.FirstOrDefault()?.Catalog?.LandscapePicture?.Url;
-        bool newFeaturedArtwork = _featuredArtworkUrl != featuredArtwork;
-        if (newFeaturedArtwork)
-        {
-            _featuredArtworkUrl = featuredArtwork;
-            _featuredArtworkLoad = null;
-        }
-        if (featuredArtwork is not null && _featuredArtworkLoad is null && (newFeaturedArtwork || refreshCatalog) &&
-            _core.GetCachedScreenshotPath(featuredArtwork) is null)
-            _featuredArtworkLoad = LoadFeaturedArtworkAsync(featuredArtwork);
-        Clear(_recent);
-        for (int index = 0; index < recent.Length; index++)
-        {
-            bool featured = index == 0;
-            var game = recent[index];
-            var tile = AddTile(_recent, game, featured ? FeaturedCardWidth : RecentCardWidth, RecentCardHeight,
-                featured ? 21 : 15, featured ? featuredArtwork : null);
-            tile.FocusEntered += () => ShowRecentDetail(game);
-        }
-        if (recent.Length != 0)
-            ShowRecentDetail(recent[0]);
+        RefreshRecentGames();
         ShowLibraryTabContent();
-        if (!PickerFocused() && !_bestSystemPicker.HasFocus())
+        if (!CurrentPicker.PickerFocused)
             FocusLibrary();
     }
 
@@ -718,15 +717,21 @@ public partial class LibraryScreen : Control
         ? $"Game_Catalog_{Convert.ToHexString(Encoding.UTF8.GetBytes(id))}"
         : $"Game_{game.Default.LocalGame!.FileSha1}";
 
-    private Button AddTile(Container parent, NesGameDetails game, int width, int height, int fontSize,
-        string? preferredArtwork = null)
+    private Button AddTile(Control parent, NesGameDetails game, int width, int height, int fontSize, int recentOffset = 0)
     {
         var release = game.Default;
-        if (parent == _games && _systemFilter is { } system && release.LocalGame?.System != system)
+        if ((parent == _games || parent == _favoritesGrid) && _systemFilter is { } system && release.LocalGame?.System != system)
             release = game.Releases.First(row => row.LocalGame?.System == system);
         var file = release.LocalGame!;
         string tileName = TileName(game);
-        var tile = Action(game.Title, () => OpenGamePage(file), fontSize, width, height);
+        bool featured = parent == _recent && recentOffset == 0;
+        var tile = Action(game.Title, () =>
+        {
+            if (recentOffset != 0)
+                MoveRecent(recentOffset);
+            else
+                OpenGamePage(file);
+        }, fontSize, width, height);
         tile.Name = tileName;
         tile.TooltipText = file.System == GameSystem.Nes ? game.Title : $"{game.Title} · {file.System.Label()}";
         tile.AccessibilityName = game.Title;
@@ -746,71 +751,84 @@ public partial class LibraryScreen : Control
             foreach (var state in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" })
                 tile.AddThemeColorOverride(state, QuietColor);
 
-        TextureRect? backlight = null;
-        if ((TileCover(preferredArtwork) ?? TileCover(game.Catalog?.LibraryPictureFor(file.System)?.Url)) is { } cover)
-        {
-            backlight = TileArtwork(cover, glow: true);
-            backlight.ShowBehindParent = true;
-            backlight.Hide();
-            tile.AddChild(backlight);
-            backlight.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            const float bleed = 23;
-            backlight.OffsetLeft = backlight.OffsetTop = -bleed;
-            backlight.OffsetRight = backlight.OffsetBottom = bleed;
-            tile.AddThemeStyleboxOverride("focus", FocusRing(4, glow: false));
-            var artwork = TileArtwork(cover, glow: false);
-            tile.AddChild(artwork);
-            artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            tile.Text = string.Empty;
-        }
-        else if (!game.Default.VerifiedCopy)
+        var focusRing = FocusRing(7, glow: false);
+        focusRing.ShadowSize = featured ? 24 : 14;
+        focusRing.ShadowColor = new Color(FocusColor, 0.22f);
+        tile.AddThemeStyleboxOverride("focus", focusRing);
+
+        var poster = game.Catalog?.LibraryPictureFor(file.System)?.Url;
+        if (TileCover(poster) is { } cover)
+            SetTileCover(tile, cover);
+        else if (!release.VerifiedCopy)
             DashedOutline(tile, 1);
         if (game.AllTimeRank is { } rank)
-            AddTileRank(tile, rank.Rank);
+            AddTileRank(tile, rank.Rank, featured);
         if (favorite)
-            AddFavoriteStar(tile);
-
-        var badge = Panel(DeviceBadge.Pair(status), Surface(new Color(FooterColor, 0.82f), 0, 15), 6, 4);
-        var corner = Inset(8, 8);
-        badge.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
-        badge.SizeFlagsVertical = SizeFlags.ShrinkEnd;
-        corner.AddChild(badge);
-        corner.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-        corner.Hide();
-        tile.AddChild(corner);
-        corner.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            AddFavoriteStar(tile, featured);
 
         parent.AddChild(tile);
-        // Keep horizontal moves within the tile row when a nearby pill is closer.
-        int index = tile.GetIndex();
-        tile.FocusNeighborLeft = tile.FocusNeighborRight = tile.GetPathTo(tile);
-        if (index % GridColumns != 0)
+        if (parent == _recent)
         {
-            var previous = parent.GetChild<Button>(index - 1);
-            previous.FocusNeighborRight = previous.GetPathTo(tile);
-            tile.FocusNeighborLeft = tile.GetPathTo(previous);
+            tile.SetMeta("featured", featured);
+            if (!featured)
+                tile.FocusMode = FocusModeEnum.None;
+        }
+        else
+        {
+            // Keep horizontal moves within the tile row when a nearby pill is closer.
+            int index = tile.GetIndex();
+            tile.FocusNeighborLeft = tile.FocusNeighborRight = tile.GetPathTo(tile);
+            if (index % GridColumns != 0)
+            {
+                var previous = parent.GetChild<Button>(index - 1);
+                previous.FocusNeighborRight = previous.GetPathTo(tile);
+                tile.FocusNeighborLeft = tile.GetPathTo(previous);
+            }
         }
         tile.FocusEntered += () =>
         {
-            backlight?.Show();
-            corner.Show();
-            var focus = new TileFocus(parent, tileName, file.FileSha1);
+            var focus = new TileFocus(parent, tileName, file.FileSha1, tile.GetIndex());
             if (parent == _favoritesGrid)
                 _favoritesFocus = focus;
             else
                 _libraryFocus = focus;
-            // FollowFocus reveals the tile but can leave its heading above the viewport.
-            if (parent == _favoritesGrid && tile.GetIndex() < GridColumns)
-                RevealScrollStart(_favoritesScroll);
-            else if (parent == _recent || (parent == _games && !_recentSection.Visible && tile.GetIndex() < GridColumns))
+            SetFocusedLibraryGame(game);
+            if (parent == _recent)
                 RevealScrollStart(_libraryScroll);
-        };
-        tile.FocusExited += () =>
-        {
-            backlight?.Hide();
-            corner.Hide();
+            else
+                RevealGridTile(tile);
         };
         return tile;
+    }
+
+    private static void SetTileCover(Button tile, ImageTexture cover)
+    {
+        if (tile.GetNodeOrNull<TextureRect>("Cover") is { } artwork)
+            artwork.Texture = cover;
+        else
+        {
+            artwork = TileArtwork(cover, glow: false);
+            artwork.Name = "Cover";
+            tile.AddChild(artwork);
+            tile.MoveChild(artwork, 0);
+            artwork.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            tile.Text = string.Empty;
+        }
+    }
+
+    private static Image? LoadTileImage(string path, int limit)
+    {
+        var image = Image.LoadFromFile(path);
+        if (image is null || image.IsEmpty())
+            return image;
+        int longest = Math.Max(image.GetWidth(), image.GetHeight());
+        if (longest > limit)
+        {
+            float scale = (float)limit / longest;
+            image.Resize(Math.Max(1, Mathf.RoundToInt(image.GetWidth() * scale)),
+                Math.Max(1, Mathf.RoundToInt(image.GetHeight() * scale)), Image.Interpolation.Lanczos);
+        }
+        return image;
     }
 
     private ImageTexture? TileCover(string? url)
@@ -822,35 +840,11 @@ public partial class LibraryScreen : Control
         if (_core.GetCachedScreenshotPath(url) is not { } path)
             return null;
 
-        using var image = Image.LoadFromFile(path);
+        using var image = LoadTileImage(path, 480);
         cover = ArtworkTexture(image);
         if (cover is not null)
             _tileCovers[url] = cover;
         return cover;
-    }
-
-    private async Task<bool> LoadFeaturedArtworkAsync(string url)
-    {
-        try { return await _core.GetScreenshotPathAsync(url) is not null; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
-            InvalidDataException or OperationCanceledException or ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    private void ShowRecentDetail(NesGameDetails game)
-    {
-        _recentTitle.Text = game.Title;
-        float titleWidth = BoldFont.GetStringSize(game.Title, fontSize: _recentTitle.GetThemeFontSize("font_size")).X;
-        _recentTitle.CustomMinimumSize = new Vector2(Math.Min(titleWidth + 1, 430), 0);
-        int days = (DateTimeOffset.Now.Date - game.LastPlayed!.Value.LocalDateTime.Date).Days;
-        _recentTime.Text = days switch
-        {
-            <= 0 => "Last played today",
-            1 => "Last played yesterday",
-            _ => $"Last played {days} days ago",
-        };
     }
 
     private void OpenGamePage(NesLibraryGame game)
@@ -960,11 +954,19 @@ public partial class LibraryScreen : Control
         }
         if (_owned.Visible)
         {
-            var first = _recent.GetChildCount() > 0 ? _recent.GetChild<Button>(0) : _games.GetChild<Button>(0);
-            FocusGameGrid(_libraryFocus, first, _libraryScroll, _libraryScrollOffset);
+            if (_recentCenter is not null && (_libraryFocus is null || _libraryFocus.Shelf == _recent))
+                _recentCenter.GrabFocus();
+            else
+                FocusGameGrid(_libraryFocus, _games.GetChild<Button>(0), _libraryScroll, _libraryScrollOffset);
         }
         else if (_favorites.Visible)
-            FocusGameGrid(_favoritesFocus, _favoritesGrid.GetChild<Button>(0), _favoritesScroll, _favoritesScrollOffset);
+        {
+            if (_filteredFavoriteCount == 0)
+                _favoriteSystemPicker.FocusSelection();
+            else
+                FocusGameGrid(_favoritesFocus, _favoritesGrid.GetChild<Button>(Math.Min(_favoritesFocus?.Index ?? 0, _filteredFavoriteCount - 1)),
+                    _favoritesScroll, _favoritesScrollOffset);
+        }
     }
 
     private void FocusGameGrid(TileFocus? focus, Button first, ScrollContainer scroll, int offset)
@@ -978,7 +980,9 @@ public partial class LibraryScreen : Control
                 previous = focus.Shelf.GetNodeOrNull<Button>(TileName(game));
         }
         (previous ?? first).GrabFocus();
-        if (previous is not null)
+        // Preserve manual scroll only while the tile is still on the same row.
+        // A catalog rename can move it behind the pinned heading or out of view.
+        if (previous is not null && focus?.Index / GridColumns == previous.GetIndex() / GridColumns)
             _libraryScrollRestore = RestoreLibraryScroll(previous, scroll, offset);
     }
 
@@ -995,18 +999,39 @@ public partial class LibraryScreen : Control
             scroll.EnsureControlVisible(tile);
     }
 
-    private static void AddTileRank(Button? tile, int rank)
+    private static StyleBoxFlat CoverBadgeStyle()
     {
-        if (tile is null || tile.HasNode(TileRankName))
-            return;
-        var style = Surface(ButtonColor, radius: 3);
-        var label = Text($"#{rank}", 11, bold: true);
+        var style = Surface(new Color("#13141ded"), radius: 4);
+        style.BorderColor = new Color("#ffffff36");
+        return style;
+    }
+
+    private static void AddTileRank(Button tile, int rank, bool featured)
+    {
+        var label = Text($"#{rank}", 13, new Color("#fff9ed"), bold: true);
         label.AccessibilityName = $"All-time rank {rank}";
-        var badge = Panel(label, style, 5, 0);
+        var badge = Panel(label, CoverBadgeStyle(), 5, 1);
         badge.Name = TileRankName;
-        badge.Position = new Vector2(7, 7);
+        badge.Position = Vector2.One * (featured ? 13 : 7);
         badge.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         tile.AddChild(badge);
+    }
+
+    private static void AddFavoriteStar(Button tile, bool featured = false)
+    {
+        var star = Text("★", 16, FocusColor);
+        star.HorizontalAlignment = HorizontalAlignment.Center;
+        star.VerticalAlignment = VerticalAlignment.Center;
+        var badge = Panel(star, CoverBadgeStyle(), 0, 0);
+        badge.Name = "FavoriteStar";
+        badge.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+        tile.AddChild(badge);
+        int inset = featured ? 13 : 7;
+        badge.SetAnchorsPreset(LayoutPreset.TopRight);
+        badge.OffsetLeft = -inset - 23;
+        badge.OffsetRight = -inset;
+        badge.OffsetTop = inset;
+        badge.OffsetBottom = inset + 23;
     }
 
     private void ResetResults()

@@ -76,6 +76,13 @@ func run() -> void:
 	var library_offset := library.scroll_vertical
 	if not check(lower_tile != first_tile and library_offset > 24, "the D-pad reaches a lower Library row"):
 		return
+	var picker := launcher.find_child("SystemPicker", true, false) as Control
+	await tree.process_frame
+	await tree.process_frame
+	if not check(absf(picker.get_global_rect().get_center().y - library.global_position.y - 30) <= 2
+			and library.get_global_rect().encloses(picker.get_global_rect()),
+			"the system picker stays pinned below the header while browsing lower rows"):
+		return
 	var original_tile := viewport.gui_get_focus_owner()
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_B)
@@ -328,99 +335,41 @@ func check_library_controls(launcher: Node, viewport: Window) -> bool:
 	var games := launcher.find_child("AllGames", true, false)
 	var original_count := games.get_child_count()
 	var picker := launcher.find_child("SystemPicker", true, false) as HBoxContainer
-	var pills := picker.find_children("*", "Button", false, false)
-	if not check(pills.map(func(pill): return pill.text) == ["All systems", "Atari 7800", "NES"]
-			and picker.is_visible_in_tree() and pills.filter(func(pill): return pill.button_pressed) == [pills[0]],
-			"All systems is selected ahead of the installed systems in order, excluding catalog-only SNES"):
+	if not check(best_choices(picker) == ["All systems", "7800", "NES"]
+			and button_named(picker, "All systems").button_pressed,
+			"the Library shows installed systems with compact labels"):
 		return false
-	var strip := scroll_ancestor(pills[0])
-	var row := strip.get_parent() as HBoxContainer
-	var left := row.get_child(0) as Control
-	var right := row.get_child(2) as Control
-	if not check(label_shown(left, "L2") and label_shown(right, "R2")
-			and left.get_global_rect().end.x <= pills[0].global_position.x
-			and right.global_position.x - pills[-1].get_global_rect().end.x == row.get_theme_constant("separation")
-			and absf(left.get_global_rect().get_center().y - pills[0].get_global_rect().get_center().y) <= 1
-			and absf(right.global_position.y - left.global_position.y) <= 1,
-			"L2 and R2 flank the system choices on one row"):
+	var left := picker.get_child(0) as Control
+	var right := picker.get_child(-1) as Control
+	var edges := Vector2(left.global_position.x, right.global_position.x)
+	if not check(label_shown(left, "LT") and label_shown(right, "RT"), "triggers flank the picker"):
 		return false
-	var original_size := viewport.content_scale_size
-	var aspect := viewport.content_scale_aspect
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
-	viewport.content_scale_size = Vector2i(320, 720)
-	for _frame in 4:
-		await get_tree().process_frame
-	if not check(pills[-1].button_pressed and strip.scroll_horizontal > 0
-			and strip.get_global_rect().encloses(pills[-1].get_global_rect())
-			and viewport.get_visible_rect().encloses(row.get_global_rect())
-			and games.is_ancestor_of(viewport.gui_get_focus_owner()),
-			"narrowing the strip keeps the L2-selected last pill and both triggers visible with tile focus retained"):
+	if not check(button_named(picker, "NES").button_pressed and games.get_child_count() == original_count
+			and games.is_ancestor_of(viewport.gui_get_focus_owner())
+			and Vector2(left.global_position.x, right.global_position.x) == edges,
+			"LT wraps to NES without moving the triggers or losing grid focus"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.8)
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	if not check(pills[0].button_pressed and strip.scroll_horizontal == 0,
-			"R2 wraps back to the start of the narrow system strip"):
+	if not check(button_named(picker, "All systems").button_pressed and games.get_child_count() == original_count,
+			"holding RT advances only once and restores the full library"):
 		return false
-	await tap(JOY_BUTTON_DPAD_UP)
-	for _step in 2:
-		await tap(JOY_BUTTON_DPAD_RIGHT)
-	if not check(pills[-1].has_focus() and strip.get_global_rect().encloses(pills[-1].get_global_rect())
-			and pills[0].button_pressed, "D-pad focus reveals the last pill without changing the filter"):
-		return false
-	await tap(JOY_BUTTON_DPAD_DOWN)
-	viewport.content_scale_size = original_size
-	viewport.content_scale_aspect = aspect
-	for _frame in 4:
-		await get_tree().process_frame
-	var favorites := button_named(launcher, "FAVORITES")
-	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	if not check(favorites.button_pressed and games.get_child_count() == original_count,
-			"R1 from an All Games tile opens Favorites without filtering"):
-		return false
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	await tap(JOY_BUTTON_DPAD_UP)
 	if not check(picker.is_ancestor_of(viewport.gui_get_focus_owner()) and label_shown(launcher, "SELECT SYSTEM"),
-			"D-pad up reaches the system pills with their A hint"):
+			"D-pad up focuses the picker"):
 		return false
-	for _step in 2:
-		if not pills[2].has_focus():
-			await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
-	if not check(pills[2].has_focus() and pills[2].button_pressed and not pills[0].button_pressed,
-			"A directly selects the focused NES pill"):
+	if not check(button_named(picker, "7800").button_pressed
+			and games.find_children("*", "Button", false, false).size() == 1, "A filters the grid to the one 7800 game"):
 		return false
-	await tap(JOY_BUTTON_DPAD_UP)
-	await move_axis(JOY_AXIS_LEFT_Y, -1.0)
-	await move_axis(JOY_AXIS_LEFT_Y, 0.0)
-	if not check(pills[2].has_focus(), "D-pad and left-stick up keep focus below the launcher tabs"):
-		return false
-	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	if not check(favorites.button_pressed, "R1 from the picker opens Favorites"):
-		return false
-	await tap(JOY_BUTTON_LEFT_SHOULDER)
-	if not check(pills[2].button_pressed, "returning from Favorites keeps the selected system"):
-		return false
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.6)
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	if not check(pills[0].button_pressed, "holding R2 advances only one system and wraps to All systems"):
-		return false
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	if not check(pills[1].button_pressed and not pills[0].button_pressed
-			and games.find_children("*", "Button", false, false).size() == 1 and label_shown(launcher, "1 game")
-			and games.is_ancestor_of(viewport.gui_get_focus_owner()), "repressing R2 filters All Games and retains tile focus"):
-		return false
-	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.7)
-	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.4)
-	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
-	if not check(pills[0].button_pressed and games.get_child_count() == original_count,
-			"L2 restores All systems once while held"):
-		return false
+	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	return true
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	return check(games.is_ancestor_of(viewport.gui_get_focus_owner()), "D-pad down returns to the grid")
 
 
 func check_favorites(launcher: Node, viewport: Window) -> bool:
@@ -429,9 +378,9 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(tile), "B returns to the Library after Playthrough"):
 		return false
 	var tile_name := tile.name
-	var library := button_named(launcher, "LIBRARY")
-	var tab := button_named(launcher, "FAVORITES")
-	var best := button_named(launcher, "ALL-TIME BEST")
+	var library := button_named(launcher, "Library")
+	var tab := button_named(launcher, "Favorites")
+	var best := button_named(launcher, "All-Time Best")
 	if not check(library.focus_mode == Control.FOCUS_NONE and tab.focus_mode == Control.FOCUS_NONE
 			and best.focus_mode == Control.FOCUS_NONE, "none of the launcher tabs takes focus"):
 		return false
@@ -465,37 +414,39 @@ func check_favorites(launcher: Node, viewport: Window) -> bool:
 	if not check(is_instance_valid(tile) and tile.name == tile_name and tile.has_node("FavoriteStar"),
 			"Favorites shows the starred game"):
 		return false
-	await tap(JOY_BUTTON_A)
-	await tap(JOY_BUTTON_DPAD_RIGHT)
-	await tap(JOY_BUTTON_A)
-	await tap(JOY_BUTTON_B)
-	return check(tab.button_pressed and viewport.gui_get_focus_owner() == null,
-			"unfavoriting the only game returns to empty Favorites without focusing the tab")
+	await tap(JOY_BUTTON_Y)
+	var deadline := Time.get_ticks_msec() + 4000
+	while viewport.gui_get_focus_owner() != null and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	return check(tab.button_pressed and viewport.gui_get_focus_owner() == null and label_shown(launcher, "ADD GAMES"),
+			"Y removes the only favorite, leaving X for Add games")
 
 
 func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	var best := button_named(launcher, "ALL-TIME BEST")
+	var best := button_named(launcher, "All-Time Best")
 	if not check(is_instance_valid(best) and best.button_pressed, "R1 moves from Favorites to All-Time Best"):
 		return false
 	var first := viewport.gui_get_focus_owner() as Button
 	var ranks := first.get_parent()
 	var scroll := scroll_ancestor(first)
-	var pool_limit := ceili(scroll.size.y / 46.0) + 7
+	var pool_limit := ceili(scroll.size.y / 54.0) + 7
 	if not check(first.name == "Rank1" and ranks.get_child_count() <= pool_limit,
 			"opening All-Time Best creates only a viewport of ranking buttons"):
 		return false
-	var picker := launcher.find_child("BestSystemPicker", true, false) as OptionButton
-	var systems := ["All systems", "Atari 2600", "PlayStation"]
+	var picker := launcher.find_child("BestSystemPicker", true, false) as HBoxContainer
+	var columns := launcher.find_child("BestColumns", true, false) as Control
+	var heading_y := columns.global_position.y
+	var systems := ["All systems", "2600", "PS1"]
 	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join("mesen_libretro.so")):
 		systems.insert(2, "NES")
-	var choices := range(picker.item_count).map(func(index): return picker.get_item_text(index))
-	if not check(choices == systems,
-			"the picker lists only installed Arcadary cores, even with an Atari 7800 ROM in the library"):
+	if not check(best_choices(picker) == systems.slice(0, 3) and button_named(picker, "All systems").button_pressed,
+			"the picker starts with All systems followed by installed cores"):
 		return false
-	if not check(chip_texts(first) == ["Amiga", "GB", "NES", "+10"]
-			and chips_fit(first) and first.accessibility_description.contains("Elektronika 60"),
-			"Tetris shows Amiga, GB, NES and +10 on one line with all 13 systems described"):
+	var tetris := ["GB", "NES", "Arcade", "C64", "+9"]
+	if not check(chip_texts(first) == tetris and chips_fit(first)
+			and first.accessibility_description.contains("Elektronika 60"),
+			"Tetris keeps four relevant systems and the remaining count on one line"):
 		return false
 	var original_size := viewport.content_scale_size
 	var aspect := viewport.content_scale_aspect
@@ -504,7 +455,8 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	for _frame in 4:
 		await get_tree().process_frame
 	var narrow := chip_texts(first)
-	if not check(narrow == ["GB", "+12"]
+	if not check(narrow.size() >= 2 and narrow.size() < tetris.size() and narrow[0] == "GB"
+			and narrow[-1] == "+%d" % (14 - narrow.size())
 			and chips_fit(first) and viewport.get_visible_rect().encloses(first.find_child("Systems", true, false).get_global_rect()),
 			"narrow Tetris keeps GB, the exact remaining count and fixed row height"):
 		return false
@@ -512,18 +464,15 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	viewport.content_scale_size = original_size
 	for _frame in 4:
 		await get_tree().process_frame
-	if not check(first.has_focus() and chip_texts(first) == ["Amiga", "GB", "NES", "+10"] and chips_fit(first),
+	if not check(first.has_focus() and chip_texts(first) == tetris and chips_fit(first),
 			"resizing restores the preferred chips without moving focus"):
 		return false
 	await tap(JOY_BUTTON_DPAD_UP)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
-	if not check(picker.get_popup().visible, "Up then A opens the full system picker"):
-		return false
-	await tap(JOY_BUTTON_DPAD_DOWN)
-	await tap(JOY_BUTTON_A)
-	if not check(not picker.get_popup().visible and picker.selected == 1
-			and label_shown(launcher, "You have 0 of 52 Atari 2600 games"),
-			"D-pad and A select the first installed system in the menu"):
+	if not check(button_named(picker, "2600").button_pressed
+			and label_shown(launcher, "0 of 52 in library"),
+			"D-pad and A select the first installed system"):
 		return false
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
@@ -531,13 +480,14 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	for _frame in 3:
 		await get_tree().process_frame
 	first = launcher.find_child("Rank1", true, false) as Button
-	if not check(is_instance_valid(first), "L2 and scrolling return to the first global rank"):
+	if not check(is_instance_valid(first), "LT and scrolling return to the first global rank"):
 		return false
 	first.grab_focus()
 	for _step in 20:
 		await tap(JOY_BUTTON_DPAD_DOWN)
 	if not check(viewport.gui_get_focus_owner().name == "Rank21" and scroll.scroll_vertical > 0
-			and ranks.get_child_count() <= pool_limit, "the D-pad crosses recycled windows"):
+			and columns.global_position.y == heading_y and columns.get_global_rect().end.y <= scroll.global_position.y
+			and ranks.get_child_count() <= pool_limit, "the D-pad crosses recycled windows under fixed headings"):
 		return false
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 	for _frame in 3:
@@ -586,27 +536,27 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 			and is_instance_valid(grid_tile) and ranks.get_child_count() <= pool_limit,
 			"Back retains the focused row, scroll offset and existing library grids"):
 		return false
-	if not check(label_shown(launcher, "You have 1 of 1000 games"), "the counter covers every rank with All systems"):
+	if not check(label_shown(launcher, "1 of 1,000 in library"), "the counter covers every rank with All systems"):
 		return false
 	if not check(chip_texts(ranked) == ["NES"] and chips_fit(ranked)
 			and ranked.accessibility_description.contains("NES (in library)"),
 			"a recycled one-system row shows just its owned NES chip"):
 		return false
-	var counts := {"Atari 2600": 52, "NES": 114, "PlayStation": 145}
-	for index in range(1, picker.item_count):
+	var counts := {"2600": 52, "NES": 114, "PS1": 145}
+	for index in range(1, systems.size()):
 		await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 		await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-		var system := picker.get_item_text(index)
+		var system: String = systems[index]
 		var focused := viewport.gui_get_focus_owner()
-		if not check(picker.selected == index and String(focused.name).begins_with("Rank")
-				and focused.accessibility_description.contains(system), "R2 filters and focuses " + system):
+		if not check(button_named(picker, system).button_pressed and String(focused.name).begins_with("Rank")
+				and focused.accessibility_description.contains("PlayStation" if system == "PS1" else system), "RT filters and focuses " + system):
 			return false
-		var count_text := "You have %d of %d %s games" % [int(system == "NES"), counts[system], system]
+		var count_text := "%d of %d in library" % [int(system == "NES"), counts[system]]
 		if not check(label_shown(launcher, count_text), count_text):
 			return false
-		if system == "PlayStation":
+		if system == "PS1":
 			await tap(JOY_BUTTON_X)
-			if not check(picker.has_focus() and label_shown(launcher, "No ranked PlayStation games in your library yet."),
+			if not check(picker.is_ancestor_of(viewport.gui_get_focus_owner()) and label_shown(launcher, "No ranked PlayStation games in your library yet."),
 					"owned-only PlayStation keeps the picker usable on an empty list"):
 				return false
 			await tap(JOY_BUTTON_X)
@@ -614,19 +564,28 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await move_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	if not check(picker.selected == picker.item_count - 1, "L2 wraps to the final system"):
+	if not check(button_named(picker, "PS1").button_pressed, "LT wraps to the final system"):
 		return false
 	if not check(DirAccess.remove_absolute(OS.get_environment("ARCADARY_SWANSTATION")) == OK,
 			"the installed PlayStation fixture can be removed"):
 		return false
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	if not check(picker.item_count == choices.size() - 1 and picker.selected == 0
-			and label_shown(launcher, "You have 1 of 1000 games"),
+	if not check(best_choices(picker) == systems.slice(0, -1) and button_named(picker, "All systems").button_pressed
+			and label_shown(launcher, "1 of 1,000 in library"),
 			"returning to rankings falls back to All systems when the selected core was removed"):
 		return false
 	await tap(JOY_BUTTON_X)
 	if not check(viewport.gui_get_focus_owner().name == fixture_rank, "owned-only keeps the ranked game focused"):
+		return false
+	await tap(JOY_BUTTON_Y)
+	var deadline := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < deadline:
+		var starred := viewport.gui_get_focus_owner()
+		if starred != null and starred.name == fixture_rank and starred.find_child("FavoriteStar", true, false).is_visible_in_tree():
+			break
+		await get_tree().process_frame
+	if not check(Time.get_ticks_msec() < deadline, "Y marks the owned row without changing its global rank"):
 		return false
 	await tap(JOY_BUTTON_A)
 	(launcher.find_child("ManageGame", true, false) as Button).pressed.emit()
@@ -636,12 +595,17 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await wait_for_library()
 	for _frame in 3:
 		await get_tree().process_frame
-	if not check(label_shown(launcher, "You have 0 of 1000 games") and picker.has_focus()
+	if not check(label_shown(launcher, "0 of 1,000 in library") and picker.is_ancestor_of(viewport.gui_get_focus_owner())
 			and launcher.find_child(fixture_rank, true, false) == null,
 			"removing a game from details updates the owned-only ranking"):
 		return false
 	await tap(JOY_BUTTON_B)
 	return true
+
+
+func best_choices(picker: Control) -> Array:
+	return picker.find_children("*", "Button", false, false).filter(func(pill): return pill.visible).map(
+			func(pill): return pill.text)
 
 
 func chip_texts(row: Control) -> Array:
@@ -655,7 +619,7 @@ func chips_fit(row: Control) -> bool:
 		if chip.position.y != 0 or chip.position.x < right or not cell.get_global_rect().encloses(chip.get_global_rect()):
 			return false
 		right = chip.position.x + chip.size.x
-	return row.size.y == 46 and row.get_global_rect().encloses(cell.get_global_rect())
+	return row.size.y == 52 and row.get_global_rect().encloses(cell.get_global_rect())
 
 
 func check_disk_usage(launcher: Node, viewport: Window) -> bool:
@@ -708,7 +672,7 @@ func check_disk_usage(launcher: Node, viewport: Window) -> bool:
 
 
 func check_recent_artwork(launcher: Node) -> bool:
-	button_named(launcher, "LIBRARY").pressed.emit()
+	button_named(launcher, "Library").pressed.emit()
 	await get_tree().process_frame
 	var grid := launcher.find_child("AllGames", true, false)
 	var recent := launcher.find_child("RecentGames", true, false)
@@ -743,6 +707,9 @@ func check_recent_artwork(launcher: Node) -> bool:
 		await get_tree().create_timer(0.05).timeout
 	await refresh_recent_shelf(grid)
 	var lead := recent.get_child(0) as Button
+	var deadline := Time.get_ticks_msec() + 4000
+	while tile_texture_size(lead) != Vector2(36, 18) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
 	var portrait := recent.get_node(NodePath(tiles[0])) as Button
 	var grid_portrait := grid.get_node(NodePath(tiles[0])) as Button
 	var grid_lead := grid.get_node(NodePath(tiles[1])) as Button
@@ -768,6 +735,13 @@ func check_recent_artwork(launcher: Node) -> bool:
 		var portrait_color := image.get_pixelv(Vector2i(portrait.get_global_rect().get_center() * scale))
 		if not check(lead_color.b > lead_color.r and portrait_color.r > portrait_color.b,
 				"the lead landscape and adjacent poster both render"):
+			return false
+	lead.grab_focus()
+	for name in [tiles[0], tiles[1]]:
+		await tap(JOY_BUTTON_DPAD_RIGHT)
+		var centered := launcher.get_viewport().gui_get_focus_owner()
+		if not check(is_instance_valid(centered) and centered.name == name and centered.get_meta("featured", false),
+				"right on the carousel centers the next game and wraps"):
 			return false
 	DirAccess.remove_absolute(landscape_path)
 	await refresh_recent_shelf(grid)

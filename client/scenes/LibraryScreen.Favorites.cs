@@ -11,51 +11,54 @@ public partial class LibraryScreen
     private CenterContainer _emptyFavorites = null!;
     private ScrollContainer _favoritesScroll = null!;
     private GridContainer _favoritesGrid = null!;
-    private Label _favoritesCount = null!;
+    private SystemPicker _favoriteSystemPicker = null!;
+    private Label _favoritesCount = null!, _favoriteMessage = null!, _favoriteHelp = null!;
+    private int _filteredFavoriteCount;
 
-    private void BuildFavoritesTab(Container viewport, int focusGutter)
+    private void BuildFavoritesTab(Container viewport)
     {
-        _favorites = Inset(PageSideInset - focusGutter, 0);
+        _favorites = Inset(0, 0);
         _favorites.SizeFlagsVertical = SizeFlags.ExpandFill;
         viewport.AddChild(_favorites);
         _favoritesScroll = Scroll();
-        _favoritesScroll.FollowFocus = true;
         _favoritesScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _favorites.AddChild(_favoritesScroll);
-        var inset = Inset(focusGutter, 16);
+        var inset = Inset(PageSideInset, 12);
         inset.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _favoritesScroll.AddChild(inset);
-        var content = Stack(10);
-        inset.AddChild(content);
-        _favoritesCount = Text(string.Empty, 13, QuietColor);
-        content.AddChild(_favoritesCount);
         _favoritesGrid = GamesGrid("FavoriteGames");
-        content.AddChild(_favoritesGrid);
+        _favoriteSystemPicker = CreatePicker("FavoriteSystemPicker");
+        inset.AddChild(GridSection("Favorites", _favoritesScroll, _favoritesGrid, _favoriteSystemPicker, out _favoritesCount));
 
         _emptyFavorites = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         viewport.AddChild(_emptyFavorites);
-        var empty = Stack(16);
+        var empty = Stack(12);
         _emptyFavorites.AddChild(empty);
-        var title = Text("No favorites yet", 37, bold: true);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        empty.AddChild(title);
-        var subtitle = Text("Open a game and choose Favorite on its page. It then shows up here.", 17, QuietColor);
-        subtitle.HorizontalAlignment = HorizontalAlignment.Center;
-        empty.AddChild(subtitle);
+        _favoriteMessage = Text("", 31, bold: true);
+        _favoriteMessage.HorizontalAlignment = HorizontalAlignment.Center;
+        empty.AddChild(_favoriteMessage);
+        _favoriteHelp = Text("", 17, QuietColor);
+        _favoriteHelp.HorizontalAlignment = HorizontalAlignment.Center;
+        empty.AddChild(_favoriteHelp);
     }
 
-    private static void AddFavoriteStar(Button tile)
+    private void BuildFavoriteGames()
     {
-        var star = Text("★", 19);
-        star.Name = "FavoriteStar";
-        star.HorizontalAlignment = HorizontalAlignment.Center;
-        star.MouseFilter = MouseFilterEnum.Ignore;
-        star.AddThemeColorOverride("font_outline_color", FooterColor);
-        star.AddThemeConstantOverride("outline_size", 3);
-        tile.AddChild(star);
-        star.SetAnchorsPreset(LayoutPreset.TopRight);
-        star.OffsetLeft = -30;
-        star.OffsetRight = -5;
-        star.OffsetTop = 3;
+        var games = _listedGames.Where(game => _favoriteEntries.Contains(game) && MatchesSystem(game)).ToArray();
+        _filteredFavoriteCount = games.Length;
+        _favoritesCount.Text = $"({games.Length})";
+        _emptyFavorites.Visible = games.Length == 0;
+        _favorites.SizeFlagsVertical = games.Length == 0 ? SizeFlags.Fill : SizeFlags.ExpandFill;
+        _favorites.CustomMinimumSize = new Vector2(0, games.Length == 0 ? GridHeadingHeight + 12 : 0);
+        if (games.Length == 0)
+        {
+            Clear(_favoritesGrid);
+            _favoriteMessage.Text = _favoriteEntries.Count == 0 ? "No favorites yet" : "No favorites for this system";
+            _favoriteHelp.Text = _favoriteEntries.Count == 0
+                ? "Press Y on a game in your library to mark it as a favorite."
+                : "Use LT or RT to change systems.";
+        }
+        else
+            BuildGameGrid(_favoritesGrid, games);
     }
 }

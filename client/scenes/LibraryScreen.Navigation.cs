@@ -20,8 +20,8 @@ public partial class LibraryScreen
     private GameSystem? _systemFilter;
     private GameSystem?[] _systemChoices = [];
     private readonly TriggerPresses _systemTriggers = new();
-    private HBoxContainer _systemRow = null!, _systemPicker = null!;
-    private ScrollContainer _systemScroll = null!;
+    private SystemPicker _systemPicker = null!;
+    private const int GridHeadingHeight = 60;
     private Button _libraryTab = null!, _favoritesTab = null!, _bestTab = null!;
 
     private bool CanNavigateLibrary => _library.IsVisibleInTree() && !_pairingPrompt.Visible;
@@ -30,24 +30,80 @@ public partial class LibraryScreen
 
     private Control BuildLibraryTabs()
     {
-        var tabs = Row(26);
-        _libraryTab = TabButton("LIBRARY", () => SelectLibraryTab(LibraryTab.Library));
-        _favoritesTab = TabButton("FAVORITES", () => SelectLibraryTab(LibraryTab.Favorites));
-        _bestTab = TabButton("ALL-TIME BEST", () => SelectLibraryTab(LibraryTab.Best));
-        tabs.AddChild(Glyph("L1"));
+        var header = Row(0);
+        header.CustomMinimumSize = new Vector2(0, 59);
+        var brand = Row(8);
+        var logo = Icon(LoadIcon("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="34" height="29" viewBox="0 0 34 29">
+              <path fill="#ffbc74" d="M0 28 13 1h8L8 28zM24 6l10 22h-8l-6-13zM12 28l5-10 5 10z"/>
+            </svg>
+            """));
+        logo.CustomMinimumSize = new Vector2(30, 25);
+        brand.AddChild(logo);
+        brand.AddChild(Text("Arcadary", 24, bold: true));
+        brand.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
+        var home = new Button { Flat = true, FocusMode = FocusModeEnum.None, AccessibilityName = "Arcadary home" };
+        home.Pressed += () => SelectLibraryTab(LibraryTab.Library);
+        home.AddChild(brand);
+        brand.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterLeft);
+        home.CustomMinimumSize = new Vector2(165, 0);
+        header.AddChild(home);
+        var tabs = Row(33);
+        tabs.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        tabs.Alignment = BoxContainer.AlignmentMode.Center;
+        _libraryTab = HeaderTab("Library", LibraryTab.Library);
+        _favoritesTab = HeaderTab("Favorites", LibraryTab.Favorites);
+        _bestTab = HeaderTab("All-Time Best", LibraryTab.Best);
+        tabs.AddChild(SystemPicker.TriggerGlyph("LB"));
         tabs.AddChild(_libraryTab);
         tabs.AddChild(_favoritesTab);
         tabs.AddChild(_bestTab);
-        tabs.AddChild(Glyph("R1"));
-        return Bar(tabs, footer: false, verticalPadding: 16);
+        tabs.AddChild(SystemPicker.TriggerGlyph("RB"));
+        header.AddChild(tabs);
+        var clock = Text("", 18, new Color("#dddbe1"), bold: true);
+        clock.CustomMinimumSize = new Vector2(194, 0);
+        clock.HorizontalAlignment = HorizontalAlignment.Right;
+        clock.VerticalAlignment = VerticalAlignment.Center;
+        void SetTime() => clock.Text = DateTime.Now.ToString("HH:mm");
+        SetTime();
+        var timer = new Godot.Timer { WaitTime = 10, Autostart = true };
+        timer.Timeout += SetTime;
+        clock.AddChild(timer);
+        header.AddChild(clock);
+        var edge = new StyleBoxFlat { BgColor = Colors.Transparent, BorderWidthBottom = 1, BorderColor = new Color("#ffffff14") };
+        var strip = new Control { CustomMinimumSize = new Vector2(0, 60), ClipContents = true };
+        var panel = Panel(header, edge, PageSideInset, 0);
+        strip.AddChild(panel);
+        strip.Resized += () =>
+        {
+            home.Visible = clock.Visible = strip.Size.X >= 980;
+            panel.Size = strip.Size;
+        };
+        return strip;
+    }
+
+    private Button HeaderTab(string name, LibraryTab tab)
+    {
+        var button = TabButton(name, () => SelectLibraryTab(tab));
+        button.SizeFlagsVertical = SizeFlags.Fill;
+        button.AddThemeFontSizeOverride("font_size", 20);
+        button.AddThemeColorOverride("font_color", QuietColor);
+        var active = new StyleBoxFlat { DrawCenter = false, BorderWidthBottom = 3, BorderColor = FocusColor, ContentMarginBottom = 0 };
+        button.AddThemeStyleboxOverride("pressed", active);
+        button.AddThemeStyleboxOverride("hover_pressed", active);
+        return button;
     }
 
     private bool HandleLibraryTabInput(InputEvent input)
     {
-        if (BestSelected && _bestSystemPicker.HasFocus() && IsShortcut(input, JoyButton.A, Key.Enter))
+        if (input is InputEventKey { Pressed: true } navigation)
         {
-            _bestSystemPicker.ShowPopup();
-            return true;
+            Side? direction = navigation.IsActionPressed("ui_left", allowEcho: true) ? Side.Left :
+                navigation.IsActionPressed("ui_right", allowEcho: true) ? Side.Right :
+                navigation.IsActionPressed("ui_up", allowEcho: true) ? Side.Top :
+                navigation.IsActionPressed("ui_down", allowEcho: true) ? Side.Bottom : null;
+            if (direction is { } side && (MoveCarouselFocus(side) || MovePickerOrGrid(side)))
+                return true;
         }
         if (BestSelected && input is InputEventKey { Pressed: true } key)
         {
@@ -55,11 +111,6 @@ public partial class LibraryScreen
                 return MoveBestFocus(key.IsActionPressed("ui_up", allowEcho: true) ? -1 : 1);
             if (key.IsActionPressed("ui_focus_prev", allowEcho: true) || key.IsActionPressed("ui_focus_next", allowEcho: true))
                 return MoveBestFocus(key.ShiftPressed ? -1 : 1, allowExit: true);
-        }
-        if (BestSelected && input is InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } trigger)
-        {
-            HandleBestTrigger(trigger);
-            return true;
         }
         if (IsShortcut(input, JoyButton.RightShoulder, Key.E))
             SelectLibraryTab(BestSelected ? LibraryTab.Best : _activeTab + 1);
@@ -74,56 +125,59 @@ public partial class LibraryScreen
         return true;
     }
 
-    private Control BuildSystemPicker()
+    private SystemPicker CreatePicker(string name)
     {
-        _systemRow = Row(10);
-        _systemRow.AddChild(Glyph("L2"));
-        _systemScroll = new ScrollContainer
+        var picker = new SystemPicker(name, index => SelectSystem(_systemChoices[index]));
+        foreach (var button in picker.GetChildren().OfType<Button>())
         {
-            HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever,
-            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            FollowFocus = true,
-        };
-        _systemPicker = Row(10);
-        _systemPicker.Name = "SystemPicker";
-        _systemScroll.AddChild(_systemPicker);
-        _systemRow.AddChild(_systemScroll);
-        _systemRow.AddChild(Glyph("R2"));
-        _gameCount = Text(string.Empty, 13, QuietColor);
-        _systemRow.AddChild(_gameCount);
-
-        // Keep R2 beside the last pill when they fit, and both triggers visible on overflow.
-        _systemPicker.MinimumSizeChanged += () => _systemScroll.CustomMaximumSize =
-            new Vector2(_systemPicker.GetCombinedMinimumSize().X, -1);
-        _systemScroll.Resized += QueueSystemReveal;
-        GetViewport().SizeChanged += ResizeSystemPicker;
-        ResizeSystemPicker();
-        return _systemRow;
+            button.FocusEntered += UpdateLibraryFooter;
+            button.FocusExited += UpdateLibraryFooter;
+        }
+        return picker;
     }
 
-    // The fixed-width game grid can make the parent wider than the viewport.
-    private void ResizeSystemPicker()
+    private static VBoxContainer GridSection(string name, ScrollContainer scroll, GridContainer grid,
+        SystemPicker picker, out Label count)
     {
-        float width = Math.Max(1, GetViewportRect().Size.X - 2 * PageSideInset);
-        _systemRow.CustomMaximumSize = new Vector2(width, -1);
-        // On very narrow layouts, give the selected system name priority over the count.
-        _gameCount.Visible = width >= 320;
+        var section = Stack(0);
+        var slot = new Control { CustomMinimumSize = new Vector2(0, GridHeadingHeight), ZIndex = 2 };
+        section.AddChild(slot);
+        var row = Row(7);
+        var title = Text(name, 25, bold: true);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(title);
+        count = Text("", 25, new Color("#aaa9b7"), bold: true);
+        count.VerticalAlignment = VerticalAlignment.Center;
+        count.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(count);
+        row.AddChild(picker);
+        var style = new StyleBoxFlat { BgColor = Colors.Transparent, BorderColor = new Color("#ffffff12") };
+        var bar = Panel(row, style, PageSideInset, 0);
+        slot.AddChild(bar);
+        // The panel has a minimum size before its parent receives its first layout.
+        // Set the final width explicitly so that minimum never becomes an extra offset.
+        slot.Resized += () => bar.Size = new Vector2(slot.Size.X + 2 * PageSideInset, GridHeadingHeight);
+
+        // The layout reserves the heading's original position while the same buttons
+        // stay interactive at the top edge of the scrolling viewport.
+        void PinHeading()
+        {
+            float y = Math.Max(0, scroll.GlobalPosition.Y - slot.GlobalPosition.Y);
+            bar.Position = new Vector2(-PageSideInset, y);
+            bool pinned = y > 0;
+            if (pinned != (style.BorderWidthBottom != 0))
+            {
+                style.BgColor = pinned ? new Color("#17171ffb") : Colors.Transparent;
+                style.BorderWidthBottom = pinned ? 1 : 0;
+            }
+        }
+        scroll.GetChild<Control>(0).ItemRectChanged += PinHeading;
+        section.ItemRectChanged += PinHeading;
+        section.AddChild(grid);
+        return section;
     }
 
-    // Wait for the scroll range to reflect a resize or a rebuilt list of choices.
-    private void QueueSystemReveal() => Callable.From(RevealCurrentSystem).CallDeferred();
-
-    private void RevealCurrentSystem()
-    {
-        int selected = Array.IndexOf(_systemChoices, _systemFilter);
-        if (selected >= 0)
-            _systemScroll.EnsureControlVisible(PickerFocused() ? GetViewport().GuiGetFocusOwner() :
-                _systemPicker.GetChild<Button>(selected));
-    }
-
-    private bool PickerFocused() => _systemPicker.IsVisibleInTree() &&
-        GetViewport().GuiGetFocusOwner() is { } focus && _systemPicker.IsAncestorOf(focus);
+    private SystemPicker CurrentPicker => BestSelected ? _bestSystemPicker : FavoritesSelected ? _favoriteSystemPicker : _systemPicker;
 
     private bool HandleLibrarySystemTrigger(InputEvent input)
     {
@@ -132,83 +186,125 @@ public partial class LibraryScreen
 
         // Track releases on other screens so returning mid-press never changes the filter.
         int step = _systemTriggers.Step(motion);
-        if (!CanNavigateLibrary || !_systemPicker.IsVisibleInTree())
+        if (!CanNavigateLibrary || !CurrentPicker.IsVisibleInTree())
             return false;
         if (step != 0)
-            CycleSystem(step);
+            CurrentPicker.Cycle(step);
         return true;
     }
 
     private void UpdateSystemChoices(IReadOnlyList<NesGameDetails> library)
     {
-        GameSystem?[] choices = [null, .. library.SelectMany(NesCore.OwnedFiles).Select(file => file.System)
+        _systemChoices = [null, .. library.SelectMany(NesCore.OwnedFiles).Select(file => file.System)
             .Distinct().OrderBy(system => system.Label(), StringComparer.Ordinal)];
-        if (_systemChoices.SequenceEqual(choices))
-            return;
-
-        bool hadFocus = PickerFocused();
-        _systemChoices = choices;
-        if (!choices.Contains(_systemFilter))
+        if (!_systemChoices.Contains(_systemFilter))
             _systemFilter = null;
-        Clear(_systemPicker);
-        var normal = Surface(ButtonColor, 1, 17);
-        normal.ContentMarginLeft = normal.ContentMarginRight = 16;
-        var selected = (StyleBoxFlat)normal.Duplicate();
-        selected.BgColor = new Color("#aadfff");
-        selected.BorderColor = selected.BgColor;
-        var focusRing = FocusRing(glow: false);
-        focusRing.SetCornerRadiusAll(17);
-        foreach (var system in choices)
-        {
-            var pill = Action(system?.Label() ?? "All systems", () => SelectSystem(system), 17, 0, 34);
-            pill.ToggleMode = true;
-            pill.AddThemeFontOverride("font", ThemeDB.FallbackFont);
-            pill.AddThemeStyleboxOverride("focus", focusRing);
-            foreach (var state in new[] { "normal", "hover" })
-                pill.AddThemeStyleboxOverride(state, normal);
-            foreach (var state in new[] { "pressed", "hover_pressed" })
-            {
-                pill.AddThemeStyleboxOverride(state, selected);
-                pill.AddThemeColorOverride($"font_{state}_color", FooterColor);
-            }
-            pill.FocusEntered += () => _acceptHint.Text = "SELECT SYSTEM";
-            pill.FocusExited += () => _acceptHint.Text = "OPEN GAME";
-            _systemPicker.AddChild(pill);
-        }
-        if (hadFocus)
-            _systemPicker.GetChild<Button>(Array.IndexOf(choices, _systemFilter)).GrabFocus();
-        QueueSystemReveal();
+        UpdatePickerLabels();
     }
 
-    private void CycleSystem(int step)
+    private void UpdatePickerLabels()
     {
-        int count = _systemChoices.Length;
-        int next = (Array.IndexOf(_systemChoices, _systemFilter) + step + count) % count;
-        SelectSystem(_systemChoices[next]);
-        if (PickerFocused())
-            _systemPicker.GetChild<Button>(next).GrabFocus();
+        var labels = _systemChoices.Select(system => system is { } choice
+            ? AllTimeBest.ChipLabel(choice.Key()) : "All systems").ToArray();
+        int selected = Array.IndexOf(_systemChoices, _systemFilter);
+        _systemPicker.SetChoices(labels, selected);
+        _favoriteSystemPicker.SetChoices(labels, selected);
     }
 
     private void SelectSystem(GameSystem? system)
     {
-        _systemFilter = system;
+        var grid = FavoritesSelected ? _favoritesGrid : _games;
         var focus = GetViewport().GuiGetFocusOwner();
-        string? tile = focus is not null && _games.IsAncestorOf(focus) ? focus.Name.ToString() : null;
+        string? tile = focus?.GetParent() == grid ? focus.Name.ToString() : null;
+        _systemFilter = system;
+        UpdatePickerLabels();
         BuildAllGames();
-        _systemScroll.EnsureControlVisible(_systemPicker.GetChild<Button>(Array.IndexOf(_systemChoices, system)));
+        if (FavoritesSelected)
+            BuildFavoriteGames();
         if (tile is not null)
-            (_games.GetNodeOrNull<Button>(tile) ?? _games.GetChild<Button>(0)).GrabFocus();
+        {
+            if (grid.GetChildCount() == 0)
+                CurrentPicker.FocusSelection();
+            else
+                (grid.GetNodeOrNull<Button>(tile) ?? grid.GetChild<Button>(0)).GrabFocus();
+        }
+        UpdateLibraryFooter();
     }
+
+    private bool MatchesSystem(NesGameDetails game) => _systemFilter is null ||
+        NesCore.OwnedFiles(game).Any(file => file.System == _systemFilter);
 
     private void BuildAllGames()
     {
-        var games = _listedGames;
-        if (_systemFilter is { } system)
-            games = games.Where(game => NesCore.OwnedFiles(game).Any(file => file.System == system)).ToArray();
-        _gameCount.Text = games.Count == 1 ? "1 game" : $"{games.Count} games";
-        for (int i = 0; i < _systemChoices.Length; i++)
-            _systemPicker.GetChild<Button>(i).SetPressedNoSignal(_systemChoices[i] == _systemFilter);
+        var games = _listedGames.Where(MatchesSystem).ToArray();
+        _gameCount.Text = $"({games.Length})";
         BuildGameGrid(_games, games);
+    }
+
+    private void RevealGridTile(Button tile)
+    {
+        bool favorite = tile.GetParent() == _favoritesGrid;
+        var scroll = favorite ? _favoritesScroll : _libraryScroll;
+        Callable.From(() =>
+        {
+            if (!GodotObject.IsInstanceValid(tile) || !tile.HasFocus())
+                return;
+            if (tile.GetIndex() < GridColumns && (favorite || !_recentSection.Visible))
+            {
+                scroll.ScrollVertical = 0;
+                return;
+            }
+            var top = tile.GlobalPosition.Y - scroll.GlobalPosition.Y;
+            var bottom = top + tile.Size.Y;
+            if (top < GridHeadingHeight + 8)
+                scroll.ScrollVertical += (int)top - GridHeadingHeight - 8;
+            else if (bottom > scroll.Size.Y - 8)
+                scroll.ScrollVertical += (int)(bottom - scroll.Size.Y) + 8;
+        }).CallDeferred();
+    }
+
+    private bool MovePickerOrGrid(Side direction)
+    {
+        if (CurrentPicker.PickerFocused)
+        {
+            if (direction is Side.Left or Side.Right)
+                CurrentPicker.MoveFocus(direction == Side.Left ? -1 : 1);
+            else if (BestSelected)
+                return false;
+            else if (direction == Side.Bottom)
+            {
+                var grid = FavoritesSelected ? _favoritesGrid : _games;
+                if (grid.GetChildCount() > 0)
+                    grid.GetChild<Button>(0).GrabFocus();
+            }
+            else if (!FavoritesSelected)
+                _recentCenter?.GrabFocus();
+            return true;
+        }
+        if (BestSelected || direction is Side.Left or Side.Right || GetViewport().GuiGetFocusOwner() is not Button tile)
+            return false;
+        var shelf = FavoritesSelected ? _favoritesGrid : _games;
+        if (tile.GetParent() != shelf)
+            return false;
+        int index = tile.GetIndex();
+        if (direction == Side.Top && index < GridColumns)
+        {
+            if (!FavoritesSelected && _recentCenter is not null)
+                _recentCenter.GrabFocus();
+            else
+                CurrentPicker.FocusSelection();
+            return true;
+        }
+
+        // Godot only searches visible neighbors. A row just below the viewport is
+        // still reachable, and a short final row lands on its last game.
+        int next = index + (direction == Side.Top ? -GridColumns : GridColumns);
+        if (next >= shelf.GetChildCount() && index / GridColumns == (shelf.GetChildCount() - 1) / GridColumns)
+            return true;
+        int target = Math.Min(next, shelf.GetChildCount() - 1);
+        if (shelf.GetChild(target) is Button neighbor)
+            neighbor.GrabFocus();
+        return true;
     }
 
     private void SelectLibraryTab(LibraryTab tab)
@@ -223,8 +319,6 @@ public partial class LibraryScreen
         if (BestSelected)
             StopBestRefresh();
         _activeTab = tab;
-        if (BestSelected)
-            ResetBestTriggers();
         ShowLibraryTabContent();
         FocusLibrary();
     }
@@ -244,17 +338,13 @@ public partial class LibraryScreen
         _empty.Visible = library && _listedGames.Count == 0;
         _owned.Visible = library && _listedGames.Count != 0;
         _favorites.Visible = favorites && _favoriteEntries.Count != 0;
-        _emptyFavorites.Visible = favorites && _favoriteEntries.Count == 0;
-        _libraryFooter.Visible = !BestSelected;
-        _acceptHint.Text = _empty.Visible ? "ADD GAMES" :
-            PickerFocused() ? "SELECT SYSTEM" : "OPEN GAME";
-        _acceptHintGroup.Visible = library || _favorites.Visible;
+        _emptyFavorites.Hide();
         _best.Visible = BestSelected && !_libraryUnavailable;
-        _bestFooter.Visible = BestSelected;
-        if (_favorites.Visible)
-            BuildGameGrid(_favoritesGrid, _listedGames.Where(_favoriteEntries.Contains).ToArray());
+        if (favorites)
+            BuildFavoriteGames();
         else
             Clear(_favoritesGrid);
+        UpdateLibraryFooter();
         if (BestSelected)
             BuildBestRows();
     }
@@ -342,6 +432,8 @@ public partial class LibraryScreen
 
     private void MoveLibraryFocus(Side direction)
     {
+        if (MoveCarouselFocus(direction) || MovePickerOrGrid(direction))
+            return;
         if (direction is Side.Top or Side.Bottom && MoveBestFocus(direction == Side.Top ? -1 : 1))
             return;
         var focused = GetViewport().GuiGetFocusOwner();

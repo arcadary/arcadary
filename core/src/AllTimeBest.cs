@@ -5,12 +5,21 @@ namespace Arcadary.Core;
 public sealed record BestSystemChip(string System, bool Owned);
 public sealed record BestListRow(RankedGame Entry, bool Owned, IReadOnlyList<BestSystemChip> Chips)
 {
-    // Chips already have display order, so ties stay alphabetic within each preference.
+    private static readonly string[] CommonSystems =
+        ["arcade", "snes", "nes", "gb", "c64", "amiga", "megadrive", "ps1", "n64", "pc"];
+
     public IEnumerable<BestSystemChip> PreferredChips(string? selected) => Chips
-        .OrderByDescending(chip => chip.System == selected)
-        .ThenByDescending(chip => chip.Owned)
+        .OrderByDescending(chip => chip.Owned)
+        .ThenByDescending(chip => chip.System == selected)
         .ThenByDescending(chip => chip.System == Entry.Systems[0])
-        .ThenByDescending(chip => GameSystems.IsSupported(chip.System));
+        .ThenByDescending(chip => GameSystems.IsSupported(chip.System))
+        .ThenBy(chip => CommonSystemOrder(chip.System));
+
+    private static int CommonSystemOrder(string system)
+    {
+        int index = Array.IndexOf(CommonSystems, system);
+        return index < 0 ? int.MaxValue : index;
+    }
 }
 
 public sealed record BestListView(IReadOnlyList<BestListRow> Rows, int Owned, int Total, string Counter);
@@ -104,6 +113,11 @@ public static class AllTimeBest
         "ps1" => "PS1", "ps2" => "PS2", "atari2600" => "2600", "atari5200" => "5200", "atari7800" => "7800",
         "amstradcpc" => "CPC", "coco" => "CoCo", "gamegear" => "GG", "fds" => "FDS",
         "megadrive" => "MD", "pcengine" => "PCE", "ngpc" => "NGPC", "cdi" => "CD-i",
+        "gamecube" => "GC", "mastersystem" => "SMS", "dreamcast" => "DC",
+        "zxspectrum" => "ZX", "elektronika60" => "E60", "atarist" => "ST", "atari8bit" => "A8",
+        "intellivision" => "Intv", "colecovision" => "Coleco", "mac" => "Mac", "bbcmicro" => "BBC",
+        "wonderswan" => "WS", "wonderswancolor" => "WSC", "neogeocd" => "Neo CD", "sega32x" => "32X",
+        "segacd" => "Sega CD", "saturn" => "SATURN", "electron" => "Electron", "supergrafx" => "SGX",
         _ => Label(system)
     };
 
@@ -138,7 +152,6 @@ public static class AllTimeBest
             if (!ownedOnly || counts)
                 rows.Add(new(entry, inLibrary, chips));
         }
-        string label = system is null ? "" : $"{Label(system)} ";
-        return new(rows, ownedCount, total, $"You have {ownedCount} of {total} {label}games");
+        return new(rows, ownedCount, total, FormattableString.Invariant($"{ownedCount:N0} of {total:N0} in library"));
     }
 }
