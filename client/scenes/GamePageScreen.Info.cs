@@ -297,11 +297,6 @@ internal sealed partial class GamePageScreen
     // The game's landscape picture fills the page behind the Game info tab, softened and darkened so the text stays readable.
     public override void _Draw()
     {
-        if (_activeTab == PageTab.Releases)
-        {
-            DrawRect(new Rect2(Vector2.Zero, Size), new Color("#101017"));
-            return;
-        }
         if (_activeTab != PageTab.Info || _backdrop is not { } backdrop || Size.X <= 0 || Size.Y <= 0)
             return;
         // The artwork has a printed frame, so its edges are left out. The crop keeps the top and, of a wide picture, the right side:

@@ -40,6 +40,13 @@ func run() -> void:
 	if not check(alternate != null and alternate.accessibility_name == "Europe",
 			"Releases focuses the second owned copy"):
 		return
+	var device := "Steam Deck" if OS.get_environment("SteamDeck") == "1" else "Steam Machine"
+	var explanation := "Needs attention on %s. The title screen flickers." % device
+	if not check(label_shown(alternate.get_parent(), explanation) and label_shown(alternate.get_parent(), "Unverified")
+			and label_shown(button_named(launcher, "USA").get_parent(), "Verified")
+			and alternate.accessibility_description.contains("The title screen flickers."),
+			"the affected release shows its compatibility reason and each installed copy shows verification"):
+		return
 	if not check(label_shown(launcher, "All known releases") and label_shown(launcher, "Set as default")
 			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
 			and label_shown(launcher, "Compatibility") and label_shown(launcher, "Recorded here")
@@ -49,7 +56,7 @@ func run() -> void:
 	await tree.process_frame
 	var expanded := viewport.gui_get_focus_owner()
 	if not check(expanded.accessibility_name == "Europe" and label_shown(launcher, "Installed only")
-			and expanded.size.y == 53 and button_named(launcher, "USA").size.y == 53
+			and expanded.size.y > 53 and button_named(launcher, "USA").size.y == 53
 			and scroll_ancestor(expanded).scroll_vertical == 0,
 			"X expands all known releases without moving off the selected installed copy"):
 		return
@@ -104,6 +111,13 @@ func run() -> void:
 		return
 	var original_tile := viewport.gui_get_focus_owner()
 	await tap(JOY_BUTTON_A)
+	button_named(launcher, "Releases").pressed.emit()
+	var only_copy := viewport.gui_get_focus_owner()
+	await tap(JOY_BUTTON_X)
+	if not check(only_copy == viewport.gui_get_focus_owner() and not label_shown(launcher, "All known releases")
+			and not label_shown(launcher, "Installed only") and not label_shown(launcher, "X"),
+			"a game with every release installed hides the X action and ignores the shortcut"):
+		return
 	await tap(JOY_BUTTON_B)
 	if not check(is_instance_valid(original_tile) and original_tile.has_focus(),
 			"Back restores the existing tile before the background refresh"):

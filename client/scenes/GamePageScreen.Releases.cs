@@ -11,7 +11,7 @@ internal sealed partial class GamePageScreen
     private const int HeadingHeight = 77;
     private bool _installedOnly;
     private Label _filterHint = null!;
-    private Control _defaultHint = null!, _playHint = null!;
+    private Control _filterAction = null!, _defaultHint = null!, _playHint = null!;
 
     private static readonly Texture2D FootageIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#eef2f7" stroke-width="1.65" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>
@@ -23,6 +23,8 @@ internal sealed partial class GamePageScreen
         </svg>
         """);
 
+    private bool CanFilterReleases => _details.Releases.Any(release => release.LocalGame is null);
+
     private bool HandleReleaseInput(InputEvent input)
     {
         bool toggle = IsShortcut(input, JoyButton.X, Key.X);
@@ -33,6 +35,8 @@ internal sealed partial class GamePageScreen
         var release = _releaseRows.FirstOrDefault(row => row.Button == focus).Release;
         if (toggle)
         {
+            if (!CanFilterReleases)
+                return true;
             _installedOnly = !_installedOnly;
             _body.RemoveChild(_releases);
             _releases.QueueFree();
@@ -49,8 +53,11 @@ internal sealed partial class GamePageScreen
 
     private ScrollContainer BuildReleases()
     {
+        _filterAction.Visible = CanFilterReleases;
+        _filterHint.Text = _installedOnly ? "All known releases" : "Installed only";
         var content = Stack(20);
         var scroll = Scrolling(content);
+        scroll.AddThemeStyleboxOverride("panel", Surface(new Color("#101017"), 0, 0));
         scroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         var systems = _details.Releases.Where(release => !_installedOnly || release.LocalGame is not null)
             .GroupBy(release => release.SystemLabel).ToArray();
@@ -114,7 +121,6 @@ internal sealed partial class GamePageScreen
 
         string year = release.Catalog?.Year?.ToString() ?? "—";
         string publisher = release.Catalog?.Publisher ?? "—";
-        string copy = installed ? "Installed" : "Not installed";
         string played = installed ? Played(release.LastPlayed) : "—";
         string title = release.Subtitle.Length == 0 ? release.DisplayName : $"{release.DisplayName} · {release.Subtitle}";
         var name = Paragraph(title, 18, ReleaseMuted, bold: true);
@@ -131,15 +137,24 @@ internal sealed partial class GamePageScreen
             pill.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             identity.AddChild(pill);
         }
-        var facts = new[] { year, publisher, copy, played }.Select(value => Paragraph(value, 16, ReleaseMuted)).ToArray();
-        var columns = ReleaseColumns([identity, .. facts, symbols]);
+        var yearLabel = Text(year, 16, ReleaseMuted);
+        var publisherLabel = Paragraph(publisher, 16, ReleaseMuted);
+        var playedLabel = Paragraph(played, 16, ReleaseMuted);
+        var installedLabel = Text(installed ? "Installed" : "Not installed", 16, ReleaseMuted);
+        var copy = Stack(0);
+        copy.AddChild(installedLabel);
+        if (installed)
+            copy.AddChild(Text(release.VerifiedCopy ? "Verified" : "Unverified", 13,
+                release.VerifiedCopy ? ReleaseMuted : ReleaseAccent));
+        var columns = ReleaseColumns(identity, yearLabel, publisherLabel, copy, playedLabel, symbols);
 
         var detail = new List<string>();
         if (isDefault)
             detail.Add("Default for launch.");
         string verdict = $"{DeviceBadge.StatusText(release.DeviceResult?.Status)} on {DeviceBadge.Name}";
-        if (!string.IsNullOrWhiteSpace(release.DeviceResult?.Reason))
-            detail.Add(release.DeviceResult.Reason);
+        string? reason = release.DeviceResult?.Reason?.Trim();
+        if (!string.IsNullOrEmpty(reason))
+            detail.Add(reason);
         detail.Add(installed ? (release.VerifiedCopy ? "Verified copy." : "Unverified copy.") : "Not installed.");
         if (footage)
             detail.Add("Recorded on this release.");
@@ -165,16 +180,15 @@ internal sealed partial class GamePageScreen
         if (release.LocalGame is { } game)
             button.Pressed += () => Play(game);
 
+        Label[] facts = [name, yearLabel, publisherLabel, installedLabel, playedLabel];
         void Tint(Color color)
         {
-            name.AddThemeColorOverride("font_color", color);
             foreach (var label in facts)
                 label.AddThemeColorOverride("font_color", color);
         }
         button.FocusEntered += () =>
         {
             Tint(Colors.White);
-            _filterHint.Text = _installedOnly ? "All known releases" : "Installed only";
             _playHint.Visible = installed;
             _defaultHint.Visible = CanSetDefaultRelease(release);
             _ = RevealReleaseAsync(button);
@@ -182,9 +196,17 @@ internal sealed partial class GamePageScreen
         button.FocusExited += () => Tint(ReleaseMuted);
         row.AddChild(button);
         _releaseRows.Add((button, release));
-        var padding = Inset(0, 6);
+        var body = Stack(3);
+        body.AddChild(columns);
+        if (!string.IsNullOrEmpty(reason) || release.DeviceResult?.Status is "attention" or "does_not_work")
+        {
+            var note = Inset(12, 0);
+            note.AddChild(Paragraph(string.IsNullOrEmpty(reason) ? verdict : $"{verdict}. {reason}", 15, ReleaseAccent));
+            body.AddChild(note);
+        }
+        var padding = Inset(0, 5);
         padding.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
-        padding.AddChild(columns);
+        padding.AddChild(body);
         row.AddChild(padding);
         return row;
     }
@@ -242,7 +264,8 @@ internal sealed partial class GamePageScreen
         Key(MediaIcon(FootageIcon), "Recorded here");
         Key(MediaIcon(ReplayIcon), "Play from here");
         _filterHint = Text("", 15);
-        footer.AddChild(Hint("X", _filterHint));
+        _filterAction = Hint("X", _filterHint);
+        footer.AddChild(_filterAction);
         _defaultHint = Hint("Y", Text("Set as default", 15));
         footer.AddChild(_defaultHint);
         footer.AddChild(Hint("B", Text("Back", 15)));
