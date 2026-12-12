@@ -210,7 +210,9 @@ func run() -> void:
 	while visible_video(launcher) == null and Time.get_ticks_msec() < sample_deadline:
 		await tree.process_frame
 	if not check(visible_video(launcher) != null and not label_shown(launcher, "LT")
-			and not label_shown(launcher, "RT"), "a single sample autoplays without a system picker"):
+			and not label_shown(launcher, "RT") and not label_shown(launcher, "Chapters")
+			and viewport.gui_get_focus_owner() == launcher.find_child("PlaythroughVideo", true, false),
+			"a single-segment sample autoplays with video focus and no chapter list or system picker"):
 		return
 	await tap(JOY_BUTTON_X)
 	var sample_savepoint := launcher.find_child("SavepointPanel", true, false) as Control
