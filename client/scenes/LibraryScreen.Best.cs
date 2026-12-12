@@ -276,14 +276,18 @@ public partial class LibraryScreen
     private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, Control systems)
     {
         var row = Row(0);
-        // Share the same minimums and proportions between the clipped body and fixed header.
-        rank.CustomMinimumSize = new Vector2(86, 0);
+        // Keep room for #1000 and a star. Give the rest of the first half to the title.
+        var game = Row(0);
+        rank.CustomMinimumSize = new Vector2(84, 0);
+        rank.VerticalAlignment = title.VerticalAlignment = VerticalAlignment.Center;
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        game.AddChild(rank);
+        game.AddChild(title);
         year.CustomMinimumSize = new Vector2(58, 0);
         players.CustomMinimumSize = new Vector2(72, 0);
         systems.CustomMinimumSize = new Vector2(80, ChipHeight);
-        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        Add(rank, 9);
-        Add(title, 41);
+        Add(game, 50);
         Add(year, 11);
         Add(players, 12);
         Add(systems, 27);
