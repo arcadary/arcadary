@@ -127,6 +127,8 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
+	if not await check_game_info(launcher):
+		return
 	if not check(is_instance_valid(button_named(launcher, "Sample play")), "a sample has its own tab label"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
@@ -733,7 +735,7 @@ func check_recent_artwork(launcher: Node) -> bool:
 		history.append(played.path_join(sha1))
 		FileAccess.open(history.back(), FileAccess.WRITE).close()
 		for picture in game.pictures:
-			var width := 36 if picture.kind == "landscape" else 12
+			var width: int = {"landscape": 36, "poster": 12, "title": 24}[picture.kind]
 			var image := Image.create_empty(width, 18, false, Image.FORMAT_RGBA8)
 			image.fill(Color.ROYAL_BLUE if picture.kind == "landscape" else Color.ORANGE)
 			var path := media.path_join(picture.url.sha256_text() + ".png")
@@ -786,12 +788,47 @@ func check_recent_artwork(launcher: Node) -> bool:
 	if not check(lead.name == tiles[1] and tile_texture_size(lead) == Vector2(12, 18),
 			"an uncached landscape falls back to the poster while offline"):
 		return false
+	if not await check_info_backdrop(grid, tiles[1], Vector2(12, 18), true, "offline landscape"):
+		return false
+	if not await check_info_backdrop(grid, tiles[0], Vector2(12, 18), true, "absent landscape"):
+		return false
+	# A larger cached landscape gives the small poster and title screenshot time to
+	# decode first. No fallback should flash while the landscape is still pending.
+	var wide := Image.create_empty(2048, 1024, false, Image.FORMAT_RGBA8)
+	wide.fill(Color.ROYAL_BLUE)
+	wide.save_png(landscape_path)
+	if not await check_info_backdrop(grid, tiles[1], Vector2(1280, 640), false, "cached landscape"):
+		return false
+	DirAccess.remove_absolute(landscape_path)
 	DirAccess.remove_absolute(history[1])
 	await refresh_recent_shelf(grid)
 	await wait_for_artwork(recent, [tiles[0]])
 	lead = recent.get_child(0)
 	return check(lead.name == tiles[0] and tile_texture_size(lead) == Vector2(12, 18),
 			"a featured game without landscape art falls back to its poster")
+
+
+func check_info_backdrop(grid: Node, tile: StringName, expected: Vector2, soft: bool, scenario: String) -> bool:
+	var button := grid.get_node(NodePath(tile)) as Button
+	button.grab_focus()
+	button.pressed.emit()
+	var launcher := get_tree().current_scene
+	var loading := launcher.find_child("DetailBackdrop", true, false) as TextureRect
+	if not soft and not check(loading != null and loading.texture == null, "Game info starts dark while loading the landscape"):
+		return false
+	var deadline := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline:
+		var backdrop := launcher.find_child("DetailBackdrop", true, false) as TextureRect
+		if backdrop != null and backdrop.texture != null:
+			var shader := backdrop.material as ShaderMaterial
+			if not check(backdrop.texture.get_size() == expected and shader.get_shader_parameter("soft") == soft
+					and label_shown(launcher, "Screenshots"),
+					"Game info shows the correct first texture and softening for " + scenario):
+				return false
+			await return_to_updated_grid(grid)
+			return true
+		await get_tree().process_frame
+	return check(false, "Game info loaded art for " + scenario)
 
 
 func wait_for_artwork(shelf: Node, tiles: Array[StringName]) -> void:
@@ -857,6 +894,31 @@ func check_licence_controls(launcher: Node) -> bool:
 
 func scan_failed(launcher: Node) -> bool:
 	return label_shown(launcher, "Not available offline") or label_shown(launcher, "Chapter unavailable")
+
+
+func check_game_info(launcher: Node) -> bool:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var chips := launcher.find_child("GameSystems", true, false)
+	if not check(chips != null and label_shown(chips.get_child(0), "NES") and label_shown(chips, "+1"),
+			"Game info shows the installed system first and counts distinct other systems"):
+		return false
+	var verdict := chips.find_child("DeviceVerdict", true, false) as Control
+	if not check(verdict != null and verdict.is_visible_in_tree() and verdict.tooltip_text.begins_with("Works on "),
+			"Game info keeps a positive device verdict visible"):
+		return false
+	var play := launcher.find_child("PlayGame", true, false) as Button
+	var favorite := launcher.find_child("FavoriteGame", true, false) as Button
+	if not check(play != null and play.has_focus() and favorite != null
+			and favorite.global_position.x > play.get_global_rect().end.x + 200,
+			"Play takes focus with secondary actions grouped separately"):
+		return false
+	var poster := launcher.find_child("DetailPoster", true, false) as Control
+	var why := launcher.find_child("GameImpact", true, false) as RichTextLabel
+	return check(poster != null and why != null and why.global_position.y > poster.get_global_rect().end.y
+			and label_shown(launcher, "About the sample.") and label_shown(launcher, "Why it matters")
+			and why.get_parsed_text() == "Literal [b]text[/b]. Context.",
+			"Game info groups impact and significance below the poster and keeps catalog text literal")
 
 
 func label_shown(launcher: Node, text: String) -> bool:

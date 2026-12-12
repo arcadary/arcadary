@@ -7,14 +7,14 @@ namespace Arcadary.Client;
 internal sealed partial class GamePageScreen
 {
     private const int LongTitleLength = 22;
-    private static readonly Color ProseColor = new("#b8c2cf");
-    private static readonly Color OwnedSystemBorder = new("#8995a6");
-    private static readonly Color UnownedSystemColor = new("#7d8898");
+    private static readonly Color ProseColor = new("#d0ced6");
+    private static readonly Color Amber = new("#ffbc74");
+    private static readonly Color Paper = new("#fff8ee");
     private static readonly Texture2D StarIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z" fill="none" stroke="#eef2f7" stroke-width="1.8" stroke-linejoin="round"/></svg>
         """);
     private static readonly Texture2D StarredIcon = LoadIcon("""
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z" fill="#fbc531" stroke="#fbc531" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z" fill="#ffbc74" stroke="#ffbc74" stroke-width="1.8" stroke-linejoin="round"/></svg>
         """);
     private static readonly Texture2D ControlsIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 4a2.6 2.6 0 0 1-4.5 1.2L14.5 16h-5l-2.1 2.2A2.6 2.6 0 0 1 2.9 17l-.8-4A5 5 0 0 1 7 7z" fill="none" stroke="#eef2f7" stroke-width="1.8"/><path d="M7 10.5v3M5.5 12h3" stroke="#eef2f7" stroke-width="1.8"/><circle cx="16" cy="11" r="1.1" fill="#eef2f7"/><circle cx="18" cy="13" r="1.1" fill="#eef2f7"/></svg>
@@ -31,21 +31,30 @@ internal sealed partial class GamePageScreen
     private VBoxContainer BuildInfo()
     {
         var catalog = _details.Catalog;
-        SetBackdrop(catalog?.LandscapePicture?.Url);
-        var content = Stack(36);
-        var header = Row(42);
-        content.AddChild(header);
+        var content = Stack(24);
+        var hero = Inset(0, 0);
+        content.AddChild(hero);
+        hero.AddChild(BackdropLayer(catalog?.LandscapePicture?.Url));
+        var header = Row(32);
+        hero.AddChild(header);
         header.AddChild(Poster(catalog));
 
-        var summary = Stack(14);
+        var summary = Stack(10);
         summary.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        summary.SizeFlagsVertical = SizeFlags.ShrinkEnd;
         header.AddChild(summary);
-        var title = Paragraph(_details.Title, _details.Title.Length > LongTitleLength ? 39 : 50, bold: true);
+        var title = Paragraph(_details.Title, _details.Title.Length > LongTitleLength ? 39 : 49, Paper, bold: true);
         title.MaxLinesVisible = 2;
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        title.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.65f));
+        title.AddThemeConstantOverride("shadow_offset_y", 2);
         summary.AddChild(title);
         summary.AddChild(Chips(catalog));
-        summary.AddChild(Actions(catalog));
+        var actions = Inset(0, 0);
+        actions.AddThemeConstantOverride("margin_top", 11);
+        actions.AddThemeConstantOverride("margin_bottom", 6);
+        actions.AddChild(Actions(catalog));
+        summary.AddChild(actions);
 
         if (_lookingUp)
             summary.AddChild(Text("Looking up game info…", 16, QuietColor));
@@ -58,10 +67,7 @@ internal sealed partial class GamePageScreen
             summary.AddChild(Notice("This file is not verified: it is not a known good copy of this game. It may not play correctly."));
 
         if (Prose(catalog) is { } prose)
-        {
-            summary.AddChild(new Control { CustomMinimumSize = new Vector2(0, 10), MouseFilter = MouseFilterEnum.Ignore });
-            summary.AddChild(prose);
-        }
+            content.AddChild(prose);
 
         AddGallery(content, catalog?.GalleryPicturesFor(_details.System));
         return content;
@@ -75,15 +81,23 @@ internal sealed partial class GamePageScreen
         var picture = catalog?.PosterPictureFor(_details.System) ?? catalog?.DetailsPictureFor(_details.System);
         var poster = Picture(picture?.Url, _details.Title, out _, out var placeholder, cover: true);
         placeholder.AddThemeFontSizeOverride("font_size", 26);
-        poster.CustomMinimumSize = new Vector2(256, 384);
+        placeholder.MaxLinesVisible = 6;
+        placeholder.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        poster.Name = "DetailPoster";
+        poster.CustomMinimumSize = new Vector2(198, 297);
+        var frame = Surface(new Color("#21212b"), 0, 7);
+        frame.ShadowColor = new Color(0, 0, 0, 0.45f);
+        frame.ShadowSize = 18;
+        frame.ShadowOffset = new Vector2(0, 7);
+        poster.AddThemeStyleboxOverride("panel", frame);
         poster.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         if (ShowsUnverified)
             DashedOutline(poster, 3);
         if (_details.AllTimeRank is { } rank)
         {
-            var label = Text($"#{rank.Rank}", 13, InkColor);
+            var label = Text($"#{rank.Rank}", 13, Paper, bold: true);
             label.AccessibilityName = $"All-time rank {rank.Rank}";
-            var badge = Panel(label, Surface(new Color(FooterColor, 0.82f), 0, 3), 5, 1);
+            var badge = Panel(label, Surface(new Color("#13141ded"), 1, 4), 5, 1);
             badge.Name = "DetailRankBadge";
             badge.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             badge.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -97,86 +111,80 @@ internal sealed partial class GamePageScreen
 
     private HFlowContainer Chips(NesGamePage? catalog)
     {
-        var chips = new HFlowContainer();
-        chips.AddThemeConstantOverride("h_separation", 8);
-        chips.AddThemeConstantOverride("v_separation", 8);
+        var chips = new HFlowContainer { Name = "GameSystems" };
+        chips.AddThemeConstantOverride("h_separation", 6);
+        chips.AddThemeConstantOverride("v_separation", 6);
 
-        // Play starts the default release's system. Other systems follow, owned ones before those only the catalog knows.
-        string current = _details.System.Label();
-        var owned = _details.Releases.Where(release => release.LocalGame is not null)
-            .Select(release => release.SystemLabel).ToHashSet();
-        var systems = _details.Releases.Select(release => release.SystemLabel).Prepend(current).Distinct()
-            .OrderBy(system => system != current).ThenBy(system => !owned.Contains(system)).ToArray();
-        foreach (string system in systems)
-            chips.AddChild(SystemChip(system, systems.Length > 1 && system == current, owned.Contains(system)));
+        string current = _details.System.Key();
+        var installed = NesCore.OwnedFiles(_details).Select(file => file.System.Key()).Prepend(current).Distinct().ToArray();
+        foreach (string system in installed)
+        {
+            var owned = Surface(new Color("#2c2119ef"), 1, 5);
+            owned.BorderColor = Amber;
+            var chip = Panel(Text(AllTimeBest.ChipLabel(system), 15, Amber, bold: true), owned, 8, 3);
+            chip.AccessibilityName = chip.TooltipText = AllTimeBest.Label(system);
+            chips.AddChild(chip);
+        }
+        var other = (catalog?.Releases ?? []).Select(release => release?.System)
+            .OfType<string>().Where(id => !string.IsNullOrWhiteSpace(id))
+            .Union(_details.AllTimeRank?.Systems ?? []).Except(installed).ToArray();
+        if (other.Length > 0)
+        {
+            var more = Panel(Text($"+{other.Length}", 15, bold: true), Surface(new Color("#13131bcc"), 1, 5), 8, 3);
+            more.AccessibilityName = more.TooltipText = string.Join(", ", other.Select(AllTimeBest.Label));
+            chips.AddChild(more);
+        }
 
-        int? year = systems.Length > 1
-            ? _details.Releases.Where(release => release.SystemLabel == current).Min(release => release.Catalog?.Year) ?? catalog?.Year
-            : catalog?.Year ?? _details.Default.Catalog?.Year;
-        if (year is { } value)
-            chips.AddChild(Chip(Text(value.ToString(), 15)));
-        if (!string.IsNullOrWhiteSpace(catalog?.Genre))
-            chips.AddChild(Chip(Text(catalog.Genre, 15)));
-
+        int? year = _details.Releases.Where(release => release.Catalog?.System == current)
+            .Min(release => release.Catalog?.Year) ?? catalog?.Year;
+        var facts = string.Join("  ·  ", new[] { year?.ToString(), catalog?.Genre }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        if (facts.Length > 0)
+        {
+            var label = Text(facts, 17, Paper);
+            label.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            label.CustomMinimumSize = new Vector2(Math.Min(490, label.GetThemeFont("font").GetStringSize(facts, fontSize: 17).X + 2), 0);
+            chips.AddChild(label);
+        }
         if (ShowsUnverified)
         {
             var unverified = Row(6);
             unverified.AddChild(Icon(UnverifiedIcon));
             unverified.AddChild(Text("Unverified", 15));
-            chips.AddChild(Chip(unverified));
+            chips.AddChild(Panel(unverified, Surface(ButtonColor), 8, 3));
         }
-        else if (_details.CatalogState == NesCatalogState.Found && !_lookingUp)
+        if (_details.Default.DeviceResult?.Status is { } status)
         {
-            string? status = _details.Default.DeviceResult?.Status;
-            var device = Chip(DeviceBadge.Pair(status));
+            var device = Panel(DeviceBadge.Pair(status), Surface(ButtonColor), 8, 3);
+            device.Name = "DeviceVerdict";
             device.TooltipText = device.AccessibilityName = $"{DeviceBadge.StatusText(status)} on {DeviceBadge.Name}";
             chips.AddChild(device);
         }
         return chips;
     }
 
-    private static PanelContainer SystemChip(string system, bool selected, bool owned)
-    {
-        if (selected)
-            return Chip(Text(system, 15, FooterColor, bold: true), Surface(InkColor, 0, 4));
-        if (owned)
-        {
-            var style = ChipStyle();
-            style.BorderColor = OwnedSystemBorder;
-            return Chip(Text(system, 15), style);
-        }
-        var chip = Chip(Text(system, 15, UnownedSystemColor), Surface(Colors.Transparent, 0, 4));
-        chip.TooltipText = $"{system}: not in your library";
-        DashedOutline(chip, 3);
-        return chip;
-    }
-
-    private static StyleBoxFlat ChipStyle() => Surface(new Color(ButtonColor, 0.8f), 1, 4);
-
-    private static PanelContainer Chip(Control content, StyleBoxFlat? style = null)
-    {
-        content.MouseFilter = MouseFilterEnum.Ignore;
-        return Panel(content, style ?? ChipStyle(), 11, 5);
-    }
-
     private HBoxContainer Actions(NesGamePage? catalog)
     {
         _actions.Clear();
-        var row = Row(14);
+        var row = Row(10);
         _play = new Button
         {
             Name = "PlayGame",
             Text = _lookingUp ? "▶  Play local copy" : "▶  Play",
             AccessibilityName = _lookingUp ? "Play local copy" : "Play",
-            CustomMinimumSize = new Vector2(160, 44),
+            CustomMinimumSize = new Vector2(166, 49),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         _play.AddThemeFontSizeOverride("font_size", 20);
-        _play.AddThemeColorOverride("font_color", Colors.White);
-        _play.AddThemeColorOverride("font_focus_color", Colors.White);
-        _play.AddThemeStyleboxOverride("normal", Surface(new Color("#2f9e44"), 0));
-        _play.AddThemeStyleboxOverride("hover", Surface(new Color("#36a54b"), 0));
-        _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#27863a"), 0));
+        foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" })
+            _play.AddThemeColorOverride(state, new Color("#281708"));
+        _play.AddThemeStyleboxOverride("normal", Surface(Amber, 0, 8));
+        _play.AddThemeStyleboxOverride("hover", Surface(new Color("#ffd097"), 0, 8));
+        _play.AddThemeStyleboxOverride("pressed", Surface(new Color("#f0a458"), 0, 8));
+        var ring = FocusRing(4, glow: false);
+        ring.BorderColor = Paper;
+        ring.SetBorderWidthAll(2);
+        _play.AddThemeStyleboxOverride("focus", ring);
         _play.Pressed += () => Play(_details.Default.LocalGame!);
         row.AddChild(_play);
         _actions.Add(_play);
@@ -216,10 +224,14 @@ internal sealed partial class GamePageScreen
             IconAlignment = HorizontalAlignment.Center,
             AccessibilityName = action,
             TooltipText = action,
-            CustomMinimumSize = new Vector2(44, 44),
+            CustomMinimumSize = new Vector2(49, 49),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         button.AddThemeConstantOverride("icon_max_width", 22);
+        button.AddThemeStyleboxOverride("normal", Surface(new Color("#24242cea"), 1, 8));
+        var ring = FocusRing(4, glow: false);
+        ring.BorderColor = Amber;
+        button.AddThemeStyleboxOverride("focus", ring);
         button.Pressed += pressed;
         _actions.Add(button);
         return button;
@@ -233,16 +245,36 @@ internal sealed partial class GamePageScreen
         if (!about && !impact && !significance)
             return null;
 
-        var columns = Row(38);
+        var columns = Row(50);
         if (about)
-            columns.AddChild(Section("About", Clamped(catalog!.About!, 6)));
+        {
+            var text = Paragraph(catalog!.About!, 17, ProseColor);
+            text.AddThemeConstantOverride("line_spacing", 3);
+            columns.AddChild(Section("About", text));
+        }
         if (impact || significance)
         {
-            var why = Stack(2);
+            var why = new RichTextLabel
+            {
+                Name = "GameImpact", FitContent = true, ScrollActive = false, MouseFilter = MouseFilterEnum.Ignore,
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            };
+            why.AddThemeFontSizeOverride("normal_font_size", 17);
+            why.AddThemeFontSizeOverride("bold_font_size", 17);
+            why.AddThemeFontOverride("bold_font", BoldFont);
+            why.AddThemeColorOverride("default_color", ProseColor);
+            why.AddThemeConstantOverride("line_separation", 3);
+            // Catalog prose is literal text, even when it contains brackets.
             if (impact)
-                why.AddChild(Clamped(catalog!.Impact!, 2, bold: true));
+            {
+                why.PushBold();
+                why.PushColor(Paper);
+                why.AddText(catalog!.Impact!);
+                why.Pop();
+                why.Pop();
+            }
             if (significance)
-                why.AddChild(Clamped(catalog!.Significance!, impact ? 4 : 6));
+                why.AddText((impact ? " " : "") + catalog!.Significance);
             columns.AddChild(Section("Why it matters", why));
         }
         return columns;
@@ -252,17 +284,9 @@ internal sealed partial class GamePageScreen
     {
         var section = Stack(8);
         section.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        section.AddChild(Text(heading, 16, bold: true));
+        section.AddChild(Text(heading, 22, Paper, bold: true));
         section.AddChild(body);
         return section;
-    }
-
-    private static Label Clamped(string text, int lines, bool bold = false)
-    {
-        var label = Paragraph(text, 15, bold ? InkColor : ProseColor, bold);
-        label.MaxLinesVisible = lines;
-        label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        return label;
     }
 
     private static PanelContainer Notice(string bbcode)
@@ -285,50 +309,56 @@ internal sealed partial class GamePageScreen
         return panel;
     }
 
-    private void SetBackdrop(string? url)
-    {
-        if (url == _backdropUrl)
-            return;
-        _backdropUrl = url;
-        _backdrop = url is not null && _pictureTextures.TryGetValue(url, out var texture) ? texture : null;
-        QueueRedraw();
-    }
-
-    // The game's landscape picture fills the page behind the Game info tab, softened and darkened so the text stays readable.
     public override void _Draw()
     {
-        if (_activeTab != PageTab.Info || _backdrop is not { } backdrop || Size.X <= 0 || Size.Y <= 0)
-            return;
-        // The artwork has a printed frame, so its edges are left out. The crop keeps the top and, of a wide picture, the right side:
-        // the left holds its printed title and sits behind the poster.
-        var source = backdrop.GetSize();
-        float frame = source.Y * 0.05f;
-        var scene = source - new Vector2(frame, frame) * 2;
-        var shown = Size / Math.Max(Size.X / scene.X, Size.Y / scene.Y);
-        var origin = new Vector2(frame + scene.X - shown.X, frame);
-        DrawTextureRectRegion(backdrop, new Rect2(Vector2.Zero, Size), new Rect2(origin, shown));
-        // What is left of the printed title ends up in the solid lower part.
-        for (int i = 1; i < BackdropShade.Length; i++)
-        {
-            var (from, fromAlpha) = BackdropShade[i - 1];
-            var (to, toAlpha) = BackdropShade[i];
-            var top = new Color(FooterColor, fromAlpha);
-            var bottom = new Color(FooterColor, toAlpha);
-            DrawPolygon([new(0, Size.Y * from), new(Size.X, Size.Y * from), new(Size.X, Size.Y * to), new(0, Size.Y * to)],
-                [top, top, bottom, bottom]);
-        }
+        if (_activeTab is PageTab.Info or PageTab.Releases)
+            DrawRect(new Rect2(Vector2.Zero, Size), new Color("#101017"));
     }
 
-    private static readonly (float Y, float Alpha)[] BackdropShade = [(0, 0.45f), (0.55f, 0.9f), (0.7f, 1), (1, 1)];
+    private Control BackdropLayer(string? landscape)
+    {
+        _backdropUrl = landscape;
+        var layer = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        _backdrop = new TextureRect
+        {
+            Name = "DetailBackdrop",
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            TextureFilter = TextureFilterEnum.LinearWithMipmaps,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://scenes/GameBackdrop.gdshader") },
+        };
+        layer.AddChild(_backdrop);
+        _backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _backdrop.OffsetLeft = -PageSideInset;
+        _backdrop.OffsetRight = PageSideInset;
+        _backdrop.OffsetTop = -PageVerticalInset;
+        _backdrop.OffsetBottom = 22;
+        return layer;
+    }
+
+    private void UpdateBackdrop()
+    {
+        if (_backdrop is null || _backdrop.Texture is not null)
+            return;
+        foreach (string url in PictureUrls)
+        {
+            // Wait for higher-priority artwork instead of flashing a faster fallback.
+            if (!_pictureTextures.TryGetValue(url, out var texture))
+                return;
+            if (texture is null)
+                continue;
+            ((ShaderMaterial)_backdrop.Material).SetShaderParameter("soft", url != _backdropUrl);
+            _backdrop.Texture = texture;
+            return;
+        }
+    }
 
     private static Image? LoadPicture(string path, bool backdrop)
     {
         var image = ReadArtwork(path);
         if (image is not null)
-        {
-            // Keep the backdrop soft without expanding it back to full display size.
-            FitArtwork(image, backdrop ? 480 : 1600);
-        }
+            FitArtwork(image, backdrop ? 1280 : 1600);
         return image;
     }
 

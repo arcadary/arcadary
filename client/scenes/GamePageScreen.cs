@@ -16,7 +16,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _releaseRows = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
-    private readonly Dictionary<string, Texture2D> _pictureTextures = [];
+    // A null entry records a failed request until the page closes, including across catalog refreshes.
+    private readonly Dictionary<string, Texture2D?> _pictureTextures = [];
     private readonly HashSet<string> _pictureLoads = [];
     private readonly SemaphoreSlim _pictureSlots = new(2);
     private readonly VBoxContainer _body = PageViewport();
@@ -36,7 +37,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private MarginContainer _tabBar = null!;
     private Label _pageTitle = null!;
     private string? _backdropUrl;
-    private Texture2D? _backdrop;
+    private TextureRect? _backdrop;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> playGame,
         System.Action back)
@@ -291,9 +292,13 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ApplyDetails(details, visit.Token);
     }
 
+    // Load in the same order used to choose the backdrop: landscape, poster, then screenshots.
+    private IEnumerable<string> PictureUrls =>
+        _pictures.Select(picture => picture.Url).Prepend(_backdropUrl).OfType<string>().Distinct();
+
     private void LoadPictures(CancellationToken token)
     {
-        foreach (string url in _pictures.Select(picture => picture.Url).Append(_backdropUrl).OfType<string>().Distinct())
+        foreach (string url in PictureUrls)
         {
             if (_pictureTextures.TryGetValue(url, out var texture))
                 ShowPicture(url, texture);
@@ -339,22 +344,16 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void ShowPicture(string url, Texture2D? texture)
     {
+        _pictureTextures[url] = texture;
         if (texture is not null)
-        {
-            _pictureTextures[url] = texture;
             SizeGalleryPictures(url, texture);
-        }
-        if (url == _backdropUrl)
-        {
-            _backdrop = texture;
-            QueueRedraw();
-        }
         foreach (var tile in _pictures.Where(picture => picture.Url == url))
         {
             tile.Texture.Texture = texture;
             tile.Placeholder.Text = tile.Fallback;
             tile.Placeholder.Visible = texture is null;
         }
+        UpdateBackdrop();
         if (IsGalleryOpen)
             UpdateGalleryViewer();
     }
@@ -363,6 +362,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         ResetBody();
         _info = Scrolling(BuildInfo());
+        _info.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _info.FollowFocus = true;
         _releases = Scrolling(BuildReleases());
         _releases.FollowFocus = true;
