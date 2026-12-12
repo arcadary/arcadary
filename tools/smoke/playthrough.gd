@@ -14,6 +14,7 @@ func run() -> void:
 		viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 		viewport.content_scale_size = Vector2i(1280, 720)
 		await tree.process_frame
+	await wait_for_library()
 	var first := viewport.gui_get_focus_owner() as Button
 	if not check(is_instance_valid(first) and first.text == "A Incompatible Fixture",
 			"the real launcher opens the Library with the first fixture focused"):
@@ -75,15 +76,26 @@ func run() -> void:
 	var library_offset := library.scroll_vertical
 	if not check(lower_tile != first_tile and library_offset > 24, "the D-pad reaches a lower Library row"):
 		return
+	var original_tile := viewport.gui_get_focus_owner()
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_B)
+	if not check(is_instance_valid(original_tile) and original_tile.has_focus(),
+			"Back restores the existing tile before the background refresh"):
+		return
 	await tree.process_frame
 	var lower_restored := viewport.gui_get_focus_owner()
 	if not check(lower_restored != null and lower_restored.name == lower_tile and library.scroll_vertical == library_offset
 			and library.get_global_rect().intersects(lower_restored.get_global_rect()),
 			"B restores the same visible tile and scroll offset on a lower Library row"):
 		return
-	await tap(JOY_BUTTON_A)
+	# Reopen immediately, before the next frame can publish a completed read.
+	(lower_restored as Button).pressed.emit()
+	for _frame in 5:
+		await tree.process_frame
+	if not check(is_instance_valid(lower_restored) and not lower_restored.is_visible_in_tree()
+			and button_named(launcher, "Game info") != null,
+			"reopening details defers the pending Library rebuild without stealing focus"):
+		return
 	var fixture := fixture_document(lower_tile)
 	var original := FileAccess.get_file_as_string(fixture)
 	var parts := original.split("\n", true, 1)
@@ -94,9 +106,7 @@ func run() -> void:
 	var update := FileAccess.open(fixture, FileAccess.WRITE)
 	update.store_string(parts[0] + "\n" + JSON.stringify(renamed))
 	update.close()
-	await tap(JOY_BUTTON_B)
-	await tree.process_frame
-	await tree.process_frame
+	await return_to_updated_grid(launcher.find_child("AllGames", true, false))
 	var moved := viewport.gui_get_focus_owner()
 	if not check(moved != null and moved.name == lower_tile and library.scroll_vertical < library_offset
 			and library.get_global_rect().intersects(moved.get_global_rect()),
@@ -106,9 +116,7 @@ func run() -> void:
 	update = FileAccess.open(fixture, FileAccess.WRITE)
 	update.store_string(original)
 	update.close()
-	await tap(JOY_BUTTON_B)
-	await tree.process_frame
-	await tree.process_frame
+	await return_to_updated_grid(launcher.find_child("AllGames", true, false))
 	for _row in range(3):
 		await tap(JOY_BUTTON_DPAD_UP)
 
@@ -625,6 +633,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	button_named(launcher, "Remove from library").pressed.emit()
 	var confirm := launcher.find_child("RemoveGame", true, false)
 	button_named(confirm, "Remove").pressed.emit()
+	await wait_for_library()
 	for _frame in 3:
 		await get_tree().process_frame
 	if not check(label_shown(launcher, "You have 0 of 1000 games") and picker.has_focus()
@@ -776,8 +785,17 @@ func check_recent_artwork(launcher: Node) -> bool:
 func refresh_recent_shelf(grid: Node) -> void:
 	(grid.get_child(0) as Button).grab_focus()
 	await tap(JOY_BUTTON_A)
+	await return_to_updated_grid(grid)
+
+
+func return_to_updated_grid(grid: Node) -> void:
+	var previous := grid.get_child(0)
 	await tap(JOY_BUTTON_B)
-	await get_tree().process_frame
+	var deadline := Time.get_ticks_msec() + 4000
+	while is_instance_valid(previous) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	for _frame in 3:
+		await get_tree().process_frame
 
 
 func tile_texture_size(tile: Button) -> Vector2:
@@ -862,6 +880,14 @@ func tap(index: JoyButton) -> void:
 		event.button_index = index
 		event.pressed = pressed
 		Input.parse_input_event(event)
+		await get_tree().process_frame
+	if index == JOY_BUTTON_B:
+		await wait_for_library()
+
+
+func wait_for_library() -> void:
+	var deadline := Time.get_ticks_msec() + 4000
+	while label_shown(get_tree().current_scene, "Loading library…") and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
 
 
