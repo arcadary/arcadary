@@ -402,7 +402,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releasesTab.SetPressedNoSignal(tab == PageTab.Releases);
         _playthroughTab.SetPressedNoSignal(tab == PageTab.Playthrough);
         _info.Visible = tab == PageTab.Info;
-        _pageTitle.Text = tab == PageTab.Playthrough ? _details.Title : "";
+        _pageTitle.Text = tab == PageTab.Info ? "" : _details.Title;
         QueueRedraw();
         _pageFooter.Visible = tab != PageTab.Releases;
         _releases.Visible = _releaseFooter.Visible = tab == PageTab.Releases;
