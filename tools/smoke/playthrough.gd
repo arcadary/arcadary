@@ -562,7 +562,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	var picker := launcher.find_child("BestSystemPicker", true, false) as HBoxContainer
 	var columns := launcher.find_child("BestColumns", true, false) as Control
 	var heading_y := columns.global_position.y
-	var counts := {"2600": 81, "NES": 135, "PS1": 157}
+	var counts := {"2600": 81, "NES": 134, "PS1": 155}
 	var systems := ["All systems", "2600", "PS1"]
 	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join("mesen_libretro.so")):
 		systems.insert(2, "NES")
@@ -652,11 +652,11 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	await hold_key(KEY_UP, true)
 	await hold_key(KEY_UP, false)
 	var ranked := viewport.gui_get_focus_owner()
-	while ranked.accessibility_name != "Mega Man 5" and ranked.name != "Rank1":
+	while ranked.accessibility_name != "Double Dragon II: The Revenge" and ranked.name != "Rank1":
 		await tap(JOY_BUTTON_DPAD_UP)
 		ranked = viewport.gui_get_focus_owner()
 	var fixture_rank := ranked.name
-	if not check(ranked.accessibility_name == "Mega Man 5",
+	if not check(ranked.accessibility_name == "Double Dragon II: The Revenge",
 			"keyboard and controller reach the ranked library fixture"):
 		return false
 	var offset := scroll.scroll_vertical

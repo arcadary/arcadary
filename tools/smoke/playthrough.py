@@ -122,7 +122,7 @@ def seed(data):
         })
 
     for pattern in range(4, 27):
-        game_id = "mega-man-5" if pattern == 26 else f"library-smoke-{pattern}"
+        game_id = "double-dragon-ii-the-revenge" if pattern == 26 else f"library-smoke-{pattern}"
         title = f"Library Fixture {pattern:02d}"
         pictures = []
         if pattern in (24, 25):
