@@ -42,7 +42,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly CenterContainer _pausedIcon = new() { Name = "PausedIcon", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _scanLabel = Text("", 18, InkColor);
     private readonly MarginContainer _scanOverlay = new() { Name = "ScanOverlay", Visible = false, MouseFilter = MouseFilterEnum.Ignore };
-    private readonly short[] _scanSamples = new short[2 * PlaythroughPlayer.SampleRate];
     private readonly Label? _systemLabel;
     private readonly ScrollContainer _chapterScroll = Scroll();
     private readonly VBoxContainer _chapterList = Stack(3);
@@ -75,7 +74,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private Exception? _loggedError;
     private int _systemIndex, _scanJoypad, _scan;
     private bool _playAfterScan;
-    private double? _scanTarget;
+    private double? _scanTarget, _displayedTime;
     private string _hintText = "";
     private const int VideoInset = 17;
     private const int VideoCornerRadius = 7;
@@ -366,6 +365,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         _scanOverlay.Hide();
         _pausedIcon.Hide();
         _sequence = 0;
+        _displayedTime = null;
         _video.Hide();
         MarkPlaying(null);
         ShowStatus(null);
@@ -540,6 +540,11 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 _playAfterScan = state.IsPlaying;
                 StopAudio();
             }
+            // The decoder may already have caught up since the last upload. Release
+            // fast-forward at the picture the player actually saw, even when paused.
+            if (_scan > 0 && speed == 0 && state.Error is null && !state.IsEnded &&
+                _displayedTime is { } shown && shown < state.Position)
+                player.SeekTo(shown);
             _scanTarget = null;
             if (speed > 0 || speed == 0 && _playAfterScan && state.Error is null)
                 player.Play();
@@ -549,18 +554,17 @@ internal sealed partial class PlaythroughTab : MarginContainer
         }
         _scan = speed;
         if (_scan > 0)
-        {
-            // Advance the audio clock at the winding speed and drop the samples to keep it muted.
-            int frames = (int)Math.Min(_scan * delta * PlaythroughPlayer.SampleRate, _scanSamples.Length / 2);
-            player.ReadAudio(_scanSamples.AsSpan(0, 2 * frames));
-        }
+            player.ScanForward(_scan * delta);
         else if (_scan < 0 && (_scanTarget.HasValue || !state.IsBuffering))
         {
-            // The position belongs to the selected chapter once its first frame is ready.
-            double target = Math.Max(0, (_scanTarget ?? state.Position) + _scan * delta);
+            // Start at the last upload, not at a newer frame decoded between renders.
+            // A newly selected chapter has no upload yet, so wait for its seek to finish.
+            bool first = _scanTarget is null;
+            double from = _scanTarget ?? _displayedTime ?? state.Frame?.Timestamp ?? state.Position;
+            double target = Math.Max(0, from + _scan * delta);
             _scanTarget = target;
-            if (!state.IsBuffering && target < state.Position && (target == 0 || state.Position - target >= 0.25))
-                player.SeekBy(target - state.Position);
+            if (!state.IsBuffering && target < state.Position && (first || target == 0 || state.Position - target >= 0.25))
+                player.SeekTo(target);
         }
     }
 
@@ -572,6 +576,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
             return;
         _loggedError = null;
         _scan = 0;
+        _displayedTime = null;
         _player.SeekToChapter(index);
         _player.Play();
     }
@@ -610,17 +615,18 @@ internal sealed partial class PlaythroughTab : MarginContainer
         var frame = state.Frame;
         if (frame is not null && frame.Sequence != _sequence)
             Upload(frame);
-        // While rewinding, keep the last frame up between seeks.
-        _video.Visible = frame is not null || _scan < 0 && _sequence != 0;
+        // Keep the uploaded picture while a scan seek or resume catches up.
+        bool holdingFrame = frame is null && state.IsBuffering && _displayedTime.HasValue;
+        _video.Visible = frame is not null || holdingFrame;
 
-        ShowStatus(state.Error ?? (state.IsBuffering && _scan == 0 ? Loading : null));
+        ShowStatus(state.Error ?? (state.IsBuffering && !holdingFrame && _scan == 0 ? Loading : null));
         MarkPlaying(_video.Visible && state.Error is null && !state.IsEnded ? state.ChapterIndex : null);
         _pausedIcon.Visible = _scan == 0 && frame is not null && !state.IsPlaying && !state.IsBuffering &&
             state.Error is null && !state.IsEnded;
         _scanOverlay.Visible = _scan != 0;
         if (_scan != 0)
         {
-            long seconds = (long)(_scan < 0 ? _scanTarget ?? state.Position : state.Position);
+            long seconds = (long)(_displayedTime ?? state.Position);
             var chapter = player.Chapters[state.ChapterIndex];
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {state.ChapterIndex + 1}" : chapter.Title;
             _scanLabel.Text = $"{title}  ·  {seconds / 60}:{seconds % 60:00}  ·  {Math.Abs(_scan)}× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
@@ -666,6 +672,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         if (recreated || _fullRange != frame.FullRange)
             _conversion.SetShaderParameter("full_range", _fullRange = frame.FullRange);
         _sequence = frame.Sequence;
+        _displayedTime = frame.Timestamp;
     }
 
     private static bool UploadPlane([NotNull] ref ImageTexture? texture, int width, int height, ReadOnlySpan<byte> data)
