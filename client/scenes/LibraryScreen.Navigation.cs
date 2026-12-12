@@ -15,7 +15,7 @@ public partial class LibraryScreen
 
     private readonly Dictionary<int, (Vector2 Axes, Side? Direction)> _librarySticks = [];
     private (int Device, Side Direction, bool FromStick)? _heldLibraryDirection;
-    private double _directionRepeatRemaining;
+    private double _directionRepeatRemaining, _rankStickSeconds;
     private LibraryTab _activeTab;
     private GameSystem? _systemFilter;
     private GameSystem?[] _systemChoices = [];
@@ -410,6 +410,7 @@ public partial class LibraryScreen
         {
             _heldLibraryDirection = input;
             _directionRepeatRemaining = DirectionRepeatDelay;
+            _rankStickSeconds = 0;
             MoveLibraryFocus(direction);
         }
     }
@@ -419,10 +420,25 @@ public partial class LibraryScreen
         if (_heldLibraryDirection is not { } held || !CanNavigateLibrary)
             return;
 
+        bool ranking = BestSelected && held.FromStick && held.Direction is Side.Top or Side.Bottom;
+        if (ranking)
+        {
+            // Keep the normal delay and speed for one second, then ramp from 10 to 50 rows/s over two seconds.
+            _rankStickSeconds += delta;
+            delta *= Math.Clamp(1 + 2 * (_rankStickSeconds - 1), 1, 5);
+        }
         _directionRepeatRemaining -= delta;
         if (_directionRepeatRemaining > 0)
             return;
 
+        if (ranking)
+        {
+            // Coalesce repeats on slower displays without jumping a full screen after a stall.
+            int steps = 1 + (int)(-_directionRepeatRemaining / DirectionRepeatInterval);
+            _directionRepeatRemaining += steps * DirectionRepeatInterval;
+            if (MoveBestFocus((held.Direction == Side.Top ? -1 : 1) * Math.Min(steps, 5)))
+                return;
+        }
         _directionRepeatRemaining = DirectionRepeatInterval;
         MoveLibraryFocus(held.Direction);
     }
