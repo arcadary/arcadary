@@ -71,9 +71,8 @@ internal sealed class NesCatalog : IDisposable
 
     internal async Task<(NesGamePage? Game, bool IsCached, bool Changed)> RefreshGameAsync(string gameId, CancellationToken cancellationToken)
     {
-        var (game, cached, _, changed) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId), cancellationToken).ConfigureAwait(false);
-        if (game is not null && game.Id != gameId)
-            throw new InvalidDataException("The game document has a different catalog ID.");
+        var (game, cached, _, changed) = await GetDocumentAsync<NesGamePage>(GameRoute(gameId),
+            page => page.Id == gameId, cancellationToken).ConfigureAwait(false);
         if (game is not null)
             IndexGameFiles(gameId, game, overwrite: true);
 
@@ -100,10 +99,8 @@ internal sealed class NesCatalog : IDisposable
 
     internal async Task<LookupResult> FindExactFileAsync(string sha1, CancellationToken cancellationToken)
     {
-        var (match, cached, notFound, _) = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken)
-            .ConfigureAwait(false);
-        if (match is not null && (match.Sha1 != sha1 || string.IsNullOrWhiteSpace(match.System)))
-            throw new InvalidDataException("The file response does not identify the requested cartridge.");
+        var (match, cached, notFound, _) = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1),
+            file => file.Sha1 == sha1 && !string.IsNullOrWhiteSpace(file.System), cancellationToken).ConfigureAwait(false);
         return new LookupResult(match is null ? null : new NesCatalogLookup(match, null, cached, IsExactFile: true), notFound);
     }
 
@@ -166,9 +163,8 @@ internal sealed class NesCatalog : IDisposable
     private async Task<(NesCatalogMatch? Match, bool IsCached, bool NotFound)> FindFileAsync(string sha1, GameSystem system,
         CancellationToken cancellationToken)
     {
-        var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1), cancellationToken).ConfigureAwait(false);
-        if (result.Value is { } match && !MatchesFile(match, sha1, system))
-            throw new InvalidDataException("The file response does not identify the requested cartridge.");
+        var result = await GetDocumentAsync<NesCatalogMatch>(FileRoute(sha1),
+            file => MatchesFile(file, sha1, system), cancellationToken).ConfigureAwait(false);
         return (result.Value, result.IsCached, result.NotFound);
     }
 
@@ -460,7 +456,8 @@ internal sealed class NesCatalog : IDisposable
         return Path.Combine(_cacheDirectory, directory, CacheKey(uri) + (extension is ".png" or ".webp" or ".webm" ? extension : ""));
     }
 
-    private async Task<(T? Value, bool IsCached, bool NotFound, bool Changed)> GetDocumentAsync<T>(string route, CancellationToken cancellationToken)
+    private async Task<(T? Value, bool IsCached, bool NotFound, bool Changed)> GetDocumentAsync<T>(string route,
+        Func<T, bool> matches, CancellationToken cancellationToken, bool revalidate = true)
         where T : class
     {
         var uri = new Uri(_origin, route);
@@ -468,7 +465,7 @@ internal sealed class NesCatalog : IDisposable
         using var cache = OpenCachedDocument(path);
         var cachedTag = ReadCachedTag(cache);
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        if (cachedTag is not null)
+        if (revalidate && cachedTag is not null)
             request.Headers.IfNoneMatch.Add(cachedTag);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -492,12 +489,12 @@ internal sealed class NesCatalog : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return ReadOfflineDocument<T>(cache);
+            return ReadOfflineDocument(cache, matches);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         if ((int)status is >= 500 and <= 599)
-            return ReadOfflineDocument<T>(cache);
+            return ReadOfflineDocument(cache, matches);
         if (status == HttpStatusCode.NotFound)
         {
             StoreCachedDocument<T>(path, null, changed: cache is not null);
@@ -505,17 +502,20 @@ internal sealed class NesCatalog : IDisposable
         }
         if (status == HttpStatusCode.NotModified)
         {
-            if (cachedTag is null || (tag is not null && tag.Tag != cachedTag.Tag))
+            if (!revalidate || cachedTag is null || (tag is not null && tag.Tag != cachedTag.Tag))
                 throw new InvalidDataException("Catalog returned 304 without a matching cached response.");
-            var cached = ReadCachedDocument<T>(cache)
-                ?? throw new InvalidDataException("Catalog returned 304 without a readable cached response.");
-            return (cached, false, false, false);
+            if (ReadCachedDocument<T>(cache) is { } cached && matches(cached))
+                return (cached, false, false, false);
+            // Recover from a damaged body or an older mismatched cache entry without its validator.
+            return await GetDocumentAsync(route, matches, cancellationToken, revalidate: false).ConfigureAwait(false);
         }
         if (body is null)
             throw new HttpRequestException("Unexpected catalog response.", null, status);
 
         var document = JsonSerializer.Deserialize<JsonElement>(body);
         var value = document.Deserialize<T>(DocumentJson) ?? throw new JsonException("Expected a catalog document.");
+        if (!matches(value))
+            throw new InvalidDataException("The catalog response does not match the requested document.");
         // The first line holds the ETag and the rest of the entry holds the JSON response.
         var json = document.GetRawText();
         bool changed = cache?.ReadToEnd() != json;
@@ -580,10 +580,11 @@ internal sealed class NesCatalog : IDisposable
         return null;
     }
 
-    private static (T? Value, bool IsCached, bool NotFound, bool Changed) ReadOfflineDocument<T>(StreamReader? cache) where T : class
+    private static (T? Value, bool IsCached, bool NotFound, bool Changed) ReadOfflineDocument<T>(
+        StreamReader? cache, Func<T, bool> matches) where T : class
     {
         var value = ReadCachedDocument<T>(cache);
-        return (value, value is not null, false, false);
+        return value is not null && matches(value) ? (value, true, false, false) : (null, false, false, false);
     }
 
     private static string CacheKey(Uri uri) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
