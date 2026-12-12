@@ -35,7 +35,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private Control? _focusBeforePlayback;
     private bool _lookingUp;
     private Tween? _infoScrollTween;
-    private int _scrollJoypad;
+    private int _scrollJoypad, _iconStickDirection;
     private Control _tabBar = null!;
     private string? _backdropUrl;
     private TextureRect? _backdrop;
@@ -189,7 +189,9 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
         if (_activeTab == PageTab.Info && input is InputEventJoypadMotion { Axis: JoyAxis.LeftY or JoyAxis.LeftX } motion)
         {
-            if (motion.Axis == JoyAxis.LeftY && Mathf.Abs(motion.AxisValue) > ScrollStickDeadZone)
+            if (motion.Axis == JoyAxis.LeftX)
+                MoveInfoIconFocus(motion.AxisValue);
+            else if (Mathf.Abs(motion.AxisValue) > ScrollStickDeadZone)
                 _scrollJoypad = motion.Device;
             return true;
         }
@@ -235,6 +237,27 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return true;
         }
         return false;
+    }
+
+    private void MoveInfoIconFocus(float axis)
+    {
+        if (Mathf.Abs(axis) < 0.35f)
+            _iconStickDirection = 0;
+        if (Mathf.Abs(axis) < 0.65f || Math.Sign(axis) == _iconStickDirection)
+            return;
+
+        _iconStickDirection = Math.Sign(axis);
+        if (GetViewport().GuiGetFocusOwner() is not Button button)
+            return;
+        int index = _actions.IndexOf(button);
+        if (index >= 0)
+        {
+            _actions[Math.Clamp(index + _iconStickDirection, 0, _actions.Count - 1)].GrabFocus();
+            return;
+        }
+        int pictureIndex = _galleryPictures.FindIndex(picture => picture.Button == button);
+        if (pictureIndex >= 0)
+            _galleryPictures[Math.Clamp(pictureIndex + _iconStickDirection, 0, _galleryPictures.Count - 1)].Button.GrabFocus();
     }
 
     private void ScrollGameInfo(int distance)
