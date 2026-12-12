@@ -93,7 +93,10 @@ def seed(data):
             warning = {"status": "attention", "reason": "The title screen flickers."}
             alternate["verification"] = {"steam_machine": warning, "steam_deck": warning}
             releases.append(alternate)
-            releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))
+            releases.append({"system": "nes", "region": "Region 0"})
+            releases.extend({"system": "nes", "region": "USA, Europe", "label": f"{color} Version · Super Game Boy Enhanced"}
+                            for color in ("Red", "Blue"))
+            releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(1, 16))
             releases.append({"system": "snes", "region": "Japan", "recordings": releases[0]["recordings"]})
         video = {"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
                  "position": 1, "duration": len(chapters), "chapters": chapters}

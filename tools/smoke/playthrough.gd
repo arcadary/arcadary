@@ -49,7 +49,10 @@ func run() -> void:
 		return
 	if not check(label_shown(launcher, "All known releases") and label_shown(launcher, "Set as default")
 			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
-			and release_legend(launcher, false, false), "installed rows without video icons show only Compatibility"):
+			and release_legend(launcher, false, false), "installed rows without video icons show only the default and compatibility keys"):
+		return
+	if not check(default_marker_on(button_named(launcher, "USA")) and not label_shown(launcher, "Default"),
+			"the default marker stays on the launch copy while the second release has focus"):
 		return
 	await tap(JOY_BUTTON_X)
 	await tree.process_frame
@@ -61,6 +64,8 @@ func run() -> void:
 			and expanded.size.y > 53 and button_named(launcher, "USA").size.y == 53
 			and scroll_ancestor(expanded).scroll_vertical == 0,
 			"X expands all known releases without moving off the selected installed copy"):
+		return
+	if not await check_release_names(launcher, viewport, expanded):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	var unowned := viewport.gui_get_focus_owner() as Button
@@ -113,9 +118,9 @@ func run() -> void:
 	var selected := viewport.gui_get_focus_owner() as Button
 	var refreshed := scroll_ancestor(selected)
 	if not check(selected != null and selected.accessibility_name == "NES · Europe"
-			and refreshed != null and refreshed.get_instance_id() != old_viewport
+			and default_marker_on(selected) and refreshed != null and refreshed.get_instance_id() != old_viewport
 			and saved_offset > 0 and refreshed.scroll_vertical == saved_offset,
-			"changing the default preserves Releases focus and scroll offset"):
+			"Y moves the only launch marker and preserves Releases focus and scroll offset"):
 		return
 
 	await tap(JOY_BUTTON_B)
@@ -1156,10 +1161,45 @@ func check_game_info(launcher: Node) -> bool:
 			"Game info groups impact and significance below the poster and keeps catalog text literal")
 
 
+func default_marker_on(row: Button) -> bool:
+	var markers := scroll_ancestor(row).find_children("DefaultRelease", "TextureRect", true, false)
+	return (markers.size() == 1 and markers[0].is_visible_in_tree() and row.get_parent().is_ancestor_of(markers[0])
+			and markers[0].get_global_rect().end.x < row.get_parent().find_child("ReleaseName", true, false).global_position.x)
+
+
+func check_release_names(launcher: Node, viewport: Window, selected: Button) -> bool:
+	var original_size := viewport.content_scale_size
+	var aspect := viewport.content_scale_aspect
+	viewport.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	viewport.content_scale_size = Vector2i(960, 720)
+	for _frame in 4:
+		await get_tree().process_frame
+	var rows := scroll_ancestor(selected)
+	var heading := rows.find_child("ReleaseHeading", true, false).find_child("ReleaseName", true, false) as Label
+	var first := button_named(launcher, "USA").get_parent().find_child("ReleaseName", true, false) as Label
+	if not check(first.global_position.x == heading.global_position.x and first.global_position.x ==
+			selected.get_parent().find_child("ReleaseName", true, false).global_position.x,
+			"the column header, default and focused release names line up"):
+		return false
+	for color in ["Red", "Blue"]:
+		var title := "USA, Europe · %s Version · Super Game Boy Enhanced" % color
+		var copy := button_named(launcher, title)
+		if not check(copy != null and copy.accessibility_name == "NES · " + title and copy.size.y == 53
+				and clipped_cell(copy.get_parent(), title) and copy.get_parent().find_child("ReleaseName", true, false).global_position.x == first.global_position.x,
+				"narrow releases ellipsize the %s title on one line and retain its full accessible name" % color):
+			return false
+	viewport.content_scale_size = original_size
+	viewport.content_scale_aspect = aspect
+	for _frame in 4:
+		await get_tree().process_frame
+	return true
+
+
 func release_legend(launcher: Node, footage: bool, replay: bool) -> bool:
 	var legend := launcher.find_child("ReleaseLegend", true, false)
 	var icons := legend.find_children("*", "TextureRect", true, false).filter(func(icon): return icon.is_visible_in_tree())
-	return (icons.size() == 1 + int(footage) + int(replay) and label_shown(legend, "Compatibility")
+	return (icons.size() == 2 + int(footage) + int(replay) and label_shown(legend, "Compatibility")
+			and label_shown(legend, "Default for launch")
 			and label_shown(legend, "Recorded here") == footage and label_shown(legend, "Play from here") == replay)
 
 
