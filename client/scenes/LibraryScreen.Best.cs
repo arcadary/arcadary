@@ -31,8 +31,8 @@ public partial class LibraryScreen
     private bool _bestOwnedOnly;
     private string? _bestSystem;
 
-    private sealed record BestRow(Button Button, Label Rank, Label Star, Label Title, Label Year, Label Players,
-        Control Chips)
+    private sealed record BestRow(Button Button, Label Rank, Label Star, Label Title, Label Genre, Label Year,
+        Label Players, Control Chips)
     {
         public int Index;
         public BestListRow? Listed;
@@ -72,7 +72,7 @@ public partial class LibraryScreen
 
         // Only the virtualized rows scroll. Both headings stay aligned and on screen.
         static Label Column(string title) => Text(title, 13, QuietColor, bold: true);
-        _bestColumns = Panel(BestColumns(Column("RANK"), Column("GAME"), Column("YEAR"),
+        _bestColumns = Panel(BestColumns(Column("RANK"), Column("GAME"), Column("GENRE"), Column("YEAR"),
             Column("PLAYERS"), Column("SYSTEMS")), Surface(new Color("#1a1922"), 0, 0), BestCellInset, 0);
         _bestColumns.Name = "BestColumns";
         _bestColumns.CustomMinimumSize = new Vector2(0, 38);
@@ -209,10 +209,6 @@ public partial class LibraryScreen
         row.Star.Visible = row.Owned is { } game && _favoriteEntries.Contains(game);
         row.Listed = listed;
         SetBestChips(row);
-        var systems = listed.Chips.Select(chip => AllTimeBest.Label(chip.System) + (chip.Owned ? " (in library)" : ""));
-        var state = listed.Owned ? "In your library." : "Not in your library.";
-        button.AccessibilityDescription = $"Rank {rank.Rank}. {state} Systems: {string.Join(", ", systems)}." +
-            (row.Star.Visible ? " Favorite." : "");
         SetBestRow(row, _bestPages.GetValueOrDefault(rank.Game));
         _bestButtons.Add(index, row);
         button.Show();
@@ -229,12 +225,14 @@ public partial class LibraryScreen
         star.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterRight);
         star.Position -= new Vector2(6, 0);
         var title = Text("", 18, InkColor, bold: true);
+        var genre = Text("", 15, QuietColor);
+        genre.Name = "Genre";
         var year = Text("", 18, QuietColor);
         var players = Text("", 18, QuietColor);
-        var content = BestColumns(rank, title, year, players, chips);
+        var content = BestColumns(rank, title, genre, year, players, chips);
         content.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         var button = ListButton(content, BestRowHeight, null, BestCellInset);
-        var row = new BestRow(button, rank, star, title, year, players, chips);
+        var row = new BestRow(button, rank, star, title, genre, year, players, chips);
         chips.Resized += () => SetBestChips(row);
         var normal = Surface(new Color("#1c1c25"), 0);
         foreach (string state in new[] { "normal", "hover", "pressed" })
@@ -269,38 +267,42 @@ public partial class LibraryScreen
 
     private static void SetBestHighlight(BestRow row, bool focused)
     {
+        row.Genre.AddThemeColorOverride("font_color", focused ? new Color("#f3dcc3") : QuietColor);
         foreach (var label in new[] { row.Rank, row.Year, row.Players })
             label.AddThemeColorOverride("font_color", focused ? InkColor : QuietColor);
     }
 
-    private static HBoxContainer BestColumns(Label rank, Label title, Label year, Label players, Control systems)
+    private static HBoxContainer BestColumns(Label rank, Label title, Label genre, Label year,
+        Label players, Control systems)
     {
-        var row = Row(0);
-        // Keep room for #1000 and a star. Give the rest of the first half to the title.
+        var row = Row(10);
+        // Keep room for #1000 and a star without widening the rank on larger screens.
         var game = Row(0);
         rank.CustomMinimumSize = new Vector2(84, 0);
-        rank.VerticalAlignment = title.VerticalAlignment = VerticalAlignment.Center;
+        foreach (var label in new[] { rank, title, genre, year, players })
+        {
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label.MaxLinesVisible = 1;
+            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        }
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         game.AddChild(rank);
         game.AddChild(title);
         year.CustomMinimumSize = new Vector2(58, 0);
         players.CustomMinimumSize = new Vector2(72, 0);
         systems.CustomMinimumSize = new Vector2(80, ChipHeight);
-        Add(game, 50);
-        Add(year, 11);
-        Add(players, 12);
-        Add(systems, 27);
+        Add(game, 46);
+        Add(genre, 18);
+        Add(year, 8);
+        Add(players, 10);
+        Add(systems, 18);
         return row;
 
         void Add(Control cell, int width)
         {
             cell.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             cell.SizeFlagsStretchRatio = width;
-            if (cell is Label label)
-                label.VerticalAlignment = VerticalAlignment.Center;
-            else
-                cell.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            cell.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             row.AddChild(cell);
         }
     }
@@ -334,10 +336,10 @@ public partial class LibraryScreen
         if (row.Listed is not { } listed)
             return;
         var column = row.Chips;
-        var preferred = listed.PreferredChips(_bestSystem).Take(4).ToList();
+        var preferred = listed.PreferredChips(_bestSystem).Take(3).ToList();
         int used = preferred.Sum(chip => ChipWidth(AllTimeBest.ChipLabel(chip.System)));
         int omitted = listed.Chips.Count - preferred.Count;
-        while (preferred.Count > 0)
+        while (preferred.Count > 1)
         {
             int required = used + ChipGap * (preferred.Count - 1);
             if (omitted > 0)
@@ -349,10 +351,12 @@ public partial class LibraryScreen
             omitted++;
         }
 
+        // Reserve the count even if the last remaining label needs an ellipsis.
         int index = 0, x = 0;
+        int available = (int)column.Size.X - (omitted > 0 ? ChipGap + ChipWidth($"+{omitted}") : 0);
         foreach (var chip in preferred)
-            Place(AllTimeBest.ChipLabel(chip.System), chip.Owned);
-        if (omitted > 0 && ChipWidth($"+{omitted}") <= column.Size.X)
+            Place(AllTimeBest.ChipLabel(chip.System), chip.Owned, Math.Max(0, available - x));
+        if (omitted > 0)
             Place($"+{omitted}", false);
         while (column.GetChildCount() > index)
         {
@@ -361,7 +365,7 @@ public partial class LibraryScreen
             extra.QueueFree();
         }
 
-        void Place(string text, bool owned)
+        void Place(string text, bool owned, int maxWidth = int.MaxValue)
         {
             Label label;
             if (index < column.GetChildCount())
@@ -369,11 +373,12 @@ public partial class LibraryScreen
             else
             {
                 label = Text("", ChipFontSize, bold: true);
+                label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
                 label.HorizontalAlignment = HorizontalAlignment.Center;
                 label.VerticalAlignment = VerticalAlignment.Center;
                 column.AddChild(label);
             }
-            int width = ChipWidth(text);
+            int width = Math.Min(ChipWidth(text), maxWidth);
             label.Text = text;
             StyleBox style = owned ? OwnedChipStyle : text.StartsWith('+') ? MoreChipStyle : ReleasedChipStyle;
             label.AddThemeStyleboxOverride("normal", style);
@@ -388,8 +393,28 @@ public partial class LibraryScreen
     private static void SetBestRow(BestRow row, NesGamePage? page)
     {
         page ??= row.Owned?.Catalog;
+        var genre = page?.Genre?.Trim();
+        row.Genre.Text = genre?.Split('/', 2)[0].Trim() switch
+        {
+            "Role-Playing" => "RPG",
+            "First-Person Shooter" => "FPS",
+            "Real-Time Strategy" => "RTS",
+            "Third-Person Shooter" => "TPS",
+            null or "" => "—",
+            var primary => primary,
+        };
         row.Year.Text = page?.Year?.ToString() ?? "—";
         row.Players.Text = page?.Players switch { > 1 => $"1–{page.Players}", 1 => "1", _ => "—" };
+
+        var listed = row.Listed!;
+        var systems = listed.Chips.Select(chip => AllTimeBest.Label(chip.System) + (chip.Owned ? " (in library)" : ""));
+        var state = listed.Owned ? "In your library." : "Not in your library.";
+        row.Button.AccessibilityDescription = $"Rank {listed.Entry.Rank}. {state}" +
+            (row.Star.Visible ? " Favorite." : "") +
+            (string.IsNullOrEmpty(genre) ? "" : $" Genre: {genre}.") +
+            (page?.Year is null ? "" : $" Year: {row.Year.Text}.") +
+            (page?.Players is > 0 ? $" Players: {row.Players.Text}." : "") +
+            $" Systems: {string.Join(", ", systems)}.";
     }
 
     private void FocusBestTab()
