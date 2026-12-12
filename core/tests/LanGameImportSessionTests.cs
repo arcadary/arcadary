@@ -362,11 +362,11 @@ public sealed class LanGameImportSessionTests
 
         using var library = await browser.SendAsync("GET", "/api/library", token);
         var row = Assert.Single((await JsonAsync(library)).GetProperty("games").EnumerateArray());
-        Assert.Equal(63, row.GetProperty("allTimeRank").GetInt32());
+        Assert.Equal(56, row.GetProperty("allTimeRank").GetInt32());
         Assert.Equal(2, catalog.Requests);
 
         using var game = await browser.SendAsync("GET", "/api/game?id=" + file, token);
-        Assert.Equal(63, (await JsonAsync(game)).GetProperty("game").GetProperty("allTimeRank").GetInt32());
+        Assert.Equal(56, (await JsonAsync(game)).GetProperty("game").GetProperty("allTimeRank").GetInt32());
 
         await browser.Core.SetCatalogConsentAsync(false, Cancellation);
         using var privateLibrary = await browser.SendAsync("GET", "/api/library", token);

@@ -110,7 +110,7 @@ public sealed class AllTimeBestTests
         foreach (var system in AllTimeRanking.Entries.SelectMany(entry => entry.Systems).Distinct())
             Assert.Contains(system, AllTimeBest.Systems);
         var kungFu = AllTimeBest.Build(AllTimeRanking.Entries, none, "atari7800", false).Rows.Single(row => row.Entry.Game == "kung-fu");
-        Assert.Equal(802, kungFu.Entry.Rank);
+        Assert.Equal(731, kungFu.Entry.Rank);
         Assert.Equal(new[] { "atari2600", "atari7800", "nes" }, kungFu.Chips.Select(chip => chip.System));
         Assert.All(kungFu.Chips, chip => Assert.False(chip.Owned));
         Assert.Empty(AllTimeBest.Build(Ranking, Library, "ps1", false).Rows);

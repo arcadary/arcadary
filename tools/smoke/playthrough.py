@@ -36,7 +36,7 @@ def seed(data):
     for game_id, genre in (
         ("tetris", "Puzzle"),
         ("the-legend-of-zelda-ocarina-of-time", "Action-Adventure with Exploration and Puzzle Solving / Fantasy"),
-        ("final-fantasy-vii", "Role-Playing / Turn-Based"),
+        ("pokemon-red-and-blue", "Role-Playing / Turn-Based"),
     ):
         write_document(docs, f"games/{game_id}", {"id": game_id, "genre": genre})
 
