@@ -49,19 +49,44 @@ source_archive() {
 # The upstream CI directory contains prebuilt game test fixtures unrelated to the core.
 source_archive "$repository" "$commit" "$source_directory" ':(exclude).github'
 source_archive "$rgbds_repository" "$rgbds_commit" "$rgbds_directory" ':(exclude)test'
+# Keep the pinned source archives untouched. Adapt the extracted sources for GCC.
+cat > "$scratch/prepare.py" <<'PYTHON'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+# GCC encodes these four-byte save, cartridge and audio tags most significant byte
+# first. Use explicit integers before SameBoy applies its normal endian conversion.
+for name, expected in [('Core/save_state.h', 2), ('Core/save_state.c', 51),
+                       ('Core/gb.c', 3), ('Core/apu.c', 22), ('Core/sgb.c', 0),
+                       ('libretro/libretro.c', 0)]:
+    path = root / name
+    text = path.read_text()
+    def tag(match):
+        value = match[1].replace(r'\x01', chr(1))
+        return '0x' + value.encode('ascii').hex()
+    text, count = re.subn(r"'([a-zA-Z0-9 ]{4}|GBS\\x01)'", tag, text)
+    if count != expected:
+        raise SystemExit(f'Unexpected format tags in {name}: {count}')
+    # GB_sample_t is a union containing an anonymous stereo struct.
+    text = re.sub(r'(GB_sample_t \w+ = )\{0, 0\}', r'\1{{0, 0}}', text)
+    text = re.sub(r'(\(GB_sample_t\)\s*)\{([^{}]+)\}', r'\1{{\2}}', text)
+    text = text.replace('output_audio_buffer = {NULL, 0, 0}', 'output_audio_buffer = {NULL, {0, 0}, 0}')
+    path.write_text(text)
+PYTHON
 docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
     -v "$scratch:/output" "$image" bash -eu -o pipefail -c '
         export LC_ALL=C
         build=$(mktemp -d)
         tar -xzf "/output/$1.tar.gz" -C "$build"
         tar -xzf "/output/$2.tar.gz" -C "$build"
+        python3 /output/prepare.py "$build/$1"
         # The SDK cannot pass the parallel make jobserver through GCC’s LTO linker.
         make -s -C "$build/$2" -j"$(nproc)" CXXFLAGS="-O3 -DNDEBUG" rgbasm rgblink rgbgfx
         export PATH="$build/$2:$PATH"
         make -s -C "$build/$1" -j"$(nproc)" bootroms
-        # Match SameBoy’s own Makefile for its four-byte format tags and flattened
-        # stereo initializers. Keep -Wall and all other diagnostics in the libretro build.
-        CFLAGS="-Wno-multichar -Wno-missing-braces" make -s -C "$build/$1/libretro" -j"$(nproc)" platform=unix \
+        make -s -C "$build/$1/libretro" -j"$(nproc)" platform=unix \
             BOOTROMS_DIR="$build/$1/build/bin/BootROMs" "GIT_VERSION=+$3"
         library="$build/$1/sameboy_libretro.so"
         highest=$(objdump -T "$library" | grep -oE "GLIBC_[0-9.]+" | cut -d_ -f2 | sort -V | tail -1)
