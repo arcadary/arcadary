@@ -56,10 +56,12 @@ docker run --rm --pull never --platform linux/amd64 --network none --user "$(id 
         tar -xzf "/output/$1.tar.gz" -C "$build"
         tar -xzf "/output/$2.tar.gz" -C "$build"
         # The SDK cannot pass the parallel make jobserver through GCC’s LTO linker.
-        make -C "$build/$2" -j"$(nproc)" CXXFLAGS="-O3 -DNDEBUG" rgbasm rgblink rgbgfx
+        make -s -C "$build/$2" -j"$(nproc)" CXXFLAGS="-O3 -DNDEBUG" rgbasm rgblink rgbgfx
         export PATH="$build/$2:$PATH"
-        make -C "$build/$1" -j"$(nproc)" bootroms
-        make -C "$build/$1/libretro" -j"$(nproc)" platform=unix \
+        make -s -C "$build/$1" -j"$(nproc)" bootroms
+        # Match SameBoy’s own Makefile for its four-byte format tags and flattened
+        # stereo initializers. Keep -Wall and all other diagnostics in the libretro build.
+        CFLAGS="-Wno-multichar -Wno-missing-braces" make -s -C "$build/$1/libretro" -j"$(nproc)" platform=unix \
             BOOTROMS_DIR="$build/$1/build/bin/BootROMs" "GIT_VERSION=+$3"
         library="$build/$1/sameboy_libretro.so"
         highest=$(objdump -T "$library" | grep -oE "GLIBC_[0-9.]+" | cut -d_ -f2 | sort -V | tail -1)
