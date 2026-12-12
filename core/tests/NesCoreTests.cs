@@ -138,6 +138,84 @@ public sealed class NesCoreTests : IDisposable
 
     public static bool HasMesen => File.Exists(Environment.GetEnvironmentVariable("ARCADARY_TEST_MESEN"));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpeningAfterAnInterruptedSaveUsesThePairAtTheStateRename(bool committed)
+    {
+        string library = await BuildControllerCoreAsync();
+        using var core = new NesCore(_data);
+        string file = core.Import(new MemoryStream(Cartridge())).FileSha1;
+        var save = new ResumeSave(Path.Combine(_data, "saves", file));
+        using (var session = core.Start(library, file))
+        {
+            session.Step();
+            session.SaveResume();
+            session.Step();
+            session.SaveResume();
+        }
+
+        // Recreate either side of the final rename with the old battery still backed up.
+        if (committed)
+            File.WriteAllBytes(save.Backup, [1]);
+        else
+        {
+            File.WriteAllBytes(save.Staged, [42]);
+            File.Move(save.Battery, save.Backup);
+            File.WriteAllBytes(save.Battery, [3]);
+        }
+
+        using var restarted = new NesCore(_data);
+        using var reopened = restarted.Start(library, file);
+        Assert.True(reopened.TryResume());
+        Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(save.Battery));
+        Assert.False(File.Exists(save.Staged));
+        Assert.False(File.Exists(save.Backup));
+    }
+
+    [Fact]
+    public async Task FailedSavepointPublicationKeepsBatteryIsolatedThroughDisposal()
+    {
+        string library = await BuildControllerCoreAsync();
+        using var core = new NesCore(_data);
+        string file = core.Import(new MemoryStream(Cartridge())).FileSha1;
+        var save = new ResumeSave(Path.Combine(_data, "saves", file));
+        NesSavepoint point;
+        using (var replay = core.Open(library, file, ownSaveDirectory: true, replay: true))
+        {
+            replay.Step();
+            point = replay.CreateSavepoint(file, null);
+        }
+
+        Directory.CreateDirectory(save.State); // Block the commit after the new battery was written.
+        File.WriteAllBytes(save.Battery, [7]);
+        using (var session = core.Start(library, file, point))
+        {
+            session.Step();
+            var error = Record.Exception(session.SaveResume);
+            Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+            Assert.Equal(new byte[] { 7 }, File.ReadAllBytes(save.Battery));
+            for (int i = 0; i < 300; i++)
+                session.Step();
+        }
+        Assert.Equal(new byte[] { 7 }, File.ReadAllBytes(save.Battery));
+        Assert.False(File.Exists(save.Staged));
+        Assert.False(File.Exists(save.Backup));
+    }
+
+    [Fact]
+    public void InterruptedFirstSaveRestoresTheAbsenceOfBatteryData()
+    {
+        var save = new ResumeSave(Path.Combine(_data, "first"));
+        File.WriteAllBytes(save.Staged, [1]);
+        File.WriteAllBytes(save.Backup, []);
+        File.WriteAllBytes(save.Battery, [2]);
+        save.Recover();
+        save.Recover();
+        Assert.False(File.Exists(save.Battery));
+        Assert.False(File.Exists(save.State));
+    }
+
     [Fact]
     public async Task N64CoreReceivesFullAnalogStickSensitivity()
     {

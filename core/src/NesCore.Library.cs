@@ -102,7 +102,7 @@ public sealed partial class NesCore
         string extension = upload.Extension;
         if (!GameSystems.CartridgeFileExtensions.Contains(extension))
             throw new InvalidDataException("Expected a supported cartridge.");
-        var identity = IdentifyCartridge(upload.Image.Span, extension);
+        var identity = CartridgeIdentification.Identify(upload.Image.Span, extension);
         cancellationToken.ThrowIfCancellationRequested();
         upload = ChooseCartridgeStorage(upload);
         if (TryImportBrowserImage(upload, identity, checkOnline: true) is { } result)
@@ -148,9 +148,9 @@ public sealed partial class NesCore
                         "No Atari cartridge catalog match for this .bin";
                     return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
                 }
-                ValidateIdentifiedRawSize(upload.Image.Length, identified);
+                CartridgeIdentification.ValidateIdentifiedRawSize(upload.Image.Length, identified);
                 extension = identified;
-                identity = extension == ".a26" ? IdentifyCartridge(upload.Image.Span, extension) : identity;
+                identity = extension == ".a26" ? CartridgeIdentification.Identify(upload.Image.Span, extension) : identity;
             }
             // The preference may have changed while the upload was checked or compressed.
             upload = ChooseCartridgeStorage(upload);
@@ -357,41 +357,16 @@ public sealed partial class NesCore
             if (_playing is { } playing && files.Contains(playing.File))
                 throw new GameRunningException();
 
-            // Refuse redirected app-data directories before touching any game or progress.
-            string config = Path.Combine(_data, "config");
-            foreach (string directory in new[] { _data, LibraryDirectory, SaveDirectory,
-                Path.Combine(_data, "played"), config, DefaultReleaseDirectory }
-                .Concat(Enum.GetValues<GameSystem>().Select(CoreSaveDirectory)))
-                RejectLink(directory);
-            RejectLink(SettingsPath);
-
+            CheckRemovalPaths();
             if (!files.Any(file => File.Exists(GamePath(file))))
                 return false;
 
-            var defaults = DefaultReleasesFor(files).ToArray();
-            var paths = files.Select(DeletionPaths).ToArray();
-            foreach (string path in paths.SelectMany(group => group))
+            var paths = DefaultReleasesFor(files).Concat(files.SelectMany(DeletionPaths)).Distinct().ToArray();
+            foreach (string path in paths)
                 RejectLink(path);
 
-            // Keep the cartridge visible until its associated files are gone so a failed removal can be retried.
-            foreach (string path in defaults)
-                File.Delete(path);
-            foreach (string[] group in paths)
-                foreach (string path in group)
-                {
-                    try { File.Delete(path); }
-                    catch (DirectoryNotFoundException) { }
-                }
-
             lock (_settingsLock)
-            {
-                var settings = ReadSettings();
-                if (settings.FavoriteGames is { } favorites && files.Any(favorites.Contains))
-                {
-                    favorites.ExceptWith(files);
-                    WriteSettings(settings);
-                }
-            }
+                StageRemoval(files, paths);
             return true;
         }
     }
@@ -414,7 +389,7 @@ public sealed partial class NesCore
     private string[] DeletionPaths(string sha1)
     {
         string game = GamePath(sha1);
-        string save = SavePrefix(sha1);
+        var progress = new ResumeSave(SavePrefix(sha1));
         // The core names mapper-specific saves after the cartridge basename.
         string corePath = CoreSaveDirectory(GameSystems.ForExtension(LibraryFileInfo(game)?.Extension ?? ".nes"));
         var coreSaves = Directory.Exists(corePath) ? Directory.EnumerateFiles(corePath, sha1 + ".*") : [];
@@ -422,7 +397,7 @@ public sealed partial class NesCore
         var alternatives = GameSystems.LibraryFileExtensions.Select(extension => GamePath(sha1, extension))
             .Where(path => path != game)
             .SelectMany(path => new[] { path + ".title", path });
-        return [.. coreSaves, NesSession.BatteryPath(save), NesSession.ResumePath(save),
+        return [.. coreSaves, progress.Backup, progress.Staged, progress.Battery, progress.State,
             PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), .. alternatives, game];
     }
 
@@ -440,6 +415,8 @@ public sealed partial class NesCore
     {
         RejectLink(_data);
         RejectLink(LibraryDirectory);
+        if (Directory.Exists(PendingRemoval))
+            throw new IOException("Restart Arcadary to finish recovering the library.");
     }
 
     private void ReleasePlayingFile(NesSession session)

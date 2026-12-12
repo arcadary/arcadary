@@ -25,6 +25,7 @@ public partial class LibraryScreen : Control
     private Label _playError = null!;
     private NesCore _core = null!;
     private LanGameImportSession? _session;
+    private PairingPrompt _pairingPrompt = null!;
     private VBoxContainer _library = null!;
     private VBoxContainer _add = null!;
     private VBoxContainer _results = null!;
@@ -56,6 +57,11 @@ public partial class LibraryScreen : Control
     private Button _catalogEnable = null!, _catalogDisable = null!;
     private bool _savingCatalogChoice;
     private Task<bool>? _libraryCatalogRefresh;
+    private bool _starting = true;
+    private bool _libraryDirty;
+    private bool _refreshCatalog;
+    private Task<LibrarySnapshot>? _libraryRead;
+    private Label _loadingLibrary = null!;
     private string? _featuredArtworkUrl;
     private Task<bool>? _featuredArtworkLoad;
     private Task _libraryScrollRestore = Task.CompletedTask;
@@ -109,12 +115,24 @@ public partial class LibraryScreen : Control
         _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
-        BuildPairingPrompt();
+        _pairingPrompt = new PairingPrompt(FocusLibrary);
+        AddChild(_pairingPrompt);
+        _pairingPrompt.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _pairingPrompt.VisibilityChanged += () => _heldLibraryDirection = null;
         _systemTriggers.Sync();
         Input.JoyConnectionChanged += OnLibraryJoyConnectionChanged;
-        if (!RefreshLibrary())
-            return;
+        _loadingLibrary = Text("Loading library…", 22, QuietColor);
+        _loadingLibrary.HorizontalAlignment = HorizontalAlignment.Center;
+        _loadingLibrary.VerticalAlignment = VerticalAlignment.Center;
+        AddChild(_loadingLibrary);
+        _loadingLibrary.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _library.Hide();
+        ShowLibrary();
+    }
+
+    private void FinishStartup()
+    {
+        _starting = false;
         try
         {
             if (_core.StartAddGamesAutomatically)
@@ -126,8 +144,6 @@ public partial class LibraryScreen : Control
         }
         if (_core.CatalogConsent is null)
             OpenCatalogPrompt();
-        else
-            FocusLibrary();
     }
 
     public override void _Input(InputEvent input)
@@ -147,10 +163,7 @@ public partial class LibraryScreen : Control
 
         if (_pairingPrompt.Visible)
         {
-            if (IsShortcut(input, JoyButton.B, Key.Escape))
-                ClosePairingPrompt();
-            if (input is not InputEventMouse)
-                GetViewport().SetInputAsHandled();
+            _pairingPrompt.HandleInput(input);
             return;
         }
 
@@ -209,16 +222,14 @@ public partial class LibraryScreen : Control
         }
 
         UpdateAutoCompression();
-        if (_libraryScrollRestore.IsCompleted)
-        {
-            bool artworkChanged = FinishRefresh(ref _featuredArtworkLoad);
-            if (FinishRefresh(ref _libraryCatalogRefresh) || artworkChanged)
-                RefreshAfterCatalogLookup();
-        }
+        if (_session is { } session)
+            UpdateSession(session);
+        if ((_loadingLibrary.Visible || CanNavigateLibrary) && _libraryScrollRestore.IsCompleted)
+            UpdateLibrary();
+    }
 
-        if (_session is not { } session)
-            return;
-
+    private void UpdateSession(LanGameImportSession session)
+    {
         UpdatePairingPrompt(session);
         SetText(_connection, session.IsPairingLocked ? "Too many attempts. End the session to get a new code."
             : session.IsPaired ? "●  Connected" : "Waiting for a laptop or phone to connect…");
@@ -232,8 +243,7 @@ public partial class LibraryScreen : Control
         if (libraryChanged)
         {
             _gamePage.RefreshFavorite();
-            if (RefreshLibrary() && CanNavigateLibrary)
-                FocusLibrary();
+            RequestLibraryRefresh();
         }
     }
 
@@ -395,9 +405,9 @@ public partial class LibraryScreen : Control
 
     private void ShowLibrary()
     {
-        RefreshLibrary();
-        _library.Show();
-        FocusLibrary();
+        // Never expose the previous catalog after opting out or a removed game while reloading.
+        _loadingLibrary.Show();
+        RequestLibraryRefresh();
     }
 
     private async Task SaveCatalogChoiceAsync(bool enabled)
@@ -524,13 +534,23 @@ public partial class LibraryScreen : Control
         }
     }
 
+    private void UpdatePairingPrompt(LanGameImportSession session)
+    {
+        if (!_library.Visible)
+            return;
+        if (_pairingPrompt.Visible)
+            _pairingPrompt.UpdateStatus();
+        else if (session.TakePairingRequest())
+            _pairingPrompt.Open(session, _address.Text, _code.Text);
+    }
+
     private async Task ShowAddressAsync(LanGameImportSession session)
     {
         var address = await session.Address;
         if (!IsInsideTree() || _session != session)
             return;
         _address.Text = address.GetLeftPart(UriPartial.Authority);
-        _promptAddress.Text = _address.Text;
+        _pairingPrompt.UpdateAddress(_address.Text);
         _receiving.Text = $"Receiving games at {_address.Text}";
     }
 
@@ -547,46 +567,101 @@ public partial class LibraryScreen : Control
         _session?.Dispose();
         _session = null;
         _receiving.Text = string.Empty;
-        RefreshLibrary();
+        RequestLibraryRefresh();
         CloseAddGames();
     }
 
-    private bool RefreshLibrary(bool refreshCatalog = true)
+    private sealed record LibrarySnapshot(NesGameDetails[] Games, HashSet<NesGameDetails> Favorites);
+
+    private static LibrarySnapshot ReadLibrary(NesCore core, bool steamDeck)
     {
-        RememberLibraryScroll();
-        IReadOnlyList<NesGameDetails> library;
-        try { library = _core.ListLibraryGames(DeviceBadge.IsDeck); }
-        catch (LibraryPathRedirectedException refusal)
+        var games = core.ListLibraryGames(steamDeck).OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(TileName, StringComparer.Ordinal).ToArray();
+        try { return new(games, core.ListFavorites(games).ToHashSet()); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            System.Diagnostics.Trace.TraceWarning(error.Message);
+            return new(games, []);
+        }
+    }
+
+    private void RequestLibraryRefresh()
+    {
+        _libraryDirty = true;
+        _refreshCatalog = true;
+    }
+
+    // Only poll on the library screen. Coalesce notifications behind one read, and never
+    // publish a stale snapshot after an import, removal or change of catalog consent.
+    private void UpdateLibrary()
+    {
+        _libraryDirty |= FinishRefresh(ref _featuredArtworkLoad);
+        _libraryDirty |= FinishRefresh(ref _libraryCatalogRefresh);
+        if (_libraryRead is { IsCompleted: false })
+            return;
+        if (_libraryDirty)
+        {
+            _libraryDirty = false;
+            var core = _core;
+            bool steamDeck = DeviceBadge.IsDeck;
+            _libraryRead = Task.Run(() => ReadLibrary(core, steamDeck));
+            return;
+        }
+        if (_libraryRead is not { } read)
+        {
+            StartCatalogRefresh();
+            return;
+        }
+
+        _libraryRead = null;
+        RememberLibraryScroll();
+        _loadingLibrary.Hide();
+        _library.Show();
+        if (read.Exception?.GetBaseException() is { } error)
+        {
+            GD.PushWarning(error.Message);
+            _refreshCatalog = false;
             _libraryUnavailable = true;
             _listedGames = [];
             _favoriteEntries.Clear();
             ShowLibraryTabContent();
-            ShowPlayError(refusal.Message);
-            return false;
+            ShowPlayError(error is LibraryPathRedirectedException ? error.Message : "Could not read the library.");
+            return;
         }
         if (_libraryUnavailable)
             ShowPlayError(null);
         _libraryUnavailable = false;
-        if (refreshCatalog)
+        if (_starting)
         {
-            var catalogRefresh = _core.RefreshLibraryCatalogAsync(library.SelectMany(NesCore.OwnedFiles).ToArray());
-            _libraryCatalogRefresh = _core.CatalogConsent is true && library.Count > 0 ? catalogRefresh : null;
+            FinishStartup();
+            if (_catalogPrompt.Visible)
+                return;
         }
-        try { _favoriteEntries = _core.ListFavorites(library).ToHashSet(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            GD.PushWarning(error.Message);
-            _favoriteEntries.Clear();
-        }
-        UpdateSystemChoices(library);
+        ApplyLibrary(read.Result);
+    }
+
+    private void StartCatalogRefresh()
+    {
+        // The core reuses the active task. Keep the request pending until it can see new imports.
+        if (!_refreshCatalog || _libraryCatalogRefresh is not null)
+            return;
+        _refreshCatalog = false;
+        if (_listedGames.Count > 0 && _core.CatalogConsent is true)
+            _libraryCatalogRefresh = _core.RefreshLibraryCatalogAsync(_listedGames.SelectMany(NesCore.OwnedFiles).ToArray());
+    }
+
+    private void ApplyLibrary(LibrarySnapshot snapshot)
+    {
+        bool refreshCatalog = _refreshCatalog;
+        _listedGames = snapshot.Games;
+        StartCatalogRefresh();
+        _favoriteEntries = snapshot.Favorites;
+        UpdateSystemChoices(_listedGames);
         _favoritesCount.Text = $"FAVORITES ({_favoriteEntries.Count})";
-        _listedGames = library.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(TileName, StringComparer.Ordinal).ToArray();
         _tileCovers.Clear();
         BuildAllGames();
 
-        var recent = library.Where(game => game.LastPlayed.HasValue)
+        var recent = _listedGames.Where(game => game.LastPlayed.HasValue)
             .OrderByDescending(game => game.LastPlayed).ThenBy(TileName, StringComparer.Ordinal)
             .Take(GridColumns).ToArray();
         _recentSection.Visible = recent.Length != 0;
@@ -612,7 +687,8 @@ public partial class LibraryScreen : Control
         if (recent.Length != 0)
             ShowRecentDetail(recent[0]);
         ShowLibraryTabContent();
-        return true;
+        if (!PickerFocused() && !_bestSystemPicker.HasFocus())
+            FocusLibrary();
     }
 
     private static GridContainer GamesGrid(string name)
@@ -764,13 +840,18 @@ public partial class LibraryScreen : Control
     private void CloseGamePage()
     {
         int offset = _bestScroll.ScrollVertical;
-        bool reuseBest = BestSelected && !_gamePage.LibraryChanged;
+        bool changed = _gamePage.LibraryChanged;
         _gamePage.Close();
-        if (!reuseBest)
-            RefreshLibrary();
+        if (changed)
+        {
+            ShowLibrary();
+            return;
+        }
+        if (!BestSelected)
+            RequestLibraryRefresh();
         _library.Show();
         FocusLibrary();
-        if (reuseBest && GetViewport().GuiGetFocusOwner() is Button row && row.GetParent() == _bestRows)
+        if (BestSelected && GetViewport().GuiGetFocusOwner() is Button row && row.GetParent() == _bestRows)
             _libraryScrollRestore = RestoreLibraryScroll(row, _bestScroll, offset);
     }
 
@@ -818,8 +899,8 @@ public partial class LibraryScreen : Control
 
     private void ReturnFromGame(string? error)
     {
-        if (RefreshLibrary())
-            ShowPlayError(error);
+        RequestLibraryRefresh();
+        ShowPlayError(error);
         _library.Show();
         FocusLibrary();
     }
@@ -888,15 +969,6 @@ public partial class LibraryScreen : Control
         if (GodotObject.IsInstanceValid(tile) && tile.HasFocus() &&
             !scroll.GetGlobalRect().Intersects(tile.GetGlobalRect()))
             scroll.EnsureControlVisible(tile);
-    }
-
-    private void RefreshAfterCatalogLookup()
-    {
-        var focused = GetViewport().GuiGetFocusOwner();
-        bool restoreFocus = focused is not null && (_owned.IsAncestorOf(focused) ||
-            _favorites.IsAncestorOf(focused) || _bestRows.IsAncestorOf(focused));
-        if (RefreshLibrary(refreshCatalog: false) && restoreFocus && !PickerFocused())
-            FocusLibrary();
     }
 
     private static void AddTileRank(Button? tile, int rank)
@@ -995,17 +1067,6 @@ public partial class LibraryScreen : Control
             content.AddChild(detail);
         row.AddChild(content);
         return row;
-    }
-
-    private PanelContainer Box(Control child, int horizontal, int vertical) =>
-        Panel(child, Surface(SurfaceColor), horizontal, vertical);
-
-    private Button Action(string label, System.Action pressed, int size, int width, int height)
-    {
-        var button = new Button { Text = label, CustomMinimumSize = new Vector2(width, height) };
-        button.AddThemeFontSizeOverride("font_size", size);
-        button.Pressed += pressed;
-        return button;
     }
 
     private static void SetText(Label label, string value)

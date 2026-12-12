@@ -61,6 +61,88 @@ public sealed class NesLibraryManagementTests : IDisposable
         Assert.False(core.IsFavorite(core.ListLibraryGames(false).Single(game => game.Default.LocalGame?.FileSha1 == first)));
     }
 
+    [Fact]
+    public void FailedBatchRestoresBothGamesAndProgressBeforeReturning()
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        using var core = new NesCore(data);
+        string first = core.Import(new MemoryStream(Cartridge(1)), "First.nes").FileSha1;
+        string second = core.Import(new MemoryStream(Cartridge(2)), "Second.nes").FileSha1;
+        string save = Write(data, "saves", first + ".srm");
+        string resume = Write(data, "saves", second + ".state");
+        core.SetDefaultRelease("first", first);
+
+        // Reading favorites fails after all copies and saves have been moved.
+        string blocked = Path.Combine(data, "settings.json");
+        Directory.CreateDirectory(blocked);
+        Assert.Throws<UnauthorizedAccessException>(() => core.RemoveLibraryFiles([first, second]));
+        Directory.Delete(blocked);
+
+        Assert.Equal(2, core.ListGames().Count);
+        Assert.Equal("progress", File.ReadAllText(save));
+        Assert.Equal("progress", File.ReadAllText(resume));
+        Assert.Equal(first, File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(data, "config", "default-releases")))));
+        Assert.True(core.RemoveLibraryFiles([first, second]));
+        Assert.Empty(core.ListGames());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestartResolvesAnInterruptedRemovalAtTheDirectoryRename(bool committed)
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        string file;
+        using (var core = new NesCore(data))
+            file = core.Import(new MemoryStream(Cartridge(1)), "Game.nes").FileSha1;
+
+        string batch = Path.Combine(data, committed ? ".arcadary-removed" : ".arcadary-removing");
+        string save = Write(data, "saves", file + ".srm");
+        string mapper = Write(data, "saves/mesen", file + ".eeprom128");
+        string game = Path.Combine(data, "library", file + ".nes");
+        foreach (string path in new[] { game, save, mapper })
+        {
+            string staged = Path.Combine(batch, Path.GetRelativePath(data, path));
+            Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+            File.Move(path, staged);
+        }
+        File.WriteAllText(Path.Combine(batch, "favorites"), file);
+
+        using var reopened = new NesCore(data);
+        Assert.False(Directory.Exists(batch));
+        if (committed)
+        {
+            Assert.Empty(reopened.ListGames());
+            Assert.False(File.Exists(save));
+            Assert.False(File.Exists(mapper));
+        }
+        else
+        {
+            Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(false))));
+            Assert.Equal("progress", File.ReadAllText(save));
+            Assert.Equal("progress", File.ReadAllText(mapper));
+        }
+    }
+
+    [Fact]
+    public void RestartPreservesBothCopiesIfAProgressFileAlreadyExists()
+    {
+        string data = Path.Combine(_root.FullName, "app");
+        string file = new string('a', 40) + ".srm";
+        string current = Write(data, "saves", file);
+        string staged = Write(data, ".arcadary-removing/saves", file);
+        File.WriteAllText(current, "newer");
+
+        Assert.Throws<IOException>(() => new NesCore(data));
+        Assert.Equal("progress", File.ReadAllText(staged));
+        Assert.Equal("newer", File.ReadAllText(current));
+
+        File.Move(current, current + ".backup");
+        using var reopened = new NesCore(data);
+        Assert.Equal("progress", File.ReadAllText(current));
+        Assert.False(File.Exists(staged));
+    }
+
     [Theory]
     [InlineData(".sfc.zip")]
     [InlineData(".sfc.zst")]
@@ -90,6 +172,8 @@ public sealed class NesLibraryManagementTests : IDisposable
     }
 
     [Theory]
+    [InlineData(".arcadary-removing")]
+    [InlineData(".arcadary-removed")]
     [InlineData("library")]
     [InlineData("saves")]
     [InlineData("saves/mesen")]
