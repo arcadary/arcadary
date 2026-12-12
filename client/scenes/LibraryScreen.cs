@@ -60,7 +60,7 @@ public partial class LibraryScreen : Control
     private Task<bool>? _featuredArtworkLoad;
     private Task _libraryScrollRestore = Task.CompletedTask;
     private IReadOnlyList<NesGameDetails> _listedGames = [];
-    private readonly LibraryArtwork _covers = new();
+    private readonly LibraryArtwork _tileCovers = new();
     private bool _libraryUnavailable;
     private PosixSignalRegistration? _terminationSignal;
     private volatile bool _quitRequested;
@@ -200,7 +200,7 @@ public partial class LibraryScreen : Control
         if (BestSelected && _best.IsVisibleInTree())
             UpdateBestWindow();
         RepeatLibraryDirection(delta);
-        _covers.Update(_core, FavoritesSelected ? _favoritesScroll : _libraryScroll,
+        _tileCovers.Update(_core, FavoritesSelected ? _favoritesScroll : _libraryScroll,
             FavoritesSelected ? _favoritesGrid : _games, FavoritesSelected ? null : _recent, GridCardHeight + CardGap);
         if (_quitRequested)
         {
@@ -583,6 +583,7 @@ public partial class LibraryScreen : Control
         _favoritesCount.Text = $"FAVORITES ({_favoriteEntries.Count})";
         _listedGames = library.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(TileName, StringComparer.Ordinal).ToArray();
+        _tileCovers.Clear();
         BuildAllGames();
 
         var recent = library.Where(game => game.LastPlayed.HasValue)
@@ -675,7 +676,7 @@ public partial class LibraryScreen : Control
         string? poster = game.Catalog?.LibraryPictureFor(file.System)?.Url;
         if (preferredArtwork is not null || poster is not null)
         {
-            backlight = _covers.Add(tile, preferredArtwork, poster);
+            backlight = _tileCovers.Add(tile, preferredArtwork, poster);
             tile.AddThemeStyleboxOverride("focus", FocusRing(4, glow: false));
         }
         else if (!game.Default.VerifiedCopy)

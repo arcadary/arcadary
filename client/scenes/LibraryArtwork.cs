@@ -26,6 +26,15 @@ internal sealed class LibraryArtwork
     private readonly HashSet<Tile> _visible = [], _previous = [];
     private int _decoding;
 
+    // Invalidate pending decodes before replacing the library snapshot. Individual
+    // filter and tab changes still release their own tiles through TreeExiting.
+    internal void Clear()
+    {
+        _visible.Clear();
+        _previous.Clear();
+        _tiles.Clear();
+    }
+
     internal TextureRect Add(Button button, string? preferred, string? poster)
     {
         var glow = TileArtwork(null, glow: true);
