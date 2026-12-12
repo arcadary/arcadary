@@ -14,12 +14,15 @@ internal sealed partial class GamePageScreen
     private Control _filterAction = null!, _defaultHint = null!, _playHint = null!;
 
     private static readonly Texture2D FootageIcon = LoadIcon("""
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#eef2f7" stroke-width="1.65" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ffffff">
+          <rect x="1" y="5" width="14" height="14" rx="3"/>
+          <path d="M17 10l6-4v12l-6-4Z"/>
+        </svg>
         """);
     private static readonly Texture2D ReplayIcon = LoadIcon("""
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#eef2f7">
-          <path d="M8 5h8c3 0 4 2 5 5l1 6c1 4-2 5-4 3l-3-3H9l-3 3c-2 2-5 1-4-3l1-6c1-3 2-5 5-5Z" fill="none" stroke="#eef2f7" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M7 8h2v2h2v2H9v2H7v-2H5v-2h2Z M13 8l6 3-6 3Z"/>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+          <path fill="#ffffff" d="M7 4h10q4 0 5 5l1.5 8c.7 4-2.5 6-5.5 3l-3-3H9l-3 3c-3 3-6.2 1-5.5-3L2 9q1-5 5-5Z"/>
+          <path fill="#101017" d="M6 8h2v2h2v2H8v2H6v-2H4v-2h2Z M13 7l7 4-7 4Z"/>
         </svg>
         """);
 
@@ -249,7 +252,7 @@ internal sealed partial class GamePageScreen
     private static Control MediaIcon(Texture2D texture)
     {
         var icon = Icon(texture);
-        icon.CustomMinimumSize = new Vector2(19, 19);
+        icon.CustomMinimumSize = new Vector2(24, 24);
         return icon;
     }
 
