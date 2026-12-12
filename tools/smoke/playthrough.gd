@@ -318,6 +318,8 @@ func run() -> void:
 		return
 	if not await check_recent_artwork(launcher):
 		return
+	if not await check_quit_game(launcher, viewport):
+		return
 	if not await check_licence_controls(launcher):
 		return
 	print("Playthrough launcher smoke passed.")
@@ -828,6 +830,51 @@ func tile_texture_size(tile: Button) -> Vector2:
 		if child is TextureRect and not child.show_behind_parent and child.texture != null:
 			return child.texture.get_size()
 	return Vector2.ZERO
+
+
+func check_quit_game(launcher: Node, viewport: Window) -> bool:
+	var grid := launcher.find_child("AllGames", true, false)
+	var tile := button_named(grid, "A Incompatible Fixture")
+	tile.grab_focus()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_START)
+	if not check(button_named(launcher, "Resume") == null, "tapping Start stays in the game"):
+		return false
+	var start := InputEventJoypadButton.new()
+	start.button_index = JOY_BUTTON_START
+	start.pressed = true
+	Input.parse_input_event(start)
+	await get_tree().create_timer(1.1).timeout
+	start.pressed = false
+	Input.parse_input_event(start)
+	await get_tree().process_frame
+	var quit := button_named(launcher, "Quit game")
+	if not check(quit != null and button_named(launcher, "Save") != null, "holding Start opens Save and Quit game"):
+		return false
+	button_named(launcher, "Save").grab_focus()
+	await tap(JOY_BUTTON_A)
+	if not check(label_shown(launcher, "Saved"), "the menu saves the session before quitting"):
+		return false
+	quit.grab_focus()
+	await tap(JOY_BUTTON_A)
+	if not check(viewport.gui_get_focus_owner().name == "PlayGame", "Quit game restores Play on Game Info"):
+		return false
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await tap(JOY_BUTTON_DPAD_UP)
+	if not check(viewport.gui_get_focus_owner().accessibility_name == "USA", "a non-default release can launch independently"):
+		return false
+	await tap(JOY_BUTTON_A)
+	await hold_key(KEY_ESCAPE, true)
+	await hold_key(KEY_ESCAPE, false)
+	button_named(launcher, "Quit game").grab_focus()
+	await tap(JOY_BUTTON_A)
+	var row := viewport.gui_get_focus_owner()
+	if not check(row.accessibility_name == "USA" and row.accessibility_description.contains("Today"),
+			"Quit game restores the selected non-default release and updates play history"):
+		return false
+	await return_to_updated_grid(grid)
+	return check(viewport.gui_get_focus_owner().text == "A Incompatible Fixture", "Back returns to the original library tile")
 
 
 func check_licence_controls(launcher: Node) -> bool:

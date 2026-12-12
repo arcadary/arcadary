@@ -30,6 +30,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private (string GameId, string FileSha1)? _chosenDefault;
     private CancellationTokenSource? _visit;
     private PageTab _activeTab;
+    private Control? _focusBeforePlayback;
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad;
@@ -102,6 +103,47 @@ internal sealed partial class GamePageScreen : VBoxContainer
             LoadPictures(_visit.Token);
             _ = LoadDetailsAsync(game, _visit.Token);
         }
+    }
+
+    // Keep the visit alive, including the selected release or paused Play from here frame.
+    internal void SuspendForPlayback()
+    {
+        if (_visit is null)
+            return;
+        StopGameInfoScroll();
+        _focusBeforePlayback = GetViewport().GuiGetFocusOwner();
+        ProcessMode = ProcessModeEnum.Disabled;
+        Hide();
+    }
+
+    internal void MarkPlayed(string fileSha1)
+    {
+        if (_visit is null)
+            return;
+        var details = _pendingDetails ?? _details;
+        var played = details.Releases.FirstOrDefault(row => row.LocalGame?.FileSha1 == fileSha1);
+        if (played is null)
+            return;
+        var updated = played with { LastPlayed = DateTimeOffset.Now };
+        _pendingDetails = details with
+        {
+            Releases = details.Releases.Select(row => row == played ? updated : row).ToArray(),
+            Default = details.Default == played ? updated : details.Default,
+        };
+    }
+
+    internal bool ReturnFromPlayback(string? error)
+    {
+        if (_visit is null)
+            return false;
+        ProcessMode = ProcessModeEnum.Inherit;
+        Show();
+        _focusBeforePlayback?.GrabFocus();
+        _focusBeforePlayback = null;
+        if (_activeTab != PageTab.Playthrough)
+            ApplyPendingDetails();
+        ShowError(error);
+        return true;
     }
 
     internal void Close()
@@ -246,7 +288,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_details), JsonSerializer.SerializeToElement(details))))
             return;
         LibraryChanged |= details.Catalog is not null;
-        if (IsGalleryOpen || IsOverlayOpen || _activeTab == PageTab.Playthrough)
+        if (!Visible || IsGalleryOpen || IsOverlayOpen || _activeTab == PageTab.Playthrough)
         {
             _pendingDetails = details;
             return;

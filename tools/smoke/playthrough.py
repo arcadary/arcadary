@@ -144,14 +144,22 @@ def main():
         with (project / "project.godot").open("a", encoding="utf-8") as project_file:
             project_file.write('\n[autoload]\nPlaythroughSmoke="*res://playthrough_smoke.gd"\n')
 
-        # The Linux launcher loads the library beside the executable. Mirror that layout
-        # in the staging directory so the installed Godot toolchain is never modified.
-        if sys.platform == "linux":
-            source = Path(executable).resolve()
-            executable = stage / "Godot"
+        # Exercise the real pause menu and session teardown with the synthetic core.
+        # Stage Godot so the fixture never touches the installed toolchain.
+        source = Path(executable).resolve()
+        executable = stage / "Godot"
+        if sys.platform == "darwin":
+            if source.parent.parts[-2:] != ("Contents", "MacOS"):
+                parser.error("Use the Godot .NET executable in the app’s Contents/MacOS directory")
+            executable = stage / "Contents" / "MacOS" / "Godot"
+            shutil.copytree(source.parent.parent, stage / "Contents", symlinks=True)
+        else:
             shutil.copy2(source, executable)
             (stage / "GodotSharp").symlink_to(source.parent / "GodotSharp", target_is_directory=True)
             (stage / "libdav1d.so.7").symlink_to(Path(library).resolve())
+        subprocess.run(["cc", "-dynamiclib" if sys.platform == "darwin" else "-shared", "-fPIC",
+                        str(ROOT / "core/tests/fixtures/controller-core.c"), "-o",
+                        str(executable.parent / "mesen_libretro.so")], check=True)
 
         subprocess.run(["dotnet", "build", str(project / "Arcadary.Client.csproj"), "--nologo"], check=True)
         # These fixtures exercise installation detection without starting the cores.
@@ -185,6 +193,8 @@ def main():
         assert [(entry["action"], entry["system"], entry["title"]) for entry in launches] == [
             ("play", "atari7800", "B Compatible Fixture"),
             ("play-from-here", "nes", "B Compatible Fixture"),
+            ("play", "nes", "Z Alternate Fixture"),
+            ("play", "nes", "A Incompatible Fixture"),
         ], launches
 
 

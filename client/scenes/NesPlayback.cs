@@ -327,7 +327,7 @@ public sealed partial class NesPlayback : Control
         if (_controls.HasMapping)
             choices.Add(("Controls", ShowControls));
         choices.Add(("Restart game", RestartGame));
-        choices.Add(("Quit to library", () => Close()));
+        choices.Add(("Quit game", () => Close()));
         ShowMenu("Resume", choices.ToArray());
         ShowBatteryChangeWarning();
     }
