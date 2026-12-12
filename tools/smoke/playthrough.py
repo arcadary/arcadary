@@ -99,6 +99,8 @@ def seed(data):
         story = {}
         if pattern == 3:
             video["is_sample"] = True
+            video["chapters"] = chapters[:1]
+            video["duration"] = 1
             releases.extend({"system": "snes", "region": region} for region in ("USA", "Europe"))
             releases[0]["verification"] = {device: {"status": "works"} for device in ("steam_machine", "steam_deck")}
             story = {"about": "About the sample.", "impact": "Literal [b]text[/b].", "significance": "Context."}
