@@ -94,11 +94,13 @@ def seed(data):
             alternate["verification"] = {"steam_machine": warning, "steam_deck": warning}
             releases.append(alternate)
             releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))
+            releases.append({"system": "snes", "region": "Japan", "recordings": releases[0]["recordings"]})
         video = {"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
                  "position": 1, "duration": len(chapters), "chapters": chapters}
         story = {}
         if pattern == 3:
             video["is_sample"] = True
+            releases[0]["recorded_video_ids"] = [video["id"]]
             video["chapters"] = chapters[:1]
             video["duration"] = 1
             releases.extend({"system": "snes", "region": region} for region in ("USA", "Europe"))

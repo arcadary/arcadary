@@ -162,8 +162,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
         var titleInset = Inset(9, 0);
         titleInset.AddChild(heading);
         sidebar.AddChild(titleInset);
-        if (systems.MissingDefaultSystemLabel is { } system)
-            sidebar.AddChild(Paragraph($"No {system} video yet", 15, QuietColor));
 
         _chapterScroll.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         _chapterScroll.FollowFocus = true;

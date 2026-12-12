@@ -11,6 +11,7 @@ internal sealed partial class GamePageScreen
     private const int HeadingHeight = 77;
     private bool _installedOnly;
     private Label _filterHint = null!;
+    private Control _footageKey = null!, _replayKey = null!;
     private Control _filterAction = null!, _defaultHint = null!, _playHint = null!;
 
     private static readonly Texture2D FootageIcon = LoadIcon("""
@@ -56,6 +57,9 @@ internal sealed partial class GamePageScreen
 
     private ScrollContainer BuildReleases()
     {
+        // Each filtered list has one legend, independent of focus and scroll position.
+        _footageKey.Hide();
+        _replayKey.Hide();
         _filterAction.Visible = CanFilterReleases;
         _filterHint.Text = _installedOnly ? "All known releases" : "Installed only";
         var content = Stack(20);
@@ -125,9 +129,15 @@ internal sealed partial class GamePageScreen
         var symbols = Row(9);
         symbols.AddChild(DeviceBadge.Pair(release.DeviceResult?.Status));
         if (footage)
+        {
             symbols.AddChild(MediaIcon(FootageIcon));
+            _footageKey.Show();
+        }
         if (replay)
+        {
             symbols.AddChild(MediaIcon(ReplayIcon));
+            _replayKey.Show();
+        }
 
         string year = release.Catalog?.Year?.ToString() ?? "—";
         string publisher = release.Catalog?.Publisher ?? "—";
@@ -276,16 +286,17 @@ internal sealed partial class GamePageScreen
         legend.Name = "ReleaseLegend";
         legend.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         footer.AddChild(legend);
-        void Key(Control icon, string label)
+        Control Key(Control icon, string label)
         {
             var entry = Row(6);
             entry.AddChild(icon);
             entry.AddChild(Text(label, 14, ReleaseMuted));
             legend.AddChild(entry);
+            return entry;
         }
         Key(DeviceBadge.DeviceIcon(), "Compatibility");
-        Key(MediaIcon(FootageIcon), "Recorded here");
-        Key(MediaIcon(ReplayIcon), "Play from here");
+        _footageKey = Key(MediaIcon(FootageIcon), "Recorded here");
+        _replayKey = Key(MediaIcon(ReplayIcon), "Play from here");
         _filterHint = Text("", 15);
         _filterAction = Hint("X", _filterHint);
         footer.AddChild(_filterAction);
