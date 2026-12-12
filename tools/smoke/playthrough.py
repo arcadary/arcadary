@@ -44,7 +44,7 @@ def seed(data):
         chapters.append({"start": index, "title": f"Chapter {index + 1}", "url": chapters[-1]["url"]})
     chapters[-1]["url"] = f"{MEDIA}/unavailable.webm"
 
-    def owned_release(pattern, title, game_id, region):
+    def owned_release(pattern, title, game_id, region, status="verified"):
         # One iNES PRG bank. These images identify different files and are never executed.
         program = bytes([pattern]) * (16 * 1024)
         cartridge = b"NES\x1a\x01" + bytes(11) + program
@@ -53,9 +53,9 @@ def seed(data):
         rom.write_bytes(cartridge)
         rom.with_suffix(".nes.title").write_text(title, encoding="utf-8")
         write_document(docs, f"files/{checksum}", {
-            "sha1": checksum, "status": "verified", "system": "nes", "game_id": game_id,
+            "sha1": checksum, "status": status, "system": "nes", "game_id": game_id,
         })
-        return {"system": "nes", "region": region, "files": [{"sha1": checksum, "status": "verified"}]}
+        return {"system": "nes", "region": region, "files": [{"sha1": checksum, "status": status}]}
 
     def owned_atari_release(pattern, title, game_id):
         # A headered Atari 7800 image that identifies a file and is never executed.
@@ -82,7 +82,10 @@ def seed(data):
         # The recording itself is not seeded, so asking for it takes the offline path.
         releases[0]["recordings"] = [{"id": "fixture-recording", "video_id": f"fixture-{video_system}"}]
         if pattern == 0:
-            releases.append(owned_release(2, "Z Alternate Fixture", game_id, "Europe"))
+            alternate = owned_release(2, "Z Alternate Fixture", game_id, "Europe", status="unverified")
+            warning = {"status": "attention", "reason": "The title screen flickers."}
+            alternate["verification"] = {"steam_machine": warning, "steam_deck": warning}
+            releases.append(alternate)
             releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(18))
         video = {"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
                  "position": 1, "duration": len(chapters), "chapters": chapters}

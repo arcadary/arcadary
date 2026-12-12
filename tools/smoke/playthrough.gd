@@ -40,20 +40,73 @@ func run() -> void:
 	if not check(alternate != null and alternate.accessibility_name == "Europe",
 			"Releases focuses the second owned copy"):
 		return
-	var releases := scroll_ancestor(alternate)
+	var device := "Steam Deck" if OS.get_environment("SteamDeck") == "1" else "Steam Machine"
+	var explanation := "Needs attention on %s. The title screen flickers." % device
+	if not check(label_shown(alternate.get_parent(), explanation) and label_shown(alternate.get_parent(), "Unverified")
+			and label_shown(button_named(launcher, "USA").get_parent(), "Verified")
+			and alternate.accessibility_description.contains("The title screen flickers."),
+			"the affected release shows its compatibility reason and each installed copy shows verification"):
+		return
+	if not check(label_shown(launcher, "All known releases") and label_shown(launcher, "Set as default")
+			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
+			and label_shown(launcher, "Compatibility") and label_shown(launcher, "Recorded here")
+			and label_shown(launcher, "Play from here"), "Releases initially lists only installed copies with a fixed legend"):
+		return
+	await tap(JOY_BUTTON_X)
+	await tree.process_frame
+	var expanded := viewport.gui_get_focus_owner()
+	if not check(expanded.accessibility_name == "Europe" and label_shown(launcher, "Installed only")
+			and expanded.size.y > 53 and button_named(launcher, "USA").size.y == 53
+			and scroll_ancestor(expanded).scroll_vertical == 0,
+			"X expands all known releases without moving off the selected installed copy"):
+		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	var unowned := viewport.gui_get_focus_owner() as Button
-	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_A)
 	if not check(unowned == viewport.gui_get_focus_owner() and unowned.accessibility_name == "Region 0"
-			and not label_shown(launcher, "PLAY") and not label_shown(launcher, "SET AS DEFAULT"),
+			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set as default"),
 			"an uninstalled row can be inspected without offering play or default actions"):
 		return
-	await tap(JOY_BUTTON_DPAD_UP)
+	await tap(JOY_BUTTON_X)
+	if not check(viewport.gui_get_focus_owner().accessibility_name == "USA" and button_named(launcher, "Region 0") == null,
+			"filtering out the focused uninstalled copy falls back to the installed default"):
+		return
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_X)
+	var releases := scroll_ancestor(viewport.gui_get_focus_owner())
 	releases.scroll_vertical = 40
+	await tree.process_frame
 	var saved_offset := releases.scroll_vertical
 	var old_viewport := releases.get_instance_id()
-	await tap(JOY_BUTTON_X)
+	var heading := releases.find_child("ReleaseHeading", true, false) as Control
+	if not check(is_equal_approx(heading.global_position.y, releases.global_position.y)
+			and heading.get_global_rect().end.y <= viewport.gui_get_focus_owner().global_position.y
+			and heading.get_global_rect().end.x <= releases.get_global_rect().end.x
+			and not releases.is_ancestor_of(launcher.find_child("ReleaseLegend", true, false)),
+			"the system heading stays pinned and the legend remains outside the scroll area"):
+		return
+	var covered := heading.get_global_rect().intersection(button_named(launcher, "USA").get_global_rect())
+	var focused := viewport.gui_get_focus_owner()
+	var launches := fixture_data().path_join("launches.jsonl")
+	if not check(covered.has_area() and not FileAccess.file_exists(launches),
+			"the pinned header covers part of an installed release before any launch"):
+		return
+	await click_at(covered.get_center())
+	if not check(viewport.gui_get_focus_owner() == focused and not FileAccess.file_exists(launches),
+			"clicking the pinned heading neither focuses nor launches the covered release"):
+		return
+	await click_at(covered.get_center(), MOUSE_BUTTON_WHEEL_DOWN)
+	if not check(releases.scroll_vertical > saved_offset, "the mouse wheel still scrolls over a pinned heading"):
+		return
+	releases.scroll_vertical = saved_offset
+	await tree.process_frame
+	var visible_row := button_named(launcher, "Region 0")
+	await click_at(visible_row.get_global_rect().get_center())
+	if not check(viewport.gui_get_focus_owner() == visible_row, "an uncovered release still accepts clicks"):
+		return
+	await tap(JOY_BUTTON_DPAD_UP)
+	await tap(JOY_BUTTON_Y)
 	var selected := viewport.gui_get_focus_owner() as Button
 	var refreshed := scroll_ancestor(selected)
 	if not check(selected != null and selected.accessibility_name == "Europe"
@@ -78,6 +131,13 @@ func run() -> void:
 		return
 	var original_tile := viewport.gui_get_focus_owner()
 	await tap(JOY_BUTTON_A)
+	button_named(launcher, "Releases").pressed.emit()
+	var only_copy := viewport.gui_get_focus_owner()
+	await tap(JOY_BUTTON_X)
+	if not check(only_copy == viewport.gui_get_focus_owner() and not label_shown(launcher, "All known releases")
+			and not label_shown(launcher, "Installed only") and not label_shown(launcher, "X"),
+			"a game with every release installed hides the X action and ignores the shortcut"):
+		return
 	await tap(JOY_BUTTON_B)
 	if not check(is_instance_valid(original_tile) and original_tile.has_focus(),
 			"Back restores the existing tile before the background refresh"):
@@ -151,15 +211,23 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var nes_row := viewport.gui_get_focus_owner() as Button
+	if not check(nes_row.accessibility_name == "NES · USA" and label_shown(launcher, "All known releases")
+			and button_named(launcher, "NES · Europe") == null and button_named(launcher, "Atari 7800 · Europe") == null,
+			"opening a different game resets Releases to installed copies"):
+		return
+	await tap(JOY_BUTTON_X)
+	nes_row = viewport.gui_get_focus_owner() as Button
 	var sequence := []
 	for node in scroll_ancestor(nes_row).find_children("*", "", true, false):
 		if node is Label and (node.text in ["NES", "Atari 7800"] or node.text.contains(" owned · ")):
-			sequence.append(node.text)
+			sequence.append(node)
 		elif node is Button:
-			sequence.append(node.accessibility_name)
+			sequence.append(node)
+	sequence.sort_custom(func(a, b): return a.global_position.y < b.global_position.y)
+	sequence = sequence.map(func(node): return node.text if node is Label else node.accessibility_name)
 	if not check(sequence == ["NES", "NES · USA", "NES · Europe",
 			"Atari 7800", "Atari 7800 · USA", "Atari 7800 · Europe"],
-			"Releases opens with system headings and their release rows, without a count summary"):
+			"known releases are grouped by system without a count summary"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_DPAD_DOWN)
@@ -170,9 +238,9 @@ func run() -> void:
 			and atari_row.accessibility_description.contains("Play from here is available"),
 			"system headings distinguish both USA rows, with footage and replay attributed independently"):
 		return
-	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
 	if not check((viewport.gui_get_focus_owner() as Button).accessibility_description.contains("Default for launch")
-			and not label_shown(launcher, "SET AS DEFAULT"), "X changes the game-wide default to Atari"):
+			and not label_shown(launcher, "Set as default"), "Y changes the game-wide default to Atari"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var system_label := launcher.find_child("PlaythroughSystem", true, false) as Label
@@ -188,7 +256,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_DPAD_UP)
-	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	if not check(button_named(launcher, "Game Info").button_pressed, "R1 wraps from Releases to Game Info"):
 		return
@@ -757,11 +825,7 @@ func check_recent_artwork(launcher: Node) -> bool:
 	await get_tree().process_frame
 	var grid := launcher.find_child("AllGames", true, false)
 	var recent := launcher.find_child("RecentGames", true, false)
-	var data := ""
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--data="):
-			data = argument.trim_prefix("--data=")
-			break
+	var data := fixture_data()
 	var played := data.path_join("played")
 	var media := data.path_join("cache/media")
 	DirAccess.make_dir_recursive_absolute(played)
@@ -1004,6 +1068,18 @@ func visible_video(launcher: Node) -> TextureRect:
 	return null
 
 
+func click_at(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = pressed
+		event.position = point
+		event.global_position = point
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed and button == MOUSE_BUTTON_LEFT else 0
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
+
+
 func tap(index: JoyButton) -> void:
 	for pressed in [true, false]:
 		var event := InputEventJoypadButton.new()
@@ -1033,9 +1109,13 @@ func move_axis(axis: JoyAxis, value: float) -> void:
 func fixture_document(tile: StringName) -> String:
 	var game_id := String(tile).trim_prefix("Game_Catalog_").hex_decode().get_string_from_utf8()
 	var url := "https://api.arcadary.org/v1/games/%s.json" % game_id
+	return fixture_data().path_join("cache/documents").path_join(url.sha256_text() + ".cache")
+
+
+func fixture_data() -> String:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--data="):
-			return argument.trim_prefix("--data=").path_join("cache/documents").path_join(url.sha256_text() + ".cache")
+			return argument.trim_prefix("--data=")
 	return ""
 
 

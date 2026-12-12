@@ -6,7 +6,7 @@ Close or B returns to the Library while a paired browser can finish sending. End
 
 Use L1 and R1 anywhere in the Library to switch between Library, Favorites, and All-Time Best. Above All Games, the highlighted pill shows the current system filter. L2 selects the previous pill and R2 selects the next, wrapping through All systems and each installed system in the order shown. You can also focus a pill and press A or click it directly.
 
-Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. In Releases, A plays the selected installed release and X makes it the default.
+Press A on a Library tile to open the game page. Use L1 and R1 to switch tabs, and B to return to the Library. Press A on Play to start the default release. Releases starts with your installed copies. Press X to switch between all known releases and installed copies. On an installed release, A plays it and Y sets it as the default.
 
 Game info keeps the poster sharp in front of a wide, darkened landscape so the title and controls stay readable. The background stays dark while the landscape loads. If the landscape is missing or fails to load, a softened copy of the poster fills the background. A screenshot serves as the fallback when the poster is also unavailable.
 
