@@ -11,9 +11,14 @@ internal sealed partial class GamePageScreen
     private const int HeadingHeight = 77;
     private bool _installedOnly;
     private Label _filterHint = null!;
-    private Control _footageKey = null!, _replayKey = null!;
+    private Control _defaultKey = null!, _footageKey = null!, _replayKey = null!;
     private Control _filterAction = null!, _defaultHint = null!, _playHint = null!;
 
+    private static readonly Texture2D DefaultIcon = LoadIcon("""
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 17 17">
+          <path fill="#ffbc74" d="M3 1.5L15 8.5 3 15.5Z"/>
+        </svg>
+        """);
     private static readonly Texture2D FootageIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ffffff">
           <rect x="1" y="5" width="14" height="14" rx="3"/>
@@ -58,6 +63,7 @@ internal sealed partial class GamePageScreen
     private ScrollContainer BuildReleases()
     {
         // Each filtered list has one legend, independent of focus and scroll position.
+        _defaultKey.Hide();
         _footageKey.Hide();
         _replayKey.Hide();
         _filterAction.Visible = CanFilterReleases;
@@ -115,7 +121,7 @@ internal sealed partial class GamePageScreen
         var background = Surface(new Color("#191922"), 0, 0);
         heading.AddChild(Panel(system, background, 12, 0));
         string[] labels = ["REGION / RELEASE", "YEAR", "PUBLISHER", "YOUR COPY", "LAST PLAYED", ""];
-        var titles = ReleaseColumns(labels.Select(label => Text(label, 13, ReleaseMuted, bold: true)).ToArray());
+        var titles = ReleaseColumns(false, labels.Select(label => Text(label, 13, ReleaseMuted, bold: true)).ToArray());
         titles.CustomMinimumSize = new Vector2(0, 35);
         heading.AddChild(Panel(titles, background, 0, 0));
         return heading;
@@ -143,20 +149,11 @@ internal sealed partial class GamePageScreen
         string publisher = release.Catalog?.Publisher ?? "—";
         string played = installed ? Played(release.LastPlayed) : "—";
         string title = release.Subtitle.Length == 0 ? release.DisplayName : $"{release.DisplayName} · {release.Subtitle}";
-        var name = Paragraph(title, 18, ReleaseMuted, bold: true);
-        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var identity = Row(8);
-        identity.AddChild(name);
+        var name = Text(title, 18, ReleaseMuted, bold: true);
+        name.MaxLinesVisible = 1;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         if (isDefault)
-        {
-            // Keep the badge beside short names while allowing long names to wrap.
-            name.CustomMaximumSize = new Vector2(Mathf.Ceil(BoldFont.GetStringSize(title, fontSize: 18).X) + 2, -1);
-            var badge = Surface(Colors.Transparent, radius: 5);
-            badge.BorderColor = new Color("#ffbc7466");
-            var pill = Panel(Text("Default", 13, ReleaseAccent), badge, 7, 1);
-            pill.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            identity.AddChild(pill);
-        }
+            _defaultKey.Show();
         var yearLabel = Text(year, 16, ReleaseMuted);
         var publisherLabel = Paragraph(publisher, 16, ReleaseMuted);
         var playedLabel = Paragraph(played, 16, ReleaseMuted);
@@ -166,7 +163,7 @@ internal sealed partial class GamePageScreen
         if (installed)
             copy.AddChild(Text(release.VerifiedCopy ? "Verified" : "Unverified", 13,
                 release.VerifiedCopy ? ReleaseMuted : ReleaseAccent));
-        var columns = ReleaseColumns(identity, yearLabel, publisherLabel, copy, playedLabel, symbols);
+        var columns = ReleaseColumns(isDefault, name, yearLabel, publisherLabel, copy, playedLabel, symbols);
 
         var detail = new List<string>();
         if (isDefault)
@@ -188,6 +185,7 @@ internal sealed partial class GamePageScreen
         {
             CustomMinimumSize = new Vector2(0, 53),
             AccessibilityName = accessibleName,
+            TooltipText = title,
             AccessibilityDescription = string.Join(" ", new[] {
                 year == "—" ? null : $"Released in {year}.", publisher == "—" ? null : $"Published by {publisher}.",
                 installed ? $"Installed. Last played: {played}." : null, $"{verdict}.", description,
@@ -244,7 +242,22 @@ internal sealed partial class GamePageScreen
             _releases.EnsureControlVisible(button);
     }
 
-    private static HBoxContainer ReleaseColumns(params Control[] cells)
+    private static Control ReleaseIdentity(Control name, bool isDefault)
+    {
+        // Reserve the same leading space for every release and its column heading.
+        var identity = Row(11);
+        Control marker = isDefault ? Icon(DefaultIcon) : new Control();
+        if (isDefault)
+            marker.Name = "DefaultRelease";
+        marker.CustomMinimumSize = new Vector2(17, 17);
+        identity.AddChild(marker);
+        name.Name = "ReleaseName";
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        identity.AddChild(name);
+        return identity;
+    }
+
+    private static HBoxContainer ReleaseColumns(bool isDefault, params Control[] cells)
     {
         var line = Row(0);
         for (int i = 0; i < cells.Length; i++)
@@ -252,8 +265,9 @@ internal sealed partial class GamePageScreen
             var padding = Inset(12, 0);
             padding.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             padding.SizeFlagsStretchRatio = ReleaseWidths[i];
-            cells[i].SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            padding.AddChild(cells[i]);
+            var cell = i == 0 ? ReleaseIdentity(cells[i], isDefault) : cells[i];
+            cell.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            padding.AddChild(cell);
             line.AddChild(padding);
         }
         return line;
@@ -294,6 +308,7 @@ internal sealed partial class GamePageScreen
             legend.AddChild(entry);
             return entry;
         }
+        _defaultKey = Key(Icon(DefaultIcon), "Default for launch");
         Key(DeviceBadge.DeviceIcon(), "Compatibility");
         _footageKey = Key(MediaIcon(FootageIcon), "Recorded here");
         _replayKey = Key(MediaIcon(ReplayIcon), "Play from here");
