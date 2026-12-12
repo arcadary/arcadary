@@ -30,6 +30,7 @@ static void (*video)(const void *, unsigned, unsigned, size_t);
 static bool loaded, named;
 static unsigned calls;
 static uint32_t setup_pixel;
+static uint8_t battery;
 
 unsigned retro_api_version(void) { return 1; }
 void retro_get_system_info(struct system_info *info)
@@ -59,7 +60,7 @@ bool retro_load_game(const struct game_info *game)
     named = game->data[12] != 0;
     if (named)
         environment(35, (void *)named_ports);
-    calls = setup_pixel = 0;
+    battery = calls = setup_pixel = 0;
     return loaded;
 }
 void retro_unload_game(void) { loaded = false; }
@@ -89,11 +90,12 @@ void retro_run(void)
     struct { const char *key, *value; } option = {"mupen64plus-astick-sensitivity", NULL};
     setup_pixel = environment(15, &option) && option.value ? (uint32_t)atoi(option.value) : 0;
 #endif
+    ++battery;
     video(&setup_pixel, 1, 1, sizeof(setup_pixel));
 }
 void retro_reset(void) {}
-void *retro_get_memory_data(unsigned id) { return NULL; }
-size_t retro_get_memory_size(unsigned id) { return 0; }
+void *retro_get_memory_data(unsigned id) { return id == 0 ? &battery : NULL; }
+size_t retro_get_memory_size(unsigned id) { return id == 0 ? sizeof(battery) : 0; }
 size_t retro_serialize_size(void) { return sizeof(setup_pixel); }
 bool retro_serialize(void *data, size_t size)
 {
