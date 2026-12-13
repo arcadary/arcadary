@@ -5,9 +5,11 @@ using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -21,6 +23,7 @@ public sealed class C64Tests
     [InlineData(".t64")]
     [InlineData(".tap")]
     [InlineData(".g64")]
+    [InlineData(".nib")]
     public void ImportsTheExactFileFromLooseAndZippedMedia(string extension)
     {
         using var root = new Scratch();
@@ -58,6 +61,28 @@ public sealed class C64Tests
         Assert.Empty(core.ListGames());
     }
 
+    [Fact]
+    public async Task BrowserAddsNibAndRejectsAnInvalidTrackTable()
+    {
+        using var browser = new LanGameImportSessionTests.Browser();
+        string token = await browser.PairAsync();
+        byte[] image = NibDisk();
+        byte[] archive = LanGameImportSessionTests.CartridgeZip(("Game.NIB", image));
+        using var added = await browser.SendAsync("POST", "/upload?name=Game.zip", token, bytes: archive);
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        using var addedJson = JsonDocument.Parse(await added.Content.ReadAsStringAsync());
+        Assert.Equal("Added", addedJson.RootElement.GetProperty("result").GetString());
+        Assert.Equal(GameChecksum.Sha1(image), addedJson.RootElement.GetProperty("fileSha1").GetString());
+
+        image[18] = 4; // A second descriptor with no track payload.
+        using var rejected = await browser.SendAsync("POST", "/upload?name=Truncated.NIB", token, bytes: image);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        using var rejectedJson = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync());
+        Assert.Equal("The NIB track table has more entries than the disk image.",
+            rejectedJson.RootElement.GetProperty("result").GetString());
+        Assert.Single(browser.Core.ListGames());
+    }
+
     [Theory]
     [InlineData(".crt")]
     [InlineData(".d64")]
@@ -85,7 +110,10 @@ public sealed class C64Tests
         {
             Assert.True(session.HasResume());
             Assert.True(session.TryResume());
-            Assert.True(session.Step().Width > 0);
+            var frame = Run(session, 150);
+            Assert.True(frame.Width > 0);
+            if (extension == ".d64")
+                Assert.True(frame.Rgba.Span[0] > frame.Rgba.Span[2], "Resume should restore the program's red border.");
         }
         Assert.Equal(image, File.ReadAllBytes(Directory.GetFiles(root.Path, checksum + extension, SearchOption.AllDirectories)
             .Single(path => !path.Contains("saves"))));
@@ -194,6 +222,29 @@ public sealed class C64Tests
         Assert.Equal(42, File.ReadAllBytes(copy)[^1]);
     }
 
+    [Fact]
+    public void ConvertsNibToPrivateG64AndKeepsTheOriginal()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        byte[] image = NibDisk();
+        var imported = core.Import(new MemoryStream(image), "Game.nib");
+        string disk = Path.Combine(root.Path, "saves", imported.FileSha1 + ".g64");
+        using (var game = core.Start(library!, imported.FileSha1))
+            Assert.True(Run(game, 100).Width > 0);
+
+        byte[] converted = File.ReadAllBytes(disk);
+        C64Media.ValidateWritableDisk(converted, ".g64");
+        using (var game = core.Start(library!, imported.FileSha1))
+            Assert.True(Run(game, 100).Width > 0);
+        Assert.Equal(converted, File.ReadAllBytes(disk));
+        Assert.Equal(image, File.ReadAllBytes(Path.Combine(root.Path, "library", imported.FileSha1 + ".nib")));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(root.Path, "cache", "sessions")));
+    }
+
     private static NesFrame Run(NesSession session, int frames, NesButtons buttons = NesButtons.None)
     {
         NesFrame frame = default;
@@ -224,6 +275,7 @@ public sealed class C64Tests
         ".t64" => Tape(),
         ".tap" => PulseTape(),
         ".g64" => GcrDisk(),
+        ".nib" => NibDisk(),
         _ => throw new ArgumentOutOfRangeException(nameof(extension)),
     };
 
@@ -332,6 +384,16 @@ public sealed class C64Tests
         BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(10), 8000);
         image[12] = 20;
         BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(20), 7000);
+        return image;
+    }
+
+    private static byte[] NibDisk()
+    {
+        var image = new byte[256 + 8192];
+        "MNIB-1541-RAW\u0001"u8.CopyTo(image);
+        image[16] = 2;
+        image[17] = 3;
+        image.AsSpan(256).Fill(0x55);
         return image;
     }
 

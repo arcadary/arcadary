@@ -39,7 +39,7 @@ public sealed partial class NesCore : IDisposable
         GameSystems.CartridgeArchiveExtension => MaxCartridgeArchiveBytes,
         ".z64" or ".v64" or ".n64" => CartridgeIdentification.MaxN64CartridgeBytes,
         ".gb" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
-        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" => CartridgeIdentification.MaxBytesFor(extension),
+        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => CartridgeIdentification.MaxBytesFor(extension),
         PlayStationDiscExtension => MaxPlayStationDiscBytes,
         _ => CartridgeIdentification.MaxCartridgeBytes,
     };
@@ -295,13 +295,20 @@ public sealed partial class NesCore : IDisposable
                 {
                     if (ownSaveDirectory)
                         throw new InvalidOperationException("C64 disk playthrough savepoints are unavailable.");
-                    var disk = new ResumeSave(savePrefix, mediaExtension);
+                    string diskExtension = mediaExtension == ".nib" ? ".g64" : mediaExtension;
+                    var disk = new ResumeSave(savePrefix, diskExtension);
                     disk.Recover();
-                    byte[] image = ReadC64Disk(disk.Battery) ?? game.Image!;
                     RejectLink(Path.Combine(_data, "cache"));
                     RejectLink(Path.GetDirectoryName(scratch!)!);
                     Directory.CreateDirectory(scratch!);
-                    diskWorkingCopy = Path.Combine(scratch!, fileSha1 + mediaExtension);
+                    byte[]? image = ReadC64Disk(disk.Battery);
+                    if (image is null && mediaExtension == ".nib")
+                    {
+                        image = ConvertC64Nib(coreLibrary, game.Image!, scratch!, cartridgeCache);
+                        AtomicFile.Write(disk.Battery, image, overwrite: false);
+                    }
+                    diskWorkingCopy = Path.Combine(scratch!, fileSha1 + diskExtension);
+                    image ??= game.Image!;
                     File.WriteAllBytes(diskWorkingCopy, image);
                 }
                 session = new NesSession(coreLibrary, diskWorkingCopy ?? path, game.Image, savePrefix, saveDirectory,
@@ -315,6 +322,22 @@ public sealed partial class NesCore : IDisposable
             _playing = (session, fileSha1, scratch);
             return session;
         }
+    }
+
+    private static byte[] ConvertC64Nib(string coreLibrary, byte[] image, string scratch, string cartridgeCache)
+    {
+        string conversion = Directory.CreateDirectory(Path.Combine(scratch, "convert")).FullName;
+        string input = Path.Combine(conversion, "disk.nib");
+        try
+        {
+            File.WriteAllBytes(input, image);
+            using var converter = new NesSession(coreLibrary, input, image, Path.Combine(conversion, "disk"), conversion,
+                cartridgeCache, static (_, _) => { }, inputOverrides: null, replay: true, system: GameSystem.C64);
+            // VICE writes the G64 during load and removes its TEMP directory on deinit.
+            return ReadC64Disk(Path.Combine(conversion, "TEMP", "disk.g64")) ??
+                throw EmulatorLoadException.For(GameSystem.C64, "VICE could not convert this NIB disk to G64.");
+        }
+        finally { DeleteScratch(conversion); }
     }
 
     internal static byte[]? ReadC64Disk(string path)
