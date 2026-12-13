@@ -6,10 +6,15 @@ internal static class C64Media
 {
     internal const int MaxBytes = 1024 * 1024;
     internal const int MaxTapBytes = 16 * 1024 * 1024;
+    private const int NibHeaderSize = 256;
+    private const int NibTrackSize = 8192;
+    private const int FirstNibTrack = 2;
+    private const int LastNibTrack = 84;
+    internal const int MaxNibBytes = NibHeaderSize + (LastNibTrack - FirstNibTrack + 1) * NibTrackSize;
     private const int StandardDiskSize = 683 * 256;
     private const int TapeHeaderSize = 64;
 
-    internal static bool IsDisk(string format) => format is ".d64" or ".g64";
+    internal static bool IsDisk(string format) => format is ".d64" or ".g64" or ".nib";
 
     internal static void Validate(ReadOnlySpan<byte> image, string format)
     {
@@ -21,6 +26,7 @@ internal static class C64Media
             case ".d64": ValidateDisk(image); break;
             case ".t64": ValidateTape(image); break;
             case ".g64": ValidateGcrDisk(image); break;
+            case ".nib": ValidateNibDisk(image); break;
             case ".tap": ValidatePulseTape(image); break;
             default: throw new InvalidDataException("Unrecognized Commodore 64 file format.");
         }
@@ -32,6 +38,28 @@ internal static class C64Media
             ValidateGcrDisk(image);
         else if (image.Length is not (StandardDiskSize or StandardDiskSize + 683))
             throw new InvalidDataException("Expected a 35-track Commodore 64 D64 image.");
+    }
+
+    private static void ValidateNibDisk(ReadOnlySpan<byte> image)
+    {
+        int dataLength = image.Length - NibHeaderSize;
+        if (dataLength <= 0 || dataLength % NibTrackSize != 0 || image.Length > MaxNibBytes ||
+            !image.StartsWith("MNIB-1541-RAW\u0001"u8))
+            throw new InvalidDataException("Expected a version 1 Commodore 64 NIB disk with complete tracks.");
+
+        int count = dataLength / NibTrackSize;
+        Span<bool> seen = stackalloc bool[LastNibTrack + 1];
+        seen.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            int track = image[16 + i * 2];
+            if (track is < FirstNibTrack or > LastNibTrack || seen[track])
+                throw new InvalidDataException("The NIB disk has an invalid or repeated track number.");
+            seen[track] = true;
+        }
+        // VICE reads the descriptor pairs until it finds a zero track number.
+        if (image[16 + count * 2] != 0)
+            throw new InvalidDataException("The NIB track table has more entries than the disk image.");
     }
 
     private static void ValidateCartridge(ReadOnlySpan<byte> image)
