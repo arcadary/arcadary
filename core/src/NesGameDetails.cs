@@ -109,8 +109,8 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
                     (Game: game, Exact: string.Equals(game.FileSha1, file.Sha1, StringComparison.OrdinalIgnoreCase),
                         Verified: file.Status == "verified")))
                 .OrderByDescending(copy => copy.Game.FileSha1 == savedDefault)
-                .ThenByDescending(copy => copy.Verified)
                 .ThenByDescending(copy => copy.Game.LastPlayed)
+                .ThenByDescending(copy => copy.Verified)
                 .ThenBy(copy => copy.Game.Title, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(copy => copy.Game.FileSha1, StringComparer.Ordinal)
                 .ToList();

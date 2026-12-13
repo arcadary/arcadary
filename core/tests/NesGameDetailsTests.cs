@@ -119,18 +119,23 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.True(preferred.HasExplicitDefault);
     }
 
-    [Fact]
-    public async Task EquivalentCopiesKeepThePlayedFileWithinTheDefaultReleaseAfterReload()
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task EquivalentCopiesKeepThePlayedFileWithinTheDefaultReleaseAfterReload(bool mixed, bool playEurope)
     {
         var transport = new CatalogTransport();
         using var core = new NesCore(_data, transport: transport);
         var first = Import(core, "A USA release", 1);
-        var played = Import(core, "B USA alternate", 1, header: 1);
+        var played = Import(core, "B USA alternate", mixed ? (byte)3 : (byte)1, header: 1);
         var europe = Import(core, "C Europe release", 2);
-        Assert.Equal(first.CatalogSha1, played.CatalogSha1);
+        Assert.Equal(!mixed, first.CatalogSha1 == played.CatalogSha1);
         transport.Game = new NesGamePage("game-1", "Platform Game", null, null, null, null, null, null, null, null,
         [
-            Release("USA", [new(first.CatalogSha1, "verified")], null, null),
+            Release("USA", mixed
+                ? [new(first.CatalogSha1, "verified"), new(played.CatalogSha1, "unverified")]
+                : [new(first.CatalogSha1, "verified")], null, null),
             Release("Europe", [new(europe.CatalogSha1, "verified")], null, null),
         ], null, null);
         await core.SetCatalogConsentAsync(true, Cancellation);
@@ -138,7 +143,8 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Equal(first.FileSha1, Assert.Single(core.ListLibraryGames(false)).Default.LocalGame?.FileSha1);
 
         core.RecordPlay(played.FileSha1);
-        core.RecordPlay(europe.FileSha1);
+        if (playEurope)
+            core.RecordPlay(europe.FileSha1);
         File.SetLastWriteTimeUtc(Path.Combine(_data, "played", played.FileSha1), DateTime.UtcNow.AddDays(-1));
 
         using var reopened = new NesCore(_data, transport: new CatalogTransport());
@@ -153,7 +159,9 @@ public sealed class NesGameDetailsTests : IDisposable
             Assert.Equal(played.FileSha1, usa.LocalGame?.FileSha1);
             Assert.False(game.HasExplicitDefault);
             Assert.Equal(2, usa.OwnedFiles.Count);
-            Assert.Equal(game.Releases.Single(row => row.Catalog?.Region == "Europe").LastPlayed, game.LastPlayed);
+            Assert.Equal(!mixed, usa.VerifiedCopy);
+            var latest = playEurope ? game.Releases.Single(row => row.Catalog?.Region == "Europe") : usa;
+            Assert.Equal(latest.LastPlayed, game.LastPlayed);
         }
     }
 
