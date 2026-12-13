@@ -69,7 +69,7 @@ public static class GameSystems
 
     internal const string CartridgeArchiveExtension = ".zip";
     internal static readonly string[] CartridgeFileExtensions =
-        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".crt", ".d64", ".t64", ".tap", ".g64"];
+        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
     // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
@@ -93,7 +93,7 @@ public static class GameSystems
         ".z64" or ".v64" or ".n64" => GameSystem.N64,
         ".chd" => GameSystem.PlayStation,
         ".gb" => GameSystem.GameBoy,
-        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" => GameSystem.C64,
+        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => GameSystem.C64,
         _ => GameSystem.Nes,
     };
 
