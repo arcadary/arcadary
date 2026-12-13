@@ -82,6 +82,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
         _activeTab = PageTab.Info;
+        _selectedGallerySystem = null;
         _tabBar.Show();
         _visit = new CancellationTokenSource();
         ShowError(null);
@@ -218,7 +219,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return _playthrough!.HandleInput(input);
         if (_activeTab == PageTab.Releases && HandleReleaseInput(input))
             return true;
-        if (_activeTab == PageTab.Info && HandleGalleryNavigation(input))
+        if (_activeTab == PageTab.Info && (HandleGallerySystemInput(input) || HandleGalleryNavigation(input)))
             return true;
 
         bool down = input.IsActionPressed("ui_down", allowEcho: true);
@@ -444,6 +445,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _releaseRows.Clear();
         _pictures.Clear();
         _galleryPictures.Clear();
+        _gallerySystems = [];
     }
 
     private void SelectTab(PageTab tab)
@@ -472,6 +474,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         switch (tab)
         {
             case PageTab.Info:
+                _galleryTriggers.Sync();
                 FocusGameInfoStart();
                 ShowInfoHints();
                 break;

@@ -9,10 +9,16 @@ internal sealed partial class GamePageScreen
     private const int GalleryPictureHeight = 164;
     private const int GalleryPictureBorder = 1;
     private readonly List<(Button Button, TextureRect Texture, Label Placeholder, string Url)> _galleryPictures = [];
+    private readonly TriggerPresses _galleryTriggers = new();
+    private (GameSystem System, NesCatalogPicture[] Pictures)[] _gallerySystems = [];
+    private GameSystem? _selectedGallerySystem;
+    private int _gallerySystemIndex;
     private ScrollContainer _galleryScroll = null!;
+    private HBoxContainer _galleryStrip = null!, _viewerSystemPicker = null!;
+    private Label? _gallerySystemLabel;
     private ColorRect _galleryViewer = null!;
     private TextureRect _viewerPicture = null!;
-    private Label _viewerStatus = null!, _viewerPosition = null!;
+    private Label _viewerStatus = null!, _viewerPosition = null!, _viewerSystemLabel = null!;
     private Button _previousPicture = null!, _nextPicture = null!;
     private Button? _viewerReturnFocus;
     private int _currentPicture;
@@ -20,15 +26,27 @@ internal sealed partial class GamePageScreen
 
     private bool IsGalleryOpen => _galleryViewer.Visible;
 
-    private void AddGallery(VBoxContainer content, IEnumerable<NesCatalogPicture>? pictures)
+    private void AddGallery(VBoxContainer content)
     {
-        var ordered = pictures?.ToArray();
-        if (ordered is not { Length: > 0 })
+        if (_details.Catalog is not { } catalog)
+            return;
+
+        _gallerySystems = _details.Releases.Select(release => release.LocalGame?.System).OfType<GameSystem>()
+            .Distinct()
+            .Select(system => (System: system, Pictures: catalog.GalleryPicturesFor(system).ToArray()))
+            .Where(entry => entry.Pictures.Length > 0).ToArray();
+        if (_gallerySystems.Length == 0)
             return;
 
         var gallery = Stack(10);
         gallery.AddChild(new ColorRect { Color = new Color("#ffffff19"), CustomMinimumSize = new Vector2(0, 1) });
-        gallery.AddChild(Text("Screenshots", 24, Paper, bold: true));
+        var heading = Row(10);
+        var title = Text("Screenshots", 24, Paper, bold: true);
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        heading.AddChild(title);
+        _gallerySystemLabel = _gallerySystems.Length > 1 ? AddGallerySystemPicker(heading, "ScreenshotSystem") : null;
+        gallery.AddChild(heading);
         _galleryScroll = new ScrollContainer
         {
             Name = "PictureStrip",
@@ -37,28 +55,95 @@ internal sealed partial class GamePageScreen
             FollowFocus = true,
         };
         var gutter = Inset(5, 5);
-        var strip = Row(16);
-        gutter.AddChild(strip);
+        _galleryStrip = Row(16);
+        gutter.AddChild(_galleryStrip);
         _galleryScroll.AddChild(gutter);
         gallery.AddChild(_galleryScroll);
-        foreach (var picture in ordered)
+        content.AddChild(gallery);
+        int preferred = Array.FindIndex(_gallerySystems, entry => entry.System == _selectedGallerySystem);
+        int defaultSystem = Array.FindIndex(_gallerySystems, entry => entry.System == _details.System);
+        ShowGallerySystem(preferred >= 0 ? preferred : Math.Max(0, defaultSystem));
+    }
+
+    private Label AddGallerySystemPicker(HBoxContainer controls, string name)
+    {
+        controls.AddChild(ViewerButton("LT", "Previous screenshot system", () => SwitchGallerySystem(-1)));
+        var system = Text("", 16, LauncherHeader.Accent, bold: true);
+        system.Name = name;
+        system.HorizontalAlignment = HorizontalAlignment.Center;
+        system.VerticalAlignment = VerticalAlignment.Center;
+        system.CustomMinimumSize = new Vector2(90, 0);
+        controls.AddChild(system);
+        controls.AddChild(ViewerButton("RT", "Next screenshot system", () => SwitchGallerySystem(1)));
+        return system;
+    }
+
+    private void ShowGallerySystem(int index)
+    {
+        if (_galleryPictures.Count > 0)
         {
-            int index = _galleryPictures.Count;
+            var oldTextures = _galleryPictures.Select(picture => picture.Texture).ToHashSet();
+            _pictures.RemoveAll(picture => oldTextures.Contains(picture.Texture));
+            _galleryPictures.Clear();
+            Clear(_galleryStrip);
+            _galleryScroll.SetDeferred(ScrollContainer.PropertyName.ScrollHorizontal, 0);
+        }
+
+        _gallerySystemIndex = index;
+        var (system, pictures) = _gallerySystems[index];
+        if (_gallerySystemLabel is { } label)
+            label.Text = system.Label();
+        foreach (var picture in pictures)
+        {
+            int pictureIndex = _galleryPictures.Count;
             var tile = Picture(picture.Url, "Picture unavailable", out var texture, out var placeholder);
             tile.CustomMinimumSize = GalleryPictureSize(picture.Width ?? 0, picture.Height ?? 0);
             var button = new Button
             {
-                Name = $"Screenshot{index + 1}",
+                Name = $"Screenshot{pictureIndex + 1}",
                 Flat = true,
-                AccessibilityName = $"{(picture.Kind == "title" ? "Title screenshot" : "Screenshot")} {index + 1} of {ordered.Length}",
+                AccessibilityName = $"{(picture.Kind == "title" ? "Title screenshot" : "Screenshot")} {pictureIndex + 1} of {pictures.Length}",
                 MouseDefaultCursorShape = CursorShape.PointingHand,
             };
-            button.Pressed += () => OpenGallery(index);
+            button.Pressed += () => OpenGallery(pictureIndex);
             tile.AddChild(button);
-            strip.AddChild(tile);
+            _galleryStrip.AddChild(tile);
             _galleryPictures.Add((button, texture, placeholder, picture.Url!));
         }
-        content.AddChild(gallery);
+    }
+
+    private void SwitchGallerySystem(int step)
+    {
+        int count = _gallerySystems.Length;
+        if (count < 2)
+            return;
+
+        bool restoreStripFocus = GetViewport().GuiGetFocusOwner() is { } focus && _galleryScroll.IsAncestorOf(focus);
+        int index = (_gallerySystemIndex + step + count) % count;
+        _selectedGallerySystem = _gallerySystems[index].System;
+        ShowGallerySystem(index);
+        if (IsGalleryOpen)
+        {
+            _currentPicture = 0;
+            _viewerReturnFocus = _galleryPictures[0].Button;
+            UpdateGalleryViewer();
+        }
+        else if (restoreStripFocus)
+            _galleryPictures[0].Button.GrabFocus();
+
+        if (_visit is { } visit)
+            LoadPictures(visit.Token);
+    }
+
+    private bool HandleGallerySystemInput(InputEvent input)
+    {
+        if (input is not InputEventJoypadMotion { Axis: JoyAxis.TriggerLeft or JoyAxis.TriggerRight } motion)
+            return false;
+
+        int step = _galleryTriggers.Step(motion);
+        if (step != 0)
+            SwitchGallerySystem(step);
+        return true;
     }
 
     private static Vector2 GalleryPictureSize(int width, int height)
@@ -112,6 +197,9 @@ internal sealed partial class GamePageScreen
         var controls = Row(14);
         controls.Alignment = BoxContainer.AlignmentMode.Center;
         layout.AddChild(controls);
+        _viewerSystemPicker = Row(5);
+        _viewerSystemLabel = AddGallerySystemPicker(_viewerSystemPicker, "ViewerScreenshotSystem");
+        controls.AddChild(_viewerSystemPicker);
         _previousPicture = ViewerButton("←", "Previous screenshot", () => MoveGallery(-1));
         controls.AddChild(_previousPicture);
         _viewerPosition = Text("", 16, Colors.White);
@@ -159,6 +247,8 @@ internal sealed partial class GamePageScreen
         _viewerPicture.Texture = picture.Texture.Texture;
         _viewerStatus.Text = picture.Placeholder.Text;
         _viewerStatus.Visible = _viewerPicture.Texture is null;
+        _viewerSystemPicker.Visible = _gallerySystems.Length > 1;
+        _viewerSystemLabel.Text = _gallerySystems[_gallerySystemIndex].System.Label();
         _viewerPosition.Text = $"{_currentPicture + 1} / {_galleryPictures.Count}";
         _previousPicture.Disabled = _currentPicture == 0;
         _nextPicture.Disabled = _currentPicture == _galleryPictures.Count - 1;
@@ -177,6 +267,8 @@ internal sealed partial class GamePageScreen
 
     private bool HandleGalleryViewerInput(InputEvent input)
     {
+        if (HandleGallerySystemInput(input))
+            return true;
         if (IsShortcut(input, JoyButton.B, Key.Escape))
             CloseGallery(restoreFocus: true);
         else if (input is InputEventJoypadMotion { Axis: JoyAxis.LeftX } motion)
