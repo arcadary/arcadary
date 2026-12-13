@@ -69,7 +69,7 @@ internal sealed partial class GamePageScreen
         if (Prose(catalog) is { } prose)
             content.AddChild(prose);
 
-        AddGallery(content, catalog?.GalleryPicturesFor(_details.System));
+        AddGallery(content);
         return content;
     }
 
