@@ -354,6 +354,7 @@ internal static partial class VerifiedLibrary
                 case ("vice_joyport", "2"): overrides["joystick_port"] = "port_2"; break;
                 case ("vice_c64_model", "C64 NTSC"): overrides["video_standard"] = "ntsc"; break;
                 case ("vice_c64_model", "C64 PAL"): overrides["video_standard"] = "pal"; break;
+                case ("vice_drive_true_emulation", "enabled"): overrides["true_drive_emulation"] = "enabled"; break;
                 default:
                     if (!defaults.TryGetValue(key, out string? expected) || expected != text)
                         throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");

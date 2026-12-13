@@ -113,7 +113,7 @@ public sealed unsafe class NesSession : IDisposable
             using var file = File.OpenRead(library);
             _coreHash = SHA256.HashData(file);
             if (system == GameSystem.C64)
-                _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes($"{c64.Model};{c64.JoystickPort};{c64.StartKey}")]);
+                _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes($"{c64.Model};{c64.JoystickPort};{c64.StartKey}{(c64.TrueDriveEmulation ? ";true-drive" : "")}")]);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

@@ -75,7 +75,9 @@ public sealed class LibraryCheckTests : IDisposable
         Assert.Equal("""{"joystick_port":"port_1","video_standard":"ntsc","start_key":"f7"}""",
             VerifiedLibrary.C64Overrides(root, options).ToJsonString());
         Assert.Equal("{}", VerifiedLibrary.C64Overrides(new JsonObject(), null).ToJsonString());
-        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_true_emulation"] = "enabled" }));
+        Assert.Equal("""{"true_drive_emulation":"enabled","start_key":"f7"}""",
+            VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_true_emulation"] = "enabled" }).ToJsonString());
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_sound_emulation"] = "20" }));
         Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(new JsonObject { ["startKey"] = "RUNSTOP" }, null));
     }
 

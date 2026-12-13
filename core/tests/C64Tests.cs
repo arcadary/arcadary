@@ -49,6 +49,21 @@ public sealed class C64Tests
         Assert.Single(core.ListGames());
     }
 
+    [Theory]
+    [InlineData(null, ".d64", false, "enabled")]
+    [InlineData(null, ".d64", true, "disabled")]
+    [InlineData("enabled", ".d64", true, "enabled")]
+    [InlineData("enabled", ".g64", true, "enabled")]
+    [InlineData("enabled", ".tap", true, "disabled")]
+    [InlineData("enabled", ".tap", false, "disabled")]
+    public void EmulatesTheDiskDriveInReplaysOnlyForReleasesThatNeedIt(string? setting, string extension, bool replay, string expected)
+    {
+        var overrides = setting is null ? null : new System.Collections.Generic.Dictionary<string, string> { ["true_drive_emulation"] = setting };
+        var options = C64LaunchSettings.From(overrides).CoreOptions(extension, replay);
+        Assert.Equal(expected, options["vice_drive_true_emulation"]);
+        Assert.Equal(replay || extension == ".tap" ? "enabled" : "disabled", options["vice_floppy_write_protection"]);
+    }
+
     [Fact]
     public void RejectsMalformedMediaBeforeStoringAnything()
     {
