@@ -119,6 +119,44 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.True(preferred.HasExplicitDefault);
     }
 
+    [Fact]
+    public async Task EquivalentCopiesKeepThePlayedFileWithinTheDefaultReleaseAfterReload()
+    {
+        var transport = new CatalogTransport();
+        using var core = new NesCore(_data, transport: transport);
+        var first = Import(core, "A USA release", 1);
+        var played = Import(core, "B USA alternate", 1, header: 1);
+        var europe = Import(core, "C Europe release", 2);
+        Assert.Equal(first.CatalogSha1, played.CatalogSha1);
+        transport.Game = new NesGamePage("game-1", "Platform Game", null, null, null, null, null, null, null, null,
+        [
+            Release("USA", [new(first.CatalogSha1, "verified")], null, null),
+            Release("Europe", [new(europe.CatalogSha1, "verified")], null, null),
+        ], null, null);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        await core.LookupAsync(first, Cancellation);
+        Assert.Equal(first.FileSha1, Assert.Single(core.ListLibraryGames(false)).Default.LocalGame?.FileSha1);
+
+        core.RecordPlay(played.FileSha1);
+        core.RecordPlay(europe.FileSha1);
+        File.SetLastWriteTimeUtc(Path.Combine(_data, "played", played.FileSha1), DateTime.UtcNow.AddDays(-1));
+
+        using var reopened = new NesCore(_data, transport: new CatalogTransport());
+        var listed = Assert.Single(reopened.ListLibraryGames(false));
+        var opened = reopened.ListGames().First();
+        Assert.Equal(first.FileSha1, opened.FileSha1);
+        var details = Assert.IsType<NesGameDetails>(reopened.GetCachedGameDetails(opened, false));
+        foreach (var game in new[] { listed, details })
+        {
+            var usa = Assert.Single(game.Releases, row => row.Catalog?.Region == "USA");
+            Assert.Same(usa, game.Default);
+            Assert.Equal(played.FileSha1, usa.LocalGame?.FileSha1);
+            Assert.False(game.HasExplicitDefault);
+            Assert.Equal(2, usa.OwnedFiles.Count);
+            Assert.Equal(game.Releases.Single(row => row.Catalog?.Region == "Europe").LastPlayed, game.LastPlayed);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -194,8 +232,8 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Equal(japan.CatalogSha1, File.ReadAllText(Sidecar(japan)));
         Assert.Equal(new[] { "USA", "Japan", "Europe" }, machine.Releases.Select(row => row.Catalog?.Region));
         Assert.Same(machine.Releases[0], machine.Default);
-        Assert.Equal(opened, machine.Default.LocalGame);
-        Assert.False(machine.Default.VerifiedCopy);
+        Assert.Equal(usa.FileSha1, machine.Default.LocalGame?.FileSha1);
+        Assert.True(machine.Default.VerifiedCopy);
         Assert.True(machine.ShowVerifiedChip);
         Assert.NotNull(machine.Default.LastPlayed);
         Assert.Null(machine.Releases[2].LocalGame);
@@ -225,7 +263,8 @@ public sealed class NesGameDetailsTests : IDisposable
 
         File.Delete(Path.Combine(_data, "library", japan.FileSha1 + ".nes"));
         var removed = await offline.GetGameDetailsAsync(opened, true, Cancellation);
-        Assert.Equal(opened, removed.Default.LocalGame);
+        Assert.Equal(usa.FileSha1, removed.Default.LocalGame?.FileSha1);
+        Assert.False(removed.HasExplicitDefault);
         Assert.Null(removed.Releases.Single(row => row.Catalog?.Region == "Japan").LocalGame);
 
         await offline.SetCatalogConsentAsync(false, Cancellation);
