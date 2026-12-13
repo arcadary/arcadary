@@ -61,10 +61,10 @@ public sealed unsafe class NesSession : IDisposable
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
     private readonly bool _replay;
     private readonly string? _c64Disk;
-    private readonly uint _c64StartKey;
+    private readonly uint _c64StartKey, _c64SelectKey;
     private readonly HashSet<uint> _c64KeysDown = [];
     private byte[]? _lastDisk;
-    private int _c64StartFrames;
+    private int _c64StartFrames, _c64SelectFrames;
     private bool _c64StartHeld;
     // Frames a tapped start key stays down: the playthrough tools' TAP, so recordings replay exactly.
     private const int C64KeyTapFrames = 5;
@@ -84,6 +84,7 @@ public sealed unsafe class NesSession : IDisposable
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
+    public bool HasC64SelectKey => _c64SelectKey != 0;
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
@@ -106,12 +107,14 @@ public sealed unsafe class NesSession : IDisposable
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
         _c64Disk = c64Disk;
         _c64StartKey = c64.StartKey;
+        _c64SelectKey = IsC64Replay ? 0 : c64.SelectKey;
         _lastDisk = c64Disk is null ? null : NesCore.ReadC64Disk(c64Disk);
         library = Path.GetFullPath(library);
         try
         {
             using var file = File.OpenRead(library);
             _coreHash = SHA256.HashData(file);
+            // Keep the existing snapshot identity when only the live Select binding changes.
             if (system == GameSystem.C64)
                 _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes($"{c64.Model};{c64.JoystickPort};{c64.StartKey}")]);
         }
@@ -161,7 +164,7 @@ public sealed unsafe class NesSession : IDisposable
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
         Zapper = zapper;
-        _player1 = player1;
+        _player1 = HasC64SelectKey ? player1 & ~NesButtons.Select : player1;
         _player2 = player2;
         _player1Axes = player1Axes;
         _player2Axes = player2Axes;
@@ -169,9 +172,14 @@ public sealed unsafe class NesSession : IDisposable
         _badFrame = false;
         if (System == GameSystem.C64 && _c64StartKey != 0)
             UpdateC64Start((player1 & NesButtons.Start) != 0);
+        if (HasC64SelectKey && (player1 & NesButtons.Select) != 0)
+            PressC64Tap(_c64SelectKey, ref _c64SelectFrames);
         _core.Run();
-        if (!IsC64Replay && _c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
-            _core.Key(_c64StartKey, false);
+        if (System == GameSystem.C64 && !IsC64Replay)
+        {
+            FinishC64Tap(_c64StartKey, ref _c64StartFrames);
+            FinishC64Tap(_c64SelectKey, ref _c64SelectFrames);
+        }
         _hasRun = true;
         if (_badFrame)
             throw new InvalidDataException($"{System.CoreName()} supplied an unsupported audio or video buffer.");
@@ -209,11 +217,25 @@ public sealed unsafe class NesSession : IDisposable
             _c64StartHeld = held;
         }
         else if (held)
-        {
-            _c64StartFrames = Math.Max(1, (int)Math.Ceiling(FramesPerSecond / 10));
-            _core.Key(_c64StartKey, true);
-        }
+            PressC64Tap(_c64StartKey, ref _c64StartFrames);
     }
+
+    private void PressC64Tap(uint key, ref int remaining)
+    {
+        bool pressed = C64KeyTapped(key) || _c64KeysDown.Contains(key);
+        remaining = Math.Max(1, (int)Math.Ceiling(FramesPerSecond / 10));
+        if (!pressed)
+            _core.Key(key, true);
+    }
+
+    private void FinishC64Tap(uint key, ref int remaining)
+    {
+        if (remaining > 0 && --remaining == 0 && !C64KeyTapped(key) && !_c64KeysDown.Contains(key))
+            _core.Key(key, false);
+    }
+
+    private bool C64KeyTapped(uint key) =>
+        (key == _c64StartKey && _c64StartFrames > 0) || (key == _c64SelectKey && _c64SelectFrames > 0);
 
     public void SetC64Key(uint key, bool pressed)
     {
@@ -221,19 +243,21 @@ public sealed unsafe class NesSession : IDisposable
         if (System != GameSystem.C64 || key == 0)
             return;
         bool changed = pressed ? _c64KeysDown.Add(key) : _c64KeysDown.Remove(key);
-        if (changed && (key != _c64StartKey || _c64StartFrames == 0))
+        if (changed && !C64KeyTapped(key))
             _core.Key(key, pressed);
     }
 
     public void ReleaseC64Keys()
     {
         EnsureUsable();
+        if (_c64StartFrames > 0)
+            _c64KeysDown.Add(_c64StartKey);
+        if (_c64SelectFrames > 0)
+            _c64KeysDown.Add(_c64SelectKey);
         foreach (uint key in _c64KeysDown)
             _core.Key(key, false);
         _c64KeysDown.Clear();
-        if (_c64StartFrames > 0)
-            _core.Key(_c64StartKey, false);
-        _c64StartFrames = 0;
+        _c64StartFrames = _c64SelectFrames = 0;
     }
 
     public bool HasResume() => HasResume(out _);

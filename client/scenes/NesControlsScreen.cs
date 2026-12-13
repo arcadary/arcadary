@@ -112,7 +112,7 @@ internal sealed partial class NesControlsScreen : Control
     private static bool SupportsButton(GameSystem system, string button) => system switch
     {
         GameSystem.Atari2600 => button is "b" or "dpad" or "select" or "start",
-        GameSystem.C64 => button is "b" or "dpad" or "start" or "c64-keyboard",
+        GameSystem.C64 => button is "b" or "dpad" or "select" or "start" or "c64-keyboard",
         GameSystem.N64 => button is "a" or "b" or "dpad" or "start" or "stick" or "c-buttons" or "l" or "r" or "z",
         GameSystem.PlayStation => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or
             "l" or "r" or "l2" or "r2" or "l3" or "r3" or "left-stick" or "right-stick",
@@ -155,7 +155,7 @@ internal sealed partial class NesControlsScreen : Control
         bool keyboard = pad == Pad.Keyboard;
         bool dualSense = pad == Pad.DualSense;
         bool generic = pad == Pad.Generic;
-        if (_system is not (GameSystem.N64 or GameSystem.C64))
+        if (_system != GameSystem.N64 && (!keyboard || _system != GameSystem.C64))
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
         if (_system == GameSystem.C64)
