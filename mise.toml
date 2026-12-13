@@ -85,7 +85,7 @@ description = "Build the private Linux device preview"
 depends = ["package:private-c64"]
 
 [tasks."package:private-c64"]
-description = "Build the private device preview with the pinned local VICE core"
+description = "Build the private device preview with automatic setup of the pinned VICE core"
 run = "bash tools/package-linux.sh --private-c64"
 
 [tasks."test:private-c64"]
