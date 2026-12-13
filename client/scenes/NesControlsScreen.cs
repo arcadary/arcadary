@@ -94,15 +94,11 @@ internal sealed partial class NesControlsScreen : Control
         _snesBindings = snesBindings;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
-        _mapping.Clear();
-        foreach (var entry in entries ?? [])
-        {
-            if ((entry?.Button is "a" or "b" or "start" or "select" or "dpad" ||
-                system == GameSystem.Snes && entry?.Button is "x" or "y" or "l" or "r" ||
-                system == GameSystem.N64 && entry?.Button is "stick" or "c-buttons" or "l" or "r" or "z") &&
-                entry.IsActive)
-                _mapping.TryAdd(entry.Button, entry);
-        }
+        var supportedEntries = (entries ?? []).Where(entry =>
+            entry.Button is "a" or "b" or "start" or "select" or "dpad" ||
+            system == GameSystem.Snes && entry.Button is "x" or "y" or "l" or "r" ||
+            system == GameSystem.N64 && entry.Button is "stick" or "c-buttons" or "l" or "r" or "z");
+        var defaults = new List<NesCatalogControl>();
         if (system == GameSystem.N64)
         {
             foreach (var (button, label) in new (string, string)[]
@@ -111,7 +107,7 @@ internal sealed partial class NesControlsScreen : Control
                 ("stick", "Analog stick"), ("c-buttons", "C buttons"), ("l", "L button"),
                 ("r", "R button"), ("z", "Z trigger"),
             })
-                _mapping.TryAdd(button, new(button, label, null));
+                defaults.Add(new(button, label, null));
         }
         if (system == GameSystem.PlayStation)
         {
@@ -122,14 +118,17 @@ internal sealed partial class NesControlsScreen : Control
                 ("l", "L1"), ("r", "R1"), ("l2", "L2"), ("r2", "R2"),
                 ("l3", "L3"), ("r3", "R3"), ("left-stick", "Left analog stick"), ("right-stick", "Right analog stick"),
             })
-                _mapping.TryAdd(button, new(button, label, null));
+                defaults.Add(new(button, label, null));
         }
         if (system == GameSystem.C64)
         {
-            _mapping.TryAdd("dpad", new("dpad", "Joystick", null));
-            _mapping.TryAdd("b", new("b", "Fire", null));
-            _mapping["c64-keyboard"] = new("c64-keyboard", "C64 keyboard", null);
+            defaults.Add(new("dpad", "Joystick", null));
+            defaults.Add(new("b", "Fire", null));
+            defaults.Add(new("c64-keyboard", "C64 keyboard", null));
         }
+        _mapping.Clear();
+        foreach (var (button, mapping) in NesCatalogControl.MergeActiveWithDefaults(supportedEntries, defaults))
+            _mapping.Add(button, mapping);
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
