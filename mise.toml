@@ -75,6 +75,15 @@ run = "bash tools/package-linux.sh"
 description = "Build the private Linux preview with Nintendo 64 and PlayStation cores"
 run = "bash tools/package-linux.sh --device"
 
+[tasks."package:private-c64"]
+description = "Build the private device preview with the pinned local VICE core"
+run = "bash tools/package-linux.sh --private-c64"
+
+[tasks."test:private-c64"]
+description = "Check the private C64 package install locally, without SSH"
+depends = ["package:private-c64"]
+run = "bash tools/test-deploy.sh --private-c64"
+
 [tasks."test:deploy"]
 description = "Package and run the deploy's install and startup checks locally, without SSH"
 depends = ["package:device"]

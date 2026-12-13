@@ -51,6 +51,12 @@ internal static class CartridgeIdentification
             return IdentifyN64(image);
         if (system == GameSystem.GameBoy)
             return IdentifyGameBoy(image);
+        if (system == GameSystem.C64)
+        {
+            C64Media.Validate(image, extension);
+            string sha1 = GameChecksum.Sha1(image);
+            return new NesIdentity(sha1, sha1) { System = GameSystem.C64 };
+        }
 
         bool headered = image.Length >= A78HeaderBytes && image[1..10].SequenceEqual("ATARI7800"u8);
         bool expectsHeader = extension == ".a78";
@@ -153,6 +159,8 @@ internal static class CartridgeIdentification
         ".bin" => MaxAtariPayloadBytes,
         ".z64" or ".v64" or ".n64" => MaxN64CartridgeBytes,
         ".gb" => MaxGameBoyCartridgeBytes,
+        ".crt" or ".d64" or ".t64" or ".g64" => C64Media.MaxBytes,
+        ".tap" => C64Media.MaxTapBytes,
         _ => MaxCartridgeBytes,
     };
 
