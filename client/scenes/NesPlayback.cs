@@ -80,7 +80,6 @@ public sealed partial class NesPlayback : Control
         _hintPanel.OffsetTop = -62;
         _hintPanel.OffsetRight = -22;
         _hintPanel.OffsetBottom = -22;
-        _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _hintPanel.AddChild(_hint);
         _hintPanel.Hide();
         AddChild(_startBar);
@@ -293,6 +292,8 @@ public sealed partial class NesPlayback : Control
         _hintTween?.Kill();
         _hintTween = null;
         _c64Toast = _game!.System == GameSystem.C64 && Input.GetConnectedJoypads().Count > 0;
+        _hint.VerticalAlignment = _c64Toast ? VerticalAlignment.Center : VerticalAlignment.Top;
+        _hint.AutowrapMode = _c64Toast ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         _hintUntil = Time.GetTicksMsec() + 5_000;
         _hint.Text = Input.GetConnectedJoypads().Count == 0
             ? "Press Escape for the menu"
