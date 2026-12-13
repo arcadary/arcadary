@@ -523,7 +523,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         Add("RS", "Seek");
         if (tab.OffersContinue)
             Add("X", "Play from here");
-        Add(tab.HasRecording ? "Y" : "X", tab.Muted ? "Unmute" : "Mute");
+        Add("Y", tab.Muted ? "Unmute" : "Mute");
         Add("B", "Back");
         Add("A", tab.Hint);
     }

@@ -230,7 +230,19 @@ func run() -> void:
 	await tap(JOY_BUTTON_X)
 	var sample_savepoint := launcher.find_child("SavepointPanel", true, false) as Control
 	if not check(not sample_savepoint.is_visible_in_tree() and not label_shown(launcher, "Play from here")
-			and label_shown(launcher, "Unmute"), "X mutes the sample without offering a savepoint"):
+			and label_shown(launcher, "Mute"), "controller X leaves the sample unmuted and opens no savepoint"):
+		return
+	await hold_key(KEY_X, true)
+	await hold_key(KEY_X, false)
+	if not check(not sample_savepoint.is_visible_in_tree() and label_shown(launcher, "Mute"),
+			"keyboard X leaves the sample unmuted and opens no savepoint"):
+		return
+	await tap(JOY_BUTTON_Y)
+	if not check(label_shown(launcher, "Unmute"), "controller Y mutes the sample"):
+		return
+	await hold_key(KEY_Y, true)
+	await hold_key(KEY_Y, false)
+	if not check(label_shown(launcher, "Mute"), "keyboard Y unmutes the sample"):
 		return
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_DPAD_LEFT)
