@@ -118,9 +118,10 @@ public sealed unsafe class NesSession : IDisposable
             if (system == GameSystem.C64)
             {
                 string key = $"{c64.Model};{c64.JoystickPort};{c64.StartKey}";
-                // Live disks always emulate the drive, so their existing saves remain compatible.
-                if (IsC64Replay && c64Disk is not null && c64.TrueDriveEmulation)
-                    key += ";true-drive";
+                // Only a disk whose drive setting differs from the default for live play or replay gets a new key, so existing saves stay compatible.
+                bool drive = c64.EmulatesDrive(IsC64Replay);
+                if (c64Disk is not null && drive == IsC64Replay)
+                    key += drive ? ";true-drive" : ";no-true-drive";
                 _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes(key)]);
             }
         }
