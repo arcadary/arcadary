@@ -636,7 +636,7 @@ public sealed class NesCoreTests : IDisposable
         {
             Assert.Equal(2, File.ReadAllBytes(saves + ".srm")[0]);
             Assert.Equal(resume, File.ReadAllBytes(saves + ".state"));
-            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "cache", "savepoint")));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_data, "cache", "sessions")));
         }
         AssertPlayerSavesUntouched();
 
