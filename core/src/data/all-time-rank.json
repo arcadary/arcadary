@@ -8573,6 +8573,15 @@
     },
     {
       "rank": 978,
+      "game": "zak-mckracken-and-the-alien-mindbenders",
+      "title": "Zak McKracken and the Alien Mindbenders",
+      "systems": [
+        "c64",
+        "pc"
+      ]
+    },
+    {
+      "rank": 979,
       "game": "aero-fighters-2-sonic-wings-2",
       "title": "Aero Fighters 2 (Sonic Wings 2)",
       "systems": [
@@ -8580,7 +8589,7 @@
       ]
     },
     {
-      "rank": 979,
+      "rank": 980,
       "game": "dolphin",
       "title": "Dolphin",
       "systems": [
@@ -8588,7 +8597,7 @@
       ]
     },
     {
-      "rank": 980,
+      "rank": 981,
       "game": "nfl-blitz-2000",
       "title": "NFL Blitz 2000",
       "systems": [
@@ -8596,7 +8605,7 @@
       ]
     },
     {
-      "rank": 981,
+      "rank": 982,
       "game": "robot-tank",
       "title": "Robot Tank",
       "systems": [
@@ -8604,7 +8613,7 @@
       ]
     },
     {
-      "rank": 982,
+      "rank": 983,
       "game": "double-dragon-ii-the-revenge",
       "title": "Double Dragon II: The Revenge",
       "systems": [
@@ -8612,7 +8621,7 @@
       ]
     },
     {
-      "rank": 983,
+      "rank": 984,
       "game": "dragster",
       "title": "Dragster",
       "systems": [
@@ -8620,7 +8629,7 @@
       ]
     },
     {
-      "rank": 984,
+      "rank": 985,
       "game": "project-x",
       "title": "Project-X",
       "systems": [
@@ -8628,7 +8637,7 @@
       ]
     },
     {
-      "rank": 985,
+      "rank": 986,
       "game": "vectorman-2",
       "title": "Vectorman 2",
       "systems": [
@@ -8636,7 +8645,7 @@
       ]
     },
     {
-      "rank": 986,
+      "rank": 987,
       "game": "international-superstar-soccer-98",
       "title": "International Superstar Soccer '98",
       "systems": [
@@ -8644,7 +8653,7 @@
       ]
     },
     {
-      "rank": 987,
+      "rank": 988,
       "game": "super-cobra",
       "title": "Super Cobra",
       "systems": [
@@ -8652,7 +8661,7 @@
       ]
     },
     {
-      "rank": 988,
+      "rank": 989,
       "game": "e-v-o-search-for-eden",
       "title": "E.V.O.: Search for Eden",
       "systems": [
@@ -8660,7 +8669,7 @@
       ]
     },
     {
-      "rank": 989,
+      "rank": 990,
       "game": "the-activision-decathlon",
       "title": "The Activision Decathlon",
       "systems": [
@@ -8668,7 +8677,7 @@
       ]
     },
     {
-      "rank": 990,
+      "rank": 991,
       "game": "kaeru-no-tame-ni-kane-wa-naru-for-the-frog-the-bell-tolls",
       "title": "Kaeru no Tame ni Kane wa Naru (For the Frog the Bell Tolls)",
       "systems": [
@@ -8676,7 +8685,7 @@
       ]
     },
     {
-      "rank": 991,
+      "rank": 992,
       "game": "cosmic-fantasy-2",
       "title": "Cosmic Fantasy 2",
       "systems": [
@@ -8684,7 +8693,7 @@
       ]
     },
     {
-      "rank": 992,
+      "rank": 993,
       "game": "outlaw",
       "title": "Outlaw",
       "systems": [
@@ -8692,7 +8701,7 @@
       ]
     },
     {
-      "rank": 993,
+      "rank": 994,
       "game": "joe-mac",
       "title": "Joe & Mac",
       "systems": [
@@ -8700,7 +8709,7 @@
       ]
     },
     {
-      "rank": 994,
+      "rank": 995,
       "game": "snafu",
       "title": "Snafu",
       "systems": [
@@ -8708,7 +8717,7 @@
       ]
     },
     {
-      "rank": 995,
+      "rank": 996,
       "game": "final-fight-2",
       "title": "Final Fight 2",
       "systems": [
@@ -8716,7 +8725,7 @@
       ]
     },
     {
-      "rank": 996,
+      "rank": 997,
       "game": "need-for-speed-iii-hot-pursuit",
       "title": "Need for Speed III: Hot Pursuit",
       "systems": [
@@ -8724,7 +8733,7 @@
       ]
     },
     {
-      "rank": 997,
+      "rank": 998,
       "game": "wachenroder",
       "title": "Wachenr\u00f6der",
       "systems": [
@@ -8732,7 +8741,7 @@
       ]
     },
     {
-      "rank": 998,
+      "rank": 999,
       "game": "sonic-spinball",
       "title": "Sonic Spinball",
       "systems": [
@@ -8740,19 +8749,11 @@
       ]
     },
     {
-      "rank": 999,
+      "rank": 1000,
       "game": "disposable-hero",
       "title": "Disposable Hero",
       "systems": [
         "amiga"
-      ]
-    },
-    {
-      "rank": 1000,
-      "game": "raiders-of-the-lost-ark",
-      "title": "Raiders of the Lost Ark",
-      "systems": [
-        "atari2600"
       ]
     }
   ]
