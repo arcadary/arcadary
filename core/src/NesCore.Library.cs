@@ -236,7 +236,8 @@ public sealed partial class NesCore
             foreach (var group in copies.Where(copy => copy.GameId is not null)
                 .GroupBy(copy => copy.GameId!, StringComparer.Ordinal))
             {
-                var opened = group.MaxBy(copy => copy.File.LastPlayed)!;
+                // ReadLibrary orders files by title, then checksum, independently of play history.
+                var opened = group.First();
                 var catalog = group.Select(copy => copy.Catalog).FirstOrDefault(page => page is not null);
                 var details = ResolveOwnedGame(opened.File, opened.Match!, catalog,
                     copies.Where(copy => !claimed.Contains(copy.File.FileSha1)), steamDeck);
@@ -264,6 +265,12 @@ public sealed partial class NesCore
         string gameId = match.GameId!;
         string? savedDefault = ReadDefaultRelease(gameId);
         var candidates = copies.Where(copy => copy.GameId is null || copy.GameId == gameId).ToArray();
+        var fallback = candidates.FirstOrDefault(copy => copy.GameId == gameId);
+        if (fallback is not null && fallback.File.FileSha1 != opened.FileSha1)
+        {
+            opened = fallback.File;
+            match = fallback.Match!;
+        }
         var details = catalog is null
             ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
             : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
@@ -273,10 +280,13 @@ public sealed partial class NesCore
         // File matches can survive a missing or older game page. Keep their exact copies accessible.
         var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !listed.Contains(copy.File.FileSha1))
             .Select(copy => NesGameDetails.Local(copy.File, match: copy.Match).Default).ToArray();
-        return extra.Length == 0 ? details : details with
+        var preferred = extra.FirstOrDefault(release => release.LocalGame?.FileSha1 == savedDefault) ?? details.Default;
+        return details with
         {
-            Releases = details.Releases.Concat(extra).OrderByDescending(release => release.LocalGame is not null).ToArray(),
-            Default = extra.FirstOrDefault(release => release.LocalGame?.FileSha1 == savedDefault) ?? details.Default,
+            Releases = extra.Length == 0 ? details.Releases : details.Releases.Concat(extra)
+                .OrderByDescending(release => release.LocalGame is not null).ToArray(),
+            Default = preferred,
+            HasExplicitDefault = preferred.LocalGame?.FileSha1 == savedDefault && savedDefault is not null,
         };
     }
 

@@ -60,6 +60,7 @@ public enum NesCatalogState { NotLookedUp, NotFound, Unavailable, Found }
 public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadOnlyList<NesReleaseDetails> Releases,
     NesReleaseDetails Default, NesCatalogState CatalogState)
 {
+    public bool HasExplicitDefault { get; init; }
     public string Title => string.IsNullOrWhiteSpace(Catalog?.Title) ? Default.LocalGame!.Title : Catalog.Title;
     public GameSystem System => Default.LocalGame?.System ?? GameSystem.Nes;
     public bool ShowVerifiedChip => Default.DeviceResult?.Status == "works";
@@ -110,7 +111,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
                 .OrderByDescending(copy => copy.Game.FileSha1 == savedDefault)
                 .ThenByDescending(copy => copy.Game.FileSha1 == opened.FileSha1)
                 .ThenByDescending(copy => copy.Verified)
-                .ThenByDescending(copy => copy.Game.LastPlayed)
+                .ThenBy(copy => copy.Game.FileSha1, StringComparer.Ordinal)
                 .ToList();
             var selected = owned.FirstOrDefault();
             var device = steamDeck ? release.Verification?.SteamDeck : release.Verification?.SteamMachine;

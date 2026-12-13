@@ -43,6 +43,13 @@ func run() -> void:
 		return
 
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(default_marker_on(viewport.gui_get_focus_owner()) and label_shown(launcher, "Set as default"),
+			"the automatic launch release can be set explicitly"):
+		return
+	await tap(JOY_BUTTON_Y)
+	if not check(default_marker_on(viewport.gui_get_focus_owner()) and not label_shown(launcher, "Set as default"),
+			"setting the automatic release as default keeps its launch marker and clears the action"):
+		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	var alternate := viewport.gui_get_focus_owner() as Button
 	if not check(alternate != null and alternate.accessibility_name == "Europe",
@@ -1234,8 +1241,9 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	button_named(launcher, "Quit game").grab_focus()
 	await tap(JOY_BUTTON_A)
 	var row := viewport.gui_get_focus_owner()
-	if not check(row.accessibility_name == "USA" and row.accessibility_description.contains("Today"),
-			"Quit game restores the selected non-default release and updates play history"):
+	if not check(row.accessibility_name == "USA" and row.accessibility_description.contains("Today")
+			and not default_marker_on(row) and default_marker_on(button_named(launcher, "Europe")),
+			"Quit game restores the selected release and updates play history while keeping the default"):
 		return false
 	await return_to_updated_grid(grid)
 	return check(viewport.gui_get_focus_owner().text == "A Incompatible Fixture", "Back returns to the original library tile")

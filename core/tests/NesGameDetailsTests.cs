@@ -57,11 +57,11 @@ public sealed class NesGameDetailsTests : IDisposable
         var games = offline.ListLibraryGames(false);
         Assert.Equal(3, games.Count);
         var recent = games.OrderByDescending(game => game.LastPlayed).ToArray();
-        Assert.Equal(new[] { local1.FileSha1, europe.FileSha1, local2.FileSha1 },
+        Assert.Equal(new[] { local1.FileSha1, alternate.FileSha1, local2.FileSha1 },
             recent.Select(game => game.Default.LocalGame!.FileSha1));
         Assert.Equal("Dr. Mario", recent[1].Title);
         var details = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(recent[1].Default.LocalGame!, false));
-        Assert.Equal(europe.FileSha1, details.Default.LocalGame?.FileSha1);
+        Assert.Equal(alternate.FileSha1, details.Default.LocalGame?.FileSha1);
         Assert.Equal(new[] { "Japan / USA", "Europe" }, details.Releases.Select(row => row.Catalog?.Region));
         Assert.Equal(new[] { japanUsa.FileSha1, alternate.FileSha1, europe.FileSha1 }.Order(StringComparer.Ordinal),
             NesCore.OwnedFiles(details).Select(file => file.FileSha1).Order(StringComparer.Ordinal));
@@ -71,12 +71,52 @@ public sealed class NesGameDetailsTests : IDisposable
         offline.SetDefaultRelease("dr-mario", japanUsa.FileSha1);
         var preferred = Assert.Single(offline.ListLibraryGames(false), game => game.GameId == "dr-mario");
         Assert.Equal(japanUsa.FileSha1, preferred.Default.LocalGame?.FileSha1);
+        Assert.True(preferred.HasExplicitDefault);
         Assert.Equal(recent[1].LastPlayed, preferred.LastPlayed);
 
         Assert.Equal(history.OrderBy(entry => entry.FileSha1),
             library.Select(file => (file.FileSha1, Played: file.LastPlayed!.Value.UtcDateTime)).OrderBy(entry => entry.FileSha1));
         foreach (var (sha1, played) in history)
             Assert.Equal(played, File.GetLastWriteTimeUtc(Path.Combine(_data, "played", sha1)));
+    }
+
+    [Fact]
+    public async Task PlayingAnotherSystemKeepsTheFallbackAndExplicitDefaultAcrossRestarts()
+    {
+        var transport = new CatalogTransport();
+        using var core = new NesCore(_data, transport: transport);
+        var nes = Import(core, "A NES release", 1);
+        var atari = core.Import(new MemoryStream(Atari7800Tests.Cartridge()), "B Atari release.a78");
+        transport.Game = new NesGamePage("game-1", "Platform Game", null, null, null, null, null, null, null, null,
+        [
+            Release("USA", [new(nes.CatalogSha1, "verified")], null, null),
+            Release("USA", [new(atari.CatalogSha1, "verified")], null, null) with { System = "atari7800" },
+        ], null, null);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        await core.LookupAsync(nes, Cancellation);
+
+        var initial = Assert.Single(core.ListLibraryGames(false));
+        Assert.Equal(nes.FileSha1, initial.Default.LocalGame?.FileSha1);
+        Assert.False(initial.HasExplicitDefault);
+
+        core.RecordPlay(atari.FileSha1);
+        using var reopened = new NesCore(_data, transport: new CatalogTransport());
+        var recent = Assert.Single(reopened.ListLibraryGames(false));
+        var playedRelease = Assert.Single(recent.Releases, row => row.LocalGame?.FileSha1 == atari.FileSha1);
+        Assert.NotNull(playedRelease.LastPlayed);
+        Assert.Equal(playedRelease.LastPlayed, recent.LastPlayed);
+        Assert.Equal(nes.FileSha1, recent.Default.LocalGame?.FileSha1);
+        Assert.False(recent.HasExplicitDefault);
+        var details = Assert.IsType<NesGameDetails>(reopened.GetCachedGameDetails(playedRelease.LocalGame!, false));
+        Assert.Equal(nes.FileSha1, details.Default.LocalGame?.FileSha1);
+        Assert.False(Directory.Exists(Path.Combine(_data, "config", "default-releases")));
+
+        reopened.SetDefaultRelease("game-1", atari.FileSha1);
+        reopened.RecordPlay(nes.FileSha1);
+        using var withChoice = new NesCore(_data, transport: new CatalogTransport());
+        var preferred = Assert.Single(withChoice.ListLibraryGames(false));
+        Assert.Equal(atari.FileSha1, preferred.Default.LocalGame?.FileSha1);
+        Assert.True(preferred.HasExplicitDefault);
     }
 
     [Theory]
