@@ -8,6 +8,7 @@ internal sealed partial class GamePageScreen
 {
     private static readonly int[] ReleaseWidths = [25, 9, 20, 16, 14, 16];
     private static readonly Color ReleaseAccent = new("#ffbc74"), ReleaseMuted = new("#bdbcc8");
+    private static readonly Color ReleaseSecondary = new("#a6a4b1");
     private const int HeadingHeight = 77;
     private bool _installedOnly;
     private Label _filterHint = null!;
@@ -134,7 +135,9 @@ internal sealed partial class GamePageScreen
         var background = Surface(new Color("#191922"), 0, 0);
         heading.AddChild(Panel(system, background, 12, 0));
         string[] labels = ["REGION / RELEASE", "YEAR", "PUBLISHER", "YOUR COPY", "LAST PLAYED", ""];
-        var titles = ReleaseColumns(false, labels.Select(label => Text(label, 13, ReleaseMuted, bold: true)).ToArray());
+        var columnLabels = labels.Select(label => Text(label, 13, ReleaseMuted, bold: true)).ToArray();
+        columnLabels[0].Name = "ReleaseName";
+        var titles = ReleaseColumns(false, columnLabels);
         titles.CustomMinimumSize = new Vector2(0, 35);
         heading.AddChild(Panel(titles, background, 0, 0));
         return heading;
@@ -161,10 +164,22 @@ internal sealed partial class GamePageScreen
         string year = release.Catalog?.Year?.ToString() ?? "—";
         string publisher = release.Catalog?.Publisher ?? "—";
         string played = installed ? Played(release.LastPlayed) : "—";
-        string title = release.Subtitle.Length == 0 ? release.DisplayName : $"{release.DisplayName} · {release.Subtitle}";
-        var name = Text(title, 18, ReleaseMuted, bold: true);
+        string displayName = release.DisplayName;
+        string subtitle = release.Subtitle;
+        string title = subtitle.Length == 0 ? displayName : $"{displayName} · {subtitle}";
+        var name = Text(displayName, 18, ReleaseMuted, bold: true);
+        name.Name = "ReleaseName";
         name.MaxLinesVisible = 1;
         name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        var releaseText = Stack(0);
+        releaseText.AddChild(name);
+        if (subtitle.Length > 0)
+        {
+            var subtitleLabel = Text(subtitle, 14, ReleaseSecondary);
+            subtitleLabel.MaxLinesVisible = 1;
+            subtitleLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            releaseText.AddChild(subtitleLabel);
+        }
         if (isDefault)
             _defaultKey.Show();
         var yearLabel = Text(year, 16, ReleaseMuted);
@@ -180,12 +195,11 @@ internal sealed partial class GamePageScreen
             C64MediaType.FloppyDisk => (FloppyDiskIcon, "Floppy disk"),
             _ => (null, null),
         };
-        TextureRect? copyIcon = null;
         if (texture is not null)
         {
-            copyIcon = Icon(texture);
+            var copyIcon = Icon(texture);
             copyIcon.CustomMinimumSize = new Vector2(22, 22);
-            copyIcon.Modulate = ReleaseMuted;
+            copyIcon.Modulate = ReleaseSecondary;
             copyStatus.AddChild(copyIcon);
         }
         var copy = Stack(0);
@@ -193,7 +207,7 @@ internal sealed partial class GamePageScreen
         if (installed)
             copy.AddChild(Text(release.VerifiedCopy ? "Verified" : "Unverified", 13,
                 release.VerifiedCopy ? ReleaseMuted : ReleaseAccent));
-        var columns = ReleaseColumns(isDefault, name, yearLabel, publisherLabel, copy, playedLabel, symbols);
+        var columns = ReleaseColumns(isDefault, releaseText, yearLabel, publisherLabel, copy, playedLabel, symbols);
 
         var detail = new List<string>();
         if (isDefault)
@@ -234,8 +248,6 @@ internal sealed partial class GamePageScreen
         {
             foreach (var label in facts)
                 label.AddThemeColorOverride("font_color", color);
-            if (copyIcon is not null)
-                copyIcon.Modulate = color;
         }
         button.FocusEntered += () =>
         {
@@ -248,6 +260,7 @@ internal sealed partial class GamePageScreen
         row.AddChild(button);
         _releaseRows.Add((button, release));
         var body = Stack(3);
+        body.Alignment = BoxContainer.AlignmentMode.Center;
         body.AddChild(columns);
         if (!string.IsNullOrEmpty(reason) || release.DeviceResult?.Status is "attention" or "does_not_work")
         {
@@ -255,7 +268,7 @@ internal sealed partial class GamePageScreen
             note.AddChild(Paragraph(string.IsNullOrEmpty(reason) ? verdict : $"{verdict}. {reason}", 15, ReleaseAccent));
             body.AddChild(note);
         }
-        var padding = Inset(0, 5);
+        var padding = Inset(0, subtitle.Length > 0 ? 3 : 5);
         padding.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         padding.AddChild(body);
         row.AddChild(padding);
@@ -275,7 +288,7 @@ internal sealed partial class GamePageScreen
             _releases.EnsureControlVisible(button);
     }
 
-    private static Control ReleaseIdentity(Control name, bool isDefault)
+    private static Control ReleaseIdentity(Control content, bool isDefault)
     {
         // Reserve the same leading space for every release and its column heading.
         var identity = Row(11);
@@ -284,9 +297,8 @@ internal sealed partial class GamePageScreen
             marker.Name = "DefaultRelease";
         marker.CustomMinimumSize = new Vector2(17, 17);
         identity.AddChild(marker);
-        name.Name = "ReleaseName";
-        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        identity.AddChild(name);
+        content.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        identity.AddChild(content);
         return identity;
     }
 
