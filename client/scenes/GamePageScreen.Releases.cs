@@ -31,6 +31,19 @@ internal sealed partial class GamePageScreen
           <path fill="#101017" d="M6 8h2v2h2v2H8v2H6v-2H4v-2h2Z M13 7l7 4-7 4Z"/>
         </svg>
         """);
+    private static readonly Texture2D TapeIcon = LoadIcon("""
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2">
+          <rect x="2" y="4.5" width="20" height="15" rx="2"/>
+          <circle cx="7.5" cy="10.5" r="2"/>
+          <circle cx="16.5" cy="10.5" r="2"/>
+          <path d="M9.5 10.5h5M6 19.5l2.5-3.5h7l2.5 3.5"/>
+        </svg>
+        """);
+    private static readonly Texture2D FloppyDiskIcon = LoadIcon("""
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+          <path d="M3 3h14l4 4v14H3Z M7 3v6h9V3 M7 21v-7h10v7 M13 4v3"/>
+        </svg>
+        """);
 
     private bool CanFilterReleases => _details.Releases.Any(release => release.LocalGame is null);
 
@@ -158,8 +171,25 @@ internal sealed partial class GamePageScreen
         var publisherLabel = Paragraph(publisher, 16, ReleaseMuted);
         var playedLabel = Paragraph(played, 16, ReleaseMuted);
         var installedLabel = Text(installed ? "Installed" : "Not installed", 16, ReleaseMuted);
+        installedLabel.VerticalAlignment = VerticalAlignment.Center;
+        var copyStatus = Row(7);
+        copyStatus.AddChild(installedLabel);
+        (Texture2D? texture, string? format) = release.LocalGame?.C64MediaType switch
+        {
+            C64MediaType.Tape => (TapeIcon, "Cassette tape"),
+            C64MediaType.FloppyDisk => (FloppyDiskIcon, "Floppy disk"),
+            _ => (null, null),
+        };
+        TextureRect? copyIcon = null;
+        if (texture is not null)
+        {
+            copyIcon = Icon(texture);
+            copyIcon.CustomMinimumSize = new Vector2(22, 22);
+            copyIcon.Modulate = ReleaseMuted;
+            copyStatus.AddChild(copyIcon);
+        }
         var copy = Stack(0);
-        copy.AddChild(installedLabel);
+        copy.AddChild(copyStatus);
         if (installed)
             copy.AddChild(Text(release.VerifiedCopy ? "Verified" : "Unverified", 13,
                 release.VerifiedCopy ? ReleaseMuted : ReleaseAccent));
@@ -185,10 +215,11 @@ internal sealed partial class GamePageScreen
         {
             CustomMinimumSize = new Vector2(0, 53),
             AccessibilityName = accessibleName,
-            TooltipText = title,
+            TooltipText = format is null ? title : $"{title}\n{format}",
             AccessibilityDescription = string.Join(" ", new[] {
                 year == "—" ? null : $"Released in {year}.", publisher == "—" ? null : $"Published by {publisher}.",
-                installed ? $"Installed. Last played: {played}." : null, $"{verdict}.", description,
+                installed ? "Installed." : null, format is null ? null : $"{format}.",
+                installed ? $"Last played: {played}." : null, $"{verdict}.", description,
             }.Where(part => part is not null)),
         };
         var normal = Surface(new Color("#1c1c25"), 0);
@@ -203,6 +234,8 @@ internal sealed partial class GamePageScreen
         {
             foreach (var label in facts)
                 label.AddThemeColorOverride("font_color", color);
+            if (copyIcon is not null)
+                copyIcon.Modulate = color;
         }
         button.FocusEntered += () =>
         {
