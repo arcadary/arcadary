@@ -92,6 +92,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private bool CanSwitchVideo => _systems.Systems.Count > 1;
     internal bool OffersContinue { get; private set; }
     internal bool Muted { get; private set; }
+    internal bool PairingPromptOpen { get; set; }
     internal bool SavepointOpen => _savepoint.Visible;
 
     internal PlaythroughTab(NesCore core, NesPlaythroughs systems, string gameTitle, Action<NesLibraryGame, NesSavepoint?> play)
@@ -534,7 +535,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private void Scan(PlaythroughPlayer player, PlaythroughPlayer.PlaybackState state, double delta)
     {
-        int speed = state.Error is null && IsVisibleInTree() && !SavepointOpen ? ScanSpeed() : 0;
+        int speed = state.Error is null && IsVisibleInTree() && !SavepointOpen && !PairingPromptOpen ? ScanSpeed() : 0;
         if (Math.Sign(speed) != Math.Sign(_scan))
         {
             if (_scan == 0)

@@ -1202,8 +1202,17 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 			and not label_shown(guide, "Not used"), "Controls shows the release action and its detail"):
 		return false
 	await tap(JOY_BUTTON_B)
-	(launcher.find_child("PlayGame", true, false) as Button).grab_focus()
-	await tap(JOY_BUTTON_A)
+	var play := launcher.find_child("PlayGame", true, false) as Button
+	play.grab_focus()
+	var prompt := launcher.find_child("PairingPrompt", true, false) as ColorRect
+	prompt.ShowRequest("http://console.test:8080", "123   456")
+	if not check(prompt.visible, "pairing is visible before a pending launch completes"):
+		return false
+	# Simulate a launch completing independently of controller input.
+	play.pressed.emit()
+	await get_tree().process_frame
+	if not check(not prompt.visible and not play.is_visible_in_tree(), "playback dismisses pairing before taking input"):
+		return false
 	await tap(JOY_BUTTON_START)
 	if not check(button_named(launcher, "Resume") == null, "tapping Start stays in the game"):
 		return false
@@ -1302,6 +1311,16 @@ func check_game_info(launcher: Node) -> bool:
 		return false
 	await move_axis(JOY_AXIS_LEFT_X, 0.9)
 	if not check(favorite.has_focus(), "left stick moves from Play to the first icon"):
+		return false
+	var prompt := launcher.find_child("PairingPrompt", true, false) as ColorRect
+	prompt.ShowRequest("http://console.test:8080", "123   456")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(label_shown(prompt, "123   456") and favorite.is_visible_in_tree()
+			and launcher.get_viewport().gui_get_focus_owner() == null,
+			"the pairing prompt covers Game Info and blocks tab navigation"):
+		return false
+	await tap(JOY_BUTTON_B)
+	if not check(not prompt.visible and favorite.has_focus(), "B closes pairing and restores the Game Info action"):
 		return false
 	await move_axis(JOY_AXIS_LEFT_X, 1.0)
 	if not check(favorite.has_focus(), "a held stick does not skip icons"):

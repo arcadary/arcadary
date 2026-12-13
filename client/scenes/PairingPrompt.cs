@@ -4,7 +4,7 @@ using static Arcadary.Client.LauncherLayout;
 
 namespace Arcadary.Client;
 
-internal sealed partial class PairingPrompt(System.Action closed) : ColorRect
+internal sealed partial class PairingPrompt : ColorRect
 {
     private LanGameImportSession? _session;
     private Label _address = null!;
@@ -62,8 +62,9 @@ internal sealed partial class PairingPrompt(System.Action closed) : ColorRect
         _address.Text = address;
         _code.Text = code;
         _status.Text = "Waiting for the code…";
-        GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+        var focus = GetViewport().GuiGetFocusOwner();
         Show();
+        focus?.ReleaseFocus();
     }
 
     internal void HandleInput(InputEvent input)
@@ -95,11 +96,10 @@ internal sealed partial class PairingPrompt(System.Action closed) : ColorRect
             Close();
     }
 
-    private void Close()
+    internal void Close()
     {
         _session?.SetPairingOpen(false);
         _session = null;
         Hide();
-        closed();
     }
 }
