@@ -23,10 +23,10 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
 | `mise run mupen64plus -- macos-arm64\|linux-x64` | Builds the pinned Nintendo 64 preview core into `build/mupen64plus/<target>/`. |
 | `mise run swanstation -- macos-arm64\|linux-x64` | Builds the pinned PlayStation preview core into `build/swanstation/<target>/`. |
+| `mise run vice` | Builds the private Linux x86-64 VICE core from pinned source using the cached Steam Runtime SDK. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
-| `mise run package:device` | Builds the private Linux archive with both Nintendo 64 and PlayStation cores, fetching and building whatever is missing. |
-| `mise run package:private-c64` | Builds a separate private device archive with VICE x64sc alongside Nintendo 64 and PlayStation. Set `ARCADARY_VICE_LINUX_CORE` to the approved local Linux build. |
+| `mise run package:device` | Builds the private Linux archive with VICE x64sc alongside Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -55,7 +55,11 @@ mise run swanstation -- macos-arm64
 mise run run
 ```
 
-`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-device.tar.gz` with Mupen64Plus-Next, SwanStation, their corresponding source, build provenance and licence notices. Both commands build either core when no valid build of it exists, which needs Docker. To reuse builds across worktrees, copy the complete `build/mupen64plus/linux-x64/` and `build/swanstation/linux-x64/` directories into the matching paths under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`. The installer checks that both core libraries are present before activating the private release.
+`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-c64.tar.gz` with VICE x64sc, Mupen64Plus-Next and SwanStation. The installer checks all three preview core libraries before activating the private release.
+
+Run `mise run vice` once per worktree to build VICE into `build/vice/linux-x64/`. The recipe uses the digest-pinned Steam Runtime SDK already present in Docker, adds the two exports required for deterministic replay, and checks the output against the release SHA-256. Pass an existing source archive with `mise run vice -- /path/to/vice-source.tar.gz`. To package an existing build from another worktree, set `ARCADARY_VICE_LINUX_CORE` and `ARCADARY_VICE_SOURCE` to the binary and source archive. The private package includes corresponding source and the recipe. This VICE build contains embedded Commodore firmware and is for private device use.
+
+Mupen64Plus-Next and SwanStation include corresponding source, build provenance and licence notices. Building either from scratch needs Docker. To reuse builds across worktrees, copy the complete `build/mupen64plus/linux-x64/` and `build/swanstation/linux-x64/` directories into the matching paths under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`.
 
 The standard `mise run package` archive omits both preview cores. Public distribution of SwanStation requires verifying the corresponding OpenBIOS source and third-party notices for the pinned build.
 

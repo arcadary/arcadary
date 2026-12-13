@@ -88,5 +88,17 @@ class CorePinsTest(unittest.TestCase):
         self.invoke("check", error="macos-arm64 is missing sha256")
 
 
+    def test_source_build_can_pin_its_input_archive(self):
+        source = self.lock["cores"]["future-core"]
+        source["repository"] = "https://github.com/example/core.git"
+        source["source_sha256"] = sha = "6" * 64
+        path = "build/downloads/future-core-1111111-source.tar.gz"
+        self.assertEqual(self.invoke("source", "future-core"), f"{'1' * 40}\t{path}\t{sha}")
+        self.assertEqual(self.invoke("artifact", path),
+                         f"https://codeload.github.com/example/core/tar.gz/{'1' * 40}\t{sha}")
+        source["source_sha256"] = "incorrect"
+        self.invoke("check", error="future-core source SHA-256")
+
+
 if __name__ == "__main__":
     unittest.main()

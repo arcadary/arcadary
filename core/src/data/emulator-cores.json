@@ -3,6 +3,20 @@
     "linux-x64": "registry.gitlab.steamos.cloud/steamrt/sniper/sdk@sha256:bb30053d3cd19d35c76ae69b2790dbaa1430448006f8240cb6d7e723f2d1940e"
   },
   "cores": {
+    "vice-x64sc": {
+      "kind": "source",
+      "repository": "https://github.com/libretro/vice-libretro",
+      "commit": "1aee3768761e4dba73e794642d5bc71515618dee",
+      "source_prefix": "vice-libretro",
+      "source_sha256": "0dfcc99f60846006ee45b9dbee76b34bd942d4a8debc4f4469f62776a2ee1346",
+      "targets": [
+        "linux-x64"
+      ],
+      "display_version": "3.10 1aee376",
+      "release_sha256": {
+        "linux-x64": "5954cdb65ea87dd33d83239e20bdab494a479b8cd867c844ad0ce6c07c0f3868"
+      }
+    },
     "mesen": {
       "kind": "source",
       "repository": "https://github.com/libretro/Mesen",
