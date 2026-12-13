@@ -50,7 +50,9 @@ if [[ -z $cores ]]; then
   fi
   cores="$work/package"
   mkdir "$cores"
-  tar -xzf "$archive" -C "$cores" --wildcards '*_libretro.so'
+  # List the cores first: GNU tar needs --wildcards for a pattern, and the bsdtar macOS ships has no such option.
+  tar -tzf "$archive" | grep '_libretro\.so$' > "$work/cores.txt"
+  tar -xzf "$archive" -C "$cores" -T "$work/cores.txt"
 fi
 
 dotnet build "$root/tools/library-check/Arcadary.LibraryCheck.csproj" -c Release --nologo -v quiet -o "$work/runner" > "$work/build.log" ||
