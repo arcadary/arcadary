@@ -91,7 +91,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
         ? "Sample play" : "Playthrough";
     private bool CanSwitchVideo => _systems.Systems.Count > 1;
     internal bool OffersContinue { get; private set; }
-    internal bool HasRecording => CurrentSystem is { RecordingGame: not null, RecordingId: not null };
     internal bool Muted { get; private set; }
     internal bool SavepointOpen => _savepoint.Visible;
 
@@ -409,7 +408,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
             }
             return true;
         }
-        if (HasRecording ? IsShortcut(input, JoyButton.Y, Key.Y) : IsShortcut(input, JoyButton.X, Key.X))
+        if (IsShortcut(input, JoyButton.Y, Key.Y))
         {
             // Keep consuming audio because it drives the playback clock.
             Muted = !Muted;
