@@ -87,17 +87,17 @@ internal sealed partial class NesControlsScreen : Control
         layout.AddChild(HintBar(_footer));
     }
 
-    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper,
+    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl?>? entries, bool usesZapper,
         SnesPadBindings snesBindings, N64PadBindings n64Bindings)
     {
         _system = system;
         _snesBindings = snesBindings;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
-        var supportedEntries = (entries ?? []).Where(entry =>
+        var supportedEntries = (entries ?? []).Where(entry => entry is not null && (
             entry.Button is "a" or "b" or "start" or "select" or "dpad" ||
             system == GameSystem.Snes && entry.Button is "x" or "y" or "l" or "r" ||
-            system == GameSystem.N64 && entry.Button is "stick" or "c-buttons" or "l" or "r" or "z");
+            system == GameSystem.N64 && entry.Button is "stick" or "c-buttons" or "l" or "r" or "z"));
         var defaults = new List<NesCatalogControl>();
         if (system == GameSystem.N64)
         {

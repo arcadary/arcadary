@@ -44,6 +44,7 @@ public sealed class NesCatalogTests : IDisposable
     {
         NesCatalogControl[] catalog =
         [
+            null!,
             new("a", "Use power", null),
             new("z", "Not used", null),
             new("b", "Unassigned", null),
@@ -51,6 +52,7 @@ public sealed class NesCatalogTests : IDisposable
         ];
         NesCatalogControl[] defaults =
         [
+            null!,
             new("a", "A button", null),
             new("z", "Z trigger", null),
             new("b", "Fire", null),
