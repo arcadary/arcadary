@@ -134,6 +134,17 @@ public sealed class CartridgeCompressionTests
     }
 
     [Fact]
+    public void CodecDecodesAFrameWithoutContentSizeWithinTheCartridgeLimit()
+    {
+        Assert.SkipUnless(CartridgeCompression.IsAvailable, "libzstd is required for Zstandard tests.");
+        // One Zstandard raw block containing three bytes, with no frame content size.
+        byte[] frame = [0x28, 0xb5, 0x2f, 0xfd, 0, 0, 0x19, 0, 0, 1, 2, 3];
+        Assert.Equal(new byte[] { 1, 2, 3 }, CartridgeCompression.Decompress(frame, 8));
+        Assert.Throws<InvalidDataException>(() => CartridgeCompression.Decompress(frame, 2));
+        Assert.Throws<InvalidDataException>(() => CartridgeCompression.Decompress([.. frame, 0], 8));
+    }
+
+    [Fact]
     public void CodecRequiresABlockSavingAndRejectsOversizeOrTrailingData()
     {
         Assert.SkipUnless(CartridgeCompression.IsAvailable, "libzstd is required for Zstandard tests.");

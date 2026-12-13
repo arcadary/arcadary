@@ -12,9 +12,9 @@ args=()
 while (($#)); do
   case $1 in
     --container) container=1; shift ;;
-    --library) library=$(cd "$2" && pwd); shift 2 ;;
-    --cores) cores=$(cd "$2" && pwd); shift 2 ;;
-    --output) output=$2; shift 2 ;;
+    --library) library=$(cd -- "${2:?Pass a path after --library}" && pwd -P); shift 2 ;;
+    --cores) cores=$(cd -- "${2:?Pass a path after --cores}" && pwd -P); shift 2 ;;
+    --output) output=${2:?Pass a path after --output}; shift 2 ;;
     *) args+=("$1"); shift ;;
   esac
 done
@@ -33,7 +33,14 @@ elif [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
   exit 2
 fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/arcadary-library-check.XXXXXXXX")
+output=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$output")
+temp=$(cd -- "${TMPDIR:-/tmp}" && pwd -P)
+for scratch in "$output" "$temp"; do
+  case "${scratch%/}/" in
+    "${library%/}/"*) echo 'The report and temporary files must be outside the library.' >&2; exit 2 ;;
+  esac
+done
+work=$(mktemp -d "$temp/arcadary-library-check.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 if [[ -z $cores ]]; then
   archive="$root/build/arcadary-linux-x64.tar.gz"
@@ -45,8 +52,6 @@ if [[ -z $cores ]]; then
   mkdir "$cores"
   tar -xzf "$archive" -C "$cores" --wildcards '*_libretro.so'
 fi
-mkdir -p "$output"
-output=$(cd "$output" && pwd)
 
 dotnet build "$root/tools/library-check/Arcadary.LibraryCheck.csproj" -c Release --nologo -v quiet -o "$work/runner" > "$work/build.log" ||
   { cat "$work/build.log" >&2; exit 2; }
@@ -59,7 +64,13 @@ if ((container)); then
     echo "The Steam Runtime SDK image $image is not present locally. Pull it first; this check never pulls." >&2
     exit 2
   fi
-  dotnet_root=${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}
+  runtime_dir=$(dotnet --list-runtimes | sed -n 's/^Microsoft\.NETCore\.App 10\..* \[\(.*\)\]$/\1/p' | tail -n 1)
+  if [[ -z $runtime_dir ]]; then
+    echo 'The runner requires an installed .NET 10 runtime.' >&2
+    exit 2
+  fi
+  dotnet_root=$(realpath -e -- "$runtime_dir/../..")
+  mkdir -p -- "$output"
   # Same paths inside and outside, so the report's rerun commands work on the host.
   docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
     -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \

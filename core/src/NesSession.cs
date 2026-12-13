@@ -254,8 +254,9 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
-        // Mupen64Plus-Next completes initialization on its first frame and rejects earlier loads.
-        if (System == GameSystem.N64 && !_hasRun)
+        // Mupen64Plus-Next initializes on its first frame. VICE can override a disk snapshot
+        // loaded before its first frame starts autostart.
+        if (!_hasRun && (System == GameSystem.N64 || _c64Disk is not null))
             Step();
         fixed (byte* state = bytes.AsSpan(ResumeHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;

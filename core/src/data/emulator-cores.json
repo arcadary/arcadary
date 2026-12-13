@@ -67,24 +67,6 @@
       },
       "display_version": "1.3e"
     },
-    "vice-x64sc": {
-      "kind": "prebuilt",
-      "repository": "https://github.com/libretro/vice-libretro",
-      "commit": "1aee3768761e4dba73e794642d5bc71515618dee",
-      "source_suffix": "source",
-      "source_sha256": "0dfcc99f60846006ee45b9dbee76b34bd942d4a8debc4f4469f62776a2ee1346",
-      "binaries": {
-        "linux-x64": {
-          "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/vice_x64sc_libretro.so.zip",
-          "sha256": "e7fb77bf69aed24199239750f847ca49ba6f0728c76394ccea9d9b56048d7a03"
-        },
-        "macos-arm64": {
-          "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/vice_x64sc_libretro.dylib.zip",
-          "sha256": "b7fc3bdc4c5158c03295fd8f4168827272b622e498670d6c4b11a17ad561dba4"
-        }
-      },
-      "display_version": "3.10 1aee376"
-    },
     "mupen64plus": {
       "kind": "source",
       "repository": "https://github.com/libretro/mupen64plus-libretro-nx.git",

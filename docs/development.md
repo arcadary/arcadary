@@ -26,8 +26,8 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run package:device` | Builds the private Linux archive with both Nintendo 64 and PlayStation cores, fetching and building whatever is missing. |
-| `mise run package:private-c64` | Builds a separate private device archive with VICE x64sc alongside Nintendo 64 and PlayStation. Set `ARCADARY_VICE_LINUX_CORE` to the approved local Linux build. |
 | `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
+| `mise run package:private-c64` | Builds a separate private device archive with VICE x64sc alongside Nintendo 64 and PlayStation. Set `ARCADARY_VICE_LINUX_CORE` to the approved local Linux build. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -169,7 +169,9 @@ Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
 See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
 
 
-For private C64 development, set `ARCADARY_VICE` to the local VICE x64sc 3.10 1aee376 library and run `mise run run`. The launcher accepts standard 8 KB and 16 KB CRT and Zaxxon cartridges, 35-track D64 and G64 disks, T64 containers with a bootable first program, and C64 Datasette TAP images. It uses a private working copy for disk writes. Press the right stick for the C64 keyboard, and hold Start for the launcher menu. Set `ARCADARY_TEST_VICE` to exercise the core in headless tests.
+For private C64 development, set `ARCADARY_VICE` to the local VICE x64sc 3.10 1aee376 library and run `mise run run`. The launcher accepts standard 8 KB and 16 KB CRT and Zaxxon cartridges, 35-track D64 disks, G64 and version 1 NIB disks, T64 containers with a bootable first program, and C64 Datasette TAP images. It uses a private working copy for disk writes. Press the right stick for the C64 keyboard, and hold Start for the launcher menu. Set `ARCADARY_TEST_VICE` to exercise the core in headless tests.
+
+Arcadary keeps the original NIB bytes for identification. On first play, VICE converts the NIB to a private G64 disk. Arcadary uses that disk for writes and resume states under the original NIB checksum.
 
 Arcadary checks the working disk for changes every five seconds and saves the bytes VICE has written. When it cannot save during shutdown, it retains the working image under `cache/sessions` for recovery.
 

@@ -160,6 +160,7 @@ internal static class CartridgeIdentification
         ".z64" or ".v64" or ".n64" => MaxN64CartridgeBytes,
         ".gb" => MaxGameBoyCartridgeBytes,
         ".crt" or ".d64" or ".t64" or ".g64" => C64Media.MaxBytes,
+        ".nib" => C64Media.MaxNibBytes,
         ".tap" => C64Media.MaxTapBytes,
         _ => MaxCartridgeBytes,
     };

@@ -60,6 +60,11 @@ internal static partial class VerifiedLibrary
             }
         }
         finally { data.Delete(recursive: true); }
+        if (results.Count == 0 || (options.Route is not null || options.Chapter is not null) &&
+            !results.Any(result => result.Check == Replay))
+            results.Add(new CheckResult(options.System ?? "", options.Game ?? "", options.Release ?? "",
+                options.Route ?? MainRoute, null, "discovery", Outcome.MissingEvidence,
+                "No supported releases or recordings match this selection."));
         return new LibraryReport(options.Library, cores, results, [.. skipped]);
     }
 
@@ -178,14 +183,15 @@ internal static partial class VerifiedLibrary
         if (!File.Exists(path))
             return Both(Outcome.MissingEvidence, "public/recording.json is missing.");
         if (c.Identity is null)
-            return Both(Outcome.NotApplicable, "No release file with this SHA-1 is filed in the game folder.");
+            return [Result(Identity, Outcome.Fail, "No release file with this SHA-1 is filed in the game folder."),
+                .. Both(Outcome.NotApplicable, "The release file is required for playback.")];
 
         NesRecording recording;
         string[] titles;
         try { (recording, titles) = ReadRecording(c, path); }
         catch (MissingEvidenceException missing) { return Both(Outcome.MissingEvidence, missing.Message); }
         catch (NotSupportedException unsupported) { return Both(Outcome.NotApplicable, unsupported.Message); }
-        catch (Exception error) when (error is InvalidDataException or JsonException or InvalidOperationException or FormatException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or InvalidOperationException or FormatException or OverflowException)
         {
             return Both(Outcome.Fail, $"The recording is malformed: {error.Message}");
         }
@@ -240,7 +246,9 @@ internal static partial class VerifiedLibrary
         if (!supportsSavepoints)
             return [replayed, PlayFromHereResult(Outcome.NotApplicable, "")];
         if (boundaries.Length == 0)
-            return [replayed, Result(PlayFromHere, Outcome.NotApplicable, "No chapter boundary after the video start.")];
+            return [replayed, c.Options.Chapter is null
+                ? Result(PlayFromHere, Outcome.NotApplicable, "No chapter boundary at or after the video start has a later chapter.")
+                : Result(PlayFromHere, Outcome.MissingEvidence, $"Chapter {c.Options.Chapter} has no eligible savepoint.")];
 
         foreach (int index in boundaries)
         {
@@ -297,9 +305,12 @@ internal static partial class VerifiedLibrary
                 throw new MissingEvidenceException($"Chapter {titles.Count + 1} ({title}) has no pictureSha1: the recording is not sealed.");
             foreach (var run in chapter!["runs"]?.AsArray() ?? new JsonArray())
             {
-                int buttons = (int)run![0]!, count = (int)run[1]!;
+                if (run is not JsonArray { Count: 2 } pair || pair[0] is not JsonValue buttonsValue ||
+                    pair[1] is not JsonValue countValue || !buttonsValue.TryGetValue(out int buttons) ||
+                    !countValue.TryGetValue(out int count))
+                    throw new InvalidDataException($"Chapter {titles.Count + 1} ({title}) contains an invalid input run.");
                 inputs.Add(new JsonArray(buttons, count));
-                frame += count;
+                frame = checked(frame + count);
             }
             checkpoints.Add(new JsonObject { ["frame"] = frame, ["picture_sha1"] = picture });
             titles.Add(title);
