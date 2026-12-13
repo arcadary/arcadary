@@ -87,22 +87,18 @@ internal sealed partial class NesControlsScreen : Control
         layout.AddChild(HintBar(_footer));
     }
 
-    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl>? entries, bool usesZapper,
+    internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl?>? entries, bool usesZapper,
         SnesPadBindings snesBindings, N64PadBindings n64Bindings)
     {
         _system = system;
         _snesBindings = snesBindings;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
-        _mapping.Clear();
-        foreach (var entry in entries ?? [])
-        {
-            if ((entry?.Button is "a" or "b" or "start" or "select" or "dpad" ||
-                system == GameSystem.Snes && entry?.Button is "x" or "y" or "l" or "r" ||
-                system == GameSystem.N64 && entry?.Button is "stick" or "c-buttons" or "l" or "r" or "z") &&
-                !string.IsNullOrWhiteSpace(entry.Action))
-                _mapping.TryAdd(entry.Button, entry);
-        }
+        var supportedEntries = (entries ?? []).Where(entry => entry is not null && (
+            entry.Button is "a" or "b" or "start" or "select" or "dpad" ||
+            system == GameSystem.Snes && entry.Button is "x" or "y" or "l" or "r" ||
+            system == GameSystem.N64 && entry.Button is "stick" or "c-buttons" or "l" or "r" or "z"));
+        var defaults = new List<NesCatalogControl>();
         if (system == GameSystem.N64)
         {
             foreach (var (button, label) in new (string, string)[]
@@ -111,7 +107,7 @@ internal sealed partial class NesControlsScreen : Control
                 ("stick", "Analog stick"), ("c-buttons", "C buttons"), ("l", "L button"),
                 ("r", "R button"), ("z", "Z trigger"),
             })
-                _mapping.TryAdd(button, new(button, label, null));
+                defaults.Add(new(button, label, null));
         }
         if (system == GameSystem.PlayStation)
         {
@@ -122,14 +118,17 @@ internal sealed partial class NesControlsScreen : Control
                 ("l", "L1"), ("r", "R1"), ("l2", "L2"), ("r2", "R2"),
                 ("l3", "L3"), ("r3", "R3"), ("left-stick", "Left analog stick"), ("right-stick", "Right analog stick"),
             })
-                _mapping.TryAdd(button, new(button, label, null));
+                defaults.Add(new(button, label, null));
         }
         if (system == GameSystem.C64)
         {
-            _mapping.TryAdd("dpad", new("dpad", "Joystick", null));
-            _mapping.TryAdd("b", new("b", "Fire", null));
-            _mapping["c64-keyboard"] = new("c64-keyboard", "C64 keyboard", null);
+            defaults.Add(new("dpad", "Joystick", null));
+            defaults.Add(new("b", "Fire", null));
+            defaults.Add(new("c64-keyboard", "C64 keyboard", null));
         }
+        _mapping.Clear();
+        foreach (var (button, mapping) in NesCatalogControl.MergeActiveWithDefaults(supportedEntries, defaults))
+            _mapping.Add(button, mapping);
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
@@ -289,10 +288,10 @@ internal sealed partial class NesControlsScreen : Control
     private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)
     {
         bool used = _mapping.TryGetValue(logicalButton, out var entry);
-        if (!used && _system != GameSystem.Nes)
+        if (!used)
             return;
-        string text = used ? entry!.Action! : "Not used";
-        var action = Text(text, 18, used ? null : QuietColor);
+        string text = entry!.Action!;
+        var action = Text(text, 18);
         action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var row = Hint(caption, action);
         if (column == _left)
@@ -307,14 +306,11 @@ internal sealed partial class NesControlsScreen : Control
         button.AddThemeStyleboxOverride("focus", FocusRing(glow: false));
         button.AddChild(row);
         row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: inset);
-        if (used)
-            _used.UnionWith(marks);
-        else
-            row.GetChild<Control>(column == _left ? 1 : 0).Modulate = new Color(1, 1, 1, 0.5f);
+        _used.UnionWith(marks);
         button.FocusEntered += () =>
         {
             _action.Text = text;
-            _explanation.Text = used ? entry!.Detail ?? "" : $"This button does nothing in {_title.Text.TrimEnd('.')}.";
+            _explanation.Text = entry.Detail ?? "";
             DrawController(marks);
         };
         column.AddChild(button);

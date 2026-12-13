@@ -58,7 +58,47 @@ public sealed record NesGamePage(
 public sealed record NesCatalogPicture(
     string? System, string? Kind, int? Position, int? Width, int? Height, string? Licence, string? Url);
 
-public sealed record NesCatalogControl(string? Button, string? Action, string? Detail);
+public sealed record NesCatalogControl(string? Button, string? Action, string? Detail)
+{
+    public bool IsActive => !string.IsNullOrWhiteSpace(Action) &&
+        !IsUnusedLabel(Action);
+
+    private static bool IsUnusedLabel(string action)
+    {
+        var normalized = System.Text.RegularExpressions.Regex
+            .Replace(action.Trim().ToLowerInvariant(), @"[^a-z0-9]+", " ").Trim();
+        return normalized.StartsWith("unused", StringComparison.Ordinal) ||
+            normalized.StartsWith("unassigned", StringComparison.Ordinal) ||
+            normalized.StartsWith("not used", StringComparison.Ordinal) ||
+            normalized.StartsWith("not assigned", StringComparison.Ordinal) ||
+            normalized is "none" or "n a" or "na";
+    }
+
+    public static IReadOnlyDictionary<string, NesCatalogControl> MergeActiveWithDefaults(
+        IEnumerable<NesCatalogControl?>? entries, IEnumerable<NesCatalogControl?>? defaults)
+    {
+        var mappings = new Dictionary<string, NesCatalogControl>(StringComparer.Ordinal);
+        var explicitlyInactive = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries ?? [])
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Button))
+                continue;
+            if (entry.IsActive)
+                mappings.TryAdd(entry.Button, entry);
+            else
+                explicitlyInactive.Add(entry.Button);
+        }
+
+        foreach (var fallback in defaults ?? [])
+        {
+            if (fallback is not null && !string.IsNullOrWhiteSpace(fallback.Button) &&
+                !explicitlyInactive.Contains(fallback.Button))
+                mappings.TryAdd(fallback.Button, fallback);
+        }
+
+        return mappings;
+    }
+}
 
 public sealed record NesCatalogRelease(
     string? System, string? Region, string? Revision, string? Label, int? Year, string? Publisher,

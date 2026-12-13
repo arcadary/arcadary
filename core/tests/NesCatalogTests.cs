@@ -25,6 +25,51 @@ public sealed class NesCatalogTests : IDisposable
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void ControlsScreenMappingsKeepOnlyActiveActions()
+    {
+        NesCatalogControl[] catalog =
+        [
+            new("a", "Use power", null),
+            new("b", "Not used", null),
+            new("x", "Unassigned", null),
+            new("y", "Not Used.", null),
+        ];
+
+        Assert.Equal(new NesCatalogControl("a", "Use power", null),
+            Assert.Single(catalog, control => control.IsActive));
+    }
+
+    [Fact]
+    public void ExplicitlyInactiveN64AndC64ControlsDoNotReappearAsDefaults()
+    {
+        NesCatalogControl[] catalog =
+        [
+            null!,
+            new("a", "Use power", null),
+            new("z", "Not used", null),
+            new("b", "Unassigned", null),
+            new("dpad", "Not used by this game", null),
+        ];
+        NesCatalogControl[] defaults =
+        [
+            null!,
+            new("a", "A button", null),
+            new("z", "Z trigger", null),
+            new("b", "Fire", null),
+            new("dpad", "Joystick", null),
+            new("r", "R button", null),
+        ];
+
+        var mappings = NesCatalogControl.MergeActiveWithDefaults(catalog, defaults);
+
+        Assert.Equal("Use power", mappings["a"].Action);
+        Assert.Equal("R button", mappings["r"].Action);
+        Assert.DoesNotContain("z", mappings.Keys);
+        Assert.DoesNotContain("b", mappings.Keys);
+        Assert.DoesNotContain("dpad", mappings.Keys);
+    }
+
+    [Fact]
     public async Task RankedBrowseUsesTheOptedInGameDocumentCacheWithoutLookingUpAFile()
     {
         const string id = "super-mario-bros-3";
