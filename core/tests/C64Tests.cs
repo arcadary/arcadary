@@ -18,25 +18,31 @@ namespace Arcadary.Core.Tests;
 public sealed class C64Tests
 {
     [Theory]
-    [InlineData(".crt")]
-    [InlineData(".d64")]
-    [InlineData(".t64")]
-    [InlineData(".tap")]
-    [InlineData(".g64")]
-    [InlineData(".nib")]
-    public void ImportsTheExactFileFromLooseAndZippedMedia(string extension)
+    [InlineData(".crt", C64MediaType.Cartridge)]
+    [InlineData(".d64", C64MediaType.FloppyDisk)]
+    [InlineData(".t64", C64MediaType.Tape)]
+    [InlineData(".tap", C64MediaType.Tape)]
+    [InlineData(".g64", C64MediaType.FloppyDisk)]
+    [InlineData(".nib", C64MediaType.FloppyDisk)]
+    public void ImportsTheExactFileFromLooseAndZippedMedia(string extension, C64MediaType mediaType)
     {
         using var root = new Scratch();
         using var core = new NesCore(root.Path);
         byte[] image = Image(extension);
         string checksum = GameChecksum.Sha1(image);
-        var loose = core.Import(new MemoryStream(image), "Fixture" + extension);
         using var zip = new MemoryStream();
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
         using (var entry = archive.CreateEntry("Another name" + extension).Open())
             entry.Write(image);
         zip.Position = 0;
         var wrapped = core.Import(zip, "Fixture.zip");
+        var storedGame = Assert.Single(core.ListGames());
+        Assert.Equal(extension + ".zip", storedGame.Extension);
+        Assert.Equal(mediaType, storedGame.C64MediaType);
+        Assert.Equal(mediaType, (storedGame with { Extension = extension }).C64MediaType);
+        Assert.Equal(mediaType, (storedGame with { Extension = extension + ".zst" }).C64MediaType);
+
+        var loose = core.Import(new MemoryStream(image), "Fixture" + extension);
         Assert.Equal(GameSystem.C64, loose.System);
         Assert.Equal(checksum, loose.CatalogSha1);
         Assert.Equal(loose, wrapped);

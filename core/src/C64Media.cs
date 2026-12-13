@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 
 namespace Arcadary.Core;
 
+public enum C64MediaType { Cartridge, Tape, FloppyDisk }
+
 internal static class C64Media
 {
     internal const int MaxBytes = 1024 * 1024;
@@ -15,6 +17,14 @@ internal static class C64Media
     private const int TapeHeaderSize = 64;
 
     internal static bool IsDisk(string format) => format is ".d64" or ".g64" or ".nib";
+
+    internal static C64MediaType? TypeFor(string format) => format switch
+    {
+        ".crt" => C64MediaType.Cartridge,
+        ".tap" or ".t64" => C64MediaType.Tape,
+        _ when IsDisk(format) => C64MediaType.FloppyDisk,
+        _ => null,
+    };
 
     internal static void Validate(ReadOnlySpan<byte> image, string format)
     {

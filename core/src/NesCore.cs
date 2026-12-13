@@ -15,6 +15,7 @@ public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffse
     public string? CachedCoverPath { get; internal init; }
     public string Extension { get; internal init; } = ".nes";
     public GameSystem System => GameSystems.ForExtension(Extension);
+    public C64MediaType? C64MediaType => C64Media.TypeFor(GameSystems.WithoutArchiveExtension(Extension));
 }
 
 public sealed partial class NesCore : IDisposable
