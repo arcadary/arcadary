@@ -15,7 +15,8 @@ public sealed partial class NesCore
         private bool KeepsArchive => !Archive.IsEmpty &&
             (!Optimize || CartridgeCompression.BlocksBytes(Archive.Length) < CartridgeCompression.BlocksBytes(Image.Length));
 
-        internal string StoredExtension(string extension) => extension +
+        internal string StoredExtension(string extension, GameSystem system) =>
+            (system == GameSystem.GameBoyColor ? ".gbc" : extension) +
             (!Compressed.IsEmpty ? CartridgeCompression.Extension : KeepsArchive ? GameSystems.CartridgeArchiveExtension : "");
 
         internal ReadOnlySpan<byte> StoredBytes => !Compressed.IsEmpty ? Compressed.Span

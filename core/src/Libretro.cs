@@ -116,8 +116,8 @@ internal sealed unsafe class Libretro : IDisposable
                 _ps1MemoryCard = Marshal.StringToCoTaskMemUTF8("Libretro");
                 _ps1SecondCard = Marshal.StringToCoTaskMemUTF8("None");
             }
-            if (system == GameSystem.GameBoy)
-                _gameBoyModel = Marshal.StringToCoTaskMemUTF8("Game Boy");
+            if (system is GameSystem.GameBoy or GameSystem.GameBoyColor)
+                _gameBoyModel = Marshal.StringToCoTaskMemUTF8(system.Label());
             if (system == GameSystem.C64)
                 foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath), session.IsC64Replay))
                     _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
@@ -251,8 +251,8 @@ internal sealed unsafe class Libretro : IDisposable
                 viceVariable->Value = Marshal.PtrToStringUTF8(viceVariable->Key) is { } key
                     ? core._viceOptions.GetValueOrDefault(key) : 0;
                 return viceVariable->Value != 0 ? (byte)1 : (byte)0;
-            case 15 when core._mesenNoSpriteLimit != 0 ||
-                core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy: // Core option
+            case 15 when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 ||
+                core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
                 {
@@ -267,7 +267,7 @@ internal sealed unsafe class Libretro : IDisposable
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
             case 17: *(byte*)data = 0; return 1; // Options never changed
-            case 27 when core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy or GameSystem.C64:
+            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -287,7 +287,7 @@ internal sealed unsafe class Libretro : IDisposable
                 // VICE refuses a runahead snapshot while autostart is still running.
                 *(int*)data = core._savingC64 ? 2 : 0;
                 return 1;
-            case 81 | 0x10000 when core._session.System == GameSystem.GameBoy: // Target sample rate
+            case 81 | 0x10000 when core._gameBoyModel != 0: // Target sample rate
                 // SameBoy otherwise emits audio at half the Game Boy's CPU clock rate.
                 *(uint*)data = 48000;
                 return 1;

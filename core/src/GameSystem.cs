@@ -10,6 +10,7 @@ public enum GameSystem
     PlayStation,
     GameBoy,
     C64,
+    GameBoyColor,
 }
 
 public static class GameSystems
@@ -22,6 +23,7 @@ public static class GameSystems
         GameSystem.N64 => "n64",
         GameSystem.PlayStation => "ps1",
         GameSystem.GameBoy => "gb",
+        GameSystem.GameBoyColor => "gbc",
         GameSystem.C64 => "c64",
         _ => "nes",
     };
@@ -34,6 +36,7 @@ public static class GameSystems
         GameSystem.N64 => "Nintendo 64",
         GameSystem.PlayStation => "PlayStation",
         GameSystem.GameBoy => "Game Boy",
+        GameSystem.GameBoyColor => "Game Boy Color",
         GameSystem.C64 => "Commodore 64",
         _ => "NES",
     };
@@ -45,6 +48,7 @@ public static class GameSystems
         "n64" => GameSystem.N64.Label(),
         "ps1" => GameSystem.PlayStation.Label(),
         "gb" => GameSystem.GameBoy.Label(),
+        "gbc" => GameSystem.GameBoyColor.Label(),
         "c64" => GameSystem.C64.Label(),
         { Length: > 0 } => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
@@ -62,14 +66,19 @@ public static class GameSystems
         GameSystem.Snes => "bsnes",
         GameSystem.N64 => "Mupen64Plus-Next",
         GameSystem.PlayStation => "SwanStation",
-        GameSystem.GameBoy => "SameBoy",
+        GameSystem.GameBoy or GameSystem.GameBoyColor => "SameBoy",
         GameSystem.C64 => "VICE x64sc",
         _ => "Mesen",
     };
 
+    public static GameSystem LibraryGroup(this GameSystem system) =>
+        system == GameSystem.GameBoyColor ? GameSystem.GameBoy : system;
+
+    public static string LibraryGroupKey(string system) => system == "gbc" ? "gb" : system;
+
     internal const string CartridgeArchiveExtension = ".zip";
     internal static readonly string[] CartridgeFileExtensions =
-        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib"];
+        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".gbc", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
     // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
@@ -93,9 +102,10 @@ public static class GameSystems
         ".z64" or ".v64" or ".n64" => GameSystem.N64,
         ".chd" => GameSystem.PlayStation,
         ".gb" => GameSystem.GameBoy,
+        ".gbc" => GameSystem.GameBoyColor,
         ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => GameSystem.C64,
         _ => GameSystem.Nes,
     };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "c64";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64";
 }

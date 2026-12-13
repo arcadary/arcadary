@@ -71,6 +71,19 @@ public sealed class AllTimeBestTests
     }
 
     [Fact]
+    public void TheGameBoyFilterIncludesColorReleasesAndCountsThemAsOwned()
+    {
+        RankedGame[] ranking = [new("color", "Color", 1, ["gbc"]), new("dual", "Dual", 2, ["gb", "gbc"])];
+        var owned = new Dictionary<string, IReadOnlySet<string>> { ["color"] = new HashSet<string> { "gbc" } };
+        var view = AllTimeBest.Build(ranking, owned, "gb", ownedOnly: false);
+
+        Assert.Equal("1 of 2 in library", view.Counter);
+        Assert.Equal(new BestSystemChip("gb", true), Assert.Single(view.Rows[0].Chips));
+        Assert.Equal(new BestSystemChip("gb", false), Assert.Single(view.Rows[1].Chips));
+        Assert.DoesNotContain("gbc", AllTimeBest.Systems);
+    }
+
+    [Fact]
     public void InLibraryOnlyCombinesWithTheSystemFilter()
     {
         Assert.Equal(new[] { 1, 2, 3, 4, 9 },
@@ -107,7 +120,7 @@ public sealed class AllTimeBestTests
         var none = new Dictionary<string, IReadOnlySet<string>>();
         Assert.Equal("0 of 1,000 in library", AllTimeBest.Build(AllTimeRanking.Entries, none, null, false).Counter);
 
-        foreach (var system in AllTimeRanking.Entries.SelectMany(entry => entry.Systems).Distinct())
+        foreach (var system in AllTimeRanking.Entries.SelectMany(entry => entry.Systems).Select(GameSystems.LibraryGroupKey).Distinct())
             Assert.Contains(system, AllTimeBest.Systems);
         var kungFu = AllTimeBest.Build(AllTimeRanking.Entries, none, "atari7800", false).Rows.Single(row => row.Entry.Game == "kung-fu");
         Assert.Equal(739, kungFu.Entry.Rank);

@@ -116,7 +116,8 @@ internal sealed partial class GamePageScreen
         chips.AddThemeConstantOverride("v_separation", 6);
 
         string current = _details.System.Key();
-        var installed = NesCore.OwnedFiles(_details).Select(file => file.System.Key()).Prepend(current).Distinct().ToArray();
+        var installed = NesCore.OwnedFiles(_details).Select(file => file.System.LibraryGroup().Key())
+            .Prepend(_details.System.LibraryGroup().Key()).Distinct().ToArray();
         foreach (string system in installed)
         {
             var owned = Surface(new Color("#2c2119ef"), 1, 5);
@@ -127,7 +128,7 @@ internal sealed partial class GamePageScreen
         }
         var other = (catalog?.Releases ?? []).Select(release => release?.System)
             .OfType<string>().Where(id => !string.IsNullOrWhiteSpace(id))
-            .Union(_details.AllTimeRank?.Systems ?? []).Except(installed).ToArray();
+            .Concat(_details.AllTimeRank?.Systems ?? []).Select(GameSystems.LibraryGroupKey).Except(installed).ToArray();
         if (other.Length > 0)
         {
             var more = Panel(Text($"+{other.Length}", 15, bold: true), Surface(new Color("#13131bcc"), 1, 5), 8, 3);

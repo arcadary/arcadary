@@ -195,7 +195,7 @@ public partial class LibraryScreen
 
     private void UpdateSystemChoices(IReadOnlyList<NesGameDetails> library)
     {
-        _systemChoices = [null, .. library.SelectMany(NesCore.OwnedFiles).Select(file => file.System)
+        _systemChoices = [null, .. library.SelectMany(NesCore.OwnedFiles).Select(file => file.System.LibraryGroup())
             .Distinct().OrderBy(system => system.Label(), StringComparer.Ordinal)];
         if (!_systemChoices.Contains(_systemFilter))
             _systemFilter = null;
@@ -232,7 +232,7 @@ public partial class LibraryScreen
     }
 
     private bool MatchesSystem(NesGameDetails game) => _systemFilter is null ||
-        NesCore.OwnedFiles(game).Any(file => file.System == _systemFilter);
+        NesCore.OwnedFiles(game).Any(file => file.System.LibraryGroup() == _systemFilter);
 
     private void BuildAllGames()
     {

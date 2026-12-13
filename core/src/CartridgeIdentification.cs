@@ -49,8 +49,8 @@ internal static class CartridgeIdentification
             return IdentifySnes(image);
         if (system == GameSystem.N64)
             return IdentifyN64(image);
-        if (system == GameSystem.GameBoy)
-            return IdentifyGameBoy(image);
+        if (system is GameSystem.GameBoy or GameSystem.GameBoyColor)
+            return IdentifyGameBoy(image, system);
         if (system == GameSystem.C64)
         {
             C64Media.Validate(image, extension);
@@ -122,7 +122,7 @@ internal static class CartridgeIdentification
         return new NesIdentity(full, headerBytes == 0 ? full : GameChecksum.Sha1(rom)) { System = GameSystem.Snes };
     }
 
-    private static NesIdentity IdentifyGameBoy(ReadOnlySpan<byte> image)
+    private static NesIdentity IdentifyGameBoy(ReadOnlySpan<byte> image, GameSystem system)
     {
         const int bankBytes = 16 * 1024;
         if (image.Length < 2 * bankBytes || image.Length > MaxGameBoyCartridgeBytes || image.Length % bankBytes != 0)
@@ -146,10 +146,12 @@ internal static class CartridgeIdentification
             throw new InvalidDataException("The Game Boy cartridge header checksum is invalid.");
 
         if (image[0x143] == 0xc0)
-            throw new InvalidDataException("This cartridge requires a Game Boy Color.");
+            system = GameSystem.GameBoyColor;
+        if (system == GameSystem.GameBoyColor && image[0x143] is not (0x80 or 0xc0))
+            throw new InvalidDataException("Expected a Game Boy Color cartridge. Use .gb for original Game Boy cartridges.");
 
         string full = GameChecksum.Sha1(image);
-        return new NesIdentity(full, full) { System = GameSystem.GameBoy };
+        return new NesIdentity(full, full) { System = system };
     }
 
     internal static int MaxBytesFor(string extension) => extension switch
@@ -158,7 +160,7 @@ internal static class CartridgeIdentification
         ".a26" => MaxAtari2600Bytes,
         ".bin" => MaxAtariPayloadBytes,
         ".z64" or ".v64" or ".n64" => MaxN64CartridgeBytes,
-        ".gb" => MaxGameBoyCartridgeBytes,
+        ".gb" or ".gbc" => MaxGameBoyCartridgeBytes,
         ".crt" or ".d64" or ".t64" or ".g64" => C64Media.MaxBytes,
         ".nib" => C64Media.MaxNibBytes,
         ".tap" => C64Media.MaxTapBytes,

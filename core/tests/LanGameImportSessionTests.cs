@@ -679,9 +679,18 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
-    public async Task UploadedGameBoyCartridgeAppearsInTheLibrarySystemViewAndFilter()
+    public async Task UploadedGameBoyAndColorCartridgesShareTheLibrarySystemViewAndFilter()
     {
-        using var browser = new Browser();
+        byte[] gameBoy = GameBoyTests.Cartridge();
+        byte[] gameBoyColor = GameBoyTests.Cartridge(0xc0);
+        string gbSha1 = GameChecksum.Sha1(gameBoy), gbcSha1 = GameChecksum.Sha1(gameBoyColor);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("sample", "Sample", null, null, null, null, null, null, null, null,
+                [CatalogRelease("USA", gbSha1) with { System = "gb" },
+                    CatalogRelease("USA", gbcSha1) with { System = "gbc" }], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
         using var page = await browser.SendAsync("GET", "/");
         var html = await page.Content.ReadAsStringAsync(Cancellation);
         Assert.Contains("data-view=\"gb\">Game Boy <span id=\"gb-count\">", html);
@@ -689,13 +698,26 @@ public sealed class LanGameImportSessionTests
         Assert.Contains("gb: 'Game Boy'", html);
 
         string token = await browser.PairAsync();
-        using var upload = await browser.SendAsync("POST", "/upload?name=Sample.GB", token, bytes: GameBoyTests.Cartridge());
+        using var upload = await browser.SendAsync("POST", "/upload?name=Sample.GB", token, bytes: gameBoy);
         Assert.Equal("Added", (await JsonAsync(upload)).GetProperty("result").GetString());
+        using var color = await browser.SendAsync("POST", "/upload?name=Color.GBC", token, bytes: gameBoyColor);
+        Assert.Equal("Added", (await JsonAsync(color)).GetProperty("result").GetString());
 
         using var library = await browser.SendAsync("GET", "/api/library", token);
-        var game = Assert.Single((await JsonAsync(library)).GetProperty("games").EnumerateArray());
-        Assert.Equal("Sample", game.GetProperty("title").GetString());
-        Assert.Equal("Game Boy", Assert.Single(game.GetProperty("systems").EnumerateArray()).GetString());
+        var games = (await JsonAsync(library)).GetProperty("games");
+        Assert.Equal(2, games.GetArrayLength());
+        Assert.All(games.EnumerateArray(), game =>
+            Assert.Equal("Game Boy", Assert.Single(game.GetProperty("systems").EnumerateArray()).GetString()));
+        var usage = Assert.Single(browser.Core.GetDiskUsage().GameFiles);
+        Assert.Equal(GameSystem.GameBoy, usage.System);
+        Assert.Equal(2, usage.GameFileCount);
+
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.Equal("gb", (await browser.Core.LookupAsync(gbSha1, Cancellation))?.File.System);
+        Assert.Equal("gbc", (await browser.Core.LookupAsync(gbcSha1, Cancellation))?.File.System);
+        var grouped = Assert.Single(browser.Core.ListLibraryGames(true));
+        Assert.Equal("sample", grouped.GameId);
+        Assert.Equal(new[] { "Game Boy", "Game Boy Color" }, grouped.Releases.Select(release => release.SystemLabel).Order());
     }
 
     [Fact]

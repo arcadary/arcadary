@@ -118,7 +118,7 @@ public partial class LibraryScreen
     {
         var installed = Enum.GetValues<GameSystem>()
             .Where(system => File.Exists(NativeLibraryPath.ForSystem(system)))
-            .Select(system => system.Key()).ToHashSet(StringComparer.Ordinal);
+            .Select(system => system.LibraryGroup().Key()).ToHashSet(StringComparer.Ordinal);
         _bestSystems = [null, .. AllTimeBest.Systems.Where(installed.Contains)];
         if (!_bestSystems.Contains(_bestSystem))
             ResetBestSystem(null);
