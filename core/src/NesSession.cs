@@ -65,6 +65,9 @@ public sealed unsafe class NesSession : IDisposable
     private readonly HashSet<uint> _c64KeysDown = [];
     private byte[]? _lastDisk;
     private int _c64StartFrames;
+    private bool _c64StartHeld;
+    // Frames a tapped start key stays down: the playthrough tools' TAP, so recordings replay exactly.
+    internal const int C64KeyTapFrames = 5;
     private byte[] _lastBattery;
     private int _framesSinceBatteryCheck;
     private bool _disposed, _badFrame, _holdBattery, _hasRun;
@@ -162,11 +165,14 @@ public sealed unsafe class NesSession : IDisposable
         _player2Axes = player2Axes;
         _samples = 0;
         _badFrame = false;
-        if (System == GameSystem.C64 && _c64StartKey != 0 && (player1 & NesButtons.Start) != 0)
+        // Letting go of Start taps the game's start key, as the playthrough recordings do (playthrough.py Pad).
+        bool startHeld = (player1 & NesButtons.Start) != 0;
+        if (System == GameSystem.C64 && _c64StartKey != 0 && _c64StartHeld && !startHeld && _c64StartFrames == 0)
         {
-            _c64StartFrames = Math.Max(1, (int)Math.Ceiling(FramesPerSecond / 10));
+            _c64StartFrames = C64KeyTapFrames;
             _core.Key(_c64StartKey, true);
         }
+        _c64StartHeld = startHeld;
         _core.Run();
         if (_c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
             _core.Key(_c64StartKey, false);

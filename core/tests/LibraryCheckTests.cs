@@ -29,7 +29,7 @@ public sealed class LibraryCheckTests : IDisposable
         using (var zip = ZipFile.Open(Path.Combine(game, $"Synthetic (USA) ({sha1[..6]}).nes.zip"), ZipArchiveMode.Create))
         using (var entry = zip.CreateEntry("Synthetic (USA).nes").Open())
             entry.Write(cartridge);
-        Directory.CreateDirectory(Path.Combine(_root, "Verified", "C64", "B", "Bruce Lee"));
+        Directory.CreateDirectory(Path.Combine(_root, "Verified", "N64", "S", "Super Mario 64 (1996)"));
         string[] pictures = Seal(mesen, cartridge);
         WriteRecording(game, sha1, pictures);
         string[] Files() => Directory.GetFiles(game, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
@@ -40,7 +40,7 @@ public sealed class LibraryCheckTests : IDisposable
         Assert.Equal(new[] { "identity pass", "replay pass", "play-from-here pass" },
             passed.Results.Select(result => $"{result.Check} {LibraryReport.Name(result.Outcome)}"));
         Assert.Equal("Savepoints at 2 chapter boundaries match continuous playback at the next chapter end.", passed.Results[2].Detail);
-        Assert.Equal(new[] { "C64" }, passed.SkippedSystems);
+        Assert.Equal(new[] { "N64" }, passed.SkippedSystems);
         Assert.True(passed.Green);
 
         pictures[1] = new string('0', 40);
@@ -55,6 +55,18 @@ public sealed class LibraryCheckTests : IDisposable
         Assert.False(failed.Green);
         Assert.Equal(Outcome.Fail, Assert.Single(failed.Results, result => result.Check == VerifiedLibrary.PlayFromHere).Outcome);
         Assert.Equal(filed, Files());
+    }
+
+    [Fact]
+    public void TranslatesC64RecordingSettingsIntoTheLaunchersInputOverrides()
+    {
+        var root = new JsonObject { ["startKey"] = "F7" };
+        var options = new JsonObject { ["vice_joyport"] = "1", ["vice_c64_model"] = "C64 NTSC" };
+        Assert.Equal("""{"joystick_port":"port_1","video_standard":"ntsc","start_key":"f7"}""",
+            VerifiedLibrary.C64Overrides(root, options).ToJsonString());
+        Assert.Equal("{}", VerifiedLibrary.C64Overrides(new JsonObject(), null).ToJsonString());
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_true_emulation"] = "enabled" }));
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(new JsonObject { ["startKey"] = "RUNSTOP" }, null));
     }
 
     private string[] Seal(string mesen, byte[] cartridge)

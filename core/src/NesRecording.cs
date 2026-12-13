@@ -9,7 +9,7 @@ internal readonly record struct NesRecordingCheckpoint(int Frame, byte[] Picture
 
 /// <summary>The player-one inputs of a playthrough from power-on, with a picture hash at the end of each chapter.</summary>
 internal sealed record NesRecording(string CoreName, string CoreVersion, int VideoStart, int Frames,
-    NesRecordingRun[] Inputs, NesRecordingCheckpoint[] Checkpoints)
+    NesRecordingRun[] Inputs, NesRecordingCheckpoint[] Checkpoints, IReadOnlyDictionary<string, string>? InputOverrides = null)
 {
     internal const int MaxFrames = 8_000_000;
     private const int MaxRuns = 1_000_000;
@@ -56,7 +56,18 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
                 marks[index++] = new(last = frame, Convert.FromHexString(sha1));
             }
             Require(last == frames);
-            return new NesRecording(name, version, videoStart, frames, runs, marks);
+            Dictionary<string, string>? overrides = null;
+            if (root.TryGetProperty("input_overrides", out var given))
+            {
+                overrides = new(StringComparer.Ordinal);
+                foreach (var entry in given.EnumerateObject())
+                {
+                    string? value = entry.Value.GetString();
+                    Require(overrides.Count < 16 && entry.Name.Length <= 64 && value is { Length: > 0 and <= 64 });
+                    overrides[entry.Name] = value;
+                }
+            }
+            return new NesRecording(name, version, videoStart, frames, runs, marks, overrides);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

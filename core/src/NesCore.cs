@@ -241,7 +241,8 @@ public sealed partial class NesCore : IDisposable
         return session;
     }
 
-    internal NesSession Open(string coreLibrary, string fileSha1, bool ownSaveDirectory = false, bool replay = false)
+    internal NesSession Open(string coreLibrary, string fileSha1, bool ownSaveDirectory = false, bool replay = false,
+        IReadOnlyDictionary<string, string>? inputOverrides = null)
     {
         lock (_libraryLock)
         {
@@ -256,9 +257,11 @@ public sealed partial class NesCore : IDisposable
             }
             var system = game.Identity.System;
 
-            // Recordings replay from power-on with core defaults. Interactive sessions get the release's overrides.
-            IReadOnlyDictionary<string, string>? inputOverrides = null;
-            if (!replay && system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64)
+            // Recordings replay from power-on with core defaults, except the C64 settings a recording names.
+            // Interactive sessions get the release's overrides.
+            if (replay && system != GameSystem.C64)
+                inputOverrides = null;
+            if (inputOverrides is null && !replay && system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64)
             {
                 try { inputOverrides = GetCachedGame(game.Identity)?.MatchedRelease?.InputOverrides; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -389,7 +392,7 @@ public sealed partial class NesCore : IDisposable
     /// <summary>Open the file for a replay. A recording from another emulator is refused; any build of the same one may replay it.</summary>
     internal NesSession OpenReplay(string coreLibrary, string fileSha1, NesRecording recording)
     {
-        var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true);
+        var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true, inputOverrides: recording.InputOverrides);
         if (!string.Equals(recording.CoreName, session.CoreName, StringComparison.OrdinalIgnoreCase))
         {
             session.Dispose();
