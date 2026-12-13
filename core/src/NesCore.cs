@@ -39,6 +39,7 @@ public sealed partial class NesCore : IDisposable
         GameSystems.CartridgeArchiveExtension => MaxCartridgeArchiveBytes,
         ".z64" or ".v64" or ".n64" => CartridgeIdentification.MaxN64CartridgeBytes,
         ".gb" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
+        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" => CartridgeIdentification.MaxBytesFor(extension),
         PlayStationDiscExtension => MaxPlayStationDiscBytes,
         _ => CartridgeIdentification.MaxCartridgeBytes,
     };
@@ -65,7 +66,7 @@ public sealed partial class NesCore : IDisposable
         var image = upload.Image.Span;
         extension = upload.Extension;
         if (upload.Archive.IsEmpty && (!GameSystems.CartridgeFileExtensions.Contains(extension) ||
-            (GameSystems.ForExtension(extension) != GameSystem.N64 && image.StartsWith("NES\u001a"u8))))
+            (GameSystems.ForExtension(extension) is not (GameSystem.N64 or GameSystem.C64) && image.StartsWith("NES\u001a"u8))))
             extension = ".nes";
         var identity = CartridgeIdentification.Identify(image, extension);
         upload = ChooseCartridgeStorage(upload);
@@ -257,7 +258,7 @@ public sealed partial class NesCore : IDisposable
 
             // Recordings replay from power-on with core defaults. Interactive sessions get the release's overrides.
             IReadOnlyDictionary<string, string>? inputOverrides = null;
-            if (!replay && system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64)
+            if (!replay && system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64)
             {
                 try { inputOverrides = GetCachedGame(game.Identity)?.MatchedRelease?.InputOverrides; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -266,11 +267,14 @@ public sealed partial class NesCore : IDisposable
                 }
             }
             // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
-            string? scratch = ownSaveDirectory ? Path.Combine(_data, "cache", "savepoint", Guid.NewGuid().ToString("N")) : null;
+            string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
+            bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
+            string? scratch = ownSaveDirectory || c64Disk
+                ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
             NesSession session;
             try
             {
-                string saveDirectory = scratch ?? CoreSaveDirectory(system);
+                string saveDirectory = ownSaveDirectory ? scratch! : CoreSaveDirectory(system);
                 RejectLink(SaveDirectory);
                 RejectLink(saveDirectory);
                 if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
@@ -285,8 +289,23 @@ public sealed partial class NesCore : IDisposable
                     RejectLink(Path.Combine(mupenData, "mupen64plus.ini"));
                 }
                 string cartridgeCache = Path.Combine(_data, "cache", "cartridges");
-                session = new NesSession(coreLibrary, path, game.Image, SavePrefix(fileSha1), saveDirectory,
-                    cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system);
+                string savePrefix = SavePrefix(fileSha1);
+                string? diskWorkingCopy = null;
+                if (c64Disk)
+                {
+                    if (ownSaveDirectory)
+                        throw new InvalidOperationException("C64 disk playthrough savepoints are unavailable.");
+                    var disk = new ResumeSave(savePrefix, mediaExtension);
+                    disk.Recover();
+                    byte[] image = ReadC64Disk(disk.Battery) ?? game.Image!;
+                    RejectLink(Path.Combine(_data, "cache"));
+                    RejectLink(Path.GetDirectoryName(scratch!)!);
+                    Directory.CreateDirectory(scratch!);
+                    diskWorkingCopy = Path.Combine(scratch!, fileSha1 + mediaExtension);
+                    File.WriteAllBytes(diskWorkingCopy, image);
+                }
+                session = new NesSession(coreLibrary, diskWorkingCopy ?? path, game.Image, savePrefix, saveDirectory,
+                    cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy);
             }
             catch
             {
@@ -296,6 +315,22 @@ public sealed partial class NesCore : IDisposable
             _playing = (session, fileSha1, scratch);
             return session;
         }
+    }
+
+    internal static byte[]? ReadC64Disk(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            if (file.Length <= 0 || file.Length > C64Media.MaxBytes)
+                throw new InvalidDataException("The private Commodore 64 disk has an unexpected size.");
+            var bytes = new byte[(int)file.Length];
+            file.ReadExactly(bytes);
+            C64Media.ValidateWritableDisk(bytes, Path.GetExtension(path));
+            return bytes;
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
     }
 
     /// <summary>

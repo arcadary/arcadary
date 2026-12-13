@@ -43,6 +43,10 @@ public sealed class LibraryCheckTests : IDisposable
         Assert.Equal(new[] { "C64" }, passed.SkippedSystems);
         Assert.True(passed.Green);
 
+        var missing = VerifiedLibrary.Run(options with { Route = "missing" });
+        Assert.False(missing.Green);
+        Assert.Contains(missing.Results, result => result.Outcome == Outcome.MissingEvidence);
+
         pictures[1] = new string('0', 40);
         WriteRecording(game, sha1, pictures);
         var failed = VerifiedLibrary.Run(options);
@@ -55,6 +59,21 @@ public sealed class LibraryCheckTests : IDisposable
         Assert.False(failed.Green);
         Assert.Equal(Outcome.Fail, Assert.Single(failed.Results, result => result.Check == VerifiedLibrary.PlayFromHere).Outcome);
         Assert.Equal(filed, Files());
+    }
+
+    [Fact]
+    public void FailsIdentityWhenAFiledRecordingHasNoMatchingRelease()
+    {
+        const string sha1 = "0d38ea51ac34a21caf2103650cb5cc07ea979bf3";
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "NES", "S", "Synthetic (2026)")).FullName;
+        WriteRecording(game, sha1, Enumerable.Repeat(new string('0', 40), Chapters.Length).ToArray());
+
+        var report = VerifiedLibrary.Run(new LibraryCheckOptions(_root, _root, Release: sha1));
+        var identity = Assert.Single(report.Results, result => result.Check == VerifiedLibrary.Identity);
+
+        Assert.Equal(Outcome.Fail, identity.Outcome);
+        Assert.Equal(sha1, identity.Sha1);
+        Assert.False(report.Green);
     }
 
     private string[] Seal(string mesen, byte[] cartridge)

@@ -124,6 +124,12 @@ internal sealed partial class NesControlsScreen : Control
             })
                 _mapping.TryAdd(button, new(button, label, null));
         }
+        if (system == GameSystem.C64)
+        {
+            _mapping.TryAdd("dpad", new("dpad", "Joystick", null));
+            _mapping.TryAdd("b", new("b", "Fire", null));
+            _mapping["c64-keyboard"] = new("c64-keyboard", "C64 keyboard", null);
+        }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
@@ -168,10 +174,11 @@ internal sealed partial class NesControlsScreen : Control
         bool keyboard = pad == Pad.Keyboard;
         bool dualSense = pad == Pad.DualSense;
         bool generic = pad == Pad.Generic;
-        if (_system != GameSystem.N64)
+        if (_system is not (GameSystem.N64 or GameSystem.C64))
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
-        AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
+        if (!keyboard || _system != GameSystem.C64)
+            AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
         if (!keyboard && _system is not (GameSystem.N64 or GameSystem.PlayStation))
             AddRow(_left, "dpad", "Left stick", "left-stick");
         if (_usesZapper && !keyboard)
@@ -242,6 +249,12 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_right, "right-stick", keyboard ? "IJKL" : "Right stick", "right-stick");
             AddRow(_right, "r3", keyboard ? "G" : "R3", "r3");
         }
+        else if (_system == GameSystem.C64)
+        {
+            if (!keyboard)
+                AddRow(_right, "b", dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+            AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
+        }
         else
         {
             AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",
@@ -251,8 +264,9 @@ internal sealed partial class NesControlsScreen : Control
             if (!keyboard)
                 AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
         }
-        AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
-            dualSense ? "options" : "menu");
+        if (!keyboard || _system != GameSystem.C64)
+            AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
+                dualSense ? "options" : "menu");
         _startHint.Visible = !keyboard;
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));

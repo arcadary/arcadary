@@ -8,12 +8,22 @@ pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --statu
 core_pins check
 
 archive_name=arcadary-linux-x64.tar.gz
-if [[ ${1:-} == --device || ${1:-} == --check-cores ]]; then
+if [[ ${1:-} == --device || ${1:-} == --check-cores || ${1:-} == --private-c64 ]]; then
   ARCADARY_INCLUDE_N64_PREVIEW=1
   ARCADARY_INCLUDE_PS1_PREVIEW=1
   archive_name=arcadary-linux-x64-private-device.tar.gz
 elif [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   archive_name=arcadary-linux-x64-private-ps1.tar.gz
+fi
+
+if [[ ${1:-} == --private-c64 ]]; then
+  archive_name=arcadary-linux-x64-private-c64.tar.gz
+  vice=${ARCADARY_VICE_LINUX_CORE:-"$root/build/vice/linux-x64/vice_x64sc_libretro.so"}
+  vice_sha256=e7fb77bf69aed24199239750f847ca49ba6f0728c76394ccea9d9b56048d7a03
+  if ! pinned "$vice" "$vice_sha256"; then
+    echo 'Supply the approved private Linux VICE x64sc 3.10 1aee376 build via ARCADARY_VICE_LINUX_CORE.' >&2
+    exit 1
+  fi
 fi
 
 if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
@@ -357,6 +367,12 @@ if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
     printf '\n\n%s\n\n' 'OpenBIOS fallback (MIT)'
     tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/dep/openbios/LICENSE.txt"
   } >> "$stage/output/THIRD_PARTY_NOTICES"
+fi
+
+if [[ ${1:-} == --private-c64 ]]; then
+  install -m 755 "$vice" "$stage/output/vice_x64sc_libretro.so"
+  printf '%s  %s\n' "$vice_sha256" vice_x64sc_libretro.so >> "$stage/output/SHA256SUMS"
+  printf '\nVICE x64sc 3.10 1aee376 (GPL-2.0-or-later)\nSource: https://github.com/libretro/vice-libretro/tree/1aee376\nThis private build contains embedded Commodore computer and drive firmware.\n' >> "$stage/output/THIRD_PARTY_NOTICES"
 fi
 
 cat > "$stage/output/launch.sh" <<'EOF'

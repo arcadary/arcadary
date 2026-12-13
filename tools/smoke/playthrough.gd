@@ -602,7 +602,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 			and ranks.get_node("Rank3").find_child("Genre", true, false).text == "—",
 			"ranked genres show the primary label or abbreviation and retain the full accessible genre"):
 		return false
-	var tetris := ["GB", "NES", "Arcade", "+10"]
+	var tetris := ["GB", "NES", "C64", "+10"]
 	if not check(chip_texts(first) == tetris and chips_fit(first)
 			and first.accessibility_description.contains("Elektronika 60"),
 			"Tetris keeps three relevant systems and the remaining count on one line"):

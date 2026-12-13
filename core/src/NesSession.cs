@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Arcadary.Core;
 
@@ -55,10 +56,15 @@ public sealed unsafe class NesSession : IDisposable
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
     private readonly ResumeSave _save;
-    private readonly Action<NesSession> _onClosed;
+    private readonly Action<NesSession, bool> _onClosed;
     private readonly byte[] _coreHash;
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
     private readonly bool _replay;
+    private readonly string? _c64Disk;
+    private readonly uint _c64StartKey;
+    private readonly HashSet<uint> _c64KeysDown = [];
+    private byte[]? _lastDisk;
+    private int _c64StartFrames;
     private byte[] _lastBattery;
     private int _framesSinceBatteryCheck;
     private bool _disposed, _badFrame, _holdBattery, _hasRun;
@@ -85,28 +91,34 @@ public sealed unsafe class NesSession : IDisposable
         system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
 
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
-        string cartridgeCache, Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
-        GameSystem system = GameSystem.Nes)
+        string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
+        GameSystem system = GameSystem.Nes, string? c64Disk = null)
     {
         System = system;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
+        var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
+        _c64Disk = c64Disk;
+        _c64StartKey = c64.StartKey;
+        _lastDisk = c64Disk is null ? null : NesCore.ReadC64Disk(c64Disk);
         library = Path.GetFullPath(library);
         try
         {
             using var file = File.OpenRead(library);
             _coreHash = SHA256.HashData(file);
+            if (system == GameSystem.C64)
+                _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes($"{c64.Model};{c64.JoystickPort};{c64.StartKey}")]);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw EmulatorLoadException.For(System, $"Could not read the {System.CoreName()} core library.", error);
         }
-        _save = new ResumeSave(savePrefix);
+        _save = new ResumeSave(savePrefix, c64Disk is null ? ".srm" : Path.GetExtension(c64Disk));
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides);
+        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides, c64);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
@@ -150,13 +162,21 @@ public sealed unsafe class NesSession : IDisposable
         _player2Axes = player2Axes;
         _samples = 0;
         _badFrame = false;
+        if (System == GameSystem.C64 && _c64StartKey != 0 && (player1 & NesButtons.Start) != 0)
+        {
+            _c64StartFrames = Math.Max(1, (int)Math.Ceiling(FramesPerSecond / 10));
+            _core.Key(_c64StartKey, true);
+        }
         _core.Run();
+        if (_c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
+            _core.Key(_c64StartKey, false);
         _hasRun = true;
         if (_badFrame)
             throw new InvalidDataException($"{System.CoreName()} supplied an unsupported audio or video buffer.");
         if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
         {
-            FlushBattery();
+            if (_c64Disk is null) FlushBattery();
+            else FlushDisk();
             _framesSinceBatteryCheck = 0;
         }
         return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
@@ -167,6 +187,27 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         FlushBattery();
         _core.Reset();
+    }
+
+    public void SetC64Key(uint key, bool pressed)
+    {
+        EnsureUsable();
+        if (System != GameSystem.C64 || key == 0)
+            return;
+        bool changed = pressed ? _c64KeysDown.Add(key) : _c64KeysDown.Remove(key);
+        if (changed && (key != _c64StartKey || _c64StartFrames == 0))
+            _core.Key(key, pressed);
+    }
+
+    public void ReleaseC64Keys()
+    {
+        EnsureUsable();
+        foreach (uint key in _c64KeysDown)
+            _core.Key(key, false);
+        _c64KeysDown.Clear();
+        if (_c64StartFrames > 0)
+            _core.Key(_c64StartKey, false);
+        _c64StartFrames = 0;
     }
 
     public bool HasResume() => HasResume(out _);
@@ -191,8 +232,8 @@ public sealed unsafe class NesSession : IDisposable
         // Mupen64Plus-Next completes initialization on its first frame and rejects earlier loads.
         if (System == GameSystem.N64 && !_hasRun)
             Step();
-        fixed (byte* state = bytes.AsSpan(StateHeaderBytes))
-            return _core.Unserialize(state, (nuint)(bytes.Length - StateHeaderBytes)) != 0;
+        fixed (byte* state = bytes.AsSpan(ResumeHeaderBytes))
+            return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
     }
 
     internal byte[] CaptureState()
@@ -249,30 +290,42 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException($"{System.CoreName()} did not provide a picture for the resume state.");
 
         // Keep the AN01 snapshot prefix and publish its picture in the same rename.
-        byte[] bytes = new byte[StateHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
-        var payload = bytes.AsSpan(StateHeaderBytes, size);
+        bool c64 = System == GameSystem.C64;
+        byte[] bytes = new byte[ResumeHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
+        var payload = bytes.AsSpan(ResumeHeaderBytes, size);
+        if (c64)
+            ReleaseC64Keys();
         fixed (byte* state = payload)
         {
-            if (_core.Serialize(state, (nuint)size) == 0)
-                throw new InvalidOperationException($"{System.CoreName()} could not serialize the resume state.");
+            bool saved = c64 ? _core.SerializeC64(state, (nuint)size) : _core.Serialize(state, (nuint)size) != 0;
+            if (!saved)
+                throw new InvalidOperationException(c64
+                    ? "VICE could not save this state. Wait for the game to finish loading and try again."
+                    : $"{System.CoreName()} could not serialize the resume state.");
         }
 
-        "AN01"u8.CopyTo(bytes);
+        (c64 ? "AN02"u8 : "AN01"u8).CopyTo(bytes);
+        if (c64)
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(StateHeaderBytes), size);
         _coreHash.CopyTo(bytes.AsSpan(4));
-        var ram = SaveRam();
-        SHA256.HashData(ram, bytes.AsSpan(36, 32));
+        byte[]? disk = _c64Disk is null ? null : CurrentDisk();
+        ReadOnlySpan<byte> battery = disk is null ? SaveRam() : disk;
+        SHA256.HashData(battery, bytes.AsSpan(36, 32));
         SHA256.HashData(payload, bytes.AsSpan(68, 32));
 
-        var picture = bytes.AsSpan(StateHeaderBytes + size);
+        var picture = bytes.AsSpan(ResumeHeaderBytes + size);
         BinaryPrimitives.WriteInt32LittleEndian(picture[32..], _width);
         BinaryPrimitives.WriteInt32LittleEndian(picture[36..], _height);
         _rgba.CopyTo(picture[PictureHeaderBytes..]);
         SHA256.HashData(picture[32..], picture[..32]);
         // Keep replay RAM isolated through a failed Save, including on disposal.
-        bool changed = !ram.IsEmpty && !ram.SequenceEqual(_lastBattery);
-        _save.Write(bytes, changed ? ram : []);
+        bool changed = !battery.IsEmpty && !battery.SequenceEqual(_lastDisk ?? _lastBattery);
+        _save.Write(bytes, changed ? battery : []);
         if (changed)
-            _lastBattery = ram.ToArray();
+        {
+            if (disk is null) _lastBattery = battery.ToArray();
+            else _lastDisk = disk;
+        }
         _holdBattery = false;
     }
 
@@ -280,25 +333,38 @@ public sealed unsafe class NesSession : IDisposable
     {
         batteryChanged = false;
         picture = null;
-        int size = StateSize();
-        if (size == 0)
-            return null;
-
         try
         {
             using var file = File.OpenRead(_save.State);
-            int stateLength = StateHeaderBytes + size;
+            bool c64 = System == GameSystem.C64;
+            int size;
+            if (c64)
+            {
+                if (file.Length < ResumeHeaderBytes)
+                    return null;
+                Span<byte> storedSize = stackalloc byte[4];
+                file.Position = StateHeaderBytes;
+                file.ReadExactly(storedSize);
+                size = BinaryPrimitives.ReadInt32LittleEndian(storedSize);
+                file.Position = 0;
+            }
+            else
+                size = StateSize();
+            if (size is <= 0 or > MaxN64StateBytes)
+                return null;
+            int stateLength = ResumeHeaderBytes + size;
             if (file.Length < stateLength)
                 return null;
             var bytes = new byte[stateLength];
             file.ReadExactly(bytes);
-            if (!bytes.AsSpan(0, 4).SequenceEqual("AN01"u8) ||
+            if (!bytes.AsSpan(0, 4).SequenceEqual(c64 ? "AN02"u8 : "AN01"u8) ||
                 !bytes.AsSpan(4, 32).SequenceEqual(_coreHash) ||
-                !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(StateHeaderBytes))))
+                !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(ResumeHeaderBytes))))
                 return null;
 
             // While a savepoint session holds its battery RAM back, the file on disk still decides.
-            batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(_holdBattery ? _lastBattery.AsSpan() : SaveRam()));
+            ReadOnlySpan<byte> battery = _c64Disk is not null ? CurrentDisk() : _holdBattery ? _lastBattery.AsSpan() : SaveRam();
+            batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(battery));
             if (batteryChanged)
                 return null;
             if (includePicture)
@@ -308,6 +374,24 @@ public sealed unsafe class NesSession : IDisposable
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
         catch (EndOfStreamException) { return null; }
+    }
+
+    private int ResumeHeaderBytes => System == GameSystem.C64 ? StateHeaderBytes + 4 : StateHeaderBytes;
+
+    private byte[] CurrentDisk() => NesCore.ReadC64Disk(_c64Disk!) ??
+        throw new IOException("The Commodore 64 working disk is missing.");
+
+    private void FlushDisk()
+    {
+        if (_c64Disk is null || !_hasRun)
+            return;
+        byte[] bytes = CurrentDisk();
+        if (!bytes.AsSpan().SequenceEqual(_lastDisk))
+        {
+            _save.Recover();
+            AtomicFile.Write(_save.Battery, bytes);
+            _lastDisk = bytes;
+        }
     }
 
     private static NesResumePicture? ReadPicture(FileStream file)
@@ -363,7 +447,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushBattery()
     {
-        if (_holdBattery)
+        if (_holdBattery || _c64Disk is not null)
             return;
         var ram = SaveRam();
         if (!ram.IsEmpty && !ram.SequenceEqual(_lastBattery))
@@ -490,8 +574,14 @@ public sealed unsafe class NesSession : IDisposable
         finally
         {
             _disposed = true;
-            try { _core.Dispose(); }
-            finally { _onClosed(this); }
+            bool keepScratch = _c64Disk is not null;
+            try
+            {
+                _core.Dispose();
+                FlushDisk();
+                keepScratch = false;
+            }
+            finally { _onClosed(this, keepScratch); }
         }
     }
 }
