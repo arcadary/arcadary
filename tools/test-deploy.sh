@@ -18,6 +18,16 @@ install_args=("$checksum" "$@")
 home=$(mktemp -d "$root/build/test-deploy.XXXXXXXX")
 trap 'rm -rf "$home"' EXIT
 
+installs="$home/.local/opt/arcadary-upload"
+old=release-111111111111
+stale=release-222222222222
+for dir in "$old" "$stale" release-manual; do
+  mkdir -p "$installs/$dir"
+  touch "$installs/$dir"/{Arcadary.x86_64,Arcadary.pck,launch.sh}
+done
+ln -s "$old" "$installs/current"
+ln -s release-manual "$installs/release-333333333333"
+
 if [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]]; then
   HOME=$home bash "$root/tools/install-release.sh" "${install_args[@]}" < "$archive"
 else
@@ -32,6 +42,10 @@ else
 fi
 
 release="$home/.local/opt/arcadary-upload/current"
+[[ $(readlink "$release") == "release-${checksum:0:12}" ]]
+[[ ! -e "$installs/$old" && ! -L "$installs/previous" ]]
+[[ ! -e "$installs/$stale" && -f "$installs/release-manual/launch.sh" ]]
+[[ -L "$installs/release-333333333333" ]]
 launch="$release/launch.sh"
 if [[ ! -x $launch ]]; then
   echo "The install did not produce $launch." >&2
