@@ -96,7 +96,7 @@ internal sealed partial class PairingPrompt : ColorRect
             Close();
     }
 
-    private void Close()
+    internal void Close()
     {
         _session?.SetPairingOpen(false);
         _session = null;

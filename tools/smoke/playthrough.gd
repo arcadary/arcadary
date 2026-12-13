@@ -1202,8 +1202,17 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 			and not label_shown(guide, "Not used"), "Controls shows the release action and its detail"):
 		return false
 	await tap(JOY_BUTTON_B)
-	(launcher.find_child("PlayGame", true, false) as Button).grab_focus()
-	await tap(JOY_BUTTON_A)
+	var play := launcher.find_child("PlayGame", true, false) as Button
+	play.grab_focus()
+	var prompt := launcher.find_child("PairingPrompt", true, false) as ColorRect
+	prompt.ShowRequest("http://console.test:8080", "123   456")
+	if not check(prompt.visible, "pairing is visible before a pending launch completes"):
+		return false
+	# Simulate a launch completing independently of controller input.
+	play.pressed.emit()
+	await get_tree().process_frame
+	if not check(not prompt.visible and not play.is_visible_in_tree(), "playback dismisses pairing before taking input"):
+		return false
 	await tap(JOY_BUTTON_START)
 	if not check(button_named(launcher, "Resume") == null, "tapping Start stays in the game"):
 		return false

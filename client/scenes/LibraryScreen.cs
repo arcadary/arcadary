@@ -856,6 +856,9 @@ public partial class LibraryScreen : Control
             stage = "opening the emulator session";
             var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
             stage = "opening playback";
+            // Savepoint preparation can finish while the pairing dialog owns focus.
+            if (_pairingPrompt.Visible)
+                _pairingPrompt.Close();
             _gamePage.SuspendForPlayback();
             string title = string.IsNullOrWhiteSpace(catalogTitle) ? game.Title : catalogTitle;
             _playback.Open(session, title, game.FileSha1, controls, savepoint?.Picture);

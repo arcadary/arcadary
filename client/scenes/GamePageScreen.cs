@@ -103,6 +103,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         if (_visit is null)
             return;
         StopGameInfoScroll();
+        ResetPairingState();
         _focusBeforePlayback = GetViewport().GuiGetFocusOwner();
         ProcessMode = ProcessModeEnum.Disabled;
         Hide();
@@ -160,6 +161,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     private void EndVisit()
     {
+        ResetPairingState();
         _visit?.Cancel();
         _visit?.Dispose();
         _visit = null;
@@ -174,9 +176,19 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     public override void _ExitTree() => EndVisit();
 
+    private void ResetPairingState()
+    {
+        _pairingPromptOpen = false;
+        _focusBeforePairing = null;
+        if (_playthrough is not null)
+            _playthrough.PairingPromptOpen = false;
+    }
+
     internal void SetPairingPromptOpen(bool open)
     {
         _pairingPromptOpen = open;
+        if (_playthrough is not null)
+            _playthrough.PairingPromptOpen = open;
         if (open)
         {
             _focusBeforePairing = GetViewport().GuiGetFocusOwner();
