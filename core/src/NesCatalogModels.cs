@@ -58,7 +58,22 @@ public sealed record NesGamePage(
 public sealed record NesCatalogPicture(
     string? System, string? Kind, int? Position, int? Width, int? Height, string? Licence, string? Url);
 
-public sealed record NesCatalogControl(string? Button, string? Action, string? Detail);
+public sealed record NesCatalogControl(string? Button, string? Action, string? Detail)
+{
+    public bool IsActive => !string.IsNullOrWhiteSpace(Action) &&
+        !IsUnusedLabel(Action);
+
+    private static bool IsUnusedLabel(string action)
+    {
+        var normalized = System.Text.RegularExpressions.Regex
+            .Replace(action.Trim().ToLowerInvariant(), @"[^a-z0-9]+", " ").Trim();
+        return normalized.StartsWith("unused", StringComparison.Ordinal) ||
+            normalized.StartsWith("unassigned", StringComparison.Ordinal) ||
+            normalized.StartsWith("not used", StringComparison.Ordinal) ||
+            normalized.StartsWith("not assigned", StringComparison.Ordinal) ||
+            normalized is "none" or "n a" or "na";
+    }
+}
 
 public sealed record NesCatalogRelease(
     string? System, string? Region, string? Revision, string? Label, int? Year, string? Publisher,

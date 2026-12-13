@@ -25,6 +25,21 @@ public sealed class NesCatalogTests : IDisposable
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void ControlsScreenMappingsKeepOnlyActiveActions()
+    {
+        NesCatalogControl[] catalog =
+        [
+            new("a", "Use power", null),
+            new("b", "Not used", null),
+            new("x", "Unassigned", null),
+            new("y", "Not Used.", null),
+        ];
+
+        Assert.Equal(new NesCatalogControl("a", "Use power", null),
+            Assert.Single(catalog, control => control.IsActive));
+    }
+
+    [Fact]
     public async Task RankedBrowseUsesTheOptedInGameDocumentCacheWithoutLookingUpAFile()
     {
         const string id = "super-mario-bros-3";

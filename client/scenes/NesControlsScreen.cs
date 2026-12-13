@@ -100,7 +100,7 @@ internal sealed partial class NesControlsScreen : Control
             if ((entry?.Button is "a" or "b" or "start" or "select" or "dpad" ||
                 system == GameSystem.Snes && entry?.Button is "x" or "y" or "l" or "r" ||
                 system == GameSystem.N64 && entry?.Button is "stick" or "c-buttons" or "l" or "r" or "z") &&
-                !string.IsNullOrWhiteSpace(entry.Action))
+                entry.IsActive)
                 _mapping.TryAdd(entry.Button, entry);
         }
         if (system == GameSystem.N64)
@@ -289,10 +289,10 @@ internal sealed partial class NesControlsScreen : Control
     private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)
     {
         bool used = _mapping.TryGetValue(logicalButton, out var entry);
-        if (!used && _system != GameSystem.Nes)
+        if (!used)
             return;
-        string text = used ? entry!.Action! : "Not used";
-        var action = Text(text, 18, used ? null : QuietColor);
+        string text = entry!.Action!;
+        var action = Text(text, 18);
         action.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var row = Hint(caption, action);
         if (column == _left)
@@ -307,14 +307,11 @@ internal sealed partial class NesControlsScreen : Control
         button.AddThemeStyleboxOverride("focus", FocusRing(glow: false));
         button.AddChild(row);
         row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: inset);
-        if (used)
-            _used.UnionWith(marks);
-        else
-            row.GetChild<Control>(column == _left ? 1 : 0).Modulate = new Color(1, 1, 1, 0.5f);
+        _used.UnionWith(marks);
         button.FocusEntered += () =>
         {
             _action.Text = text;
-            _explanation.Text = used ? entry!.Detail ?? "" : $"This button does nothing in {_title.Text.TrimEnd('.')}.";
+            _explanation.Text = entry.Detail ?? "";
             DrawController(marks);
         };
         column.AddChild(button);
