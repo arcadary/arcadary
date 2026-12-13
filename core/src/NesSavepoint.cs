@@ -34,7 +34,7 @@ public sealed class NesSavepointException : Exception
     internal NesSavepointException(NesSavepointFailure failure, Exception? inner = null) : base(failure switch
     {
         NesSavepointFailure.Unavailable => "The recording for this playthrough isn't available right now.",
-        NesSavepointFailure.CoreMismatch => "The recording was made with a different emulator version, so the savepoint couldn't be created.",
+        NesSavepointFailure.CoreMismatch => "The recording was made with a different emulator, so the savepoint couldn't be created.",
         NesSavepointFailure.GameMismatch => "This copy of the game doesn't match the recording, so the savepoint couldn't be created.",
         _ => "The savepoint couldn't be created.",
     }, inner) => Failure = failure;
