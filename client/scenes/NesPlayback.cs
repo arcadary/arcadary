@@ -23,6 +23,8 @@ public sealed partial class NesPlayback : Control
     private readonly AudioStreamPlayer _speaker = new();
     private readonly PanelContainer _hintPanel = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private Tween? _hintTween;
+    private bool _c64Toast;
     private readonly ColorRect _menu = new() { Color = new Color(0, 0, 0, 0.58f) };
     private readonly CenterContainer _menuCenter = new();
     private readonly NesControlsScreen _controls = new() { Visible = false };
@@ -281,6 +283,8 @@ public sealed partial class NesPlayback : Control
 
     public override void _Notification(int what)
     {
+        if (what == NotificationResized && _c64Toast)
+            LayoutC64HintWidth();
         if (what == NotificationApplicationFocusOut)
         {
             ClearConsoleTaps();
@@ -292,16 +296,86 @@ public sealed partial class NesPlayback : Control
     {
         _pickingStart = false;
         ResumeGame();
+        _hintTween?.Kill();
+        _hintTween = null;
+        _c64Toast = _game!.System == GameSystem.C64 && Input.GetConnectedJoypads().Count > 0;
+        _hint.VerticalAlignment = _c64Toast ? VerticalAlignment.Center : VerticalAlignment.Top;
+        _hint.AutowrapMode = _c64Toast ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         _hintUntil = Time.GetTicksMsec() + 5_000;
         _hint.Text = Input.GetConnectedJoypads().Count == 0
             ? "Press Escape for the menu"
             : "Hold Start for 1 second for the menu";
         if (_game!.UsesZapper)
             _hint.Text = "Tap Start to begin · Right stick to aim · RT to shoot";
-        if (_game.System == GameSystem.C64 && Input.GetConnectedJoypads().Count > 0)
+        if (_c64Toast)
             _hint.Text = "Press the right stick for the C64 keyboard · Hold Start for the menu";
         _hintPanel.Show();
+        if (_c64Toast)
+            AnimateC64HintIn();
+        else
+        {
+            _hintPanel.Modulate = Colors.White;
+            _hintPanel.SetAnchorsPreset(LayoutPreset.BottomRight);
+            _hintPanel.OffsetLeft = -418;
+            _hintPanel.OffsetTop = -62;
+            _hintPanel.OffsetRight = -22;
+            _hintPanel.OffsetBottom = -22;
+        }
         Started?.Invoke(_fileSha1);
+    }
+
+    private void AnimateC64HintIn()
+    {
+        _hintPanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
+        LayoutC64HintWidth();
+        _hintPanel.OffsetTop = -82;
+        _hintPanel.OffsetBottom = -24;
+        _hintPanel.Modulate = new Color(1, 1, 1, 0);
+        _hintPanel.OffsetTop += 14;
+        _hintPanel.OffsetBottom += 14;
+        _hintTween = CreateTween().SetParallel();
+        _hintTween.TweenProperty(_hintPanel, "modulate:a", 1f, 0.28)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        _hintTween.TweenProperty(_hintPanel, "offset_top", _hintPanel.OffsetTop - 14, 0.28)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        _hintTween.TweenProperty(_hintPanel, "offset_bottom", _hintPanel.OffsetBottom - 14, 0.28)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+    }
+
+    private void LayoutC64HintWidth()
+    {
+        float width = Math.Max(0, Math.Min(720, GetViewportRect().Size.X - 32));
+        _hintPanel.OffsetLeft = -width / 2;
+        _hintPanel.OffsetRight = width / 2;
+    }
+
+    private void AnimateC64HintOut()
+    {
+        _hintTween?.Kill();
+        _hintTween = CreateTween().SetParallel();
+        _hintTween.TweenProperty(_hintPanel, "modulate:a", 0f, 0.24)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        _hintTween.TweenProperty(_hintPanel, "offset_top", _hintPanel.OffsetTop + 14, 0.24)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        _hintTween.TweenProperty(_hintPanel, "offset_bottom", _hintPanel.OffsetBottom + 14, 0.24)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        _hintTween.Chain().TweenCallback(Callable.From(() =>
+        {
+            _hintPanel.Hide();
+            _hintPanel.Modulate = Colors.White;
+            _hintTween = null;
+            _c64Toast = false;
+        }));
+    }
+
+    private void HideHint()
+    {
+        _hintTween?.Kill();
+        _hintTween = null;
+        _hintUntil = 0;
+        _c64Toast = false;
+        _hintPanel.Hide();
+        _hintPanel.Modulate = Colors.White;
     }
 
     private void ShowStartMenu(NesResumePicture? picture = null)
@@ -338,7 +412,7 @@ public sealed partial class NesPlayback : Control
     {
         ClearConsoleTaps();
         _game?.ReleaseC64Keys();
-        _hintPanel.Hide();
+        HideHint();
         _speaker.Stop();
         _audio = null;
         List<(string Text, Action Activate)> choices = [("Resume", ResumeGame), ("Save", SaveGame)];
@@ -497,7 +571,10 @@ public sealed partial class NesPlayback : Control
         if (_hintUntil != 0 && now >= _hintUntil)
         {
             _hintUntil = 0;
-            _hintPanel.Hide();
+            if (_c64Toast)
+                AnimateC64HintOut();
+            else
+                HideHint();
         }
         if (_startHold is { } hold && now - hold.PressedAt >= StartHoldMilliseconds)
         {
@@ -784,7 +861,7 @@ public sealed partial class NesPlayback : Control
         _controls.Hide();
         _controlsFocus = null;
         _menu.Hide();
-        _hintPanel.Hide();
+        HideHint();
         _startBar.Hide();
         _frozen = false;
         if (!Stop())
