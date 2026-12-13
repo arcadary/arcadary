@@ -11,7 +11,7 @@ public sealed record BestListRow(RankedGame Entry, bool Owned, IReadOnlyList<Bes
     public IEnumerable<BestSystemChip> PreferredChips(string? selected) => Chips
         .OrderByDescending(chip => chip.Owned)
         .ThenByDescending(chip => chip.System == selected)
-        .ThenByDescending(chip => chip.System == Entry.Systems[0])
+        .ThenByDescending(chip => chip.System == GameSystems.LibraryGroupKey(Entry.Systems[0]))
         .ThenByDescending(chip => GameSystems.IsSupported(chip.System))
         .ThenBy(chip => CommonSystemOrder(chip.System));
 
@@ -37,7 +37,8 @@ public static class AllTimeBest
     }
 
     public static IReadOnlyList<string> Systems { get; } = InDisplayOrder(AllTimeRanking.Entries
-        .SelectMany(entry => entry.Systems).Union(Catalog.Systems.Keys)).ToArray();
+        .SelectMany(entry => entry.Systems).Concat(Catalog.Systems.Keys)
+        .Select(GameSystems.LibraryGroupKey).Distinct()).ToArray();
 
     private static IOrderedEnumerable<string> InDisplayOrder(IEnumerable<string> systems) =>
         systems.OrderBy(Label, StringComparer.OrdinalIgnoreCase).ThenBy(system => system, StringComparer.Ordinal);
@@ -129,11 +130,13 @@ public static class AllTimeBest
     public static BestListView Build(IReadOnlyList<RankedGame> entries,
         IReadOnlyDictionary<string, IReadOnlySet<string>> owned, string? system, bool ownedOnly)
     {
+        system = system is null ? null : GameSystems.LibraryGroupKey(system);
         var chipsByGame = entries.GroupBy(entry => entry.Game).ToDictionary(group => group.Key, group =>
         {
-            var ownedOn = owned.GetValueOrDefault(group.Key);
+            var ownedOn = owned.GetValueOrDefault(group.Key)?.Select(GameSystems.LibraryGroupKey).ToHashSet(StringComparer.Ordinal);
             var systems = group.SelectMany(entry => entry.Systems)
-                .Union(Catalog.AdditionalGameSystems.GetValueOrDefault(group.Key) ?? [])
+                .Concat(Catalog.AdditionalGameSystems.GetValueOrDefault(group.Key) ?? [])
+                .Select(GameSystems.LibraryGroupKey)
                 .Union(ownedOn?.AsEnumerable() ?? []);
             return InDisplayOrder(systems).Select(id => new BestSystemChip(id, ownedOn?.Contains(id) == true)).ToArray();
         });
@@ -144,8 +147,8 @@ public static class AllTimeBest
             var chips = chipsByGame[entry.Game];
             if (system is not null && !chips.Any(chip => chip.System == system))
                 continue;
-            bool inLibrary = owned.TryGetValue(entry.Game, out var ownedOn) && ownedOn.Count > 0;
-            bool counts = inLibrary && (system is null || ownedOn!.Contains(system));
+            bool inLibrary = chips.Any(chip => chip.Owned);
+            bool counts = system is null ? inLibrary : chips.Any(chip => chip.Owned && chip.System == system);
             total++;
             if (counts)
                 ownedCount++;

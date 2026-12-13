@@ -154,7 +154,7 @@ public sealed partial class NesCore
             }
             // The preference may have changed while the upload was checked or compressed.
             upload = ChooseCartridgeStorage(upload);
-            extension = upload.StoredExtension(extension);
+            extension = upload.StoredExtension(extension, identity.System);
             if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
             {
                 string storedPath = GamePath(identity.FileSha1, stored);

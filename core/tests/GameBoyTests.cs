@@ -11,31 +11,34 @@ namespace Arcadary.Core.Tests;
 public sealed class GameBoyTests
 {
     [Theory]
-    [InlineData(false, ".gb")]
-    [InlineData(true, ".gb.zip")]
-    public async Task AddsCartridgesThroughTheBrowserWithTheirExactChecksum(bool zipped, string extension)
+    [InlineData(false, ".gb", 0)]
+    [InlineData(true, ".gb.zip", 0)]
+    [InlineData(false, ".gbc", 0x80)]
+    [InlineData(true, ".gbc.zip", 0xc0)]
+    public async Task AddsCartridgesThroughTheBrowserWithTheirExactChecksum(bool zipped, string extension, int colorFlag)
     {
         var data = Directory.CreateTempSubdirectory("arcadary-game-boy-");
         try
         {
             using var core = new NesCore(data.FullName);
-            byte[] rom = Cartridge();
-            byte[] upload = zipped ? LanGameImportSessionTests.CartridgeZip(("Synthetic.GB", rom)) : rom;
-            string name = zipped ? "Synthetic.zip" : "Synthetic.GB";
+            byte[] rom = Cartridge((byte)colorFlag);
+            string cartridge = colorFlag == 0x80 ? "Synthetic.GBC" : "Synthetic.GB";
+            byte[] upload = zipped ? LanGameImportSessionTests.CartridgeZip((cartridge, rom)) : rom;
+            string name = zipped ? "Synthetic.zip" : cartridge;
             var result = await core.ImportForBrowserAsync(upload, name, TestContext.Current.CancellationToken);
 
             Assert.Equal(GameImportStatus.Added, result.Status);
             var game = Assert.Single(core.ListGames());
-            Assert.Equal(GameSystem.GameBoy, game.System);
+            Assert.Equal(colorFlag == 0 ? GameSystem.GameBoy : GameSystem.GameBoyColor, game.System);
             Assert.Equal(extension, game.Extension);
             Assert.Equal(GameChecksum.Sha1(rom), game.FileSha1);
-            Assert.Equal(game.FileSha1, core.Import(new MemoryStream(rom), "Synthetic.gb").CatalogSha1);
+            Assert.Equal(game.FileSha1, core.Import(new MemoryStream(rom), cartridge).CatalogSha1);
         }
         finally { data.Delete(recursive: true); }
     }
 
     [Fact]
-    public void RejectsTruncatedCorruptAndColorOnlyCartridges()
+    public void ValidatesCartridgeHeadersAndPreservesDualModeGbImports()
     {
         var data = Directory.CreateTempSubdirectory("arcadary-game-boy-");
         try
@@ -52,19 +55,16 @@ public sealed class GameBoyTests
             rom[0x14d] = 0;
             Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(rom), "Corrupt.gb"));
 
-            rom[0x143] = 0xc0;
-            UpdateHeaderChecksum(rom);
-            Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(rom), "Color.gb"));
-
-            rom[0x143] = 0x80; // A dual-mode release also boots on original Game Boy.
-            UpdateHeaderChecksum(rom);
-            Assert.Equal(GameSystem.GameBoy, core.Import(new MemoryStream(rom), "Dual mode.gb").System);
+            Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(Cartridge()), "Monochrome.gbc"));
+            Assert.Equal(GameSystem.GameBoy, core.Import(new MemoryStream(Cartridge(0x80)), "Dual mode.gb").System);
         }
         finally { data.Delete(recursive: true); }
     }
 
-    [Fact]
-    public void PlaysWithSameBoyAndKeepsBatteryRamAndResume()
+    [Theory]
+    [InlineData(0, GameSystem.GameBoy)]
+    [InlineData(0xc0, GameSystem.GameBoyColor)]
+    public void PlaysWithSameBoyAndKeepsBatteryRamAndResume(int colorFlag, GameSystem system)
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_SAMEBOY");
         Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_SAMEBOY to the native SameBoy build.");
@@ -72,12 +72,12 @@ public sealed class GameBoyTests
         try
         {
             using var core = new NesCore(data.FullName);
-            byte[] rom = LanGameImportSessionTests.CartridgeZip(("Synthetic.gb", Cartridge()));
+            byte[] rom = LanGameImportSessionTests.CartridgeZip(("Synthetic.gb", Cartridge((byte)colorFlag)));
             var cart = core.Import(new MemoryStream(rom), "Synthetic.zip");
             string battery = Path.Combine(data.FullName, "saves", cart.FileSha1 + ".srm");
             using (var session = core.Start(library!, cart.FileSha1))
             {
-                Assert.Equal(GameSystem.GameBoy, session.System);
+                Assert.Equal(system, session.System);
                 Assert.InRange(session.FramesPerSecond, 59, 60);
                 Assert.Equal(48000, session.SampleRate);
                 Assert.False(session.HasResume());
@@ -90,6 +90,7 @@ public sealed class GameBoyTests
                 Assert.InRange(session.AspectRatio, 1.10f, 1.12f);
                 session.SaveResume();
                 Assert.Equal(0x2a, File.ReadAllBytes(battery)[0]);
+                Assert.Equal(system == GameSystem.GameBoyColor ? 0x11 : 0x01, File.ReadAllBytes(battery)[1]);
             }
 
             using var resumed = core.Start(library!, cart.FileSha1);
@@ -99,19 +100,22 @@ public sealed class GameBoyTests
         finally { data.Delete(recursive: true); }
     }
 
-    internal static byte[] Cartridge()
+    internal static byte[] Cartridge(byte colorFlag = 0)
     {
         byte[] image = new byte[32 * 1024];
         byte[] entry = [0x00, 0xc3, 0x50, 0x01]; // nop; jp $0150
         entry.CopyTo(image, 0x100);
         "ARCADARY TEST"u8.CopyTo(image.AsSpan(0x134));
+        image[0x143] = colorFlag;
         image[0x147] = 3; // MBC1 + RAM + battery.
         image[0x149] = 2; // 8 KiB RAM.
         UpdateHeaderChecksum(image);
         byte[] program =
         [
             0xf3,                       // di
+            0x47,                       // Copy the boot ROM's model byte from A into B.
             0x3e, 0x0a, 0xea, 0x00, 0x00, // Enable cartridge RAM.
+            0x78, 0xea, 0x01, 0xa0,    // Store the hardware model in cartridge RAM.
             0x3e, 0x10, 0xe0, 0x00,       // Select button inputs.
             0xf0, 0x00, 0xcb, 0x47,       // Read controls and check A.
             0x20, 0xfa,                   // Wait while A is released.

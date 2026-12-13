@@ -38,7 +38,7 @@ public sealed partial class NesCore
             switch (path[0])
             {
                 case "library" when path.Length == 2 && LibraryFileInfo(file.Name) is { } game:
-                    var system = GameSystems.ForExtension(game.Extension);
+                    var system = GameSystems.ForExtension(game.Extension).LibraryGroup();
                     var usage = games.GetValueOrDefault(system);
                     games[system] = (usage.Count + (counted.Add(game.Sha1) ? 1 : 0), usage.Bytes + bytes);
                     break;

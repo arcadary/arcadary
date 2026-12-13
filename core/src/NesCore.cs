@@ -38,7 +38,7 @@ public sealed partial class NesCore : IDisposable
     {
         GameSystems.CartridgeArchiveExtension => MaxCartridgeArchiveBytes,
         ".z64" or ".v64" or ".n64" => CartridgeIdentification.MaxN64CartridgeBytes,
-        ".gb" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
+        ".gb" or ".gbc" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
         ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => CartridgeIdentification.MaxBytesFor(extension),
         PlayStationDiscExtension => MaxPlayStationDiscBytes,
         _ => CartridgeIdentification.MaxCartridgeBytes,
@@ -84,7 +84,7 @@ public sealed partial class NesCore : IDisposable
             }
             // The preference may have changed while the upload was checked or compressed.
             upload = ChooseCartridgeStorage(upload);
-            extension = upload.StoredExtension(extension);
+            extension = upload.StoredExtension(extension, identity.System);
             if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
@@ -434,7 +434,7 @@ public sealed partial class NesCore : IDisposable
         if (Path.GetExtension(extension) == GameSystems.CartridgeArchiveExtension)
         {
             var (decoded, _, memberExtension) = ReadCartridgeArchive(stream);
-            if (memberExtension != format && !(memberExtension == ".bin" && format == ".a26"))
+            if (memberExtension != format && (memberExtension, format) is not ((".bin", ".a26") or (".gb", ".gbc")))
                 throw new InvalidDataException("The cartridge inside the ZIP differs from its stored format.");
             image = decoded;
         }

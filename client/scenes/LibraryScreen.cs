@@ -727,8 +727,9 @@ public partial class LibraryScreen : Control
     private Button AddTile(Control parent, NesGameDetails game, int width, int height, int fontSize, int recentOffset = 0)
     {
         var release = game.Default;
-        if ((parent == _games || parent == _favoritesGrid) && _systemFilter is { } system && release.LocalGame?.System != system)
-            release = game.Releases.First(row => row.LocalGame?.System == system);
+        if ((parent == _games || parent == _favoritesGrid) && _systemFilter is { } system &&
+            release.LocalGame?.System.LibraryGroup() != system)
+            release = game.Releases.First(row => row.LocalGame?.System.LibraryGroup() == system);
         var file = release.LocalGame!;
         string tileName = TileName(game);
         bool featured = parent == _recent && recentOffset == 0;
@@ -740,7 +741,7 @@ public partial class LibraryScreen : Control
                 OpenGamePage(file);
         }, fontSize, width, height);
         tile.Name = tileName;
-        tile.TooltipText = file.System == GameSystem.Nes ? game.Title : $"{game.Title} · {file.System.Label()}";
+        tile.TooltipText = file.System == GameSystem.Nes ? game.Title : $"{game.Title} · {file.System.LibraryGroup().Label()}";
         tile.AccessibilityName = game.Title;
         string? status = release.DeviceResult?.Status;
         bool favorite = _favoriteEntries.Contains(game);
