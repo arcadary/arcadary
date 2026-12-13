@@ -1,6 +1,6 @@
 namespace Arcadary.Core;
 
-internal readonly record struct C64LaunchSettings(string JoystickPort, string Model, uint StartKey, bool TrueDriveEmulation = false)
+internal readonly record struct C64LaunchSettings(string JoystickPort, string Model, uint StartKey, uint SelectKey, bool TrueDriveEmulation = false)
 {
     internal static C64LaunchSettings From(IReadOnlyDictionary<string, string>? overrides)
     {
@@ -11,7 +11,8 @@ internal readonly record struct C64LaunchSettings(string JoystickPort, string Mo
             "space" => 32, "return" => 13, "f1" => 282, "f2" => 283, "f3" => 284, "f4" => 285,
             "f5" => 286, "f6" => 287, "f7" => 288, "f8" => 289, _ => 0,
         };
-        return new(port, model, key, overrides?.GetValueOrDefault("true_drive_emulation") == "enabled");
+        uint selectKey = overrides?.GetValueOrDefault("select_key") == "space" ? 32u : 0u;
+        return new(port, model, key, selectKey, overrides?.GetValueOrDefault("true_drive_emulation") == "enabled");
     }
 
     internal Dictionary<string, string> CoreOptions(string extension, bool replay)

@@ -162,8 +162,11 @@ def seed_c64_controls(data):
     (data / "settings.json").write_text('{"CatalogConsent":true}', encoding="utf-8")
     for pulse, title, release_fields in (
         (1, "C64 with a guide", {
-            "controls": [{"button": "start", "action": "Start the game"}],
-            "input_overrides": {"start_key": "f1"},
+            "controls": [
+                {"button": "start", "action": "Start the game"},
+                {"button": "select", "action": "Pause or resume"},
+            ],
+            "input_overrides": {"start_key": "f1", "select_key": "space"},
         }),
         (2, "C64 without a guide", {}),
     ):

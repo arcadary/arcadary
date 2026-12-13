@@ -141,6 +141,24 @@ public sealed class C64Tests
     }
 
     [Fact]
+    public void LiveDiskResumeSurvivesEnablingTrueDriveEmulation()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        var disk = core.Import(new MemoryStream(Disk()), "Fixture.d64");
+        using (var before = core.Start(library!, disk.FileSha1))
+        {
+            Run(before, 1000);
+            before.SaveResume();
+        }
+        CacheSettings(root.Path, disk.FileSha1, new { true_drive_emulation = "enabled" });
+        using var after = core.Start(library!, disk.FileSha1);
+        Assert.True(after.TryResume());
+    }
+
+    [Fact]
     public void ReplaysTheOriginalDiskWithoutPersistingWorkingCopyWrites()
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
@@ -227,6 +245,38 @@ public sealed class C64Tests
         session.Step(NesButtons.Start);
         byte[] green = Run(session, 20).Rgba.Span[..3].ToArray();
         Assert.True(green[1] > green[0], $"Start mapped to F7 should produce green, got {Convert.ToHexString(green)}.");
+    }
+
+    [Fact]
+    public void SendsSpaceForReleaseSelectAndKeepsExistingResume()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        // Poll GET and change the border to red when Space reaches the game.
+        byte[] image = Tape(BasicProgram(
+            [0xa1, .. "A$:"u8, 0x8b, .. "A$"u8, 0xb2, 0xc7, .. "(32)"u8, 0xa7, 0x97, .. "53280,2"u8],
+            [0x89, .. "10"u8]));
+        var imported = core.Import(new MemoryStream(image), "Keyboard.t64");
+        using (var before = core.Start(library!, imported.FileSha1))
+        {
+            Run(before, 1000);
+            Assert.False(before.HasC64SelectKey);
+            before.SaveResume();
+        }
+
+        CacheSettings(root.Path, imported.FileSha1, new { select_key = "space" });
+        using var session = core.Start(library!, imported.FileSha1);
+        Assert.True(session.HasC64SelectKey);
+        var idle = Run(session, 1000).Rgba.Span[..3].ToArray();
+
+        session.Step(NesButtons.Select);
+        var red = Run(session, 20).Rgba.Span[..3].ToArray();
+        Assert.False(idle.AsSpan().SequenceEqual(red), "Select should change the BASIC program's border color.");
+        Assert.True(red[0] > red[1] && red[0] > red[2],
+            $"Select mapped to Space should produce red, got {Convert.ToHexString(red)}.");
+        Assert.True(session.TryResume());
     }
 
     [Fact]

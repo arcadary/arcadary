@@ -230,7 +230,19 @@ func run() -> void:
 	await tap(JOY_BUTTON_X)
 	var sample_savepoint := launcher.find_child("SavepointPanel", true, false) as Control
 	if not check(not sample_savepoint.is_visible_in_tree() and not label_shown(launcher, "Play from here")
-			and label_shown(launcher, "Unmute"), "X mutes the sample without offering a savepoint"):
+			and label_shown(launcher, "Mute"), "controller X leaves the sample unmuted and opens no savepoint"):
+		return
+	await hold_key(KEY_X, true)
+	await hold_key(KEY_X, false)
+	if not check(not sample_savepoint.is_visible_in_tree() and label_shown(launcher, "Mute"),
+			"keyboard X leaves the sample unmuted and opens no savepoint"):
+		return
+	await tap(JOY_BUTTON_Y)
+	if not check(label_shown(launcher, "Unmute"), "controller Y mutes the sample"):
+		return
+	await hold_key(KEY_Y, true)
+	await hold_key(KEY_Y, false)
+	if not check(label_shown(launcher, "Mute"), "keyboard Y unmutes the sample"):
 		return
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_DPAD_LEFT)
@@ -1160,8 +1172,9 @@ func check_c64_controls(launcher: Node) -> bool:
 	const GENERIC_GAMEPAD := 1  # NesControlsScreen.Pad.Generic
 	guide.call("BuildLayout", GENERIC_GAMEPAD)
 	var start := button_named(guide, "Start · Start the game")
-	if not check(start != null and not label_shown(guide, "Fire") and not label_shown(guide, "Joystick"),
-			"the C64 gamepad guide shows the published Start action without generic rows"):
+	var select := button_named(guide, "Back · Pause or resume")
+	if not check(start != null and select != null and not label_shown(guide, "Fire") and not label_shown(guide, "Joystick"),
+			"the C64 gamepad guide shows published Start and Select actions without generic rows"):
 		return false
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_B)
@@ -1321,17 +1334,27 @@ func check_release_names(launcher: Node, viewport: Window, selected: Button) -> 
 		await get_tree().process_frame
 	var rows := scroll_ancestor(selected)
 	var heading := rows.find_child("ReleaseHeading", true, false).find_child("ReleaseName", true, false) as Label
-	var first := button_named(launcher, "USA").get_parent().find_child("ReleaseName", true, false) as Label
+	var plain := button_named(launcher, "USA")
+	var first := plain.get_parent().find_child("ReleaseName", true, false) as Label
 	if not check(first.global_position.x == heading.global_position.x and first.global_position.x ==
 			selected.get_parent().find_child("ReleaseName", true, false).global_position.x,
 			"the column header, default and focused release names line up"):
 		return false
+	if not check(first.get_parent().get_child_count() == 1
+			and absf(first.get_global_rect().get_center().y - plain.get_global_rect().get_center().y) <= 1.0,
+			"a release name with no subtitle is vertically centered"):
+		return false
 	for color in ["Red", "Blue"]:
-		var title := "USA, Europe · %s Version · Super Game Boy Enhanced" % color
+		var subtitle := "%s Version · Super Game Boy Enhanced" % color
+		var title := "USA, Europe · " + subtitle
 		var copy := button_named(launcher, title)
+		var name := copy.get_parent().find_child("ReleaseName", true, false) as Label if copy != null else null
+		var detail := name.get_parent().get_child(1) as Label if name != null and name.get_parent().get_child_count() == 2 else null
 		if not check(copy != null and copy.accessibility_name == "NES · " + title and copy.size.y == 53
-				and clipped_cell(copy.get_parent(), title) and copy.get_parent().find_child("ReleaseName", true, false).global_position.x == first.global_position.x,
-				"narrow releases ellipsize the %s title on one line and retain its full accessible name" % color):
+				and copy.tooltip_text == title and name != null and name.text == "USA, Europe"
+				and detail != null and detail.text == subtitle and detail.global_position.y >= name.get_global_rect().end.y
+				and clipped_cell(copy.get_parent(), subtitle) and name.global_position.x == first.global_position.x,
+				"narrow releases show the %s subtitle below the region and retain the full name in tooltips and accessibility" % color):
 			return false
 	viewport.content_scale_size = original_size
 	viewport.content_scale_aspect = aspect
