@@ -1160,8 +1160,9 @@ func check_c64_controls(launcher: Node) -> bool:
 	const GENERIC_GAMEPAD := 1  # NesControlsScreen.Pad.Generic
 	guide.call("BuildLayout", GENERIC_GAMEPAD)
 	var start := button_named(guide, "Start · Start the game")
-	if not check(start != null and not label_shown(guide, "Fire") and not label_shown(guide, "Joystick"),
-			"the C64 gamepad guide shows the published Start action without generic rows"):
+	var select := button_named(guide, "Back · Pause or resume")
+	if not check(start != null and select != null and not label_shown(guide, "Fire") and not label_shown(guide, "Joystick"),
+			"the C64 gamepad guide shows published Start and Select actions without generic rows"):
 		return false
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_B)

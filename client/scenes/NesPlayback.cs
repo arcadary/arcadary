@@ -204,6 +204,13 @@ public sealed partial class NesPlayback : Control
             if (!c64Key.Echo)
                 _game.SetC64Key(key, c64Key.Pressed);
         }
+        else if (_game.HasC64SelectKey && input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
+            Input.GetConnectedJoypads().FirstOrDefault(select.Device) == select.Device)
+        {
+            GetViewport().SetInputAsHandled();
+            if (select.Pressed)
+                _selectTapFrames = 1;
+        }
         else if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Start } start &&
             Input.GetConnectedJoypads().FirstOrDefault(start.Device) == start.Device)
         {
