@@ -11,7 +11,9 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <None Update="fixtures/mario-kart-64.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fixtures/controller-core.c" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fixtures/replay-core.c" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fixtures/*.webm" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../src/Arcadary.Core.csproj" />
+    <ProjectReference Include="../../tools/library-check/Arcadary.LibraryCheck.csproj" />
   </ItemGroup>
 </Project>

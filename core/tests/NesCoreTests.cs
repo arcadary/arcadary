@@ -228,16 +228,18 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal(new byte[] { 0, 0, 100, 255 }, session.Step().Rgba.ToArray());
     }
 
-    private async Task<string> BuildControllerCoreAsync(bool n64 = false)
+    private Task<string> BuildControllerCoreAsync(bool n64 = false) =>
+        BuildCoreAsync(Path.Combine(_data, "controller-core.so"), "controller-core.c", n64);
+
+    internal static async Task<string> BuildCoreAsync(string library, string source, bool n64 = false)
     {
         var cancellation = TestContext.Current.CancellationToken;
-        string library = Path.Combine(_data, "controller-core.so");
         var compile = new ProcessStartInfo("cc") { RedirectStandardError = true };
         compile.ArgumentList.Add(OperatingSystem.IsMacOS() ? "-dynamiclib" : "-shared");
         compile.ArgumentList.Add("-fPIC");
         if (n64)
             compile.ArgumentList.Add("-DTEST_N64");
-        compile.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "fixtures", "controller-core.c"));
+        compile.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "fixtures", source));
         compile.ArgumentList.Add("-o");
         compile.ArgumentList.Add(library);
         using var compiler = Process.Start(compile)!;
@@ -610,18 +612,20 @@ public sealed class NesCoreTests : IDisposable
         }
         byte[] resume = File.ReadAllBytes(saves + ".state");
 
-        string version, picture;
+        string picture;
         using (var recorded = core.Open(mesen, file, ownSaveDirectory: true, replay: true))
         {
             for (int i = 0; i < 6; i++)
                 recorded.Step(i < 4 ? NesButtons.None : NesButtons.B);
-            (version, picture) = (recorded.CoreVersion, Convert.ToHexStringLower(recorded.PictureSha1()));
+            picture = Convert.ToHexStringLower(recorded.PictureSha1());
         }
-        string Recording(string id, string coreVersion, string pictureSha1) => NesSavepointTests.Document("[[0,4],[1,2]]",
-            NesSavepointTests.Checkpoints((6, pictureSha1)), frames: 6, videoStart: 2, version: coreVersion).Replace(recordingId, id);
-        documents["other-core"] = Recording("other-core", version + "-other", picture);
-        documents["other-game"] = Recording("other-game", version, NesSavepointTests.Picture(0));
-        documents[recordingId] = Recording(recordingId, version, picture);
+        string Recording(string id, string pictureSha1, string coreName = "Mesen") => NesSavepointTests.Document("[[0,4],[1,2]]",
+            NesSavepointTests.Checkpoints((6, pictureSha1)), frames: 6, videoStart: 2,
+            version: "0.9.8-older", coreName: coreName).Replace(recordingId, id);
+        documents["other-core"] = Recording("other-core", picture, coreName: "FCEUmm");
+        documents["other-game"] = Recording("other-game", NesSavepointTests.Picture(0));
+        // A recording from another build of the same core replays as long as its pictures still match.
+        documents[recordingId] = Recording(recordingId, picture);
 
         // A time past the end of the video maps to the last recorded frame, so the checkpoint is compared.
         async Task<NesSavepointFailure> FailureAsync(string id) => (await Assert.ThrowsAsync<NesSavepointException>(
