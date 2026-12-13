@@ -317,7 +317,8 @@ public sealed partial class NesCore : IDisposable
                     File.WriteAllBytes(diskWorkingCopy, image);
                 }
                 session = new NesSession(coreLibrary, diskWorkingCopy ?? path, game.Image, savePrefix, saveDirectory,
-                    cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy);
+                    cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy,
+                    replayC64Recording: replay && system == GameSystem.C64);
             }
             catch
             {

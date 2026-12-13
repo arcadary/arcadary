@@ -186,7 +186,7 @@ nor writes emulated memory to select a control mode. Native-input replays bypass
 
 `mise run test:library -- --library <path>` checks every filed release under `<path>/Verified` (or `<path>` itself) without an LLM. It reads the library and never writes to it. Imported copies, saves and savepoints stay in a temporary app data folder that is deleted afterwards. It uses the cores of `build/arcadary-linux-x64.tar.gz` (run `mise run package` first) or `--cores <dir>`. Add `--container` to run it in the pinned Steam Runtime sniper SDK image with the network off. The image must already be present, because the check never pulls it. Narrow a run with `--system`, `--game`, `--release <sha1>`, `--route` and `--chapter`.
 
-On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--container`. For Commodore 64 on Linux, pass `--cores <dir>` with the approved private `vice_x64sc_libretro.so` alongside any other cores you plan to check. The standard Linux package excludes VICE. Commodore 64 runs identity and replay only.
+On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--container`. For Commodore 64 on Linux, pass `--cores <dir>` with the approved private `vice_x64sc_libretro.so` alongside any other cores you plan to check. The standard Linux package excludes VICE. Use `--system` to select a system supported by the installed cores when checking a library that also contains C64 recordings. Commodore 64 runs identity and replay only.
 
 For each release and recording it reports one of pass, fail, missing evidence or not applicable:
 

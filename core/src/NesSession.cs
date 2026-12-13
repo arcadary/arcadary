@@ -88,7 +88,7 @@ public sealed unsafe class NesSession : IDisposable
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
     internal string CoreName => _core.Name;
-    internal bool IsC64Replay => System == GameSystem.C64 && _replay;
+    internal bool IsC64Replay { get; }
     internal string CoreVersion => _core.Version;
 
     public static bool UsesZapperWith(GameSystem system, IReadOnlyDictionary<string, string>? inputOverrides) =>
@@ -96,9 +96,10 @@ public sealed unsafe class NesSession : IDisposable
 
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
-        GameSystem system = GameSystem.Nes, string? c64Disk = null)
+        GameSystem system = GameSystem.Nes, string? c64Disk = null, bool replayC64Recording = false)
     {
         System = system;
+        IsC64Replay = replayC64Recording;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
@@ -169,7 +170,7 @@ public sealed unsafe class NesSession : IDisposable
         if (System == GameSystem.C64 && _c64StartKey != 0)
             UpdateC64Start((player1 & NesButtons.Start) != 0);
         _core.Run();
-        if (!_replay && _c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
+        if (!IsC64Replay && _c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
             _core.Key(_c64StartKey, false);
         _hasRun = true;
         if (_badFrame)
@@ -192,7 +193,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void UpdateC64Start(bool held)
     {
-        if (_replay)
+        if (IsC64Replay)
         {
             // The recording taps on release and releases the key before the sixth frame.
             if (_c64StartFrames > 0)
