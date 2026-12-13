@@ -27,7 +27,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run package:device` | Builds the private Linux archive with both Nintendo 64 and PlayStation cores, fetching and building whatever is missing. |
 | `mise run package:private-c64` | Builds a separate private device archive with VICE x64sc alongside Nintendo 64 and PlayStation. Set `ARCADARY_VICE_LINUX_CORE` to the approved local Linux build. |
-| `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 only. See [Verified library check](#verified-library-check). |
+| `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -184,10 +184,12 @@ nor writes emulated memory to select a control mode. Native-input replays bypass
 
 `mise run test:library -- --library <path>` checks every filed release under `<path>/Verified` (or `<path>` itself) without an LLM. It reads the library and never writes to it. Imported copies, saves and savepoints stay in a temporary app data folder that is deleted afterwards. It uses the cores of `build/arcadary-linux-x64.tar.gz` (run `mise run package` first) or `--cores <dir>`. Add `--container` to run it in the pinned Steam Runtime sniper SDK image with the network off. The image must already be present, because the check never pulls it. Narrow a run with `--system`, `--game`, `--release <sha1>`, `--route` and `--chapter`.
 
+On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--container`. For Commodore 64 on Linux, pass `--cores <dir>` with the approved private `vice_x64sc_libretro.so` alongside any other cores you plan to check. The standard Linux package excludes VICE. Commodore 64 runs identity and replay only.
+
 For each release and recording it reports one of pass, fail, missing evidence or not applicable:
 
 - **identity**: the launcher accepts the file, including a ZIP with one cartridge. Its SHA-1, by the launcher's rules for the system, matches the `(sha6)` tag and the `_playthroughs/<sha1>` folder. An SNES folder may use the SHA-1 without a copier header.
 - **replay**: the launcher converts `public/recording.json` into the published recording format and replays it from power-on. It compares the picture SHA-1 at every chapter end. A fail names the first chapter, frame and both hashes.
 - **play-from-here**: savepoints are created at each chapter end after `videoStart` in the same way as Play from here. Each one resumes in a new session and must show the same picture as continuous playback at the next chapter end.
 
-The run writes `library-check.md` and `library-check.json` to `build/library-check/<time>/` or `--output`. It exits nonzero on any fail or missing evidence. Each fail includes a command that reruns only that case. NES, SNES, Game Boy, Atari 2600 and Atari 7800 use the replay that Play from here uses. Other system folders are listed as not checked. Controller mapping, launcher UI behavior, video publication, header aliases and `compatibility.json` are not covered yet.
+The run writes `library-check.md` and `library-check.json` to `build/library-check/<time>/` or `--output`. It exits nonzero on any fail or missing evidence. Each fail includes a command that reruns only that case. NES, SNES, Game Boy, Atari 2600 and Atari 7800 use the replay that Play from here uses. Commodore 64 uses the same libretro host with the recording's joystick port, video standard and start key. Other system folders are listed as not checked. Controller mapping, launcher UI behavior, video publication, header aliases and `compatibility.json` are not covered yet.

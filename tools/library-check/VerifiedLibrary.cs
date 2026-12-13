@@ -23,7 +23,7 @@ internal static partial class VerifiedLibrary
 {
     internal const string Identity = "identity", Replay = "replay", PlayFromHere = "play-from-here", MainRoute = "main";
 
-    // The systems whose recordings the launcher replays for Play from here.
+    // The systems whose recordings the library check can replay.
     private static readonly GameSystem[] Replayable =
         [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.C64];
 
@@ -167,8 +167,12 @@ internal static partial class VerifiedLibrary
         CheckResult Result(string check, Outcome outcome, string detail, int? chapter = null) =>
             new(c.SystemName, c.Game, c.Sha1, c.Route, c.Release, check, outcome, detail,
                 outcome == Outcome.Fail ? RerunCommand(c, chapter) : null);
+        bool supportsSavepoints = c.System != GameSystem.C64;
+        CheckResult PlayFromHereResult(Outcome outcome, string detail) => supportsSavepoints
+            ? Result(PlayFromHere, outcome, detail)
+            : Result(PlayFromHere, Outcome.NotApplicable, "The launcher offers no Play from here for Commodore 64 yet.");
         CheckResult[] Both(Outcome outcome, string detail) =>
-            [Result(Replay, outcome, detail), Result(PlayFromHere, outcome, detail)];
+            [Result(Replay, outcome, detail), PlayFromHereResult(outcome, detail)];
 
         string path = Path.Combine(c.Folder, "public", "recording.json");
         if (!File.Exists(path))
@@ -203,9 +207,14 @@ internal static partial class VerifiedLibrary
         try
         {
             using var session = core.OpenReplay(corePath, fileSha1, recording);
-            int created = 0;
-            NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
-                savepoint => savepoints[targets[created++]] = savepoint, _ => { }, CancellationToken.None);
+            if (supportsSavepoints)
+            {
+                int created = 0;
+                NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
+                    savepoint => savepoints[targets[created++]] = savepoint, _ => { }, CancellationToken.None);
+            }
+            else
+                recording.Replay(recording.Frames, buttons => session.Step(buttons), session.PictureSha1, _ => { }, CancellationToken.None);
         }
         catch (NesSavepointException error) when (error.InnerException is NesRecordingMismatch mismatch)
         {
@@ -215,7 +224,7 @@ internal static partial class VerifiedLibrary
             [
                 Result(Replay, Outcome.Fail, $"Chapter {chapter} ({titles[mismatch.Checkpoint]}) ends on frame {mark.Frame} with picture " +
                     $"SHA-1 {Convert.ToHexStringLower(mismatch.Actual)}, expected {Convert.ToHexStringLower(mark.PictureSha1)}."),
-                Result(PlayFromHere, Outcome.Fail, $"Not checked: the replay from power-on fails at chapter {chapter}."),
+                PlayFromHereResult(Outcome.Fail, $"Not checked: the replay from power-on fails at chapter {chapter}."),
             ];
         }
         catch (NesSavepointException error) when (error.Failure == NesSavepointFailure.CoreMismatch)
@@ -228,8 +237,8 @@ internal static partial class VerifiedLibrary
         }
         var replayed = Result(Replay, Outcome.Pass, $"{marks.Length} chapter pictures match over {recording.Frames} frames.");
         // The service takes no C64 recordings, so the launcher offers no Play from here for C64 yet.
-        if (c.System == GameSystem.C64)
-            return [replayed, Result(PlayFromHere, Outcome.NotApplicable, "The launcher offers no Play from here for Commodore 64 yet.")];
+        if (!supportsSavepoints)
+            return [replayed, PlayFromHereResult(Outcome.NotApplicable, "")];
         if (boundaries.Length == 0)
             return [replayed, Result(PlayFromHere, Outcome.NotApplicable, "No chapter boundary after the video start.")];
 

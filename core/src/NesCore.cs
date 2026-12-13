@@ -296,11 +296,15 @@ public sealed partial class NesCore : IDisposable
                 string? diskWorkingCopy = null;
                 if (c64Disk)
                 {
-                    if (ownSaveDirectory)
-                        throw new InvalidOperationException("C64 disk playthrough savepoints are unavailable.");
-                    var disk = new ResumeSave(savePrefix, mediaExtension);
-                    disk.Recover();
-                    byte[] image = ReadC64Disk(disk.Battery) ?? game.Image!;
+                    byte[] image = game.Image!;
+                    if (!replay)
+                    {
+                        if (ownSaveDirectory)
+                            throw new InvalidOperationException("C64 disk playthrough savepoints are unavailable.");
+                        var disk = new ResumeSave(savePrefix, mediaExtension);
+                        disk.Recover();
+                        image = ReadC64Disk(disk.Battery) ?? image;
+                    }
                     RejectLink(Path.Combine(_data, "cache"));
                     RejectLink(Path.GetDirectoryName(scratch!)!);
                     Directory.CreateDirectory(scratch!);

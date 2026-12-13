@@ -7,11 +7,6 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
-  echo 'test:library runs on Linux x86-64 only for now.' >&2
-  exit 2
-fi
-
 container=0 library='' cores='' output="$root/build/library-check/$(date -u +%Y%m%dT%H%M%SZ)"
 args=()
 while (($#)); do
@@ -25,6 +20,16 @@ while (($#)); do
 done
 if [[ -z $library ]]; then
   echo 'Pass --library with the path of the Verified library.' >&2
+  exit 2
+fi
+
+if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
+  if [[ -z $cores ]] || ((container)); then
+    echo 'On macOS arm64, pass --cores with local libretro dylibs and omit --container.' >&2
+    exit 2
+  fi
+elif [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
+  echo 'test:library supports Linux x86-64 and macOS arm64.' >&2
   exit 2
 fi
 

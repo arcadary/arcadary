@@ -119,7 +119,7 @@ internal sealed unsafe class Libretro : IDisposable
             if (system == GameSystem.GameBoy)
                 _gameBoyModel = Marshal.StringToCoTaskMemUTF8("Game Boy");
             if (system == GameSystem.C64)
-                foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath)))
+                foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath), session.IsC64Replay))
                     _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
@@ -145,7 +145,7 @@ internal sealed unsafe class Libretro : IDisposable
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
                 throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} game.");
             _loaded = true;
-            if (system == GameSystem.C64)
+            if (session.IsC64Replay)
                 PinViceRandomness();
 
             AvInfo av = default;

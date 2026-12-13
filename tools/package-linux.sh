@@ -19,7 +19,7 @@ fi
 if [[ ${1:-} == --private-c64 ]]; then
   archive_name=arcadary-linux-x64-private-c64.tar.gz
   vice=${ARCADARY_VICE_LINUX_CORE:-"$root/build/vice/linux-x64/vice_x64sc_libretro.so"}
-  vice_sha256=e7fb77bf69aed24199239750f847ca49ba6f0728c76394ccea9d9b56048d7a03
+  vice_sha256=$(core_pins release vice-x64sc linux-x64)
   if ! pinned "$vice" "$vice_sha256"; then
     echo 'Supply the approved private Linux VICE x64sc 3.10 1aee376 build via ARCADARY_VICE_LINUX_CORE.' >&2
     exit 1
