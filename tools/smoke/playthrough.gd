@@ -7,6 +7,13 @@ func _ready() -> void:
 
 func run() -> void:
 	var tree := get_tree()
+	if OS.get_cmdline_user_args().has("--smoke-c64-controls"):
+		await tree.process_frame
+		await wait_for_library()
+		if await check_c64_controls(tree.current_scene):
+			print("C64 Controls smoke passed.")
+			tree.quit()
+		return
 	seed_gallery_artwork()
 	await tree.process_frame
 	var launcher := tree.current_scene
@@ -1137,11 +1144,52 @@ func tile_texture_size(tile: Button) -> Vector2:
 	return texture.get_size() if texture else Vector2.ZERO
 
 
+func check_c64_controls(launcher: Node) -> bool:
+	var guided := button_named(launcher, "C64 with a guide")
+	if not check(guided != null, "the synthetic C64 release appears in the library"):
+		return false
+	guided.grab_focus()
+	await tap(JOY_BUTTON_A)
+	var controls := button_named(launcher, "Controls")
+	if not check(controls != null, "a published C64 Start action enables Controls"):
+		return false
+	controls.grab_focus()
+	await tap(JOY_BUTTON_A)
+	var guide := launcher.find_child("GameControlsScreen", true, false)
+	# Exercise the gamepad layout even when the smoke runner has no physical pad.
+	const GENERIC_GAMEPAD := 1  # NesControlsScreen.Pad.Generic
+	guide.call("BuildLayout", GENERIC_GAMEPAD)
+	var start := button_named(guide, "Start · Start the game")
+	if not check(start != null and not label_shown(guide, "Fire") and not label_shown(guide, "Joystick"),
+			"the C64 gamepad guide shows the published Start action without generic rows"):
+		return false
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_B)
+	var unguided := button_named(launcher, "C64 without a guide")
+	if not check(unguided != null, "the C64 release with no published guide appears in the library"):
+		return false
+	unguided.grab_focus()
+	await tap(JOY_BUTTON_A)
+	return check(button_named(launcher, "Game Info") != null and button_named(launcher, "Controls") == null,
+		"a C64 release without published actions has no Controls button")
+
+
 func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	var grid := launcher.find_child("AllGames", true, false)
 	var tile := button_named(grid, "A Incompatible Fixture")
 	tile.grab_focus()
 	await tap(JOY_BUTTON_A)
+	var controls := button_named(launcher, "Controls")
+	if not check(controls != null, "Game Info offers Controls for the default release with a published guide"):
+		return false
+	controls.grab_focus()
+	await tap(JOY_BUTTON_A)
+	var guide := launcher.find_child("GameControlsScreen", true, false)
+	if not check(label_shown(guide, "Jump over hazards") and label_shown(guide, "Hold for a higher jump.")
+			and not label_shown(guide, "Not used"), "Controls shows the release action and its detail"):
+		return false
+	await tap(JOY_BUTTON_B)
+	(launcher.find_child("PlayGame", true, false) as Button).grab_focus()
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_START)
 	if not check(button_named(launcher, "Resume") == null, "tapping Start stays in the game"):
@@ -1157,6 +1205,14 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	var quit := button_named(launcher, "Quit game")
 	if not check(quit != null and button_named(launcher, "Save") != null, "holding Start opens Save and Quit game"):
 		return false
+	controls = button_named(launcher, "Controls")
+	if not check(controls != null, "the pause menu offers Controls for the running release"):
+		return false
+	controls.grab_focus()
+	await tap(JOY_BUTTON_A)
+	if not check(label_shown(launcher, "Jump over hazards"), "the in-game guide shows the running release's action"):
+		return false
+	await tap(JOY_BUTTON_B)
 	button_named(launcher, "Save").grab_focus()
 	await tap(JOY_BUTTON_A)
 	if not check(label_shown(launcher, "Saved"), "the menu saves the session before quitting"):
@@ -1172,6 +1228,9 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_A)
 	await hold_key(KEY_ESCAPE, true)
 	await hold_key(KEY_ESCAPE, false)
+	if not check(button_named(launcher, "Controls") == null,
+			"the non-default release does not inherit the default release's controls"):
+		return false
 	button_named(launcher, "Quit game").grab_focus()
 	await tap(JOY_BUTTON_A)
 	var row := viewport.gui_get_focus_owner()

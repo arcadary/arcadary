@@ -836,7 +836,8 @@ public partial class LibraryScreen : Control
             _libraryScrollRestore = RestoreLibraryScroll(row, _bestScroll, offset);
     }
 
-    private void Play(NesLibraryGame game, NesGamePage? catalog, NesSavepoint? savepoint)
+    private void Play(NesLibraryGame game, string? catalogTitle, IReadOnlyList<NesCatalogControl>? controls,
+        NesSavepoint? savepoint)
     {
         _gamePage.ShowError(null);
         string stage = "recording the launch attempt";
@@ -844,13 +845,13 @@ public partial class LibraryScreen : Control
         {
             // Play from here records the request before it starts preparing the savepoint.
             if (savepoint is null)
-                _core.RecordLaunchAttempt(game, catalog?.Title);
+                _core.RecordLaunchAttempt(game, catalogTitle);
             stage = "opening the emulator session";
             var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
             stage = "opening playback";
             _gamePage.SuspendForPlayback();
-            string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
-            _playback.Open(session, title, game.FileSha1, catalog?.ControlsFor(game.System), savepoint?.Picture);
+            string title = string.IsNullOrWhiteSpace(catalogTitle) ? game.Title : catalogTitle;
+            _playback.Open(session, title, game.FileSha1, controls, savepoint?.Picture);
         }
         catch (LibraryFileMissingException error)
         {

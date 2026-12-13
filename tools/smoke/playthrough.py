@@ -92,6 +92,10 @@ def seed(data):
             alternate = owned_release(2, "Z Alternate Fixture", game_id, "Europe", status="unverified")
             warning = {"status": "attention", "reason": "The title screen flickers."}
             alternate["verification"] = {"steam_machine": warning, "steam_deck": warning}
+            alternate["controls"] = [
+                {"button": "a", "action": "Jump over hazards", "detail": "Hold for a higher jump."},
+                {"button": "b", "action": "Not used"},
+            ]
             releases.append(alternate)
             releases.append({"system": "nes", "region": "Region 0"})
             releases.extend({"system": "nes", "region": "USA, Europe", "label": f"{color} Version · Super Game Boy Enhanced"}
@@ -147,6 +151,32 @@ def seed(data):
         write_document(docs, f"games/{game_id}", {
             "id": game_id, "title": title, "releases": [owned_release(pattern, title, game_id, "USA")],
             "pictures": pictures,
+        })
+
+
+def seed_c64_controls(data):
+    library = data / "library"
+    docs = data / "cache" / "documents"
+    library.mkdir(parents=True)
+    docs.mkdir(parents=True)
+    (data / "settings.json").write_text('{"CatalogConsent":true}', encoding="utf-8")
+    for pulse, title, release_fields in (
+        (1, "C64 with a guide", {
+            "controls": [{"button": "start", "action": "Start the game"}],
+            "input_overrides": {"start_key": "f1"},
+        }),
+        (2, "C64 without a guide", {}),
+    ):
+        # Version-zero TAP with one pulse. The fixture is browsed without starting a core.
+        tape = b"C64-TAPE-RAW" + bytes(4) + (1).to_bytes(4, "little") + bytes([pulse])
+        checksum = hashlib.sha1(tape).hexdigest()
+        (library / f"{checksum}.tap").write_bytes(tape)
+        game_id = f"c64-control-fixture-{pulse}"
+        match = {"sha1": checksum, "system": "c64", "status": "verified"}
+        write_document(docs, f"files/{checksum}", {**match, "game_id": game_id})
+        write_document(docs, f"games/{game_id}", {
+            "id": game_id, "title": title,
+            "releases": [{"system": "c64", "region": "Europe", "files": [match], **release_fields}],
         })
 
 
@@ -226,6 +256,11 @@ def main():
             ("play", "nes", "Z Alternate Fixture"),
             ("play", "nes", "A Incompatible Fixture"),
         ], launches
+
+        controls_data = stage / "controls-data"
+        seed_c64_controls(controls_data)
+        subprocess.run([*command, "--", f"--data={controls_data}", "--smoke-c64-controls"],
+                       env=env, check=True, timeout=15)
 
 
 if __name__ == "__main__":

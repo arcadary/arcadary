@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -25,48 +26,57 @@ public sealed class NesCatalogTests : IDisposable
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void ControlsScreenMappingsKeepOnlyActiveActions()
+    public void ControlsScreenMappingsKeepOnlyAuthoredActiveActions()
     {
-        NesCatalogControl[] catalog =
-        [
-            new("a", "Use power", null),
-            new("b", "Not used", null),
-            new("x", "Unassigned", null),
-            new("y", "Not Used.", null),
-        ];
+        NesCatalogControl action = new("a", "Use power", "Hold to charge.");
+        var mappings = NesCatalogControl.ActiveMappings([
+            null,
+            new(null, "Missing button", null),
+            new("b", "Unassigned", null),
+            new("z", "Not used by this game", null),
+            new("dpad", " ", null),
+            action,
+            new("a", "Duplicate", null),
+        ]);
 
-        Assert.Equal(new NesCatalogControl("a", "Use power", null),
-            Assert.Single(catalog, control => control.IsActive));
+        Assert.Equal(action, Assert.Single(mappings).Value);
     }
 
     [Fact]
-    public void ExplicitlyInactiveN64AndC64ControlsDoNotReappearAsDefaults()
+    public void MissingOrInactiveControlsHaveNoMappings()
     {
-        NesCatalogControl[] catalog =
-        [
-            null!,
-            new("a", "Use power", null),
-            new("z", "Not used", null),
-            new("b", "Unassigned", null),
-            new("dpad", "Not used by this game", null),
-        ];
-        NesCatalogControl[] defaults =
-        [
-            null!,
-            new("a", "A button", null),
-            new("z", "Z trigger", null),
-            new("b", "Fire", null),
-            new("dpad", "Joystick", null),
-            new("r", "R button", null),
-        ];
+        Assert.Empty(NesCatalogControl.ActiveMappings(null));
+        Assert.Empty(NesCatalogControl.ActiveMappings([]));
+        Assert.Empty(NesCatalogControl.ActiveMappings([
+            null, new("b", "Not Used.", null), new("dpad", "Unassigned", null), new("c64-keyboard", null, null),
+        ]));
+    }
 
-        var mappings = NesCatalogControl.MergeActiveWithDefaults(catalog, defaults);
+    [Fact]
+    public void MatchedReleaseControlsTakePrecedenceOverGameControls()
+    {
+        const string json = """
+            {
+              "controls": [{"button":"dpad","action":"Game-wide action"}],
+              "releases": [
+                {"system":"c64","region":"Europe","controls":[{"button":"b","action":"Rotate"}]},
+                {"system":"c64","region":"North America"},
+                {"system":"nes","region":"USA"}
+              ]
+            }
+            """;
+        var game = JsonSerializer.Deserialize<NesGamePage>(json,
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!;
+        var europe = game.Releases![0];
+        var northAmerica = game.Releases[1];
 
-        Assert.Equal("Use power", mappings["a"].Action);
-        Assert.Equal("R button", mappings["r"].Action);
-        Assert.DoesNotContain("z", mappings.Keys);
-        Assert.DoesNotContain("b", mappings.Keys);
-        Assert.DoesNotContain("dpad", mappings.Keys);
+        Assert.Equal("Rotate", Assert.Single(game.ControlsFor(GameSystem.C64, europe)!).Action);
+        Assert.Null(game.ControlsFor(GameSystem.C64, northAmerica));
+        Assert.Null(game.ControlsFor(GameSystem.C64));
+        Assert.Equal("Game-wide action", Assert.Single(game.ControlsFor(GameSystem.Nes, europe)!).Action);
+
+        var c64Only = game with { Releases = [europe, northAmerica] };
+        Assert.Equal("Game-wide action", Assert.Single(c64Only.ControlsFor(GameSystem.C64, northAmerica)!).Action);
     }
 
     [Fact]
