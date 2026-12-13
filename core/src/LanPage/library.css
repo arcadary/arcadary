@@ -242,6 +242,27 @@ dialog::backdrop { background: #18181b80; }
   .toolbar .filter-box { flex: 1 0 100%; }
   .toolbar select { flex: 1 1 35%; }
   #sort { margin: 0; }
+  #table-panel { border: 0; overflow: visible; }
+  table, td.title-cell { min-width: 0; }
+  table, tbody { display: block; }
+  thead { display: none; }
+  .game-row {
+    display: grid; grid-template-columns: 17px 38px minmax(0, 1fr) auto;
+    grid-template-areas: "check cover title menu" "check cover status size";
+    align-items: center; column-gap: 8px; border: 1px solid var(--border);
+    border-radius: var(--radius); margin-bottom: 6px; padding: 7px;
+  }
+  .game-row td { padding: 0; height: auto; border: 0; }
+  .check-cell { grid-area: check; }
+  .cover-cell { grid-area: cover; }
+  .title-cell { grid-area: title; }
+  .status-cell { grid-area: status; }
+  .menu-cell { grid-area: menu; }
+  .size-cell { grid-area: size; text-align: right; font-size: 12px; color: var(--muted); }
+  .meta-cell, .added-cell, .release-cell { display: none; }
+  .phone-meta { display: inline; margin-left: 5px; font-size: 12px; color: var(--muted); }
+  .phone-rank { display: inline; }
+  .title-link { min-height: 30px; overflow-wrap: anywhere; }
   .sheet { border: 0; }
   .sheet-hero { grid-template-columns: 114px minmax(0, 1fr); }
   .game-facts { grid-template-columns: max-content minmax(0, 1fr); }
