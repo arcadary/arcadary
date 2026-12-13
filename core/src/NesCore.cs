@@ -396,30 +396,52 @@ public sealed partial class NesCore : IDisposable
     private NesSavepoint Replay(string coreLibrary, string fileSha1, NesRecording recording, double videoSeconds,
         double? videoFramesPerSecond, IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
     {
-        using var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true);
-        if (!string.Equals(recording.CoreName, session.CoreName, StringComparison.OrdinalIgnoreCase) ||
-            recording.CoreVersion != session.CoreVersion)
-            throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
-
+        using var session = OpenReplay(coreLibrary, fileSha1, recording);
         if (!session.System.CanReplayAtVideoRate(videoFramesPerSecond))
             throw new NesSavepointException(NesSavepointFailure.Unavailable);
         double rate = session.System == GameSystem.Atari2600
             ? Math.Round(videoFramesPerSecond!.Value) : session.FramesPerSecond;
         int target = recording.TargetFrame(videoSeconds, rate);
         var clock = Stopwatch.StartNew();
+        NesSavepoint? savepoint = null;
+        ReplayToSavepoints(session, fileSha1, recording, [target], created => savepoint = created,
+            frame => progress?.Report(NesSavepointProgress.At(frame, target, clock.Elapsed)), cancellationToken);
+        return savepoint!;
+    }
+
+    /// <summary>Open the file for a replay. A recording from another emulator is refused; any build of the same one may replay it.</summary>
+    internal NesSession OpenReplay(string coreLibrary, string fileSha1, NesRecording recording)
+    {
+        var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true);
+        if (!string.Equals(recording.CoreName, session.CoreName, StringComparison.OrdinalIgnoreCase))
+        {
+            session.Dispose();
+            throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
+        }
+        return session;
+    }
+
+    /// <summary>Replay up to the last of the ascending target frames and create a savepoint at each of them.</summary>
+    internal static void ReplayToSavepoints(NesSession session, string fileSha1, NesRecording recording, IReadOnlyList<int> targets,
+        Action<NesSavepoint> created, Action<int> report, CancellationToken cancellationToken)
+    {
+        int frame = 0, next = 0;
         (byte[] State, NesButtons Input)? beforeFinalFrame = null;
-        int remaining = target;
         void Step(NesButtons buttons)
         {
             // bsnes omits transient renderer state. Replaying the final input after loading
             // restores it before the first live input, while the verified target picture is shown.
-            if (session.System == GameSystem.Snes && --remaining == 0)
+            if (session.System == GameSystem.Snes && frame + 1 == targets[next])
                 beforeFinalFrame = (session.CaptureState(), buttons);
             session.Step(buttons);
+            if (++frame == targets[next])
+            {
+                created(session.CreateSavepoint(fileSha1, beforeFinalFrame));
+                beforeFinalFrame = null;
+                next++;
+            }
         }
-        recording.Replay(target, Step, session.PictureSha1,
-            frame => progress?.Report(NesSavepointProgress.At(frame, target, clock.Elapsed)), cancellationToken);
-        return session.CreateSavepoint(fileSha1, beforeFinalFrame);
+        recording.Replay(targets[^1], Step, session.PictureSha1, report, cancellationToken);
     }
 
     private (byte[]? Image, NesIdentity Identity) ReadInstalledGame(string path, string fileSha1)

@@ -1,0 +1,113 @@
+#nullable enable
+
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Arcadary.LibraryCheck;
+using Xunit;
+
+namespace Arcadary.Core.Tests;
+
+[Collection("NES sessions")]
+public sealed class LibraryCheckTests : IDisposable
+{
+    private static readonly string[] Titles = ["Power on", "Title screen", "Round 1"];
+    private static readonly int[][][] Chapters = [[[0, 4]], [[8, 2], [0, 3]], [[1, 5], [0, 2], [128, 3]]];
+    private readonly string _root = Directory.CreateTempSubdirectory("arcadary-library-check-tests-").FullName;
+
+    [Fact]
+    public async Task ReplaysEachFiledRecordingAndReportsTheFirstChangedCheckpoint()
+    {
+        string cores = Directory.CreateDirectory(Path.Combine(_root, "cores")).FullName;
+        string mesen = await NesCoreTests.BuildCoreAsync(Path.Combine(cores, VerifiedLibrary.CoreFile(GameSystem.Nes)), "replay-core.c");
+        byte[] cartridge = NesCoreTests.Cartridge();
+        string sha1 = GameChecksum.Sha1(cartridge);
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "NES", "S", "Synthetic (2026)")).FullName;
+        using (var zip = ZipFile.Open(Path.Combine(game, $"Synthetic (USA) ({sha1[..6]}).nes.zip"), ZipArchiveMode.Create))
+        using (var entry = zip.CreateEntry("Synthetic (USA).nes").Open())
+            entry.Write(cartridge);
+        Directory.CreateDirectory(Path.Combine(_root, "Verified", "C64", "B", "Bruce Lee"));
+        string[] pictures = Seal(mesen, cartridge);
+        WriteRecording(game, sha1, pictures);
+        string[] Files() => Directory.GetFiles(game, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
+        string[] filed = Files();
+        var options = new LibraryCheckOptions(_root, cores);
+
+        var passed = VerifiedLibrary.Run(options);
+        Assert.Equal(new[] { "identity pass", "replay pass", "play-from-here pass" },
+            passed.Results.Select(result => $"{result.Check} {LibraryReport.Name(result.Outcome)}"));
+        Assert.Equal("Savepoints at 2 chapter boundaries match continuous playback at the next chapter end.", passed.Results[2].Detail);
+        Assert.Equal(new[] { "C64" }, passed.SkippedSystems);
+        Assert.True(passed.Green);
+
+        var missing = VerifiedLibrary.Run(options with { Route = "missing" });
+        Assert.False(missing.Green);
+        Assert.Contains(missing.Results, result => result.Outcome == Outcome.MissingEvidence);
+
+        pictures[1] = new string('0', 40);
+        WriteRecording(game, sha1, pictures);
+        var failed = VerifiedLibrary.Run(options);
+        var replay = Assert.Single(failed.Results, result => result.Check == VerifiedLibrary.Replay);
+        Assert.Equal(Outcome.Fail, replay.Outcome);
+        Assert.StartsWith("Chapter 2 (Title screen) ends on frame 9 with picture SHA-1 ", replay.Detail);
+        Assert.EndsWith($", expected {pictures[1]}.", replay.Detail);
+        Assert.Equal($"mise run test:library -- --library '{_root}' --system 'NES' --game 'Synthetic (2026)' --release {sha1} --route 'main'",
+            replay.Rerun);
+        Assert.False(failed.Green);
+        Assert.Equal(Outcome.Fail, Assert.Single(failed.Results, result => result.Check == VerifiedLibrary.PlayFromHere).Outcome);
+        Assert.Equal(filed, Files());
+    }
+
+    [Fact]
+    public void FailsIdentityWhenAFiledRecordingHasNoMatchingRelease()
+    {
+        const string sha1 = "0d38ea51ac34a21caf2103650cb5cc07ea979bf3";
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "NES", "S", "Synthetic (2026)")).FullName;
+        WriteRecording(game, sha1, Enumerable.Repeat(new string('0', 40), Chapters.Length).ToArray());
+
+        var report = VerifiedLibrary.Run(new LibraryCheckOptions(_root, _root, Release: sha1));
+        var identity = Assert.Single(report.Results, result => result.Check == VerifiedLibrary.Identity);
+
+        Assert.Equal(Outcome.Fail, identity.Outcome);
+        Assert.Equal(sha1, identity.Sha1);
+        Assert.False(report.Green);
+    }
+
+    private string[] Seal(string mesen, byte[] cartridge)
+    {
+        using var core = new NesCore(Path.Combine(_root, "seal"));
+        string file = core.Import(new MemoryStream(cartridge)).FileSha1;
+        using var session = core.Open(mesen, file, ownSaveDirectory: true, replay: true);
+        return Chapters.Select(runs =>
+        {
+            foreach (var run in runs)
+                for (int i = 0; i < run[1]; i++)
+                    session.Step((NesButtons)run[0]);
+            return Convert.ToHexStringLower(session.PictureSha1());
+        }).ToArray();
+    }
+
+    private static void WriteRecording(string game, string sha1, string[] pictures)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(game, "_playthroughs", sha1, "public")).FullName;
+        var chapters = Chapters.Select((runs, index) => (JsonNode)new JsonObject
+        {
+            ["title"] = Titles[index],
+            ["runs"] = new JsonArray(runs.Select(run => (JsonNode)new JsonArray(run[0], run[1])).ToArray()),
+            ["pictureSha1"] = pictures[index],
+        });
+        // An earlier build of the same core made the recording.
+        var recording = new JsonObject
+        {
+            ["system"] = "nes", ["gameSha1"] = sha1, ["coreName"] = "Mesen", ["coreVersion"] = "0.9.8", ["options"] = new JsonObject(),
+            ["videoStart"] = 4, ["chapters"] = new JsonArray(chapters.ToArray()),
+        };
+        File.WriteAllText(Path.Combine(folder, "recording.json"), recording.ToJsonString());
+        File.WriteAllText(Path.Combine(folder, "..", "manifest.json"), $$"""{"gameSha1":"{{sha1}}","videoStart":4}""");
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}
