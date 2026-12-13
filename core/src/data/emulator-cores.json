@@ -107,6 +107,16 @@
         "linux-x64": "3f512ac05ece30e7a4894211b37e14f48be7d8b83f3899d567bd56fa1ec80b11"
       }
     },
+    "puae": {
+      "kind": "source",
+      "repository": "https://github.com/libretro/libretro-uae.git",
+      "commit": "72eb66405bd9c09c61a1027ba3cb6226891b8979",
+      "source_prefix": "libretro-uae",
+      "targets": ["linux-x64", "macos-arm64"],
+      "release_sha256": {
+        "linux-x64": "fb98b2f5a6faf10cfb08323dcbb8da9d9ce03b8ab73174913bcf463c49c7b349"
+      }
+    },
     "sameboy": {
       "kind": "source",
       "repository": "https://github.com/LIJI32/SameBoy.git",

@@ -100,6 +100,13 @@ internal sealed partial class NesControlsScreen : Control
             if (SupportsButton(system, button))
                 _mapping.Add(button, mapping);
         }
+        if (system == GameSystem.Amiga)
+        {
+            _mapping.TryAdd("dpad", new("dpad", "Joystick", null));
+            _mapping.TryAdd("b", new("b", "Fire", null));
+            _mapping.TryAdd("x", new("x", "Space", null));
+            _mapping.TryAdd("select", new("select", "Keyboard", null));
+        }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
@@ -112,6 +119,7 @@ internal sealed partial class NesControlsScreen : Control
     private static bool SupportsButton(GameSystem system, string button) => system switch
     {
         GameSystem.Atari2600 => button is "b" or "dpad" or "select" or "start",
+        GameSystem.Amiga => button is "b" or "dpad" or "x" or "select",
         GameSystem.C64 => button is "b" or "dpad" or "select" or "start" or "c64-keyboard",
         GameSystem.N64 => button is "a" or "b" or "dpad" or "start" or "stick" or "c-buttons" or "l" or "r" or "z",
         GameSystem.PlayStation => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or
@@ -234,6 +242,13 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_right, "x", keyboard ? "V" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
             AddRow(_right, "right-stick", keyboard ? "IJKL" : "Right stick", "right-stick");
             AddRow(_right, "r3", keyboard ? "G" : "R3", "r3");
+        }
+        else if (_system == GameSystem.Amiga)
+        {
+            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A",
+                dualSense ? "cross" : "a");
+            AddRow(_right, "x", keyboard ? "Space" : dualSense ? "□" : generic ? "West" : "X",
+                dualSense ? "square" : "x");
         }
         else if (_system == GameSystem.C64)
         {

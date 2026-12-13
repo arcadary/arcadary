@@ -8,9 +8,11 @@ pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --statu
 core_pins check
 
 archive_name=arcadary-linux-x64.tar.gz
+include_amiga=0
 if [[ ${1:-} == --device || ${1:-} == --check-cores || ${1:-} == --private-c64 ]]; then
   ARCADARY_INCLUDE_N64_PREVIEW=1
   ARCADARY_INCLUDE_PS1_PREVIEW=1
+  include_amiga=1
   archive_name=arcadary-linux-x64-private-device.tar.gz
 elif [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
   archive_name=arcadary-linux-x64-private-ps1.tar.gz
@@ -57,6 +59,14 @@ if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   mupen_sha256=$(core_pins release mupen64plus linux-x64)
 fi
 
+if [[ $include_amiga == 1 ]]; then
+  puae_pin=$(core_pins build puae linux-x64)
+  IFS=$'\t' read -r puae_repo puae_commit puae_tree puae_image <<< "$puae_pin"
+  puae_library=puae_libretro.so
+  puae_source="$puae_tree.tar.gz"
+  puae_sha256=$(core_pins release puae linux-x64)
+fi
+
 mesen_pin=$(core_pins build mesen linux-x64)
 IFS=$'\t' read -r mesen_repo mesen_commit mesen_tree mesen_image <<< "$mesen_pin"
 mesen_source="$mesen_tree.tar.gz"
@@ -88,7 +98,7 @@ prosystem_source_pin=$(core_pins source prosystem)
 IFS=$'\t' read -r _ prosystem_source_path prosystem_source_sha256 <<< "$prosystem_source_pin"
 
 if [[ ${1:-} == --check-cores ]]; then
-  for core in mesen bsnes mupen64plus swanstation; do
+  for core in mesen bsnes mupen64plus swanstation puae; do
     core_pins build "$core" macos-arm64 >/dev/null
   done
   for core in tia prosystem; do
@@ -147,6 +157,18 @@ if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   fi
   release_pinned "$mupen_build/$mupen_library" "$mupen_sha256"
   mupen_provenance="$mupen_build/provenance.txt"
+fi
+
+if [[ $include_amiga == 1 ]]; then
+  puae_built() {
+    puae_build=$(preview_build puae "$puae_repo" "$puae_commit" "$puae_image" "$puae_library" "$puae_source")
+  }
+  puae_built || bash "$root/tools/puae.sh" linux-x64
+  if ! puae_built; then
+    echo 'The Linux x86-64 PUAE core and source do not match provenance.txt.' >&2
+    exit 1
+  fi
+  release_pinned "$puae_build/$puae_library" "$puae_sha256"
 fi
 
 archive=${GODOT_EXPORT_TEMPLATES:-$(bash "$root/tools/fetch.sh" build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz)}
@@ -381,6 +403,22 @@ if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
     tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/LICENSE"
     printf '\n\n%s\n\n' 'OpenBIOS fallback (MIT)'
     tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/dep/openbios/LICENSE.txt"
+  } >> "$stage/output/THIRD_PARTY_NOTICES"
+fi
+
+if [[ $include_amiga == 1 ]]; then
+  install -m 755 "$puae_build/$puae_library" "$stage/output/$puae_library"
+  cp "$puae_build/$puae_source" "$root/tools/puae.sh" "$stage/output/source/"
+  cp "$puae_build/provenance.txt" "$stage/output/source/puae-provenance.txt"
+  (
+    cd "$stage/output"
+    printf '%s  %s\n' "$puae_sha256" "$puae_library" >> SHA256SUMS
+    shasum -a 256 "source/$puae_source" source/puae.sh source/puae-provenance.txt >> SHA256SUMS
+  )
+  {
+    printf '\n\n%s\n%s\n\n' "PUAE ${puae_commit:0:7} (GPL-2.0)" \
+      "The corresponding source and build instructions are in source/$puae_source, source/puae.sh and source/puae-provenance.txt. A500 Kickstart 1.3 is supplied by the player."
+    tar -xOzf "$puae_build/$puae_source" "$puae_tree/COPYING"
   } >> "$stage/output/THIRD_PARTY_NOTICES"
 fi
 

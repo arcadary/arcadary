@@ -21,6 +21,15 @@ if [[ ( $mode == --device || $mode == --private-c64 ) ]] &&
   echo 'The private device preview needs both the Nintendo 64 and PlayStation cores.' >&2
   exit 1
 fi
+if [[ $mode == --device || $mode == --private-c64 ]]; then
+  if [[ ! -s ./puae_libretro.so ]]; then
+    echo 'The private device preview needs the Amiga PUAE core.' >&2
+    exit 1
+  fi
+elif [[ -e ./puae_libretro.so ]]; then
+  echo 'PUAE requires a private device installation mode.' >&2
+  exit 1
+fi
 if [[ $mode == --private-c64 ]]; then
   test -s ./vice_x64sc_libretro.so
 elif [[ -e ./vice_x64sc_libretro.so ]]; then
@@ -30,6 +39,7 @@ fi
 native_libraries=(./mesen_libretro.so ./bsnes_libretro.so ./sameboy_libretro.so ./tia_libretro.so ./prosystem_libretro.so ./libdav1d.so.7)
 if [[ -f ./mupen64plus_next_libretro.so ]]; then native_libraries+=(./mupen64plus_next_libretro.so); fi
 if [[ -f ./swanstation_libretro.so ]]; then native_libraries+=(./swanstation_libretro.so); fi
+if [[ -f ./puae_libretro.so ]]; then native_libraries+=(./puae_libretro.so); fi
 if [[ $mode == --private-c64 ]]; then native_libraries+=(./vice_x64sc_libretro.so); fi
 dependencies=$(ldd "${native_libraries[@]}")
 if grep -F 'not found' <<< "$dependencies"; then exit 1; fi

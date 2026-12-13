@@ -26,7 +26,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run vice` | Builds the private Linux x86-64 VICE core from pinned source using the cached Steam Runtime SDK. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
-| `mise run package:device` | Builds the private Linux archive with VICE x64sc alongside Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
+| `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
 | `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
 | `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
@@ -38,7 +38,7 @@ For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The 
 
 The preview accepts `.z64`, `.v64` and `.n64` cartridges up to 64 MiB. It preserves the exact installed bytes and uses the big-endian `.z64` checksum for catalog matching. The pause menu's Controls page shows the bindings. The preview supports up to two controllers and manual resume states. Nintendo 64 playthrough input recordings are outside this preview.
 
-Add Games also accepts ZIP archives containing one supported cartridge or Commodore 64 file. Arcadary validates the entry's size and CRC. With **Auto-compress ROMs** off, Arcadary retains the uploaded representation. With it on, Arcadary compares the loose image, any uploaded ZIP, and a Zstandard level 9 frame using 4 KiB allocation units. It writes the frame as `<sha1>.<system-extension>.zst` when it saves at least one block against the best existing representation.
+Add Games also accepts ZIP archives containing one supported cartridge, Commodore 64 file or Amiga ADF. Arcadary validates the entry's size and CRC. With **Auto-compress ROMs** off, Arcadary retains the uploaded representation. With it on, Arcadary compares the loose image, any uploaded ZIP, and a Zstandard level 9 frame using 4 KiB allocation units. It writes the frame as `<sha1>.<system-extension>.zst` when it saves at least one block against the best existing representation.
 
 The launcher uses the device's `libzstd.so.1` on SteamOS and the installed `libzstd.1.dylib` on a development Mac. On a host without the library, loose and ZIP cartridges remain available and the launcher reports when Zstandard is required. The cartridge bytes supply the library and catalog checksums, including the usual header and byte-order rules. A core that requires a real path gets a private temporary ROM in the app data cache that is removed when the session closes.
 
@@ -47,6 +47,28 @@ Turning on **Auto-compress ROMs** in Disk usage also starts a pass over existing
 Choose **Compress existing games** or press Y in Disk usage to run a one-time pass using the same conversion. This preserves the automatic compression preference.
 
 Gameplay speed depends on the game and device because the Nintendo 64 preview uses software rendering. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together.
+
+For the Amiga preview, build the pinned PUAE commit with
+`mise run puae -- macos-arm64 /path/to/libretro-uae` or
+`mise run puae -- linux-x64 /path/to/libretro-uae`. Use a local checkout at
+the commit in [the core lock](../core/src/data/emulator-cores.json). The Linux
+build uses the locally installed Steam Runtime SDK image named in that lock.
+The task writes the core, corresponding source and checksums to
+`build/puae/<target>/`. The development launcher finds the local build
+automatically. Set `ARCADARY_PUAE` to select a core explicitly. The private
+device package includes the Linux build and its corresponding source. Packaging
+builds the pinned source when it is missing, using the locally installed SDK.
+Public packaging is outside this preview.
+
+Place an unencrypted A500 Kickstart 1.3 rev 34.005
+ROM named `kick34005.A500` under `saves/puae/system` in the launcher data
+directory. For `mise run run`, that directory is `build/run-data`. Add one
+standard 880 KiB `.adf` per game through Add Games. The whole floppy image
+supplies the catalog checksum. The launcher boots an A500 in PAL mode. It
+keeps in-game disk writes in app data and shows the virtual keyboard on
+Select. Launcher snapshots require a separate restore check before enablement.
+Set `ARCADARY_TEST_PUAE` and `ARCADARY_TEST_KICKSTART13` to run the native test
+that writes an emulated sector and checks it after reopening the disk.
 
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.
 
@@ -57,7 +79,7 @@ mise run swanstation -- macos-arm64
 mise run run
 ```
 
-`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-c64.tar.gz` with VICE x64sc, Mupen64Plus-Next and SwanStation. The installer checks all three preview core libraries before activating the private release. After activation it removes obsolete release bundles without keeping a rollback copy. Older builds still running are kept until a later deployment. Game data lives outside the installation directory.
+`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-c64.tar.gz` with VICE x64sc, Mupen64Plus-Next and SwanStation. The archive also includes PUAE. The installer checks all four preview core libraries before activating the private release. After activation it removes obsolete release bundles without keeping a rollback copy. Older builds still running are kept until a later deployment. Game data lives outside the installation directory.
 
 Private packaging builds VICE in `build/vice/linux-x64/` automatically when missing and reuses a matching build. A checksum mismatch stops packaging. Use `mise run vice` to rebuild explicitly. The recipe uses the digest-pinned Steam Runtime SDK already present in Docker, adds the two exports required for deterministic replay, and checks the output against the release SHA-256. Pass an existing source archive with `mise run vice -- /path/to/vice-source.tar.gz`. To package an existing build from another worktree, set `ARCADARY_VICE_LINUX_CORE` and `ARCADARY_VICE_SOURCE` to the binary and source archive. The private package includes corresponding source and the recipe. This VICE build contains embedded Commodore firmware and is for private device use.
 

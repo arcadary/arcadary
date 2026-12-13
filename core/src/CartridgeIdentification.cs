@@ -51,11 +51,14 @@ internal static class CartridgeIdentification
             return IdentifyN64(image);
         if (system is GameSystem.GameBoy or GameSystem.GameBoyColor)
             return IdentifyGameBoy(image, system);
-        if (system == GameSystem.C64)
+        if (system is GameSystem.C64 or GameSystem.Amiga)
         {
-            C64Media.Validate(image, extension);
+            if (system == GameSystem.Amiga)
+                AmigaDisk.Validate(image.Length);
+            else
+                C64Media.Validate(image, extension);
             string sha1 = GameChecksum.Sha1(image);
-            return new NesIdentity(sha1, sha1) { System = GameSystem.C64 };
+            return new NesIdentity(sha1, sha1) { System = system };
         }
 
         bool headered = image.Length >= A78HeaderBytes && image[1..10].SequenceEqual("ATARI7800"u8);
@@ -163,6 +166,7 @@ internal static class CartridgeIdentification
         ".gb" or ".gbc" => MaxGameBoyCartridgeBytes,
         ".crt" or ".d64" or ".t64" or ".g64" => C64Media.MaxBytes,
         ".nib" => C64Media.MaxNibBytes,
+        ".adf" => AmigaDisk.Bytes,
         ".tap" => C64Media.MaxTapBytes,
         _ => MaxCartridgeBytes,
     };

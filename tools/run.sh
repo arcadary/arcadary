@@ -27,16 +27,19 @@ case "$(uname -sm)" in
     local_mupen="$root/build/mupen64plus/macos-arm64/mupen64plus_next_libretro.dylib"
     local_swanstation="$root/build/swanstation/macos-arm64/swanstation_libretro.dylib"
     local_sameboy="$root/build/sameboy/macos-arm64/sameboy_libretro.dylib"
+    local_puae="$root/build/puae/macos-arm64/puae_libretro.dylib"
     ;;
   'Linux x86_64')
     local_mupen="$root/build/mupen64plus/linux-x64/mupen64plus_next_libretro.so"
     local_swanstation="$root/build/swanstation/linux-x64/swanstation_libretro.so"
     local_sameboy="$root/build/sameboy/linux-x64/sameboy_libretro.so"
+    local_puae="$root/build/puae/linux-x64/puae_libretro.so"
     ;;
   *)
     local_mupen=""
     local_swanstation=""
     local_sameboy=""
+    local_puae=""
     ;;
 esac
 if [[ -z ${ARCADARY_MUPEN64PLUS:-} && -f $local_mupen ]]; then
@@ -44,6 +47,9 @@ if [[ -z ${ARCADARY_MUPEN64PLUS:-} && -f $local_mupen ]]; then
 fi
 if [[ -z ${ARCADARY_SWANSTATION:-} && -f $local_swanstation ]]; then
   export ARCADARY_SWANSTATION="$local_swanstation"
+fi
+if [[ -z ${ARCADARY_PUAE:-} && -f $local_puae ]]; then
+  export ARCADARY_PUAE="$local_puae"
 fi
 cached_core() {
   local pin path

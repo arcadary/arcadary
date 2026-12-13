@@ -333,7 +333,7 @@ public sealed partial class LanGameImportSession : IDisposable
             catch (InvalidDataException error)
             {
                 result = new GameImportResult(fileName, GameImportStatus.NotSupported,
-                    disc || extension == GameSystems.CartridgeArchiveExtension || GameSystems.ForExtension(extension) == GameSystem.C64
+                    disc || extension == GameSystems.CartridgeArchiveExtension || GameSystems.ForExtension(extension) is GameSystem.C64 or GameSystem.Amiga
                         ? error.Message : "Not a supported game file");
             }
             catch (EndOfStreamException)

@@ -15,6 +15,7 @@ internal static class NativeLibraryPath
         GameSystem.N64 => CoreLibrary("ARCADARY_MUPEN64PLUS", "mupen64plus_next_libretro"),
         GameSystem.PlayStation => CoreLibrary("ARCADARY_SWANSTATION", "swanstation_libretro"),
         GameSystem.GameBoy or GameSystem.GameBoyColor => CoreLibrary("ARCADARY_SAMEBOY", "sameboy_libretro"),
+        GameSystem.Amiga => CoreLibrary("ARCADARY_PUAE", "puae_libretro"),
         GameSystem.C64 => CoreLibrary("ARCADARY_VICE", "vice_x64sc_libretro"),
         _ => Mesen,
     };

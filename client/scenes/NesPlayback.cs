@@ -415,7 +415,9 @@ public sealed partial class NesPlayback : Control
         HideHint();
         _speaker.Stop();
         _audio = null;
-        List<(string Text, Action Activate)> choices = [("Resume", ResumeGame), ("Save", SaveGame)];
+        List<(string Text, Action Activate)> choices = [("Resume", ResumeGame)];
+        if (_game?.SupportsResumeState == true)
+            choices.Add(("Save", SaveGame));
         if (_controls.HasMapping)
             choices.Add(("Controls", ShowControls));
         choices.Add(("Restart game", RestartGame));
@@ -750,6 +752,12 @@ public sealed partial class NesPlayback : Control
                 if (Pressed(JoyButton.LeftStick, Key.None)) buttons |= NesButtons.TiaColour;
                 if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.TiaBlackAndWhite;
             }
+        }
+        else if (system == GameSystem.Amiga)
+        {
+            if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
+            if (Pressed(JoyButton.X, Key.Space)) buttons |= NesButtons.X;
+            if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
         }
         else if (system == GameSystem.C64)
         {

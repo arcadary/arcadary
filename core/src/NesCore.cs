@@ -40,7 +40,7 @@ public sealed partial class NesCore : IDisposable
         GameSystems.CartridgeArchiveExtension => MaxCartridgeArchiveBytes,
         ".z64" or ".v64" or ".n64" => CartridgeIdentification.MaxN64CartridgeBytes,
         ".gb" or ".gbc" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
-        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => CartridgeIdentification.MaxBytesFor(extension),
+        ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" or ".adf" => CartridgeIdentification.MaxBytesFor(extension),
         PlayStationDiscExtension => MaxPlayStationDiscBytes,
         _ => CartridgeIdentification.MaxCartridgeBytes,
     };
@@ -67,7 +67,7 @@ public sealed partial class NesCore : IDisposable
         var image = upload.Image.Span;
         extension = upload.Extension;
         if (upload.Archive.IsEmpty && (!GameSystems.CartridgeFileExtensions.Contains(extension) ||
-            (GameSystems.ForExtension(extension) is not (GameSystem.N64 or GameSystem.C64) && image.StartsWith("NES\u001a"u8))))
+            (GameSystems.ForExtension(extension) is not (GameSystem.N64 or GameSystem.C64 or GameSystem.Amiga) && image.StartsWith("NES\u001a"u8))))
             extension = ".nes";
         var identity = CartridgeIdentification.Identify(image, extension);
         upload = ChooseCartridgeStorage(upload);
@@ -273,12 +273,14 @@ public sealed partial class NesCore : IDisposable
             // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
-            string? scratch = ownSaveDirectory || c64Disk
+            bool amigaDisk = system == GameSystem.Amiga;
+            string? scratch = ownSaveDirectory || c64Disk || amigaDisk
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
             NesSession session;
             try
             {
-                string saveDirectory = ownSaveDirectory ? scratch! : CoreSaveDirectory(system);
+                string coreSaveDirectory = CoreSaveDirectory(system);
+                string saveDirectory = ownSaveDirectory || amigaDisk ? scratch! : coreSaveDirectory;
                 RejectLink(SaveDirectory);
                 RejectLink(saveDirectory);
                 if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
@@ -295,10 +297,10 @@ public sealed partial class NesCore : IDisposable
                 string cartridgeCache = Path.Combine(_data, "cache", "cartridges");
                 string savePrefix = SavePrefix(fileSha1);
                 string? diskWorkingCopy = null;
-                if (c64Disk)
+                if (c64Disk || amigaDisk)
                 {
-                    if (ownSaveDirectory && !replay)
-                        throw new InvalidOperationException("C64 disk playthrough savepoints are unavailable.");
+                    if (ownSaveDirectory && (!replay || amigaDisk))
+                        throw new InvalidOperationException($"{system.Label()} disk playthrough savepoints are unavailable.");
                     string diskExtension = mediaExtension == ".nib" ? ".g64" : mediaExtension;
                     var disk = new ResumeSave(savePrefix, diskExtension);
                     if (!replay)
@@ -306,7 +308,9 @@ public sealed partial class NesCore : IDisposable
                     RejectLink(Path.Combine(_data, "cache"));
                     RejectLink(Path.GetDirectoryName(scratch!)!);
                     Directory.CreateDirectory(scratch!);
-                    byte[]? image = replay ? null : ReadC64Disk(disk.Battery);
+                    if (amigaDisk)
+                        AmigaDisk.StageKickstart(coreSaveDirectory, scratch!);
+                    byte[]? image = replay ? null : ReadWritableDisk(disk.Battery);
                     if (image is null && mediaExtension == ".nib")
                     {
                         image = ConvertC64Nib(coreLibrary, game.Image!, scratch!, cartridgeCache);
@@ -341,22 +345,28 @@ public sealed partial class NesCore : IDisposable
             using var converter = new NesSession(coreLibrary, input, image, Path.Combine(conversion, "disk"), conversion,
                 cartridgeCache, static (_, _) => { }, inputOverrides: null, replay: true, system: GameSystem.C64);
             // VICE writes the G64 during load and removes its TEMP directory on deinit.
-            return ReadC64Disk(Path.Combine(conversion, "TEMP", "disk.g64")) ??
+            return ReadWritableDisk(Path.Combine(conversion, "TEMP", "disk.g64")) ??
                 throw EmulatorLoadException.For(GameSystem.C64, "VICE could not convert this NIB disk to G64.");
         }
         finally { DeleteScratch(conversion); }
     }
 
-    internal static byte[]? ReadC64Disk(string path)
+    internal static byte[]? ReadWritableDisk(string path)
     {
         try
         {
+            RejectLink(path);
             using var file = File.OpenRead(path);
-            if (file.Length <= 0 || file.Length > C64Media.MaxBytes)
+            string extension = Path.GetExtension(path);
+            bool amiga = extension == ".adf";
+            if (amiga)
+                AmigaDisk.Validate(file.Length);
+            else if (file.Length <= 0 || file.Length > C64Media.MaxBytes)
                 throw new InvalidDataException("The private Commodore 64 disk has an unexpected size.");
             var bytes = new byte[(int)file.Length];
             file.ReadExactly(bytes);
-            C64Media.ValidateWritableDisk(bytes, Path.GetExtension(path));
+            if (!amiga)
+                C64Media.ValidateWritableDisk(bytes, extension);
             return bytes;
         }
         catch (FileNotFoundException) { return null; }

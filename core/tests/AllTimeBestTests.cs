@@ -45,7 +45,7 @@ public sealed class AllTimeBestTests
         RankedGame game = new("mixed", "Mixed", 42, ["gb", "amiga", "nes", "c64", "ps1"]);
         var owned = new Dictionary<string, IReadOnlySet<string>> { ["mixed"] = new HashSet<string> { "nes" } };
         var row = Assert.Single(AllTimeBest.Build([game], owned, "c64", false).Rows);
-        Assert.Equal(new[] { "nes", "c64", "gb", "ps1", "amiga" },
+        Assert.Equal(new[] { "nes", "c64", "gb", "amiga", "ps1" },
             row.PreferredChips("c64").Select(chip => chip.System));
     }
 
