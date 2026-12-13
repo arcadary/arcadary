@@ -94,41 +94,12 @@ internal sealed partial class NesControlsScreen : Control
         _snesBindings = snesBindings;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
-        var supportedEntries = (entries ?? []).Where(entry => entry is not null && (
-            entry.Button is "a" or "b" or "start" or "select" or "dpad" ||
-            system == GameSystem.Snes && entry.Button is "x" or "y" or "l" or "r" ||
-            system == GameSystem.N64 && entry.Button is "stick" or "c-buttons" or "l" or "r" or "z"));
-        var defaults = new List<NesCatalogControl>();
-        if (system == GameSystem.N64)
-        {
-            foreach (var (button, label) in new (string, string)[]
-            {
-                ("a", "A button"), ("b", "B button"), ("start", "Start"), ("dpad", "D-pad"),
-                ("stick", "Analog stick"), ("c-buttons", "C buttons"), ("l", "L button"),
-                ("r", "R button"), ("z", "Z trigger"),
-            })
-                defaults.Add(new(button, label, null));
-        }
-        if (system == GameSystem.PlayStation)
-        {
-            foreach (var (button, label) in new (string, string)[]
-            {
-                ("a", "Circle"), ("b", "Cross"), ("x", "Triangle"), ("y", "Square"),
-                ("select", "Select"), ("start", "Start"), ("dpad", "D-pad"),
-                ("l", "L1"), ("r", "R1"), ("l2", "L2"), ("r2", "R2"),
-                ("l3", "L3"), ("r3", "R3"), ("left-stick", "Left analog stick"), ("right-stick", "Right analog stick"),
-            })
-                defaults.Add(new(button, label, null));
-        }
-        if (system == GameSystem.C64)
-        {
-            defaults.Add(new("dpad", "Joystick", null));
-            defaults.Add(new("b", "Fire", null));
-            defaults.Add(new("c64-keyboard", "C64 keyboard", null));
-        }
         _mapping.Clear();
-        foreach (var (button, mapping) in NesCatalogControl.MergeActiveWithDefaults(supportedEntries, defaults))
-            _mapping.Add(button, mapping);
+        foreach (var (button, mapping) in NesCatalogControl.ActiveMappings(entries))
+        {
+            if (SupportsButton(system, button))
+                _mapping.Add(button, mapping);
+        }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
@@ -137,6 +108,17 @@ internal sealed partial class NesControlsScreen : Control
             _mapping.Add("zapper-start", new("zapper-start", "Start / fire", "Tap to pull the Zapper trigger. Hold for the launcher menu."));
         }
     }
+
+    private static bool SupportsButton(GameSystem system, string button) => system switch
+    {
+        GameSystem.Atari2600 => button is "b" or "dpad" or "select" or "start",
+        GameSystem.C64 => button is "b" or "dpad" or "c64-keyboard",
+        GameSystem.N64 => button is "a" or "b" or "dpad" or "start" or "stick" or "c-buttons" or "l" or "r" or "z",
+        GameSystem.PlayStation => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or
+            "l" or "r" or "l2" or "r2" or "l3" or "r3" or "left-stick" or "right-stick",
+        GameSystem.Snes => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or "l" or "r",
+        _ => button is "a" or "b" or "dpad" or "select" or "start",
+    };
 
     private bool _stickProfileActive;
 
@@ -176,9 +158,14 @@ internal sealed partial class NesControlsScreen : Control
         if (_system is not (GameSystem.N64 or GameSystem.C64))
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
-        if (!keyboard || _system != GameSystem.C64)
+        if (_system == GameSystem.C64)
+        {
+            if (!keyboard)
+                AddRow(_left, "dpad", "D-pad / Left stick", [.. Dpad, "left-stick"]);
+        }
+        else
             AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
-        if (!keyboard && _system is not (GameSystem.N64 or GameSystem.PlayStation))
+        if (!keyboard && _system is not (GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64))
             AddRow(_left, "dpad", "Left stick", "left-stick");
         if (_usesZapper && !keyboard)
         {
@@ -251,7 +238,7 @@ internal sealed partial class NesControlsScreen : Control
         else if (_system == GameSystem.C64)
         {
             if (!keyboard)
-                AddRow(_right, "b", dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+                AddRow(_right, "b", dualSense ? "×" : "A", dualSense ? "cross" : "a");
             AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
         }
         else
@@ -263,7 +250,7 @@ internal sealed partial class NesControlsScreen : Control
             if (!keyboard)
                 AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
         }
-        if (!keyboard || _system != GameSystem.C64)
+        if (_system != GameSystem.C64)
             AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
                 dualSense ? "options" : "menu");
         _startHint.Visible = !keyboard;

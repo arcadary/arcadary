@@ -196,7 +196,7 @@ internal sealed partial class GamePageScreen
             button.AddThemeStyleboxOverride(state, normal);
         button.AddThemeStyleboxOverride("focus", Surface(new Color("#342c27"), 0));
         if (release.LocalGame is { } game)
-            button.Pressed += () => Play(game);
+            button.Pressed += () => Play(game, release.Catalog, savepoint: null);
 
         Label[] facts = [name, yearLabel, publisherLabel, installedLabel, playedLabel];
         void Tint(Color color)

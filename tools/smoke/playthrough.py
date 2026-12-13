@@ -92,6 +92,10 @@ def seed(data):
             alternate = owned_release(2, "Z Alternate Fixture", game_id, "Europe", status="unverified")
             warning = {"status": "attention", "reason": "The title screen flickers."}
             alternate["verification"] = {"steam_machine": warning, "steam_deck": warning}
+            alternate["controls"] = [
+                {"button": "a", "action": "Jump over hazards", "detail": "Hold for a higher jump."},
+                {"button": "b", "action": "Not used"},
+            ]
             releases.append(alternate)
             releases.append({"system": "nes", "region": "Region 0"})
             releases.extend({"system": "nes", "region": "USA, Europe", "label": f"{color} Version · Super Game Boy Enhanced"}

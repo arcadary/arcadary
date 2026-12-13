@@ -194,7 +194,7 @@ internal sealed partial class GamePageScreen
         _favorite = IconButton("FavoriteGame", StarIcon, "Add to Favorites", ToggleFavorite);
         row.AddChild(_favorite);
         var overrides = _details.Default.Catalog?.InputOverrides;
-        _controls.SetMapping(_details.System, catalog?.ControlsFor(_details.System),
+        _controls.SetMapping(_details.System, catalog?.ControlsFor(_details.System, _details.Default.Catalog),
             NesSession.UsesZapperWith(_details.System, overrides), new SnesPadBindings(overrides), new N64PadBindings(overrides));
         if (_controls.HasMapping)
         {

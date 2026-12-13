@@ -1142,6 +1142,17 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	var tile := button_named(grid, "A Incompatible Fixture")
 	tile.grab_focus()
 	await tap(JOY_BUTTON_A)
+	var controls := button_named(launcher, "Controls")
+	if not check(controls != null, "Game Info offers Controls for the default release with a published guide"):
+		return false
+	controls.grab_focus()
+	await tap(JOY_BUTTON_A)
+	var guide := launcher.find_child("GameControlsScreen", true, false)
+	if not check(label_shown(guide, "Jump over hazards") and label_shown(guide, "Hold for a higher jump.")
+			and not label_shown(guide, "Not used"), "Controls shows the release action and its detail"):
+		return false
+	await tap(JOY_BUTTON_B)
+	(launcher.find_child("PlayGame", true, false) as Button).grab_focus()
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_START)
 	if not check(button_named(launcher, "Resume") == null, "tapping Start stays in the game"):
@@ -1157,6 +1168,14 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	var quit := button_named(launcher, "Quit game")
 	if not check(quit != null and button_named(launcher, "Save") != null, "holding Start opens Save and Quit game"):
 		return false
+	controls = button_named(launcher, "Controls")
+	if not check(controls != null, "the pause menu offers Controls for the running release"):
+		return false
+	controls.grab_focus()
+	await tap(JOY_BUTTON_A)
+	if not check(label_shown(launcher, "Jump over hazards"), "the in-game guide shows the running release's action"):
+		return false
+	await tap(JOY_BUTTON_B)
 	button_named(launcher, "Save").grab_focus()
 	await tap(JOY_BUTTON_A)
 	if not check(label_shown(launcher, "Saved"), "the menu saves the session before quitting"):
@@ -1172,6 +1191,9 @@ func check_quit_game(launcher: Node, viewport: Window) -> bool:
 	await tap(JOY_BUTTON_A)
 	await hold_key(KEY_ESCAPE, true)
 	await hold_key(KEY_ESCAPE, false)
+	if not check(button_named(launcher, "Controls") == null,
+			"the non-default release does not inherit the default release's controls"):
+		return false
 	button_named(launcher, "Quit game").grab_focus()
 	await tap(JOY_BUTTON_A)
 	var row := viewport.gui_get_focus_owner()

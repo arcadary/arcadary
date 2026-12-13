@@ -12,7 +12,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private const float ScrollStickDeadZone = 0.2f;
     private const float ScrollSpeed = 720;
     private readonly NesCore _core;
-    private readonly System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> _playGame;
+    private readonly System.Action<NesLibraryGame, string?, IReadOnlyList<NesCatalogControl>?, NesSavepoint?> _playGame;
     private readonly System.Action _back;
     private readonly List<(Button Button, NesReleaseDetails Release)> _releaseRows = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
@@ -40,7 +40,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private string? _backdropUrl;
     private TextureRect? _backdrop;
 
-    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, NesGamePage?, NesSavepoint?> playGame,
+    internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, string?, IReadOnlyList<NesCatalogControl>?, NesSavepoint?> playGame,
         System.Action back)
     {
         _core = core;
@@ -145,8 +145,16 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ResetBody();
     }
 
-    private void Play(NesLibraryGame game, NesSavepoint? savepoint = null) =>
-        _playGame(game, _details.Catalog, savepoint);
+    private void Play(NesLibraryGame game, NesSavepoint? savepoint = null)
+    {
+        var release = _details.Default.LocalGame?.FileSha1 == game.FileSha1
+            ? _details.Default
+            : _details.Releases.FirstOrDefault(row => row.OwnedFiles.Any(file => file.FileSha1 == game.FileSha1));
+        Play(game, release?.Catalog, savepoint);
+    }
+
+    private void Play(NesLibraryGame game, NesCatalogRelease? release, NesSavepoint? savepoint) =>
+        _playGame(game, _details.Catalog?.Title, _details.Catalog?.ControlsFor(game.System, release), savepoint);
 
     private void EndVisit()
     {

@@ -14,10 +14,14 @@ public sealed record NesGamePage(
     IReadOnlyList<NesCatalogRelease>? Releases, IReadOnlyList<NesCatalogPicture>? Pictures,
     IReadOnlyList<NesCatalogVideo>? Videos, IReadOnlyList<NesCatalogControl>? Controls = null)
 {
-    // Existing controls are game-wide. For multi-system titles the legacy mapping belongs to NES.
-    public IReadOnlyList<NesCatalogControl>? ControlsFor(GameSystem system) =>
-        system == GameSystem.Nes || Releases is { Count: > 0 } && Releases.All(r => r?.System == system.Key())
+    public IReadOnlyList<NesCatalogControl>? ControlsFor(GameSystem system, NesCatalogRelease? release = null)
+    {
+        if (release?.System == system.Key() && release.Controls is { } controls)
+            return controls;
+        // For multi-system titles the legacy game-wide mapping belongs to NES.
+        return system == GameSystem.Nes || Releases is { Count: > 0 } && Releases.All(r => r?.System == system.Key())
             ? Controls : null;
+    }
 
     public IEnumerable<NesCatalogPicture> GalleryPicturesFor(GameSystem system) =>
         GalleryPictures.Where(picture => PictureMatchesSystem(picture, system));
@@ -74,28 +78,14 @@ public sealed record NesCatalogControl(string? Button, string? Action, string? D
             normalized is "none" or "n a" or "na";
     }
 
-    public static IReadOnlyDictionary<string, NesCatalogControl> MergeActiveWithDefaults(
-        IEnumerable<NesCatalogControl?>? entries, IEnumerable<NesCatalogControl?>? defaults)
+    public static IReadOnlyDictionary<string, NesCatalogControl> ActiveMappings(IEnumerable<NesCatalogControl?>? entries)
     {
         var mappings = new Dictionary<string, NesCatalogControl>(StringComparer.Ordinal);
-        var explicitlyInactive = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in entries ?? [])
         {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.Button))
-                continue;
-            if (entry.IsActive)
+            if (entry is { IsActive: true } && !string.IsNullOrWhiteSpace(entry.Button))
                 mappings.TryAdd(entry.Button, entry);
-            else
-                explicitlyInactive.Add(entry.Button);
         }
-
-        foreach (var fallback in defaults ?? [])
-        {
-            if (fallback is not null && !string.IsNullOrWhiteSpace(fallback.Button) &&
-                !explicitlyInactive.Contains(fallback.Button))
-                mappings.TryAdd(fallback.Button, fallback);
-        }
-
         return mappings;
     }
 }
@@ -105,6 +95,7 @@ public sealed record NesCatalogRelease(
     IReadOnlyList<NesCatalogFile>? Files, NesCatalogVerification? Verification,
     IReadOnlyList<NesCatalogRecording>? Recordings = null, IReadOnlyList<string>? RecordedVideoIds = null)
 {
+    public IReadOnlyList<NesCatalogControl>? Controls { get; init; }
     public IReadOnlyDictionary<string, string>? InputOverrides { get; init; }
 }
 
