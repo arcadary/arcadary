@@ -40,14 +40,22 @@ internal static unsafe class CartridgeCompression
         fixed (byte* source = frame)
         {
             nuint length = (nuint)frame.Length;
+            const ulong contentSizeUnknown = ulong.MaxValue;
             ulong size = getSize(source, length);
-            if (size == 0 || size > (ulong)maxBytes || getFrameSize(source, length) != length)
+            bool sizeKnown = size != contentSizeUnknown;
+            if (maxBytes <= 0 || size == 0 || (sizeKnown && size > (ulong)maxBytes) ||
+                getFrameSize(source, length) != length)
                 throw InvalidFrame();
 
-            byte[] image = GC.AllocateUninitializedArray<byte>((int)size);
+            // Streaming encoders can omit the content size. The cartridge limit still bounds output.
+            byte[] image = GC.AllocateUninitializedArray<byte>(sizeKnown ? (int)size : maxBytes);
+            nuint decoded;
             fixed (byte* destination = image)
-                if (decompress(destination, (nuint)size, source, length) != (nuint)size)
-                    throw InvalidFrame();
+                decoded = decompress(destination, (nuint)image.Length, source, length);
+            if (decoded == 0 || decoded > (nuint)image.Length || (sizeKnown && decoded != (nuint)size))
+                throw InvalidFrame();
+            if (decoded != (nuint)image.Length)
+                Array.Resize(ref image, (int)decoded);
             return image;
         }
     }

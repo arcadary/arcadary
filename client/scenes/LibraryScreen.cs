@@ -838,34 +838,45 @@ public partial class LibraryScreen : Control
     private void Play(NesLibraryGame game, NesGamePage? catalog, NesSavepoint? savepoint)
     {
         _gamePage.ShowError(null);
+        string stage = "recording the launch attempt";
         try
         {
             // Play from here records the request before it starts preparing the savepoint.
             if (savepoint is null)
                 _core.RecordLaunchAttempt(game, catalog?.Title);
+            stage = "opening the emulator session";
             var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
+            stage = "opening playback";
             _gamePage.SuspendForPlayback();
             string title = string.IsNullOrWhiteSpace(catalog?.Title) ? game.Title : catalog.Title;
             _playback.Open(session, title, game.FileSha1, catalog?.ControlsFor(game.System), savepoint?.Picture);
         }
-        catch (LibraryFileMissingException)
+        catch (LibraryFileMissingException error)
         {
+            LogLaunchFailure(game, savepoint, stage, error);
             _gamePage.Close();
             ReturnFromGame("This game file was removed from the library.");
         }
         catch (LibraryPathRedirectedException refusal)
         {
+            LogLaunchFailure(game, savepoint, stage, refusal);
             _gamePage.ShowError(refusal.Message);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or
             UnauthorizedAccessException or InvalidOperationException)
         {
-            GD.PushWarning(error is EmulatorLoadException ? error.Message : "Could not start this game.");
+            LogLaunchFailure(game, savepoint, stage, error);
             if (_gamePage.Visible)
                 _gamePage.ShowError("Could not start this game.");
             else
                 _playback.Close("Could not start this game.");
         }
+    }
+
+    private static void LogLaunchFailure(NesLibraryGame game, NesSavepoint? savepoint, string stage, Exception error)
+    {
+        string action = savepoint is null ? "Play" : "Play from here";
+        GD.PushWarning($"{action} failed while {stage} ({game.System.Key()}, {game.Extension}, SHA-1 {game.FileSha1}): {error}");
     }
 
     private void RecordPlay(string fileSha1)
