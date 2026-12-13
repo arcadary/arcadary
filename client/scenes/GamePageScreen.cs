@@ -33,6 +33,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private CancellationTokenSource? _visit;
     private PageTab _activeTab;
     private Control? _focusBeforePlayback;
+    private Control? _focusBeforePairing;
+    private bool _pairingPromptOpen;
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad, _iconStickDirection;
@@ -172,9 +174,26 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     public override void _ExitTree() => EndVisit();
 
+    internal void SetPairingPromptOpen(bool open)
+    {
+        _pairingPromptOpen = open;
+        if (open)
+        {
+            _focusBeforePairing = GetViewport().GuiGetFocusOwner();
+            StopGameInfoScroll();
+            return;
+        }
+
+        if (_focusBeforePairing is { } focus && IsInstanceValid(focus) && focus.IsVisibleInTree())
+            focus.GrabFocus();
+        _focusBeforePairing = null;
+        if (!IsGalleryOpen && !IsOverlayOpen && _activeTab != PageTab.Playthrough)
+            ApplyPendingDetails();
+    }
+
     public override void _Process(double delta)
     {
-        if (!IsVisibleInTree() || _activeTab != PageTab.Info || IsGalleryOpen || IsOverlayOpen)
+        if (!IsVisibleInTree() || _pairingPromptOpen || _activeTab != PageTab.Info || IsGalleryOpen || IsOverlayOpen)
             return;
 
         float axis = Input.GetJoyAxis(_scrollJoypad, JoyAxis.LeftY);
@@ -308,7 +327,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
             JsonElement.DeepEquals(JsonSerializer.SerializeToElement(_details), JsonSerializer.SerializeToElement(details))))
             return;
         LibraryChanged |= details.Catalog is not null;
-        if (!Visible || IsGalleryOpen || IsOverlayOpen || _activeTab == PageTab.Playthrough)
+        if (!Visible || _pairingPromptOpen || IsGalleryOpen || IsOverlayOpen || _activeTab == PageTab.Playthrough)
         {
             _pendingDetails = details;
             return;

@@ -1303,6 +1303,16 @@ func check_game_info(launcher: Node) -> bool:
 	await move_axis(JOY_AXIS_LEFT_X, 0.9)
 	if not check(favorite.has_focus(), "left stick moves from Play to the first icon"):
 		return false
+	var prompt := launcher.find_child("PairingPrompt", true, false) as ColorRect
+	prompt.ShowRequest("http://console.test:8080", "123   456")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	if not check(label_shown(prompt, "123   456") and favorite.is_visible_in_tree()
+			and launcher.get_viewport().gui_get_focus_owner() == null,
+			"the pairing prompt covers Game Info and blocks tab navigation"):
+		return false
+	await tap(JOY_BUTTON_B)
+	if not check(not prompt.visible and favorite.has_focus(), "B closes pairing and restores the Game Info action"):
+		return false
 	await move_axis(JOY_AXIS_LEFT_X, 1.0)
 	if not check(favorite.has_focus(), "a held stick does not skip icons"):
 		return false

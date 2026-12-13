@@ -108,13 +108,13 @@ public partial class LibraryScreen : Control
         _playback.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _playback.Closed += ReturnFromGame;
         _playback.Started += RecordPlay;
-        // The carousel and pinned headings draw above their siblings on the library canvas.
-        var pairingLayer = new CanvasLayer();
+        // Pairing also covers the game page's own overlays on layer 1.
+        var pairingLayer = new CanvasLayer { Layer = 2 };
         AddChild(pairingLayer);
-        _pairingPrompt = new PairingPrompt(FocusLibrary) { Name = "PairingPrompt", Theme = Theme };
+        _pairingPrompt = new PairingPrompt { Name = "PairingPrompt", Theme = Theme };
         pairingLayer.AddChild(_pairingPrompt);
         _pairingPrompt.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _pairingPrompt.VisibilityChanged += () => _heldLibraryDirection = null;
+        _pairingPrompt.VisibilityChanged += OnPairingPromptVisibilityChanged;
         _systemTriggers.Sync();
         Input.JoyConnectionChanged += OnLibraryJoyConnectionChanged;
         _loadingLibrary = Text("Loading library…", 22, QuietColor);
@@ -567,12 +567,19 @@ public partial class LibraryScreen : Control
 
     private void UpdatePairingPrompt(LanGameImportSession session)
     {
-        if (!_library.Visible)
-            return;
         if (_pairingPrompt.Visible)
             _pairingPrompt.UpdateStatus();
-        else if (session.TakePairingRequest())
+        else if ((_library.IsVisibleInTree() || _gamePage.IsVisibleInTree()) && session.TakePairingRequest())
             _pairingPrompt.Open(session, _address.Text, _code.Text);
+    }
+
+    private void OnPairingPromptVisibilityChanged()
+    {
+        _heldLibraryDirection = null;
+        if (_gamePage.IsVisibleInTree())
+            _gamePage.SetPairingPromptOpen(_pairingPrompt.Visible);
+        else if (!_pairingPrompt.Visible && _library.IsVisibleInTree())
+            FocusLibrary();
     }
 
     private async Task ShowAddressAsync(LanGameImportSession session)
