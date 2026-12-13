@@ -421,13 +421,14 @@ public sealed partial class NesCore
             throw new IOException("Restart Arcadary to finish recovering the library.");
     }
 
-    private void ReleasePlayingFile(NesSession session)
+    private void ReleasePlayingFile(NesSession session, bool keepScratch)
     {
         lock (_libraryLock)
         {
             if (_playing is not { } playing || playing.Session != session)
                 return;
-            DeleteScratch(playing.Scratch);
+            if (!keepScratch)
+                DeleteScratch(playing.Scratch);
             _playing = null;
         }
     }

@@ -56,7 +56,7 @@ public sealed unsafe class NesSession : IDisposable
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
     private readonly ResumeSave _save;
-    private readonly Action<NesSession> _onClosed;
+    private readonly Action<NesSession, bool> _onClosed;
     private readonly byte[] _coreHash;
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
     private readonly bool _replay;
@@ -91,7 +91,7 @@ public sealed unsafe class NesSession : IDisposable
         system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("controller_port_2") == "zapper";
 
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
-        string cartridgeCache, Action<NesSession> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
+        string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
         GameSystem system = GameSystem.Nes, string? c64Disk = null)
     {
         System = system;
@@ -175,7 +175,8 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidDataException($"{System.CoreName()} supplied an unsupported audio or video buffer.");
         if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
         {
-            FlushBattery();
+            if (_c64Disk is null) FlushBattery();
+            else FlushDisk();
             _framesSinceBatteryCheck = 0;
         }
         return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
@@ -389,6 +390,7 @@ public sealed unsafe class NesSession : IDisposable
         {
             _save.Recover();
             AtomicFile.Write(_save.Battery, bytes);
+            _lastDisk = bytes;
         }
     }
 
@@ -572,12 +574,14 @@ public sealed unsafe class NesSession : IDisposable
         finally
         {
             _disposed = true;
+            bool keepScratch = _c64Disk is not null;
             try
             {
                 _core.Dispose();
                 FlushDisk();
+                keepScratch = false;
             }
-            finally { _onClosed(this); }
+            finally { _onClosed(this, keepScratch); }
         }
     }
 }

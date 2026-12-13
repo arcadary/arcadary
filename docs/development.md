@@ -170,6 +170,8 @@ See [Pull request review](review-workflow.md) for the interactive handoff and la
 
 For private C64 development, set `ARCADARY_VICE` to the local VICE x64sc 3.10 1aee376 library and run `mise run run`. The launcher accepts standard 8 KB and 16 KB CRT and Zaxxon cartridges, 35-track D64 and G64 disks, T64 containers with a bootable first program, and C64 Datasette TAP images. It uses a private working copy for disk writes. Press the right stick for the C64 keyboard, and hold Start for the launcher menu. Set `ARCADARY_TEST_VICE` to exercise the core in headless tests.
 
+Arcadary checks the working disk for changes every five seconds and saves the bytes VICE has written. When it cannot save during shutdown, it retains the working image under `cache/sessions` for recovery.
+
 Per-title gamepad bindings and stick action labels come from the matched catalog release.
 Nintendo 64 uses the same cached controller profile for gameplay and Controls. For the first
 pad the launcher can reverse physical right Y and exchange the horizontal or vertical axes
