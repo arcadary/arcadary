@@ -60,7 +60,7 @@ public sealed unsafe class NesSession : IDisposable
     private readonly byte[] _coreHash;
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
     private readonly bool _replay;
-    private readonly string? _c64Disk;
+    private readonly string? _workingDisk;
     private readonly uint _c64StartKey, _c64SelectKey;
     private readonly HashSet<uint> _c64KeysDown = [];
     private byte[]? _lastDisk;
@@ -84,6 +84,7 @@ public sealed unsafe class NesSession : IDisposable
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
+    public bool SupportsResumeState => System != GameSystem.Amiga;
     public bool HasC64SelectKey => _c64SelectKey != 0;
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
@@ -97,7 +98,7 @@ public sealed unsafe class NesSession : IDisposable
 
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
-        GameSystem system = GameSystem.Nes, string? c64Disk = null, bool replayC64Recording = false)
+        GameSystem system = GameSystem.Nes, string? workingDisk = null, bool replayC64Recording = false)
     {
         System = system;
         IsC64Replay = replayC64Recording;
@@ -105,10 +106,10 @@ public sealed unsafe class NesSession : IDisposable
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
-        _c64Disk = c64Disk;
+        _workingDisk = workingDisk;
         _c64StartKey = c64.StartKey;
         _c64SelectKey = IsC64Replay ? 0 : c64.SelectKey;
-        _lastDisk = c64Disk is null ? null : NesCore.ReadC64Disk(c64Disk);
+        _lastDisk = workingDisk is null ? null : NesCore.ReadWritableDisk(workingDisk);
         library = Path.GetFullPath(library);
         try
         {
@@ -120,7 +121,7 @@ public sealed unsafe class NesSession : IDisposable
                 string key = $"{c64.Model};{c64.JoystickPort};{c64.StartKey}";
                 // Only a disk whose drive setting differs from the default for live play or replay gets a new key, so existing saves stay compatible.
                 bool drive = c64.EmulatesDrive(IsC64Replay);
-                if (c64Disk is not null && drive == IsC64Replay)
+                if (workingDisk is not null && drive == IsC64Replay)
                     key += drive ? ";true-drive" : ";no-true-drive";
                 _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes(key)]);
             }
@@ -129,7 +130,7 @@ public sealed unsafe class NesSession : IDisposable
         {
             throw EmulatorLoadException.For(System, $"Could not read the {System.CoreName()} core library.", error);
         }
-        _save = new ResumeSave(savePrefix, c64Disk is null ? ".srm" : Path.GetExtension(c64Disk));
+        _save = new ResumeSave(savePrefix, workingDisk is null ? ".srm" : Path.GetExtension(workingDisk));
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
@@ -192,7 +193,7 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidDataException($"{System.CoreName()} supplied an unsupported audio or video buffer.");
         if (++_framesSinceBatteryCheck >= FramesPerSecond * 5)
         {
-            if (_c64Disk is null) FlushBattery();
+            if (_workingDisk is null) FlushBattery();
             else FlushDisk();
             _framesSinceBatteryCheck = 0;
         }
@@ -288,7 +289,7 @@ public sealed unsafe class NesSession : IDisposable
             return false;
         // Mupen64Plus-Next initializes on its first frame. VICE can override a disk snapshot
         // loaded before its first frame starts autostart.
-        if (!_hasRun && (System == GameSystem.N64 || _c64Disk is not null))
+        if (!_hasRun && (System == GameSystem.N64 || _workingDisk is not null))
             Step();
         fixed (byte* state = bytes.AsSpan(ResumeHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
@@ -366,7 +367,7 @@ public sealed unsafe class NesSession : IDisposable
         if (c64)
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(StateHeaderBytes), size);
         _coreHash.CopyTo(bytes.AsSpan(4));
-        byte[]? disk = _c64Disk is null ? null : CurrentDisk();
+        byte[]? disk = _workingDisk is null ? null : CurrentDisk();
         ReadOnlySpan<byte> battery = disk is null ? SaveRam() : disk;
         SHA256.HashData(battery, bytes.AsSpan(36, 32));
         SHA256.HashData(payload, bytes.AsSpan(68, 32));
@@ -421,7 +422,7 @@ public sealed unsafe class NesSession : IDisposable
                 return null;
 
             // While a savepoint session holds its battery RAM back, the file on disk still decides.
-            ReadOnlySpan<byte> battery = _c64Disk is not null ? CurrentDisk() : _holdBattery ? _lastBattery.AsSpan() : SaveRam();
+            ReadOnlySpan<byte> battery = _workingDisk is not null ? CurrentDisk() : _holdBattery ? _lastBattery.AsSpan() : SaveRam();
             batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(battery));
             if (batteryChanged)
                 return null;
@@ -436,12 +437,12 @@ public sealed unsafe class NesSession : IDisposable
 
     private int ResumeHeaderBytes => System == GameSystem.C64 ? StateHeaderBytes + 4 : StateHeaderBytes;
 
-    private byte[] CurrentDisk() => NesCore.ReadC64Disk(_c64Disk!) ??
-        throw new IOException("The Commodore 64 working disk is missing.");
+    private byte[] CurrentDisk() => NesCore.ReadWritableDisk(_workingDisk!) ??
+        throw new IOException($"The {System.Label()} working disk is missing.");
 
     private void FlushDisk()
     {
-        if (_c64Disk is null || !_hasRun || _replay)
+        if (_workingDisk is null || !_hasRun || _replay)
             return;
         byte[] bytes = CurrentDisk();
         if (!bytes.AsSpan().SequenceEqual(_lastDisk))
@@ -489,6 +490,8 @@ public sealed unsafe class NesSession : IDisposable
 
     private int StateSize()
     {
+        if (!SupportsResumeState)
+            return 0;
         nuint size = _core.SerializeSize();
         int limit = System == GameSystem.N64 ? MaxN64StateBytes : MaxSaveBytes;
         return size <= (nuint)limit ? (int)size : 0;
@@ -505,7 +508,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushBattery()
     {
-        if (_holdBattery || _c64Disk is not null)
+        if (_holdBattery || _workingDisk is not null)
             return;
         var ram = SaveRam();
         if (!ram.IsEmpty && !ram.SequenceEqual(_lastBattery))
@@ -632,7 +635,7 @@ public sealed unsafe class NesSession : IDisposable
         finally
         {
             _disposed = true;
-            bool keepScratch = _c64Disk is not null;
+            bool keepScratch = _workingDisk is not null;
             try
             {
                 _core.Dispose();

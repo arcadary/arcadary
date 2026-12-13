@@ -55,4 +55,8 @@ if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 && ! -s $release/swanstation_libre
   echo 'The PlayStation preview install is missing SwanStation.' >&2
   exit 1
 fi
+if [[ ${1:-} == --device || ${1:-} == --private-c64 ]]; then
+  test -s "$release/puae_libretro.so"
+  test -s "$release/source/puae-provenance.txt"
+fi
 echo 'Deploy test passed.'

@@ -38,6 +38,7 @@ internal sealed unsafe class Libretro : IDisposable
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private nint _gameBoyModel, _mesenNoSpriteLimit;
+    private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
     private delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void> _keyboard;
     private bool _savingC64;
@@ -96,7 +97,7 @@ internal sealed unsafe class Libretro : IDisposable
             }
             _gamePath = Marshal.StringToCoTaskMemUTF8(mediaPath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
-            if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
+            if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation or GameSystem.Amiga)
             {
                 string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
                 _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
@@ -121,6 +122,9 @@ internal sealed unsafe class Libretro : IDisposable
             if (system == GameSystem.C64)
                 foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath), session.IsC64Replay))
                     _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
+            if (system == GameSystem.Amiga)
+                foreach (var (key, value) in AmigaDisk.CoreOptions)
+                    _amigaOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
             _initialized = true;
@@ -246,11 +250,12 @@ internal sealed unsafe class Libretro : IDisposable
             case 16 when core._session.System == GameSystem.C64:
                 core.ReadViceDefaults((Variable*)data);
                 return 1;
-            case 15 when core._session.System == GameSystem.C64:
-                var viceVariable = (Variable*)data;
-                viceVariable->Value = Marshal.PtrToStringUTF8(viceVariable->Key) is { } key
-                    ? core._viceOptions.GetValueOrDefault(key) : 0;
-                return viceVariable->Value != 0 ? (byte)1 : (byte)0;
+            case 15 when core._session.System is GameSystem.C64 or GameSystem.Amiga:
+                var options = core._session.System == GameSystem.Amiga ? core._amigaOptions : core._viceOptions;
+                var configured = (Variable*)data;
+                configured->Value = Marshal.PtrToStringUTF8(configured->Key) is { } key
+                    ? options.GetValueOrDefault(key) : 0;
+                return configured->Value != 0 ? (byte)1 : (byte)0;
             case 15 when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 ||
                 core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
                 var variable = (Variable*)data;
@@ -267,7 +272,7 @@ internal sealed unsafe class Libretro : IDisposable
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
             case 17: *(byte*)data = 0; return 1; // Options never changed
-            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64:
+            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -406,6 +411,8 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         Marshal.FreeCoTaskMem(_gameBoyModel);
         Marshal.FreeCoTaskMem(_mesenNoSpriteLimit);
+        foreach (nint value in _amigaOptions.Values)
+            Marshal.FreeCoTaskMem(value);
         foreach (nint value in _viceOptions.Values)
             Marshal.FreeCoTaskMem(value);
         if (_library != 0) NativeLibrary.Free(_library);

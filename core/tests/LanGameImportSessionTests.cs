@@ -570,6 +570,41 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task AddsSingleAmigaAdfOfflineAndMatchesTheWholeDiskAfterOptIn()
+    {
+        byte[] image = new byte[880 * 1024];
+        image[0] = 0x41;
+        string sha1 = GameChecksum.Sha1(image);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("example", "Amiga catalog title", null, null, null, null, null, null, null, null,
+                [CatalogRelease("Europe", sha1) with { System = "amiga" }], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
+        string token = await browser.PairAsync();
+
+        using var upload = await browser.SendAsync("POST", "/upload?name=Game.ADF", token, bytes: image);
+        var result = await JsonAsync(upload);
+        Assert.Equal("Added", result.GetProperty("result").GetString());
+        Assert.Equal(sha1, result.GetProperty("fileSha1").GetString());
+        Assert.Equal(GameSystem.Amiga, Assert.Single(browser.Core.ListGames()).System);
+        Assert.Equal(image, File.ReadAllBytes(Path.Combine(browser.Data, "library", sha1 + ".adf")));
+
+        using var truncated = await browser.SendAsync("POST", "/upload?name=Truncated.adf", token, bytes: image[..^512]);
+        Assert.Contains("880 KiB", (await JsonAsync(truncated)).GetProperty("result").GetString());
+        Assert.Equal(0, catalog.Requests);
+
+        var missingFirmware = Assert.Throws<EmulatorLoadException>(
+            () => browser.Core.Open("puae_libretro", sha1));
+        Assert.Contains("kick34005.A500", missingFirmware.Message);
+
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        var match = await browser.Core.LookupAsync(sha1, Cancellation);
+        Assert.Equal(sha1, match?.File.Sha1);
+        Assert.Equal("amiga", match?.File.System);
+    }
+
+    [Fact]
     public async Task AddsNintendo64CartridgesAboveTheLegacyUploadLimit()
     {
         using var browser = new Browser();

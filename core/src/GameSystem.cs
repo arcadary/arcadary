@@ -11,6 +11,7 @@ public enum GameSystem
     GameBoy,
     C64,
     GameBoyColor,
+    Amiga,
 }
 
 public static class GameSystems
@@ -25,6 +26,7 @@ public static class GameSystems
         GameSystem.GameBoy => "gb",
         GameSystem.GameBoyColor => "gbc",
         GameSystem.C64 => "c64",
+        GameSystem.Amiga => "amiga",
         _ => "nes",
     };
 
@@ -38,6 +40,7 @@ public static class GameSystems
         GameSystem.GameBoy => "Game Boy",
         GameSystem.GameBoyColor => "Game Boy Color",
         GameSystem.C64 => "Commodore 64",
+        GameSystem.Amiga => "Amiga",
         _ => "NES",
     };
 
@@ -50,6 +53,7 @@ public static class GameSystems
         "gb" => GameSystem.GameBoy.Label(),
         "gbc" => GameSystem.GameBoyColor.Label(),
         "c64" => GameSystem.C64.Label(),
+        "amiga" => GameSystem.Amiga.Label(),
         { Length: > 0 } => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
     };
@@ -68,6 +72,7 @@ public static class GameSystems
         GameSystem.PlayStation => "SwanStation",
         GameSystem.GameBoy or GameSystem.GameBoyColor => "SameBoy",
         GameSystem.C64 => "VICE x64sc",
+        GameSystem.Amiga => "PUAE",
         _ => "Mesen",
     };
 
@@ -78,7 +83,7 @@ public static class GameSystems
 
     internal const string CartridgeArchiveExtension = ".zip";
     internal static readonly string[] CartridgeFileExtensions =
-        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".gbc", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib"];
+        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".gbc", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib", ".adf"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
     // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
@@ -104,8 +109,9 @@ public static class GameSystems
         ".gb" => GameSystem.GameBoy,
         ".gbc" => GameSystem.GameBoyColor,
         ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => GameSystem.C64,
+        ".adf" => GameSystem.Amiga,
         _ => GameSystem.Nes,
     };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64" or "amiga";
 }
