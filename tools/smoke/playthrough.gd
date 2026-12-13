@@ -7,6 +7,7 @@ func _ready() -> void:
 
 func run() -> void:
 	var tree := get_tree()
+	seed_gallery_artwork()
 	await tree.process_frame
 	var launcher := tree.current_scene
 	var viewport := get_window()
@@ -230,6 +231,8 @@ func run() -> void:
 	var tab := button_named(launcher, "Playthrough")
 	if not check(is_instance_valid(tab), "the NES playthrough makes its tab visible"):
 		return
+	if not await check_gallery_systems(launcher, viewport):
+		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var nes_row := viewport.gui_get_focus_owner() as Button
 	if not check(release_legend(launcher, true, true), "the legend covers icons on other installed releases"):
@@ -242,14 +245,14 @@ func run() -> void:
 	nes_row = viewport.gui_get_focus_owner() as Button
 	var sequence := []
 	for node in scroll_ancestor(nes_row).find_children("*", "", true, false):
-		if node is Label and (node.text in ["NES", "Atari 7800"] or node.text.contains(" owned · ")):
+		if node is Label and (node.text in ["NES", "Atari 7800", "Super NES"] or node.text.contains(" owned · ")):
 			sequence.append(node)
 		elif node is Button:
 			sequence.append(node)
 	sequence.sort_custom(func(a, b): return a.global_position.y < b.global_position.y)
 	sequence = sequence.map(func(node): return node.text if node is Label else node.accessibility_name)
 	if not check(sequence == ["NES", "NES · USA", "NES · Europe",
-			"Atari 7800", "Atari 7800 · USA", "Atari 7800 · Europe"],
+			"Atari 7800", "Atari 7800 · USA", "Atari 7800 · Europe", "Super NES", "Super NES · Japan"],
 			"known releases are grouped by system without a count summary"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
@@ -1022,6 +1025,52 @@ func check_pairing_overlay(launcher: Node, lead: Button) -> bool:
 			return false
 	await tap(JOY_BUTTON_B)
 	return check(not prompt.visible and lead.has_focus(), "B dismisses pairing and restores the carousel")
+
+
+func seed_gallery_artwork() -> void:
+	var media := fixture_data().path_join("cache/media")
+	DirAccess.make_dir_recursive_absolute(media)
+	var image := Image.create_empty(24, 18, false, Image.FORMAT_RGBA8)
+	image.fill(Color.ORANGE)
+	var url := "https://media.arcadary.org/playthrough/fixture/nes-gameplay.png"
+	image.save_png(media.path_join(url.sha256_text() + ".png"))
+
+
+func check_gallery_systems(launcher: Node, viewport: Window) -> bool:
+	var system := launcher.find_child("ScreenshotSystem", true, false) as Label
+	var strip := launcher.find_child("PictureStrip", true, false)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	if not check(system != null and system.text == "NES" and strip.find_child("Screenshot2", true, false) != null,
+			"the screenshot gallery starts on the default system with both NES screenshots"):
+		return false
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.6)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var first := strip.find_child("Screenshot1", true, false)
+	if not check(system.text == "Atari 7800" and strip.find_child("Screenshot2", true, false) == null
+			and first == viewport.gui_get_focus_owner(),
+			"one trigger press switches galleries once and restores focus on the new strip"):
+		return false
+	await tap(JOY_BUTTON_A)
+	var viewer := launcher.find_child("ScreenshotViewer", true, false) as Control
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await move_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	if not check(viewer.visible and label_shown(viewer, "NES") and label_shown(viewer, "1 / 2"),
+			"switching in the full-screen viewer wraps past an uninstalled system and starts on its first screenshot"):
+		return false
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	var photo := viewer.find_child("ScreenshotImage", true, false) as TextureRect
+	var deadline := Time.get_ticks_msec() + 2000
+	while photo.texture == null and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	if not check(label_shown(viewer, "2 / 2")
+			and photo.texture != null and photo.texture.get_size() == Vector2(24, 18),
+			"the viewer loads and displays the selected system's gameplay screenshot"):
+		return false
+	await tap(JOY_BUTTON_B)
+	return check(not viewer.visible and system.text == "NES"
+			and strip.find_child("Screenshot1", true, false) == viewport.gui_get_focus_owner(),
+			"closing the viewer keeps the selected gallery and restores focus")
 
 
 func check_info_backdrop(grid: Node, tile: StringName, expected: Vector2, soft: bool, scenario: String) -> bool:

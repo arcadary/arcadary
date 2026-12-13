@@ -1,0 +1,333 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Arcadary.Core;
+
+namespace Arcadary.LibraryCheck;
+
+internal enum Outcome { Pass, Fail, MissingEvidence, NotApplicable }
+
+internal sealed record CheckResult(string System, string Game, string Sha1, string Route, string? Release, string Check,
+    Outcome Outcome, string Detail, string? Rerun = null);
+
+internal sealed record LibraryCheckOptions(string Library, string Cores, string? System = null, string? Game = null,
+    string? Release = null, string? Route = null, int? Chapter = null);
+
+/// <summary>
+/// Checks every filed release of a read-only Verified library with the launcher's own identification, libretro host
+/// and savepoints: identity, replay from power-on against the sealed pictures, and Play from here at chapter boundaries.
+/// </summary>
+internal static partial class VerifiedLibrary
+{
+    internal const string Identity = "identity", Replay = "replay", PlayFromHere = "play-from-here", MainRoute = "main";
+
+    // The systems whose recordings the launcher replays for Play from here.
+    private static readonly GameSystem[] Replayable =
+        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800];
+
+    private sealed record Case(LibraryCheckOptions Options, string SystemName, GameSystem System, string Game, string Sha1,
+        string Route, string Folder, string? Release, NesIdentity? Identity);
+
+    private sealed class MissingEvidenceException(string message) : Exception(message);
+
+    internal static LibraryReport Run(LibraryCheckOptions options)
+    {
+        string verified = Path.Combine(options.Library, "Verified");
+        if (!Directory.Exists(verified))
+            verified = options.Library;
+        var results = new List<CheckResult>();
+        var skipped = new SortedSet<string>(StringComparer.Ordinal);
+        var cores = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var data = Directory.CreateTempSubdirectory("arcadary-library-check-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            foreach (string systemFolder in Folders(verified))
+            {
+                string systemName = Path.GetFileName(systemFolder);
+                if (options.System is { } wanted && !SameSystem(wanted, systemName))
+                    continue;
+                if (SystemFor(systemName) is not { } system)
+                {
+                    skipped.Add(systemName);
+                    continue;
+                }
+                foreach (string gameFolder in Folders(systemFolder).SelectMany(letter => Folders(letter)))
+                    if (options.Game is null || Path.GetFileName(gameFolder).Contains(options.Game, StringComparison.OrdinalIgnoreCase))
+                        results.AddRange(CheckGame(core, options, systemName, system, gameFolder, cores));
+            }
+        }
+        finally { data.Delete(recursive: true); }
+        return new LibraryReport(options.Library, cores, results, [.. skipped]);
+    }
+
+    private static IEnumerable<string> Folders(string path) => Directory.EnumerateDirectories(path)
+        .Where(folder => Path.GetFileName(folder) is not ['_' or '.', ..]).Order(StringComparer.Ordinal);
+
+    private static string Normalize(string name) => new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+    internal static GameSystem? SystemFor(string name)
+    {
+        foreach (var system in Replayable)
+            if (Normalize(name) == Normalize(system.Key()) || Normalize(name) == Normalize(system.Label()))
+                return system;
+        return null;
+    }
+
+    private static bool SameSystem(string wanted, string folder) =>
+        Normalize(wanted) == Normalize(folder) || SystemFor(wanted) is { } system && SystemFor(folder) == system;
+
+    internal static string CoreFile(GameSystem system) => system switch
+    {
+        GameSystem.Snes => "bsnes_libretro.so",
+        GameSystem.GameBoy => "sameboy_libretro.so",
+        GameSystem.Atari2600 => "tia_libretro.so",
+        GameSystem.Atari7800 => "prosystem_libretro.so",
+        _ => "mesen_libretro.so",
+    };
+
+    // The playthrough tools name an SNES release by its SHA-1 without a copier header, the launcher's catalog SHA-1.
+    private static string[] Sha1s(NesIdentity identity) =>
+        identity.System == GameSystem.Snes ? [identity.FileSha1, identity.CatalogSha1] : [identity.FileSha1];
+
+    [GeneratedRegex(@"\(([0-9a-f]{6})\)\.[^.()]+(?:\.zip)?$")]
+    private static partial Regex ReleaseTag();
+
+    private static List<CheckResult> CheckGame(NesCore core, LibraryCheckOptions options, string systemName, GameSystem system,
+        string gameFolder, IDictionary<string, string> cores)
+    {
+        string game = Path.GetFileName(gameFolder);
+        var results = new List<CheckResult>();
+        var releases = new List<(string File, NesIdentity Identity)>();
+        foreach (string file in Directory.EnumerateFiles(gameFolder).Order(StringComparer.Ordinal))
+        {
+            string name = Path.GetFileName(file);
+            if (name.StartsWith('.'))
+                continue;
+            var (identity, result) = Identify(core, systemName, system, game, file);
+            if (identity is not null)
+                releases.Add((name, identity));
+            if (options.Release is not { } wanted ||
+                identity is not null && Sha1s(identity).Any(sha1 => sha1.StartsWith(wanted, StringComparison.Ordinal)))
+                results.Add(result);
+        }
+
+        string playthroughs = Path.Combine(gameFolder, "_playthroughs");
+        if (!Directory.Exists(playthroughs))
+            return results;
+        foreach (string folder in Directory.EnumerateDirectories(playthroughs).Order(StringComparer.Ordinal))
+        {
+            string sha1 = Path.GetFileName(folder);
+            if (!NesCore.IsSha1(sha1) || options.Release is { } wanted && !sha1.StartsWith(wanted, StringComparison.Ordinal))
+                continue;
+            var release = releases.FirstOrDefault(candidate => Sha1s(candidate.Identity).Contains(sha1));
+            var routes = new List<(string Name, string Folder)> { (MainRoute, folder) };
+            string routesFolder = Path.Combine(folder, "routes");
+            if (Directory.Exists(routesFolder))
+                routes.AddRange(Directory.EnumerateDirectories(routesFolder).Order(StringComparer.Ordinal)
+                    .Select(routeFolder => (Path.GetFileName(routeFolder), routeFolder)));
+            foreach (var route in routes.Where(candidate => options.Route is null || options.Route == candidate.Name))
+                results.AddRange(CheckRecording(core, new Case(options, systemName, system, game, sha1, route.Name, route.Folder,
+                    release.File, release.Identity), cores));
+        }
+        return results;
+    }
+
+    private static (NesIdentity? Identity, CheckResult Result) Identify(NesCore core, string systemName, GameSystem system,
+        string game, string path)
+    {
+        string name = Path.GetFileName(path);
+        CheckResult Result(string sha1, Outcome outcome, string detail) =>
+            new(systemName, game, sha1, MainRoute, name, Identity, outcome, detail);
+        NesIdentity identity;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            identity = core.Import(stream, name);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return (null, Result("", Outcome.Fail, $"The launcher does not accept this file: {error.Message}"));
+        }
+        if (identity.System != system)
+            return (null, Result(identity.FileSha1, Outcome.Fail,
+                $"The launcher identifies a {identity.System.Label()} game, not {system.Label()}."));
+        var tag = ReleaseTag().Match(name);
+        if (!tag.Success || !Sha1s(identity).Any(sha1 => sha1.StartsWith(tag.Groups[1].Value, StringComparison.Ordinal)))
+            return (identity, Result(identity.FileSha1, Outcome.Fail,
+                $"The file name's SHA-1 tag differs from the launcher's SHA-1 {string.Join(" or ", Sha1s(identity))}."));
+        return (identity, Result(identity.FileSha1, Outcome.Pass, $"SHA-1 {string.Join(" or ", Sha1s(identity))}."));
+    }
+
+    private static CheckResult[] CheckRecording(NesCore core, Case c, IDictionary<string, string> cores)
+    {
+        CheckResult Result(string check, Outcome outcome, string detail, int? chapter = null) =>
+            new(c.SystemName, c.Game, c.Sha1, c.Route, c.Release, check, outcome, detail,
+                outcome == Outcome.Fail ? RerunCommand(c, chapter) : null);
+        CheckResult[] Both(Outcome outcome, string detail) =>
+            [Result(Replay, outcome, detail), Result(PlayFromHere, outcome, detail)];
+
+        string path = Path.Combine(c.Folder, "public", "recording.json");
+        if (!File.Exists(path))
+            return Both(Outcome.MissingEvidence, "public/recording.json is missing.");
+        if (c.Identity is null)
+            return Both(Outcome.NotApplicable, "No release file with this SHA-1 is filed in the game folder.");
+
+        NesRecording recording;
+        string[] titles;
+        try { (recording, titles) = ReadRecording(c, path); }
+        catch (MissingEvidenceException missing) { return Both(Outcome.MissingEvidence, missing.Message); }
+        catch (NotSupportedException unsupported) { return Both(Outcome.NotApplicable, unsupported.Message); }
+        catch (Exception error) when (error is InvalidDataException or JsonException or InvalidOperationException or FormatException)
+        {
+            return Both(Outcome.Fail, $"The recording is malformed: {error.Message}");
+        }
+
+        string corePath = Path.Combine(c.Options.Cores, CoreFile(c.System));
+        if (!File.Exists(corePath))
+            return Both(Outcome.Fail, $"Stage core: {CoreFile(c.System)} is missing from {c.Options.Cores}.");
+        if (!cores.ContainsKey(c.System.Key()))
+            cores[c.System.Key()] = $"{CoreFile(c.System)} sha256 {Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(corePath)))}";
+
+        var marks = recording.Checkpoints;
+        int[] boundaries = Enumerable.Range(0, marks.Length - 1)
+            .Where(index => marks[index].Frame >= Math.Max(1, recording.VideoStart) && (c.Options.Chapter is null || c.Options.Chapter == index + 1))
+            .ToArray();
+        int[] targets = boundaries.SelectMany(index => new[] { marks[index].Frame, marks[index + 1].Frame })
+            .Append(recording.Frames).Distinct().Order().ToArray();
+        string fileSha1 = c.Identity.FileSha1;
+        var savepoints = new Dictionary<int, NesSavepoint>();
+        try
+        {
+            using var session = core.OpenReplay(corePath, fileSha1, recording);
+            int created = 0;
+            NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
+                savepoint => savepoints[targets[created++]] = savepoint, _ => { }, CancellationToken.None);
+        }
+        catch (NesSavepointException error) when (error.InnerException is NesRecordingMismatch mismatch)
+        {
+            var mark = marks[mismatch.Checkpoint];
+            int chapter = mismatch.Checkpoint + 1;
+            return
+            [
+                Result(Replay, Outcome.Fail, $"Chapter {chapter} ({titles[mismatch.Checkpoint]}) ends on frame {mark.Frame} with picture " +
+                    $"SHA-1 {Convert.ToHexStringLower(mismatch.Actual)}, expected {Convert.ToHexStringLower(mark.PictureSha1)}."),
+                Result(PlayFromHere, Outcome.Fail, $"Not checked: the replay from power-on fails at chapter {chapter}."),
+            ];
+        }
+        catch (NesSavepointException error) when (error.Failure == NesSavepointFailure.CoreMismatch)
+        {
+            return Both(Outcome.Fail, $"Stage core: the launcher refuses a recording made with {recording.CoreName} for {c.System.Label()}.");
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return Both(Outcome.Fail, $"Stage emulator: {error.Message}");
+        }
+        var replayed = Result(Replay, Outcome.Pass, $"{marks.Length} chapter pictures match over {recording.Frames} frames.");
+        if (boundaries.Length == 0)
+            return [replayed, Result(PlayFromHere, Outcome.NotApplicable, "No chapter boundary after the video start.")];
+
+        foreach (int index in boundaries)
+        {
+            int from = marks[index].Frame, to = marks[index + 1].Frame;
+            string resumed = $"Resumed at the end of chapter {index + 1} ({titles[index]}, frame {from})";
+            byte[] expected = SHA1.HashData(savepoints[to].Picture.Rgba.Span), actual;
+            try
+            {
+                using var session = core.Start(corePath, fileSha1, savepoints[from]);
+                NesFrame frame = default;
+                foreach (var buttons in Buttons(recording, from, to))
+                    frame = session.Step(buttons);
+                actual = SHA1.HashData(frame.Rgba.Span);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                return [replayed, Result(PlayFromHere, Outcome.Fail, $"Stage savepoint: {resumed}: {error.Message}", index + 1)];
+            }
+            if (!actual.AsSpan().SequenceEqual(expected))
+                return
+                [
+                    replayed,
+                    Result(PlayFromHere, Outcome.Fail, $"{resumed}. At the end of chapter {index + 2} ({titles[index + 1]}, frame {to}) " +
+                        $"the picture differs from continuous playback: RGBA SHA-1 {Convert.ToHexStringLower(actual)}, " +
+                        $"expected {Convert.ToHexStringLower(expected)}.", index + 1),
+                ];
+            savepoints.Remove(from);
+        }
+        return [replayed, Result(PlayFromHere, Outcome.Pass,
+            $"Savepoints at {boundaries.Length} chapter boundaries match continuous playback at the next chapter end.")];
+    }
+
+    /// <summary>Convert a sealed library recording into the document the service publishes, and parse it as the launcher does.</summary>
+    private static (NesRecording Recording, string[] Titles) ReadRecording(Case c, string path)
+    {
+        var root = JsonNode.Parse(File.ReadAllBytes(path))?.AsObject() ?? throw new InvalidDataException("It is not a JSON object.");
+        if ((string?)root["gameSha1"] is { } named && named != c.Sha1)
+            throw new InvalidDataException($"It names gameSha1 {named}.");
+        var options = root["options"]?.AsObject();
+        bool launcherOptions = options is null || options.Count == 0 || c.System == GameSystem.GameBoy && options.Count == 1 &&
+            (string?)options["sameboy_model"] == "Game Boy";
+        if (!launcherOptions)
+            throw new NotSupportedException($"It sets core options {options!.ToJsonString()}, which the launcher does not apply.");
+
+        var inputs = new JsonArray();
+        var checkpoints = new JsonArray();
+        var titles = new List<string>();
+        int frame = 0;
+        foreach (var chapter in root["chapters"]?.AsArray() ?? throw new InvalidDataException("It has no chapters."))
+        {
+            string title = (string?)chapter?["title"] ?? $"Chapter {titles.Count + 1}";
+            string picture = (string?)chapter?["pictureSha1"] ??
+                throw new MissingEvidenceException($"Chapter {titles.Count + 1} ({title}) has no pictureSha1: the recording is not sealed.");
+            foreach (var run in chapter!["runs"]?.AsArray() ?? new JsonArray())
+            {
+                int buttons = (int)run![0]!, count = (int)run[1]!;
+                inputs.Add(new JsonArray(buttons, count));
+                frame += count;
+            }
+            checkpoints.Add(new JsonObject { ["frame"] = frame, ["picture_sha1"] = picture });
+            titles.Add(title);
+        }
+        int videoStart = (int?)root["videoStart"] ?? throw new InvalidDataException("It has no videoStart.");
+        string manifest = Path.Combine(c.Folder, "manifest.json");
+        if (File.Exists(manifest) && JsonNode.Parse(File.ReadAllBytes(manifest)) is JsonObject expected &&
+            ((string?)expected["gameSha1"] is { } manifestSha1 && manifestSha1 != c.Sha1 ||
+             (int?)expected["videoStart"] is { } manifestStart && manifestStart != videoStart))
+            throw new InvalidDataException("manifest.json names a different gameSha1 or videoStart.");
+
+        const string id = "library";
+        var document = new JsonObject
+        {
+            ["id"] = id,
+            ["core"] = new JsonObject { ["name"] = (string?)root["coreName"], ["version"] = (string?)root["coreVersion"] ?? "unknown" },
+            ["video_start"] = videoStart,
+            ["frames"] = frame,
+            ["inputs"] = inputs,
+            ["checkpoints"] = checkpoints,
+        };
+        return (NesRecording.Parse(Encoding.UTF8.GetBytes(document.ToJsonString()), id), [.. titles]);
+    }
+
+    /// <summary>The recorded buttons of the frames after <paramref name="after"/> through <paramref name="through"/>.</summary>
+    private static IEnumerable<NesButtons> Buttons(NesRecording recording, int after, int through)
+    {
+        int end = 0;
+        foreach (var run in recording.Inputs)
+        {
+            int start = end;
+            end += run.Frames;
+            for (int frame = Math.Max(start, after) + 1; frame <= Math.Min(end, through); frame++)
+                yield return run.Buttons;
+            if (end >= through)
+                yield break;
+        }
+    }
+
+    private static string RerunCommand(Case c, int? chapter) =>
+        $"mise run test:library -- --library {Quote(c.Options.Library)} --system {Quote(c.SystemName)} --game {Quote(c.Game)} " +
+        $"--release {c.Sha1} --route {Quote(c.Route)}" + (chapter is { } number ? $" --chapter {number}" : "");
+
+    private static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
+}
