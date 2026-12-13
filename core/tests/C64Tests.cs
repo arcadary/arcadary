@@ -120,6 +120,36 @@ public sealed class C64Tests
     }
 
     [Fact]
+    public void ReplaysTheOriginalDiskWithoutPersistingWorkingCopyWrites()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        byte[] image = Disk();
+        string checksum = core.Import(new MemoryStream(image), "Fixture.d64").FileSha1;
+        string save = Path.Combine(root.Path, "saves", checksum + ".d64");
+        Directory.CreateDirectory(Path.GetDirectoryName(save)!);
+        File.WriteAllBytes(save, [.. image.AsSpan(0, image.Length - 1), 42]);
+
+        var recording = new NesRecording("VICE x64sc", "", 0, 1, [], []);
+        string sessions = Path.Combine(root.Path, "cache", "sessions");
+        using (var session = core.OpenReplay(library!, checksum, recording))
+        {
+            string copy = Assert.Single(Directory.GetFiles(sessions, "*.d64", SearchOption.AllDirectories));
+            Assert.Equal(image, File.ReadAllBytes(copy));
+            Assert.True(session.Step().Width > 0);
+            using var working = File.OpenWrite(copy);
+            working.Seek(-1, SeekOrigin.End);
+            working.WriteByte(43);
+        }
+
+        Assert.Equal(42, File.ReadAllBytes(save)[^1]);
+        Assert.Empty(Directory.GetFiles(sessions, "*.d64", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public void UsesCachedC64SettingsForTheExactRelease()
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");

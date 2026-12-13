@@ -23,9 +23,9 @@ internal static partial class VerifiedLibrary
 {
     internal const string Identity = "identity", Replay = "replay", PlayFromHere = "play-from-here", MainRoute = "main";
 
-    // The systems whose recordings the launcher replays for Play from here.
+    // The systems whose recordings the library check can replay.
     private static readonly GameSystem[] Replayable =
-        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800];
+        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.C64];
 
     private sealed record Case(LibraryCheckOptions Options, string SystemName, GameSystem System, string Game, string Sha1,
         string Route, string Folder, string? Release, NesIdentity? Identity);
@@ -86,12 +86,13 @@ internal static partial class VerifiedLibrary
 
     internal static string CoreFile(GameSystem system) => system switch
     {
-        GameSystem.Snes => "bsnes_libretro.so",
-        GameSystem.GameBoy => "sameboy_libretro.so",
-        GameSystem.Atari2600 => "tia_libretro.so",
-        GameSystem.Atari7800 => "prosystem_libretro.so",
-        _ => "mesen_libretro.so",
-    };
+        GameSystem.Snes => "bsnes",
+        GameSystem.GameBoy => "sameboy",
+        GameSystem.Atari2600 => "tia",
+        GameSystem.Atari7800 => "prosystem",
+        GameSystem.C64 => "vice_x64sc",
+        _ => "mesen",
+    } + (OperatingSystem.IsMacOS() ? "_libretro.dylib" : "_libretro.so");
 
     // The playthrough tools name an SNES release by its SHA-1 without a copier header, the launcher's catalog SHA-1.
     private static string[] Sha1s(NesIdentity identity) =>
@@ -171,8 +172,12 @@ internal static partial class VerifiedLibrary
         CheckResult Result(string check, Outcome outcome, string detail, int? chapter = null) =>
             new(c.SystemName, c.Game, c.Sha1, c.Route, c.Release, check, outcome, detail,
                 outcome == Outcome.Fail ? RerunCommand(c, chapter) : null);
+        bool supportsSavepoints = c.System != GameSystem.C64;
+        CheckResult PlayFromHereResult(Outcome outcome, string detail) => supportsSavepoints
+            ? Result(PlayFromHere, outcome, detail)
+            : Result(PlayFromHere, Outcome.NotApplicable, "The launcher offers no Play from here for Commodore 64 yet.");
         CheckResult[] Both(Outcome outcome, string detail) =>
-            [Result(Replay, outcome, detail), Result(PlayFromHere, outcome, detail)];
+            [Result(Replay, outcome, detail), PlayFromHereResult(outcome, detail)];
 
         string path = Path.Combine(c.Folder, "public", "recording.json");
         if (!File.Exists(path))
@@ -208,9 +213,14 @@ internal static partial class VerifiedLibrary
         try
         {
             using var session = core.OpenReplay(corePath, fileSha1, recording);
-            int created = 0;
-            NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
-                savepoint => savepoints[targets[created++]] = savepoint, _ => { }, CancellationToken.None);
+            if (supportsSavepoints)
+            {
+                int created = 0;
+                NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
+                    savepoint => savepoints[targets[created++]] = savepoint, _ => { }, CancellationToken.None);
+            }
+            else
+                recording.Replay(recording.Frames, buttons => session.Step(buttons), session.PictureSha1, _ => { }, CancellationToken.None);
         }
         catch (NesSavepointException error) when (error.InnerException is NesRecordingMismatch mismatch)
         {
@@ -220,7 +230,7 @@ internal static partial class VerifiedLibrary
             [
                 Result(Replay, Outcome.Fail, $"Chapter {chapter} ({titles[mismatch.Checkpoint]}) ends on frame {mark.Frame} with picture " +
                     $"SHA-1 {Convert.ToHexStringLower(mismatch.Actual)}, expected {Convert.ToHexStringLower(mark.PictureSha1)}."),
-                Result(PlayFromHere, Outcome.Fail, $"Not checked: the replay from power-on fails at chapter {chapter}."),
+                PlayFromHereResult(Outcome.Fail, $"Not checked: the replay from power-on fails at chapter {chapter}."),
             ];
         }
         catch (NesSavepointException error) when (error.Failure == NesSavepointFailure.CoreMismatch)
@@ -232,6 +242,9 @@ internal static partial class VerifiedLibrary
             return Both(Outcome.Fail, $"Stage emulator: {error.Message}");
         }
         var replayed = Result(Replay, Outcome.Pass, $"{marks.Length} chapter pictures match over {recording.Frames} frames.");
+        // The service takes no C64 recordings, so the launcher offers no Play from here for C64 yet.
+        if (!supportsSavepoints)
+            return [replayed, PlayFromHereResult(Outcome.NotApplicable, "")];
         if (boundaries.Length == 0)
             return [replayed, c.Options.Chapter is null
                 ? Result(PlayFromHere, Outcome.NotApplicable, "No chapter boundary at or after the video start has a later chapter.")
@@ -275,8 +288,9 @@ internal static partial class VerifiedLibrary
         if ((string?)root["gameSha1"] is { } named && named != c.Sha1)
             throw new InvalidDataException($"It names gameSha1 {named}.");
         var options = root["options"]?.AsObject();
-        bool launcherOptions = options is null || options.Count == 0 || c.System == GameSystem.GameBoy && options.Count == 1 &&
-            (string?)options["sameboy_model"] == "Game Boy";
+        JsonObject? overrides = c.System == GameSystem.C64 ? C64Overrides(root, options) : null;
+        bool launcherOptions = overrides is not null || options is null || options.Count == 0 ||
+            c.System == GameSystem.GameBoy && options.Count == 1 && (string?)options["sameboy_model"] == "Game Boy";
         if (!launcherOptions)
             throw new NotSupportedException($"It sets core options {options!.ToJsonString()}, which the launcher does not apply.");
 
@@ -318,7 +332,41 @@ internal static partial class VerifiedLibrary
             ["inputs"] = inputs,
             ["checkpoints"] = checkpoints,
         };
+        if (overrides is not null)
+            document["input_overrides"] = overrides;
         return (NesRecording.Parse(Encoding.UTF8.GetBytes(document.ToJsonString()), id), [.. titles]);
+    }
+
+    /// <summary>
+    /// The launcher's C64 input overrides for the recording's VICE options and start key. The playthrough tools default to
+    /// joystick port 2 and a PAL C64, as the launcher does.
+    /// </summary>
+    internal static JsonObject C64Overrides(JsonObject root, JsonObject? options)
+    {
+        var overrides = new JsonObject();
+        var defaults = C64LaunchSettings.From(null).CoreOptions("", replay: true);
+        foreach (var (key, value) in options ?? [])
+        {
+            string? text = (string?)value;
+            switch (key, text)
+            {
+                case ("vice_joyport", "1"): overrides["joystick_port"] = "port_1"; break;
+                case ("vice_joyport", "2"): overrides["joystick_port"] = "port_2"; break;
+                case ("vice_c64_model", "C64 NTSC"): overrides["video_standard"] = "ntsc"; break;
+                case ("vice_c64_model", "C64 PAL"): overrides["video_standard"] = "pal"; break;
+                default:
+                    if (!defaults.TryGetValue(key, out string? expected) || expected != text)
+                        throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");
+                    break;
+            }
+        }
+        if ((string?)root["startKey"] is { } startKey)
+            overrides["start_key"] = startKey.ToLowerInvariant() switch
+            {
+                "space" or "return" or "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" => startKey.ToLowerInvariant(),
+                _ => throw new NotSupportedException($"Its start key {startKey} has no launcher setting."),
+            };
+        return overrides;
     }
 
     /// <summary>The recorded buttons of the frames after <paramref name="after"/> through <paramref name="through"/>.</summary>

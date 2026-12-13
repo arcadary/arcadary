@@ -119,7 +119,7 @@ internal sealed unsafe class Libretro : IDisposable
             if (system == GameSystem.GameBoy)
                 _gameBoyModel = Marshal.StringToCoTaskMemUTF8("Game Boy");
             if (system == GameSystem.C64)
-                foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath)))
+                foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath), session.IsC64Replay))
                     _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
@@ -145,6 +145,8 @@ internal sealed unsafe class Libretro : IDisposable
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
                 throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} game.");
             _loaded = true;
+            if (session.IsC64Replay)
+                PinViceRandomness();
 
             AvInfo av = default;
             ((delegate* unmanaged[Cdecl]<AvInfo*, void>)Export("retro_get_system_av_info"))(&av);
@@ -181,6 +183,27 @@ internal sealed unsafe class Libretro : IDisposable
     }
 
     private nint Export(string name) => NativeLibrary.GetExport(_library, name);
+
+    // VICE fills RAM and delays autostart at random on every power-on, so the same inputs would play
+    // differently each time. The playthrough tools pin the same resources and seed (systems.py "c64").
+    private static readonly string[] ViceRandomResources =
+        ["RAMInitRandomChance", "RAMInitRepeatRandom", "RAMInitStartRandom", "AutostartDelayRandom"];
+
+    private void PinViceRandomness()
+    {
+        if (!NativeLibrary.TryGetExport(_library, "resources_set_int", out nint set) ||
+            !NativeLibrary.TryGetExport(_library, "lib_rand_seed", out nint seed))
+            throw EmulatorLoadException.For(GameSystem.C64, "This VICE build does not expose its settings for repeatable play.");
+        var setInt = (delegate* unmanaged[Cdecl]<byte*, int, int>)set;
+        foreach (string resource in ViceRandomResources)
+        {
+            byte[] name = System.Text.Encoding.ASCII.GetBytes(resource + "\0");
+            fixed (byte* text = name)
+                if (setInt(text, 0) != 0)
+                    throw EmulatorLoadException.For(GameSystem.C64, $"This VICE build has no {resource} setting.");
+        }
+        ((delegate* unmanaged[Cdecl]<ulong, void>)seed)(0);
+    }
 
     internal void Key(uint key, bool pressed)
     {

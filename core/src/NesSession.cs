@@ -65,6 +65,9 @@ public sealed unsafe class NesSession : IDisposable
     private readonly HashSet<uint> _c64KeysDown = [];
     private byte[]? _lastDisk;
     private int _c64StartFrames;
+    private bool _c64StartHeld;
+    // Frames a tapped start key stays down: the playthrough tools' TAP, so recordings replay exactly.
+    private const int C64KeyTapFrames = 5;
     private byte[] _lastBattery;
     private int _framesSinceBatteryCheck;
     private bool _disposed, _badFrame, _holdBattery, _hasRun;
@@ -85,6 +88,7 @@ public sealed unsafe class NesSession : IDisposable
     public bool ShutdownRequested { get; internal set; }
     internal int PixelFormat { get; set; }
     internal string CoreName => _core.Name;
+    internal bool IsC64Replay { get; }
     internal string CoreVersion => _core.Version;
 
     public static bool UsesZapperWith(GameSystem system, IReadOnlyDictionary<string, string>? inputOverrides) =>
@@ -92,9 +96,10 @@ public sealed unsafe class NesSession : IDisposable
 
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
-        GameSystem system = GameSystem.Nes, string? c64Disk = null)
+        GameSystem system = GameSystem.Nes, string? c64Disk = null, bool replayC64Recording = false)
     {
         System = system;
+        IsC64Replay = replayC64Recording;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
@@ -162,13 +167,10 @@ public sealed unsafe class NesSession : IDisposable
         _player2Axes = player2Axes;
         _samples = 0;
         _badFrame = false;
-        if (System == GameSystem.C64 && _c64StartKey != 0 && (player1 & NesButtons.Start) != 0)
-        {
-            _c64StartFrames = Math.Max(1, (int)Math.Ceiling(FramesPerSecond / 10));
-            _core.Key(_c64StartKey, true);
-        }
+        if (System == GameSystem.C64 && _c64StartKey != 0)
+            UpdateC64Start((player1 & NesButtons.Start) != 0);
         _core.Run();
-        if (_c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
+        if (!IsC64Replay && _c64StartFrames > 0 && --_c64StartFrames == 0 && !_c64KeysDown.Contains(_c64StartKey))
             _core.Key(_c64StartKey, false);
         _hasRun = true;
         if (_badFrame)
@@ -187,6 +189,30 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         FlushBattery();
         _core.Reset();
+    }
+
+    private void UpdateC64Start(bool held)
+    {
+        if (IsC64Replay)
+        {
+            // The recording taps on release and releases the key before the sixth frame.
+            if (_c64StartFrames > 0)
+            {
+                if (--_c64StartFrames == 0)
+                    _core.Key(_c64StartKey, false);
+            }
+            else if (_c64StartHeld && !held)
+            {
+                _c64StartFrames = C64KeyTapFrames;
+                _core.Key(_c64StartKey, true);
+            }
+            _c64StartHeld = held;
+        }
+        else if (held)
+        {
+            _c64StartFrames = Math.Max(1, (int)Math.Ceiling(FramesPerSecond / 10));
+            _core.Key(_c64StartKey, true);
+        }
     }
 
     public void SetC64Key(uint key, bool pressed)
@@ -384,7 +410,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushDisk()
     {
-        if (_c64Disk is null || !_hasRun)
+        if (_c64Disk is null || !_hasRun || _replay)
             return;
         byte[] bytes = CurrentDisk();
         if (!bytes.AsSpan().SequenceEqual(_lastDisk))

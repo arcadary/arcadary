@@ -7,11 +7,6 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
-  echo 'test:library runs on Linux x86-64 only for now.' >&2
-  exit 2
-fi
-
 container=0 library='' cores='' output="$root/build/library-check/$(date -u +%Y%m%dT%H%M%SZ)"
 args=()
 while (($#)); do
@@ -28,8 +23,18 @@ if [[ -z $library ]]; then
   exit 2
 fi
 
-output=$(realpath -m -- "$output")
-temp=$(realpath -e -- "${TMPDIR:-/tmp}")
+if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
+  if [[ -z $cores ]] || ((container)); then
+    echo 'On macOS arm64, pass --cores with local libretro dylibs and omit --container.' >&2
+    exit 2
+  fi
+elif [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
+  echo 'test:library supports Linux x86-64 and macOS arm64.' >&2
+  exit 2
+fi
+
+output=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$output")
+temp=$(cd -- "${TMPDIR:-/tmp}" && pwd -P)
 for scratch in "$output" "$temp"; do
   case "${scratch%/}/" in
     "${library%/}/"*) echo 'The report and temporary files must be outside the library.' >&2; exit 2 ;;

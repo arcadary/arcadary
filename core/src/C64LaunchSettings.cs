@@ -14,24 +14,24 @@ internal readonly record struct C64LaunchSettings(string JoystickPort, string Mo
         return new(port, model, key);
     }
 
-    internal Dictionary<string, string> CoreOptions(string extension)
+    internal Dictionary<string, string> CoreOptions(string extension, bool replay)
     {
-        bool disk = C64Media.IsDisk(extension);
+        bool writableDisk = !replay && C64Media.IsDisk(extension);
         var options = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["vice_c64_model"] = Model,
             ["vice_joyport"] = JoystickPort,
             ["vice_sound_sample_rate"] = "48000",
             ["vice_read_vicerc"] = "disabled",
-            ["vice_drive_true_emulation"] = disk ? "enabled" : "disabled",
-            ["vice_floppy_write_protection"] = disk ? "disabled" : "enabled",
+            ["vice_drive_true_emulation"] = writableDisk ? "enabled" : "disabled",
+            ["vice_floppy_write_protection"] = writableDisk ? "disabled" : "enabled",
             ["vice_autostart"] = "enabled",
             ["vice_easyflash_write_protection"] = "enabled",
             ["vice_mapper_select"] = "---",
             ["vice_mapper_start"] = "---",
             ["vice_mapper_r3"] = "TOGGLE_VKBD",
         };
-        if (extension == ".tap")
+        if (!replay && extension == ".tap")
         {
             options["vice_autoloadwarp"] = "disabled";
             options["vice_datasette_sound"] = "disabled";
