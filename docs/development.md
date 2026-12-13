@@ -26,6 +26,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run package:device` | Builds the private Linux archive with both Nintendo 64 and PlayStation cores, fetching and building whatever is missing. |
+| `mise run package:private-c64` | Builds a separate private device archive with VICE x64sc alongside Nintendo 64 and PlayStation. Set `ARCADARY_VICE_LINUX_CORE` to the approved local Linux build. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -35,7 +36,7 @@ For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The 
 
 The preview accepts `.z64`, `.v64` and `.n64` cartridges up to 64 MiB. It preserves the exact installed bytes and uses the big-endian `.z64` checksum for catalog matching. The pause menu's Controls page shows the bindings. The preview supports up to two controllers and manual resume states. Nintendo 64 playthrough input recordings are outside this preview.
 
-Add Games also accepts ZIP archives containing one supported NES, SNES, Nintendo 64, Atari 2600 or Atari 7800 cartridge. Arcadary validates the entry's size and CRC. With **Auto-compress ROMs** off, Arcadary retains the uploaded representation. With it on, Arcadary compares the loose image, any uploaded ZIP, and a Zstandard level 9 frame using 4 KiB allocation units. It writes the frame as `<sha1>.<system-extension>.zst` when it saves at least one block against the best existing representation.
+Add Games also accepts ZIP archives containing one supported cartridge or Commodore 64 file. Arcadary validates the entry's size and CRC. With **Auto-compress ROMs** off, Arcadary retains the uploaded representation. With it on, Arcadary compares the loose image, any uploaded ZIP, and a Zstandard level 9 frame using 4 KiB allocation units. It writes the frame as `<sha1>.<system-extension>.zst` when it saves at least one block against the best existing representation.
 
 The launcher uses the device's `libzstd.so.1` on SteamOS and the installed `libzstd.1.dylib` on a development Mac. On a host without the library, loose and ZIP cartridges remain available and the launcher reports when Zstandard is required. The cartridge bytes supply the library and catalog checksums, including the usual header and byte-order rules. A core that requires a real path gets a private temporary ROM in the app data cache that is removed when the session closes.
 
@@ -166,6 +167,8 @@ Arcadary is licensed under GPL-3.0. See [LICENSE](../LICENSE).
 
 See [Pull request review](review-workflow.md) for the interactive handoff and launcher setup.
 
+
+For private C64 development, set `ARCADARY_VICE` to the local VICE x64sc 3.10 1aee376 library and run `mise run run`. The launcher accepts standard 8 KB and 16 KB CRT and Zaxxon cartridges, 35-track D64 and G64 disks, T64 containers with a bootable first program, and C64 Datasette TAP images. It uses a private working copy for disk writes. Press the right stick for the C64 keyboard, and hold Start for the launcher menu. Set `ARCADARY_TEST_VICE` to exercise the core in headless tests.
 
 Per-title gamepad bindings and stick action labels come from the matched catalog release.
 Nintendo 64 uses the same cached controller profile for gameplay and Controls. For the first

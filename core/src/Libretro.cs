@@ -38,13 +38,16 @@ internal sealed unsafe class Libretro : IDisposable
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private nint _gameBoyModel, _mesenNoSpriteLimit;
+    private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
+    private delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void> _keyboard;
+    private bool _savingC64;
     private GCHandle _gameData;
     private string? _cartridgeDirectory;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
 
     internal Libretro(NesSession session, string path, string gamePath, byte[]? image, string saveDirectory,
-        string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides)
+        string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides, C64LaunchSettings c64Settings)
     {
         _session = session;
         _disableExpansion = inputOverrides?.GetValueOrDefault("expansion_port") == "none";
@@ -77,7 +80,8 @@ internal sealed unsafe class Libretro : IDisposable
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
 
             string mediaPath = GameSystems.WithoutArchiveExtension(gamePath);
-            if (info.NeedFullPath != 0 && mediaPath != gamePath)
+            bool tape = system == GameSystem.C64 && Path.GetExtension(mediaPath) == ".tap";
+            if (info.NeedFullPath != 0 && (mediaPath != gamePath || tape))
             {
                 NesCore.RejectLink(Path.GetDirectoryName(cartridgeCache)!);
                 NesCore.RejectLink(cartridgeCache);
@@ -114,6 +118,9 @@ internal sealed unsafe class Libretro : IDisposable
             }
             if (system == GameSystem.GameBoy)
                 _gameBoyModel = Marshal.StringToCoTaskMemUTF8("Game Boy");
+            if (system == GameSystem.C64)
+                foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath)))
+                    _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
             _initialized = true;
@@ -175,6 +182,19 @@ internal sealed unsafe class Libretro : IDisposable
 
     private nint Export(string name) => NativeLibrary.GetExport(_library, name);
 
+    internal void Key(uint key, bool pressed)
+    {
+        if (_keyboard != null)
+            _keyboard(pressed ? (byte)1 : (byte)0, key, key is >= 32 and <= 126 ? key : 0, 0);
+    }
+
+    internal bool SerializeC64(void* state, nuint size)
+    {
+        _savingC64 = true;
+        try { return Serialize(state, size) != 0; }
+        finally { _savingC64 = false; }
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte Environment(uint command, void* data)
     {
@@ -197,6 +217,17 @@ internal sealed unsafe class Libretro : IDisposable
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
+            case 12 when core._session.System == GameSystem.C64:
+                core._keyboard = *(delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void>*)data;
+                return 1;
+            case 16 when core._session.System == GameSystem.C64:
+                core.ReadViceDefaults((Variable*)data);
+                return 1;
+            case 15 when core._session.System == GameSystem.C64:
+                var viceVariable = (Variable*)data;
+                viceVariable->Value = Marshal.PtrToStringUTF8(viceVariable->Key) is { } key
+                    ? core._viceOptions.GetValueOrDefault(key) : 0;
+                return viceVariable->Value != 0 ? (byte)1 : (byte)0;
             case 15 when core._mesenNoSpriteLimit != 0 ||
                 core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy: // Core option
                 var variable = (Variable*)data;
@@ -213,7 +244,7 @@ internal sealed unsafe class Libretro : IDisposable
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
             case 17: *(byte*)data = 0; return 1; // Options never changed
-            case 27 when core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy:
+            case 27 when core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.GameBoy or GameSystem.C64:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -229,11 +260,31 @@ internal sealed unsafe class Libretro : IDisposable
                 return 1;
             case 37: core._session.SetAspect(((Geometry*)data)->Aspect); return 1;
             case 52: *(uint*)data = 0; return 1; // Legacy options
+            case 72 | 0x10000 when core._session.System == GameSystem.C64:
+                // VICE refuses a runahead snapshot while autostart is still running.
+                *(int*)data = core._savingC64 ? 2 : 0;
+                return 1;
             case 81 | 0x10000 when core._session.System == GameSystem.GameBoy: // Target sample rate
                 // SameBoy otherwise emits audio at half the Game Boy's CPU clock rate.
                 *(uint*)data = 48000;
                 return 1;
             default: return 0;
+        }
+    }
+
+    private void ReadViceDefaults(Variable* variables)
+    {
+        for (int i = 0; i < 4096 && variables[i].Key != 0; i++)
+        {
+            if (Marshal.PtrToStringUTF8(variables[i].Key) is not { } key || _viceOptions.ContainsKey(key) ||
+                Marshal.PtrToStringUTF8(variables[i].Value) is not { } description)
+                continue;
+            int start = description.IndexOf("; ", StringComparison.Ordinal);
+            if (start < 0)
+                continue;
+            int end = description.IndexOf('|', start + 2);
+            string value = end < 0 ? description[(start + 2)..] : description[(start + 2)..end];
+            _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
         }
     }
 
@@ -332,6 +383,8 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         Marshal.FreeCoTaskMem(_gameBoyModel);
         Marshal.FreeCoTaskMem(_mesenNoSpriteLimit);
+        foreach (nint value in _viceOptions.Values)
+            Marshal.FreeCoTaskMem(value);
         if (_library != 0) NativeLibrary.Free(_library);
         NesCore.DeleteScratch(_cartridgeDirectory);
         Interlocked.CompareExchange(ref s_active, null, this);

@@ -197,6 +197,13 @@ public sealed partial class NesPlayback : Control
         }
         else if (_game.System == GameSystem.Atari2600 && HandleTiaSwitch(input))
             GetViewport().SetInputAsHandled();
+        else if (_game.System == GameSystem.C64 && input is InputEventKey c64Key &&
+            C64Key(c64Key.Keycode) is > 0 and var key)
+        {
+            GetViewport().SetInputAsHandled();
+            if (!c64Key.Echo)
+                _game.SetC64Key(key, c64Key.Pressed);
+        }
         else if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Start } start &&
             Input.GetConnectedJoypads().FirstOrDefault(start.Device) == start.Device)
         {
@@ -270,6 +277,7 @@ public sealed partial class NesPlayback : Control
         if (what == NotificationApplicationFocusOut)
         {
             ClearConsoleTaps();
+            _game?.ReleaseC64Keys();
         }
     }
 
@@ -283,6 +291,8 @@ public sealed partial class NesPlayback : Control
             : "Hold Start for 1 second for the menu";
         if (_game!.UsesZapper)
             _hint.Text = "Tap Start to begin · Right stick to aim · RT to shoot";
+        if (_game.System == GameSystem.C64 && Input.GetConnectedJoypads().Count > 0)
+            _hint.Text = "Press the right stick for the C64 keyboard · Hold Start for the menu";
         _hintPanel.Show();
         Started?.Invoke(_fileSha1);
     }
@@ -320,6 +330,7 @@ public sealed partial class NesPlayback : Control
     private void Pause()
     {
         ClearConsoleTaps();
+        _game?.ReleaseC64Keys();
         _hintPanel.Hide();
         _speaker.Stop();
         _audio = null;
@@ -616,6 +627,21 @@ public sealed partial class NesPlayback : Control
         _audio = _speaker.GetStreamPlayback() as AudioStreamGeneratorPlayback;
     }
 
+    private static uint C64Key(Key key) => key switch
+    {
+        >= Key.A and <= Key.Z => (uint)key + ('a' - 'A'),
+        >= Key.F1 and <= Key.F8 => 282 + (uint)(key - Key.F1),
+        Key.Enter or Key.KpEnter => 13,
+        Key.Backspace => 8,
+        Key.Tab => 9,
+        Key.Delete => 127,
+        Key.Up => 273, Key.Down => 274, Key.Right => 275, Key.Left => 276,
+        Key.Insert => 277, Key.Home => 278, Key.End => 279, Key.Pageup => 280,
+        Key.Shift => 304, Key.Ctrl => 306, Key.Alt => 308,
+        _ when (uint)key is >= 32 and <= 126 => (uint)key,
+        _ => 0,
+    };
+
     private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
         var system = game.System;
@@ -640,6 +666,11 @@ public sealed partial class NesPlayback : Control
                 if (Pressed(JoyButton.LeftStick, Key.None)) buttons |= NesButtons.TiaColour;
                 if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.TiaBlackAndWhite;
             }
+        }
+        else if (system == GameSystem.C64)
+        {
+            if (Pressed(JoyButton.A, Key.None)) buttons |= NesButtons.B;
+            if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.R3;
         }
         else
         {
@@ -710,10 +741,10 @@ public sealed partial class NesPlayback : Control
                 buttons |= NesButtons.Start;
             if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
         }
-        if (Pressed(JoyButton.DpadUp, Key.Up) || y < -0.5f) buttons |= NesButtons.Up;
-        if (Pressed(JoyButton.DpadDown, Key.Down) || y > 0.5f) buttons |= NesButtons.Down;
-        if (Pressed(JoyButton.DpadLeft, Key.Left) || x < -0.5f) buttons |= NesButtons.Left;
-        if (Pressed(JoyButton.DpadRight, Key.Right) || x > 0.5f) buttons |= NesButtons.Right;
+        if (Pressed(JoyButton.DpadUp, system == GameSystem.C64 ? Key.None : Key.Up) || y < -0.5f) buttons |= NesButtons.Up;
+        if (Pressed(JoyButton.DpadDown, system == GameSystem.C64 ? Key.None : Key.Down) || y > 0.5f) buttons |= NesButtons.Down;
+        if (Pressed(JoyButton.DpadLeft, system == GameSystem.C64 ? Key.None : Key.Left) || x < -0.5f) buttons |= NesButtons.Left;
+        if (Pressed(JoyButton.DpadRight, system == GameSystem.C64 ? Key.None : Key.Right) || x > 0.5f) buttons |= NesButtons.Right;
         if (system == GameSystem.Atari7800 && keyboard)
         {
             if (Pressed(JoyButton.Y, Key.R)) buttons |= NesButtons.AtariReset;

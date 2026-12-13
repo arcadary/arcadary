@@ -2,12 +2,12 @@ namespace Arcadary.Core;
 
 /// <summary>The rename of the staged state commits both files. Until then, the old battery
 /// can be restored by rename, even when the disk has no space for another copy.</summary>
-internal readonly record struct ResumeSave(string Prefix)
+internal readonly record struct ResumeSave(string Prefix, string BatteryExtension = ".srm")
 {
-    internal string Battery => Prefix + ".srm";
+    internal string Battery => Prefix + BatteryExtension;
     internal string State => Prefix + ".state";
     internal string Staged => State + ".pending";
-    internal string Backup => Prefix + ".rollback.srm";
+    internal string Backup => Prefix + ".rollback" + BatteryExtension;
 
     internal void Write(ReadOnlySpan<byte> state, ReadOnlySpan<byte> battery)
     {
