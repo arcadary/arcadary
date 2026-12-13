@@ -499,7 +499,7 @@ public sealed partial class NesCore : IDisposable
                 if (CatalogConsent is not true || ReadIdentity(opened.FileSha1) is not { } identity)
                     return null;
                 var details = ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
-                return details is { Catalog: null, Releases.Count: 1 } ? null : details;
+                return details is { Catalog: null, Releases.Count: 1, HasExplicitDefault: false } ? null : details;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {

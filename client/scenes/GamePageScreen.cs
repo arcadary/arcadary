@@ -358,7 +358,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         // A lookup started earlier in this visit can still carry the previous default.
         if (_chosenDefault is { } chosen && details.GameId == chosen.GameId &&
             details.Releases.FirstOrDefault(row => row.LocalGame?.FileSha1 == chosen.FileSha1) is { } selected)
-            details = details with { Default = selected };
+            details = details with { Default = selected, HasExplicitDefault = true };
 
         _details = details;
         _lookingUp = false;
@@ -532,7 +532,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
         SetHints(_hint, ("L-Stick", "Scroll"), ("D-Pad", "Move"), ("B", "Back"), ("A", "Select"));
 
     private bool CanSetDefaultRelease(NesReleaseDetails release) =>
-        _details.GameId is not null && release.LocalGame is not null && release != _details.Default;
+        _details.GameId is not null && release.LocalGame is not null &&
+        (!_details.HasExplicitDefault || release != _details.Default);
 
     private void ShowPlaythroughHints()
     {
@@ -577,7 +578,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         ShowError(null);
         LibraryChanged = true;
         _chosenDefault = (gameId, fileSha1);
-        ApplyDetails(_details with { Default = release }, visit.Token);
+        ApplyDetails(_details with { Default = release, HasExplicitDefault = true }, visit.Token);
     }
 
     private void FocusGameInfoStart()
