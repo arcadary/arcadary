@@ -57,7 +57,7 @@ mise run swanstation -- macos-arm64
 mise run run
 ```
 
-`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-c64.tar.gz` with VICE x64sc, Mupen64Plus-Next and SwanStation. The installer checks all three preview core libraries before activating the private release.
+`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-c64.tar.gz` with VICE x64sc, Mupen64Plus-Next and SwanStation. The installer checks all three preview core libraries before activating the private release. After activation it removes obsolete release bundles without keeping a rollback copy. Older builds still running are kept until a later deployment. Game data lives outside the installation directory.
 
 Private packaging builds VICE in `build/vice/linux-x64/` automatically when missing and reuses a matching build. A checksum mismatch stops packaging. Use `mise run vice` to rebuild explicitly. The recipe uses the digest-pinned Steam Runtime SDK already present in Docker, adds the two exports required for deterministic replay, and checks the output against the release SHA-256. Pass an existing source archive with `mise run vice -- /path/to/vice-source.tar.gz`. To package an existing build from another worktree, set `ARCADARY_VICE_LINUX_CORE` and `ARCADARY_VICE_SOURCE` to the binary and source archive. The private package includes corresponding source and the recipe. This VICE build contains embedded Commodore firmware and is for private device use.
 

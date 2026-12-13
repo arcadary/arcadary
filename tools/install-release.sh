@@ -40,8 +40,24 @@ timeout 30s ./Arcadary.x86_64 --headless --quit-after 3 --log-file "$stage/godot
 if grep -E '(^ERROR:|Unhandled exception|SCRIPT ERROR:)' "$stage/startup.log"; then exit 1; fi
 
 cd "$root"
+# Serialize activation and cleanup, including concurrent SSH deployments.
+exec 9<.
+flock -x 9
 release="release-${1:0:12}"
+[[ $release =~ ^release-[0-9a-f]{12}$ && ! -L $release ]] || exit 1
 mv -Tn "$stage/app" "$release"
+if [[ -d $stage/app ]]; then
+  (cd "$release" && sha256sum --quiet -c "$stage/app/SHA256SUMS")
+fi
 ln -s "$release" "$stage/current"
 mv -Tf "$stage/current" "$root/current"
 printf 'Installed %s/current/launch.sh\n' "$root"
+
+# Only prune complete installer-owned bundles after the new current link is live.
+running=$(readlink /proc/[0-9]*/exe 2>/dev/null || true)
+for dir in release-*; do
+  [[ $dir =~ ^release-[0-9a-f]{12}$ && -d $dir && ! -L $dir ]] || continue
+  [[ $dir != "$release" && $running != *"$root/$dir/"* ]] || continue
+  [[ -f $dir/Arcadary.x86_64 && -f $dir/Arcadary.pck && -f $dir/launch.sh ]] || continue
+  rm -rf --one-file-system -- "$dir"
+done
