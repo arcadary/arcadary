@@ -61,7 +61,7 @@ def targets(value, allowed, context):
 
 def source_pin(core, pin):
     commit = pin["commit"]
-    path = f"build/downloads/{core}-{commit[:7]}-{pin['source_suffix']}.tar.gz"
+    path = f"build/downloads/{core}-{commit[:7]}-{pin.get('source_suffix', 'source')}.tar.gz"
     url = pin.get("source_url")
     if url is None and pin["repository"].startswith("https://github.com/"):
         slug = pin["repository"].removeprefix("https://github.com/").removesuffix(".git")
@@ -103,8 +103,12 @@ def load_pins(path):
         checked(core, NAME, "core name")
         kind = pin.get("kind") if isinstance(pin, dict) else None
         if kind == "source":
-            fields(pin, common | {"source_prefix", "targets"}, {"display_version", "build_tools", "release_sha256"}, core)
+            fields(pin, common | {"source_prefix", "targets"},
+                   {"display_version", "build_tools", "release_sha256", "source_sha256"}, core)
             checked(pin["source_prefix"], r"[a-zA-Z0-9][a-zA-Z0-9_-]*", f"{core} source prefix")
+            if "source_sha256" in pin:
+                checked(pin["source_sha256"], SHA256, f"{core} source SHA-256")
+                add_artifact(*source_pin(core, pin))
             targets(pin["targets"], TARGET_EXTENSIONS, core)
             if "linux-x64" in pin["targets"] and "linux-x64" not in toolchains:
                 raise ValueError(f"{core} requires a digest-pinned linux-x64 toolchain")
@@ -207,16 +211,17 @@ def main():
                 commit = pin["commit"]
                 tree = f"{pin['source_prefix']}-{commit[:7]}"
                 print(pin["repository"], commit, tree, toolchains.get(args.target, ""), sep="\t")
+        elif args.command == "source":
+            if "source_sha256" not in pin:
+                raise ValueError(f"{args.core} has no pinned source archive")
+            path, _, sha = source_pin(args.core, pin)
+            print(pin["commit"], path, sha, sep="\t")
         else:
             if pin["kind"] != "prebuilt":
                 raise ValueError(f"{args.core} is built from source and has no pinned prebuilt artifact")
-            if args.command == "source":
-                path, _, sha = source_pin(args.core, pin)
-                print(pin["commit"], path, sha, sep="\t")
-            else:
-                require_target(args.core, args.target, pin["binaries"])
-                path, _, sha = binary_pin(args.core, args.target, pin["binaries"][args.target])
-                print(path, sha, sep="\t")
+            require_target(args.core, args.target, pin["binaries"])
+            path, _, sha = binary_pin(args.core, args.target, pin["binaries"][args.target])
+            print(path, sha, sep="\t")
     except (OSError, ValueError) as error:
         parser.exit(1, f"core pins: {error}\n")
 
