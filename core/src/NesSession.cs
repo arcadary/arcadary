@@ -116,7 +116,14 @@ public sealed unsafe class NesSession : IDisposable
             _coreHash = SHA256.HashData(file);
             // Keep the existing snapshot identity when only the live Select binding changes.
             if (system == GameSystem.C64)
-                _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes($"{c64.Model};{c64.JoystickPort};{c64.StartKey}")]);
+            {
+                string key = $"{c64.Model};{c64.JoystickPort};{c64.StartKey}";
+                // Only a disk whose drive setting differs from the default for live play or replay gets a new key, so existing saves stay compatible.
+                bool drive = c64.EmulatesDrive(IsC64Replay);
+                if (c64Disk is not null && drive == IsC64Replay)
+                    key += drive ? ";true-drive" : ";no-true-drive";
+                _coreHash = SHA256.HashData([.. _coreHash, .. Encoding.UTF8.GetBytes(key)]);
+            }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

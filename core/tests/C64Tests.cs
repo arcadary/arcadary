@@ -49,6 +49,24 @@ public sealed class C64Tests
         Assert.Single(core.ListGames());
     }
 
+    [Theory]
+    [InlineData(null, ".d64", false, "enabled")]
+    [InlineData(null, ".d64", true, "disabled")]
+    [InlineData("enabled", ".d64", true, "enabled")]
+    [InlineData("enabled", ".g64", true, "enabled")]
+    [InlineData("enabled", ".tap", true, "disabled")]
+    [InlineData("enabled", ".tap", false, "disabled")]
+    [InlineData("disabled", ".d64", false, "disabled")]
+    [InlineData("disabled", ".d64", true, "disabled")]
+    [InlineData("disabled", ".nib", false, "disabled")]
+    public void EmulatesTheDiskDriveAsTheReleaseSettingSays(string? setting, string extension, bool replay, string expected)
+    {
+        var overrides = setting is null ? null : new System.Collections.Generic.Dictionary<string, string> { ["true_drive_emulation"] = setting };
+        var options = C64LaunchSettings.From(overrides).CoreOptions(extension, replay);
+        Assert.Equal(expected, options["vice_drive_true_emulation"]);
+        Assert.Equal(replay || extension == ".tap" ? "enabled" : "disabled", options["vice_floppy_write_protection"]);
+    }
+
     [Fact]
     public void RejectsMalformedMediaBeforeStoringAnything()
     {
@@ -123,6 +141,42 @@ public sealed class C64Tests
         }
         Assert.Equal(image, File.ReadAllBytes(Directory.GetFiles(root.Path, checksum + extension, SearchOption.AllDirectories)
             .Single(path => !path.Contains("saves"))));
+    }
+
+    [Fact]
+    public void LiveDiskResumeSurvivesEnablingTrueDriveEmulation()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        var disk = core.Import(new MemoryStream(Disk()), "Fixture.d64");
+        using (var before = core.Start(library!, disk.FileSha1))
+        {
+            Run(before, 1000);
+            before.SaveResume();
+        }
+        CacheSettings(root.Path, disk.FileSha1, new { true_drive_emulation = "enabled" });
+        using var after = core.Start(library!, disk.FileSha1);
+        Assert.True(after.TryResume());
+    }
+
+    [Fact]
+    public void LiveDiskResumeIsNotLoadedAcrossTurningOffTrueDriveEmulation()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        var disk = core.Import(new MemoryStream(Disk()), "Fixture.d64");
+        using (var before = core.Start(library!, disk.FileSha1))
+        {
+            Run(before, 1000);
+            before.SaveResume();
+        }
+        CacheSettings(root.Path, disk.FileSha1, new { true_drive_emulation = "disabled" });
+        using var after = core.Start(library!, disk.FileSha1);
+        Assert.False(after.TryResume());
     }
 
     [Fact]

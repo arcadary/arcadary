@@ -1,6 +1,6 @@
 namespace Arcadary.Core;
 
-internal readonly record struct C64LaunchSettings(string JoystickPort, string Model, uint StartKey, uint SelectKey)
+internal readonly record struct C64LaunchSettings(string JoystickPort, string Model, uint StartKey, uint SelectKey, bool? TrueDriveEmulation = null)
 {
     internal static C64LaunchSettings From(IReadOnlyDictionary<string, string>? overrides)
     {
@@ -12,19 +12,23 @@ internal readonly record struct C64LaunchSettings(string JoystickPort, string Mo
             "f5" => 286, "f6" => 287, "f7" => 288, "f8" => 289, _ => 0,
         };
         uint selectKey = overrides?.GetValueOrDefault("select_key") == "space" ? 32u : 0u;
-        return new(port, model, key, selectKey);
+        bool? trueDrive = overrides?.GetValueOrDefault("true_drive_emulation") switch { "enabled" => true, "disabled" => false, _ => null };
+        return new(port, model, key, selectKey, trueDrive);
     }
+
+    internal bool EmulatesDrive(bool replay) => TrueDriveEmulation ?? !replay;
 
     internal Dictionary<string, string> CoreOptions(string extension, bool replay)
     {
-        bool writableDisk = !replay && C64Media.IsDisk(extension);
+        bool disk = C64Media.IsDisk(extension);
+        bool writableDisk = !replay && disk;
         var options = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["vice_c64_model"] = Model,
             ["vice_joyport"] = JoystickPort,
             ["vice_sound_sample_rate"] = "48000",
             ["vice_read_vicerc"] = "disabled",
-            ["vice_drive_true_emulation"] = writableDisk ? "enabled" : "disabled",
+            ["vice_drive_true_emulation"] = disk && EmulatesDrive(replay) ? "enabled" : "disabled",
             ["vice_floppy_write_protection"] = writableDisk ? "disabled" : "enabled",
             ["vice_autostart"] = "enabled",
             ["vice_easyflash_write_protection"] = "enabled",
