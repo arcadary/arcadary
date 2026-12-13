@@ -18,10 +18,22 @@ fi
 
 if [[ ${1:-} == --private-c64 ]]; then
   archive_name=arcadary-linux-x64-private-c64.tar.gz
-  vice=${ARCADARY_VICE_LINUX_CORE:-"$root/build/vice/linux-x64/vice_x64sc_libretro.so"}
-  vice_sha256=e7fb77bf69aed24199239750f847ca49ba6f0728c76394ccea9d9b56048d7a03
+  vice_build="$root/build/vice/linux-x64"
+  vice=${ARCADARY_VICE_LINUX_CORE:-"$vice_build/vice_x64sc_libretro.so"}
+  vice_sha256=$(core_pins release vice-x64sc linux-x64)
   if ! pinned "$vice" "$vice_sha256"; then
-    echo 'Supply the approved private Linux VICE x64sc 3.10 1aee376 build via ARCADARY_VICE_LINUX_CORE.' >&2
+    echo 'Build the pinned private Linux VICE x64sc core with mise run vice, or set ARCADARY_VICE_LINUX_CORE to that build.' >&2
+    exit 1
+  fi
+  vice_source_pin=$(core_pins source vice-x64sc)
+  IFS=$'\t' read -r vice_commit vice_source_path vice_source_sha256 <<< "$vice_source_pin"
+  vice_source_name=${vice_source_path##*/}
+  vice_source=${ARCADARY_VICE_SOURCE:-"$vice_build/$vice_source_name"}
+  if [[ -z ${ARCADARY_VICE_SOURCE:-} && ! -f $vice_source ]]; then
+    vice_source=$(bash "$root/tools/fetch.sh" --offline "$vice_source_path")
+  fi
+  if ! pinned "$vice_source" "$vice_source_sha256"; then
+    echo 'The private C64 package requires the pinned VICE source archive. Set ARCADARY_VICE_SOURCE to that archive.' >&2
     exit 1
   fi
 fi
@@ -371,8 +383,15 @@ fi
 
 if [[ ${1:-} == --private-c64 ]]; then
   install -m 755 "$vice" "$stage/output/vice_x64sc_libretro.so"
-  printf '%s  %s\n' "$vice_sha256" vice_x64sc_libretro.so >> "$stage/output/SHA256SUMS"
-  printf '\nVICE x64sc 3.10 1aee376 (GPL-2.0-or-later)\nSource: https://github.com/libretro/vice-libretro/tree/1aee376\nThis private build contains embedded Commodore computer and drive firmware.\n' >> "$stage/output/THIRD_PARTY_NOTICES"
+  cp "$vice_source" "$stage/output/source/$vice_source_name"
+  cp "$root/tools/vice.sh" "$stage/output/source/"
+  (
+    cd "$stage/output"
+    printf '%s  %s\n' "$vice_sha256" vice_x64sc_libretro.so "$vice_source_sha256" "source/$vice_source_name"
+    shasum -a 256 source/vice.sh
+  ) >> "$stage/output/SHA256SUMS"
+  printf '\nVICE x64sc 3.10 %s (GPL-2.0-or-later)\nCorresponding source and build instructions are in source/%s and source/vice.sh.\nThis private build contains embedded Commodore computer and drive firmware.\n' \
+    "${vice_commit:0:7}" "$vice_source_name" >> "$stage/output/THIRD_PARTY_NOTICES"
 fi
 
 cat > "$stage/output/launch.sh" <<'EOF'
