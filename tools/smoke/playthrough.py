@@ -154,6 +154,32 @@ def seed(data):
         })
 
 
+def seed_c64_controls(data):
+    library = data / "library"
+    docs = data / "cache" / "documents"
+    library.mkdir(parents=True)
+    docs.mkdir(parents=True)
+    (data / "settings.json").write_text('{"CatalogConsent":true}', encoding="utf-8")
+    for pulse, title, release_fields in (
+        (1, "C64 with a guide", {
+            "controls": [{"button": "start", "action": "Start the game"}],
+            "input_overrides": {"start_key": "f1"},
+        }),
+        (2, "C64 without a guide", {}),
+    ):
+        # Version-zero TAP with one pulse. The fixture is browsed without starting a core.
+        tape = b"C64-TAPE-RAW" + bytes(4) + (1).to_bytes(4, "little") + bytes([pulse])
+        checksum = hashlib.sha1(tape).hexdigest()
+        (library / f"{checksum}.tap").write_bytes(tape)
+        game_id = f"c64-control-fixture-{pulse}"
+        match = {"sha1": checksum, "system": "c64", "status": "verified"}
+        write_document(docs, f"files/{checksum}", {**match, "game_id": game_id})
+        write_document(docs, f"games/{game_id}", {
+            "id": game_id, "title": title,
+            "releases": [{"system": "c64", "region": "Europe", "files": [match], **release_fields}],
+        })
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--headless", action="store_true", help="Skip only framebuffer readback")
@@ -230,6 +256,11 @@ def main():
             ("play", "nes", "Z Alternate Fixture"),
             ("play", "nes", "A Incompatible Fixture"),
         ], launches
+
+        controls_data = stage / "controls-data"
+        seed_c64_controls(controls_data)
+        subprocess.run([*command, "--", f"--data={controls_data}", "--smoke-c64-controls"],
+                       env=env, check=True, timeout=15)
 
 
 if __name__ == "__main__":
