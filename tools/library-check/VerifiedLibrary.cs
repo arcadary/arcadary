@@ -344,6 +344,7 @@ internal static partial class VerifiedLibrary
     internal static JsonObject C64Overrides(JsonObject root, JsonObject? options)
     {
         var overrides = new JsonObject();
+        var defaults = C64LaunchSettings.From(null).CoreOptions("", replay: true);
         foreach (var (key, value) in options ?? [])
         {
             string? text = (string?)value;
@@ -353,7 +354,10 @@ internal static partial class VerifiedLibrary
                 case ("vice_joyport", "2"): overrides["joystick_port"] = "port_2"; break;
                 case ("vice_c64_model", "C64 NTSC"): overrides["video_standard"] = "ntsc"; break;
                 case ("vice_c64_model", "C64 PAL"): overrides["video_standard"] = "pal"; break;
-                default: throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");
+                default:
+                    if (!defaults.TryGetValue(key, out string? expected) || expected != text)
+                        throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");
+                    break;
             }
         }
         if ((string?)root["startKey"] is { } startKey)

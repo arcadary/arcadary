@@ -65,7 +65,13 @@ public sealed class LibraryCheckTests : IDisposable
     public void TranslatesC64RecordingSettingsIntoTheLaunchersInputOverrides()
     {
         var root = new JsonObject { ["startKey"] = "F7" };
-        var options = new JsonObject { ["vice_joyport"] = "1", ["vice_c64_model"] = "C64 NTSC" };
+        var options = new JsonObject
+        {
+            ["vice_joyport"] = "1",
+            ["vice_c64_model"] = "C64 NTSC",
+            ["vice_sound_sample_rate"] = "48000",
+            ["vice_drive_true_emulation"] = "disabled",
+        };
         Assert.Equal("""{"joystick_port":"port_1","video_standard":"ntsc","start_key":"f7"}""",
             VerifiedLibrary.C64Overrides(root, options).ToJsonString());
         Assert.Equal("{}", VerifiedLibrary.C64Overrides(new JsonObject(), null).ToJsonString());
