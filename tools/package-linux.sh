@@ -21,19 +21,22 @@ if [[ ${1:-} == --private-c64 ]]; then
   vice_build="$root/build/vice/linux-x64"
   vice=${ARCADARY_VICE_LINUX_CORE:-"$vice_build/vice_x64sc_libretro.so"}
   vice_sha256=$(core_pins release vice-x64sc linux-x64)
-  if ! pinned "$vice" "$vice_sha256"; then
-    echo 'Build the pinned private Linux VICE x64sc core with mise run vice, or set ARCADARY_VICE_LINUX_CORE to that build.' >&2
-    exit 1
-  fi
   vice_source_pin=$(core_pins source vice-x64sc)
   IFS=$'\t' read -r vice_commit vice_source_path vice_source_sha256 <<< "$vice_source_pin"
   vice_source_name=${vice_source_path##*/}
   vice_source=${ARCADARY_VICE_SOURCE:-"$vice_build/$vice_source_name"}
   if [[ -z ${ARCADARY_VICE_SOURCE:-} && ! -f $vice_source ]]; then
-    vice_source=$(bash "$root/tools/fetch.sh" --offline "$vice_source_path")
+    vice_source=$(bash "$root/tools/fetch.sh" "$vice_source_path")
   fi
   if ! pinned "$vice_source" "$vice_source_sha256"; then
     echo 'The private C64 package requires the pinned VICE source archive. Set ARCADARY_VICE_SOURCE to that archive.' >&2
+    exit 1
+  fi
+  if [[ -z ${ARCADARY_VICE_LINUX_CORE:-} && ! -e $vice ]]; then
+    bash "$root/tools/vice.sh" "$vice_source"
+  fi
+  if ! pinned "$vice" "$vice_sha256"; then
+    echo 'Missing or unexpected Linux VICE core. Run mise run vice to rebuild it or check ARCADARY_VICE_LINUX_CORE.' >&2
     exit 1
   fi
 fi
