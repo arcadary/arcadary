@@ -34,6 +34,15 @@ public sealed class AmigaTests
                 Assert.InRange(session.FramesPerSecond, 49.5, 50.5);
                 for (int frame = 0; frame < 1000; frame++)
                     session.Step();
+
+                byte[] gameFrame = session.Step().Rgba.ToArray();
+                session.Step(NesButtons.Select);
+                Assert.Equal(gameFrame, session.Step().Rgba.ToArray());
+
+                session.Step(NesButtons.R3);
+                Assert.False(gameFrame.AsSpan().SequenceEqual(session.Step().Rgba.Span));
+                session.Step(NesButtons.R3);
+                Assert.Equal(gameFrame, session.Step().Rgba.ToArray());
             }
 
             byte[] saved = File.ReadAllBytes(Path.Combine(data.FullName, "saves", file));

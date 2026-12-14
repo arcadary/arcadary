@@ -757,7 +757,7 @@ public sealed partial class NesPlayback : Control
         {
             if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
             if (Pressed(JoyButton.X, Key.Space)) buttons |= NesButtons.X;
-            if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
+            if (Pressed(JoyButton.RightStick, Key.Shift)) buttons |= NesButtons.R3;
         }
         else if (system == GameSystem.C64)
         {
