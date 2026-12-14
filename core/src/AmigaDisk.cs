@@ -19,6 +19,8 @@ internal static class AmigaDisk
         ("puae_floppy_write_redirect", "disabled"),
         ("puae_use_whdload", "disabled"),
         ("puae_use_boot_hd", "disabled"),
+        ("puae_mapper_r3", "TOGGLE_VKBD"),
+        ("puae_mapper_select", "---"),
     ];
 
     internal static void Validate(long length)

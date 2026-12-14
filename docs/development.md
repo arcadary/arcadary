@@ -65,8 +65,8 @@ ROM named `kick34005.A500` under `saves/puae/system` in the launcher data
 directory. For `mise run run`, that directory is `build/run-data`. Add one
 standard 880 KiB `.adf` per game through Add Games. The whole floppy image
 supplies the catalog checksum. The launcher boots an A500 in PAL mode. It
-keeps in-game disk writes in app data and shows the virtual keyboard on
-Select. Launcher snapshots require a separate restore check before enablement.
+keeps in-game disk writes in app data. Press the right stick to open or close
+the virtual keyboard. Launcher snapshots require a separate restore check before enablement.
 Set `ARCADARY_TEST_PUAE` and `ARCADARY_TEST_KICKSTART13` to run the native test
 that writes an emulated sector and checks it after reopening the disk.
 
