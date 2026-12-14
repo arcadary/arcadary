@@ -10,12 +10,24 @@ internal static class AmigaDisk
     internal const int Bytes = 80 * 2 * 11 * 512;
     internal sealed record LaunchProfile(string Model, string VideoStandard, string RomFileName, string Requirement);
 
+    // Catalog release `kickstart` values, kept identical to the service's Release::KICKSTARTS.
+    internal const string A500Kickstart13Id = "a500-1.3";
+    internal const string A500PlusKickstart204Id = "a500plus-2.04";
+    internal const string A1200Kickstart31Id = "a1200-3.1";
+
+    // PUAE model names and the ROM file names it looks for in its system folder.
     private static readonly LaunchProfile A500Kickstart13 =
         new("A500", "PAL", AmigaFirmware.A500BootRom, "A500 Kickstart 1.3 (rev 34.005)");
+    private static readonly LaunchProfile A500PlusKickstart204 =
+        new("A500PLUS", "PAL", "kick37175.A500", "A500+ Kickstart 2.04 (rev 37.175)");
+    private static readonly LaunchProfile A1200Kickstart31 =
+        new("A1200OG", "PAL", "kick40068.A1200", "A1200 Kickstart 3.1 (rev 40.068)");
 
     internal static LaunchProfile ProfileFor(string? kickstart) => kickstart switch
     {
-        null or "a500-1.3" => A500Kickstart13,
+        null or A500Kickstart13Id => A500Kickstart13,
+        A500PlusKickstart204Id => A500PlusKickstart204,
+        A1200Kickstart31Id => A1200Kickstart31,
         _ => throw new AmigaFirmwareException("This release requires a different Amiga Kickstart profile. Update the launcher to play it."),
     };
 

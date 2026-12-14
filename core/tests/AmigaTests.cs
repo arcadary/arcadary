@@ -23,7 +23,7 @@ public sealed class AmigaTests
         try
         {
             byte[] image = new byte[880 * 1024];
-            var catalog = new Catalog(GameChecksum.Sha1(image), "\"a1200-3.1\"");
+            var catalog = new Catalog(GameChecksum.Sha1(image), "\"a4000-3.1\"");
             using var core = new NesCore(data.FullName, transport: catalog);
             string sha1 = core.Import(new MemoryStream(image), "Game.adf").FileSha1;
             const string unusedCorePath = "unused-core";
@@ -33,7 +33,7 @@ public sealed class AmigaTests
             Assert.Equal(0, catalog.Requests);
 
             await core.SetCatalogConsentAsync(true, cancellation);
-            Assert.Equal("a1200-3.1", (await core.LookupAsync(sha1, cancellation))?.MatchedRelease?.Kickstart);
+            Assert.Equal("a4000-3.1", (await core.LookupAsync(sha1, cancellation))?.MatchedRelease?.Kickstart);
             var unsupported = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
             Assert.Contains("Update the launcher", unsupported.Message);
 
@@ -41,6 +41,49 @@ public sealed class AmigaTests
             var optedOut = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
             Assert.Equal(offline.Message, optedOut.Message);
             Assert.Equal(2, catalog.Requests);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("a500-1.3", "A500", "kick34005.A500", "A500 Kickstart 1.3 (rev 34.005)")]
+    [InlineData("a500plus-2.04", "A500PLUS", "kick37175.A500", "A500+ Kickstart 2.04 (rev 37.175)")]
+    [InlineData("a1200-3.1", "A1200OG", "kick40068.A1200", "A1200 Kickstart 3.1 (rev 40.068)")]
+    public void CatalogKickstartValuesSelectTheirPuaeModelAndRom(string kickstart, string model, string rom, string requirement)
+    {
+        var profile = AmigaDisk.ProfileFor(kickstart);
+        Assert.Equal(requirement, profile.Requirement);
+        var options = AmigaDisk.CoreOptions(profile).ToDictionary(option => option.Key, option => option.Value);
+        Assert.Equal(model, options["puae_model"]);
+        Assert.Equal(rom, options["puae_kickstart"]);
+        Assert.Equal("PAL", options["puae_video_standard"]);
+    }
+
+    [Theory]
+    [InlineData("\"a500plus-2.04\"", "kick37175.A500", "A500+ Kickstart 2.04 (rev 37.175)")]
+    [InlineData("\"a1200-3.1\"", "kick40068.A1200", "A1200 Kickstart 3.1 (rev 40.068)")]
+    public async Task CatalogKickstartNamesItsOwnRomWhenMissingOrInvalid(string kickstartJson, string rom, string requirement)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-");
+        try
+        {
+            byte[] image = new byte[880 * 1024];
+            var catalog = new Catalog(GameChecksum.Sha1(image), kickstartJson);
+            using var core = new NesCore(data.FullName, transport: catalog);
+            string sha1 = core.Import(new MemoryStream(image), "Game.adf").FileSha1;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            await core.LookupAsync(sha1, cancellation);
+            const string unusedCorePath = "unused-core";
+
+            var missing = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Contains($"{requirement} ROM is missing", missing.Message);
+
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.WriteAllBytes(Path.Combine(system, rom), new byte[512 * 1024]);
+            var invalid = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Contains("Amiga Kickstart ROM is invalid", invalid.Message);
+            Assert.Contains(requirement, invalid.Message);
         }
         finally { data.Delete(recursive: true); }
     }
@@ -135,6 +178,42 @@ public sealed class AmigaTests
                 Assert.Equal(saved, File.ReadAllBytes(workingFile));
             }
             Assert.Equal(useCatalog ? 2 : 0, catalog.Requests);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("a500plus-2.04", "ARCADARY_TEST_KICKSTART204_A500PLUS", "kick37175.A500")]
+    [InlineData("a1200-3.1", "ARCADARY_TEST_KICKSTART31_A1200", "kick40068.A1200")]
+    public async Task CatalogKickstartBootsTheDiskOnItsModel(string kickstart, string romVariable, string romFile)
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
+        string? rom = Environment.GetEnvironmentVariable(romVariable);
+        Assert.SkipUnless(File.Exists(library) && File.Exists(rom),
+            $"Set ARCADARY_TEST_PUAE and {romVariable} to a local core and {kickstart} ROM.");
+
+        var cancellation = TestContext.Current.CancellationToken;
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-");
+        try
+        {
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.Copy(rom!, Path.Combine(system, romFile));
+            byte[] image = DiskThatWritesASector();
+            var catalog = new Catalog(GameChecksum.Sha1(image), $"\"{kickstart}\"");
+            using var core = new NesCore(data.FullName, transport: catalog);
+            string sha1 = core.Import(new MemoryStream(image), "Write test.adf").FileSha1;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            Assert.Equal(kickstart, (await core.LookupAsync(sha1, cancellation))?.MatchedRelease?.Kickstart);
+
+            using (var session = core.Start(library!, sha1))
+            {
+                Assert.InRange(session.FramesPerSecond, 49.5, 50.5);
+                for (int frame = 0; frame < 1000; frame++)
+                    session.Step();
+            }
+
+            byte[] saved = File.ReadAllBytes(Path.Combine(data.FullName, "saves", sha1 + ".adf"));
+            Assert.Equal(image[512..1024], saved[1024..1536]);
         }
         finally { data.Delete(recursive: true); }
     }
