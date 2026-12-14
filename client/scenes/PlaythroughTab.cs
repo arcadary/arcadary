@@ -74,7 +74,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private int? _playing;
     private Exception? _loggedError;
     private int _systemIndex, _scanJoypad, _scan;
-    private bool _playAfterScan;
+    private bool _playAfterScan, _playAfterSettings;
     private double? _scanTarget, _displayedTime;
     private string _hintText = "";
     private const int VideoInset = 17;
@@ -375,6 +375,24 @@ internal sealed partial class PlaythroughTab : MarginContainer
     }
 
     public override void _ExitTree() => Stop();
+
+    internal void SuspendVideo()
+    {
+        if (_player is not { } player)
+            return;
+        // The hidden tab exits scanning at the last displayed frame before pausing.
+        Scan(player, player.State, 0);
+        _playAfterSettings = player.State.IsPlaying;
+        player.Pause();
+        _speaker.StreamPaused = true;
+    }
+
+    internal void ResumeVideo()
+    {
+        if (_playAfterSettings)
+            _player?.Play();
+        _speaker.StreamPaused = !_playAfterSettings;
+    }
 
     internal bool HandleInput(InputEvent input)
     {

@@ -14,6 +14,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private readonly NesCore _core;
     private readonly System.Action<NesLibraryGame, string?, IReadOnlyList<NesCatalogControl>?, NesSavepoint?> _playGame;
     private readonly System.Action _back;
+    private readonly System.Action _openSettings;
     private readonly List<(Button Button, NesReleaseDetails Release)> _releaseRows = [];
     private readonly List<(string Url, TextureRect Texture, Label Placeholder, string Fallback)> _pictures = [];
     // A null entry records a failed request until the page closes, including across catalog refreshes.
@@ -32,22 +33,25 @@ internal sealed partial class GamePageScreen : VBoxContainer
     private (string GameId, string FileSha1)? _chosenDefault;
     private CancellationTokenSource? _visit;
     private PageTab _activeTab;
-    private Control? _focusBeforePlayback;
+    private Control? _focusBeforeSuspend;
     private Control? _focusBeforePairing;
     private bool _pairingPromptOpen;
     private bool _lookingUp;
     private Tween? _infoScrollTween;
     private int _scrollJoypad, _iconStickDirection;
     private Control _tabBar = null!;
+    private NesLibraryGame _openedGame = null!;
+    private bool _catalogEnabled;
     private string? _backdropUrl;
     private TextureRect? _backdrop;
 
     internal GamePageScreen(NesCore core, System.Action<NesLibraryGame, string?, IReadOnlyList<NesCatalogControl>?, NesSavepoint?> playGame,
-        System.Action back)
+        System.Action back, System.Action openSettings)
     {
         _core = core;
         _playGame = playGame;
         _back = back;
+        _openSettings = openSettings;
     }
 
     public override void _Ready()
@@ -78,6 +82,8 @@ internal sealed partial class GamePageScreen : VBoxContainer
 
     internal void Open(NesLibraryGame game, bool catalogEnabled)
     {
+        _openedGame = game;
+        _catalogEnabled = catalogEnabled;
         LibraryChanged = false;
         _installedOnly = true;
         var cached = catalogEnabled ? _core.GetCachedGameDetails(game, DeviceBadge.IsDeck) : null;
@@ -102,11 +108,23 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         if (_visit is null)
             return;
-        StopGameInfoScroll();
         ResetPairingState();
-        _focusBeforePlayback = GetViewport().GuiGetFocusOwner();
-        ProcessMode = ProcessModeEnum.Disabled;
+        Suspend();
+    }
+
+    internal void SuspendForSettings()
+    {
+        Suspend();
+        if (_activeTab == PageTab.Playthrough)
+            _playthrough!.SuspendVideo();
+    }
+
+    private void Suspend()
+    {
+        StopGameInfoScroll();
+        _focusBeforeSuspend = GetViewport().GuiGetFocusOwner();
         Hide();
+        ProcessMode = ProcessModeEnum.Disabled;
     }
 
     internal void MarkPlayed(string fileSha1)
@@ -129,19 +147,42 @@ internal sealed partial class GamePageScreen : VBoxContainer
     {
         if (_visit is null)
             return false;
-        ProcessMode = ProcessModeEnum.Inherit;
-        Show();
-        _focusBeforePlayback?.GrabFocus();
-        _focusBeforePlayback = null;
-        if (_activeTab != PageTab.Playthrough)
-            ApplyPendingDetails();
+        Resume();
         ShowError(error);
         return true;
+    }
+
+    internal void ReturnFromSettings(bool catalogEnabled)
+    {
+        if (catalogEnabled != _catalogEnabled)
+        {
+            Close();
+            ProcessMode = ProcessModeEnum.Inherit;
+            Open(_openedGame, catalogEnabled);
+            LibraryChanged = true;
+            return;
+        }
+
+        Resume();
+        if (_activeTab == PageTab.Playthrough)
+            _playthrough!.ResumeVideo();
+    }
+
+    private void Resume()
+    {
+        ProcessMode = ProcessModeEnum.Inherit;
+        Show();
+        if (_focusBeforeSuspend is { } focus && IsInstanceValid(focus) && focus.IsVisibleInTree())
+            focus.GrabFocus();
+        _focusBeforeSuspend = null;
+        if (_activeTab != PageTab.Playthrough)
+            ApplyPendingDetails();
     }
 
     internal void Close()
     {
         EndVisit();
+        _focusBeforeSuspend = null;
         HideOverlays();
         _overlayReturnFocus = null;
         Hide();
@@ -226,6 +267,12 @@ internal sealed partial class GamePageScreen : VBoxContainer
             return HandleOverlayInput(input);
         if (_playthrough is { SavepointOpen: true } waiting)
             return waiting.HandleInput(input);
+
+        if (IsShortcut(input, JoyButton.Start, Key.F1))
+        {
+            _openSettings();
+            return true;
+        }
 
         if (_activeTab == PageTab.Info && input is InputEventJoypadMotion { Axis: JoyAxis.LeftY or JoyAxis.LeftX } motion)
         {
