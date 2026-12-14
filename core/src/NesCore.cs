@@ -286,14 +286,15 @@ public sealed partial class NesCore : IDisposable
             var disks = amigaLookup is null ? null : GetCachedAmigaDiskSet(game.Identity, amigaLookup);
             if (disks is not null)
             {
-                if (disks.MissingDiskNumbers.Count > 0 || disks.BootDisk is null)
-                    throw new EmulatorLoadException($"Missing Amiga disk(s) {string.Join(", ", disks.MissingDiskNumbers)}. Add them before playing.");
+                if (disks.MissingDiskMessage is { } missing)
+                    throw new EmulatorLoadException(missing);
+                var boot = disks.BootDisk ?? throw new EmulatorLoadException("Missing Amiga boot disk.");
                 if (disks.Slots.Count is < 2 or > 20 ||
                     (disks.DriveCount != 1 && disks.DriveCount != Math.Min(disks.Slots.Count, 4)))
                     throw new EmulatorLoadException("Unsupported Amiga disk or drive count.");
-                if (fileSha1 != disks.BootDisk.FileSha1)
+                if (fileSha1 != boot.FileSha1)
                 {
-                    fileSha1 = disks.BootDisk.FileSha1;
+                    fileSha1 = boot.FileSha1;
                     path = GamePath(fileSha1);
                     RejectLink(path);
                     game = ReadInstalledGame(path, fileSha1);

@@ -14,6 +14,12 @@ public sealed class AmigaDiskSet
     public IReadOnlyList<AmigaDiskSlot> Slots { get; }
     public int DriveCount { get; }
     public IReadOnlyList<int> MissingDiskNumbers { get; }
+    public string? MissingDiskMessage => MissingDiskNumbers.Count switch
+    {
+        0 => null,
+        1 => $"Missing Amiga disk {MissingDiskNumbers[0]}. Add it before playing.",
+        _ => $"Missing Amiga disks {string.Join(", ", MissingDiskNumbers)}. Add them before playing.",
+    };
     public NesLibraryGame? BootDisk => Slots[0].Preferred;
 
     internal static bool HasDiskLayout(NesCatalogRelease? release) =>

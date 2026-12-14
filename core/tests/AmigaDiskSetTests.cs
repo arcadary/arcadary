@@ -46,6 +46,7 @@ public sealed class AmigaDiskSetTests : IDisposable
             Assert.Equal(2, partial.DriveCount);
             Assert.Equal(new[] { 1 }, partial.MissingDiskNumbers);
             Assert.Null(partial.BootDisk);
+            Assert.Equal("Missing Amiga disk 1. Add it before playing.", partial.MissingDiskMessage);
             Assert.Equal(two, incomplete.LocalGame?.FileSha1);
 
             core.Import(new MemoryStream(diskOne), "Disk 1.adf");
@@ -58,6 +59,7 @@ public sealed class AmigaDiskSetTests : IDisposable
             Assert.Equal(new[] { 1, 2 }, disks.Slots.Select(slot => slot.Number));
             Assert.Equal(new[] { one, two }, disks.Slots.Select(slot => slot.Preferred?.FileSha1));
             Assert.Empty(disks.MissingDiskNumbers);
+            Assert.Null(disks.MissingDiskMessage);
             Assert.Equal(4, european.OwnedFiles.Count);
             Assert.Null(Assert.Single(grouped.Releases, row => row.Catalog?.Region == "USA").AmigaDisks);
             Assert.Equal(2, grouped.OwnedReleaseCount);

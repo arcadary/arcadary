@@ -194,6 +194,11 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var release = _details.Default.LocalGame?.FileSha1 == game.FileSha1
             ? _details.Default
             : _details.Releases.FirstOrDefault(row => row.OwnedFiles.Any(file => file.FileSha1 == game.FileSha1));
+        if (release?.AmigaDisks?.MissingDiskMessage is { } missing)
+        {
+            ShowError(missing);
+            return;
+        }
         Play(game, release?.Catalog, savepoint);
     }
 
