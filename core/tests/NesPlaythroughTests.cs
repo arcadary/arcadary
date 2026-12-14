@@ -184,6 +184,16 @@ public sealed class NesPlaythroughTests
         Assert.Null(Assert.Single(choices.Systems).RecordingGame);
     }
 
+    [Theory]
+    [InlineData("Version 1.0", "Paradox Crack")]
+    [InlineData("Version 1.1", "Zenith Crack")]
+    public void AmigaVersionHeadsRegionlessRelease(string version, string label)
+    {
+        var catalog = new NesCatalogRelease("amiga", null, version, label, null, null, null, null);
+        var release = new NesReleaseDetails(catalog, null, true, null, null);
+        Assert.Equal((version, label), (release.DisplayName, release.Subtitle));
+    }
+
     [Fact]
     public void FootageAndReplayUseIndependentSameSystemEvidenceForInstalledAndCatalogReleases()
     {

@@ -10,7 +10,7 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
     public string Label => string.Join(" · ", new[] { Catalog?.Region, Catalog?.Revision, Catalog?.Label, CopyLabel }
         .Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } label ? label : "Local copy";
 
-    public string DisplayName => new[] { Catalog?.Region, Catalog?.Label, Catalog?.Revision }
+    public string DisplayName => new[] { Catalog?.Region, Catalog?.System == "amiga" ? Catalog.Revision : null, Catalog?.Label, Catalog?.Revision }
         .FirstOrDefault(part => !string.IsNullOrWhiteSpace(part)) ?? "Local copy";
 
     public string Subtitle
