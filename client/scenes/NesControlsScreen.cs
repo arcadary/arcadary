@@ -32,6 +32,7 @@ internal sealed partial class NesControlsScreen : Control
     private XDocument? _art;
     private GameSystem _system;
     private bool _usesZapper;
+    private bool _rightStickKeyboard = true;
     private SnesPadBindings _snesBindings = new();
 
     private N64PadBindings _n64Bindings = N64PadBindings.Standard;
@@ -94,6 +95,7 @@ internal sealed partial class NesControlsScreen : Control
         _snesBindings = snesBindings;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
+        _rightStickKeyboard = rightStickKeyboard;
         _mapping.Clear();
         foreach (var (button, mapping) in NesCatalogControl.ActiveMappings(entries))
         {
@@ -256,7 +258,8 @@ internal sealed partial class NesControlsScreen : Control
         {
             if (!keyboard)
                 AddRow(_right, "b", dualSense ? "×" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
+            if (keyboard || _rightStickKeyboard)
+                AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
         }
         else
         {
