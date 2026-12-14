@@ -2,6 +2,10 @@
 
 Arcadary is a retro game launcher for Steam Machine and Steam Deck. Bring your own game files, pick up a controller, and make yourself comfortable. Once your games are in the library, you can play offline.
 
+## Early playtesting
+
+Public installation packages are coming soon. We're looking for early playtesters. If you'd like to try Arcadary and share feedback, reach me (Ben) on the [Libretro Discord](https://discord.gg/C4amCeV).
+
 ## Features
 
 - **An organized library.** Arcadary recognizes known game files, sorts them by title, and groups releases of the same game. Enable catalog lookup to see game details, custom posters, and backdrops for many classics.
