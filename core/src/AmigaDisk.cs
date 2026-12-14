@@ -2,9 +2,16 @@ using System.Security.Cryptography;
 
 namespace Arcadary.Core;
 
+public sealed class AmigaFirmwareException : EmulatorLoadException
+{
+    internal AmigaFirmwareException(string message, Exception? inner = null) : base(message, inner) { }
+}
+
 internal static class AmigaDisk
 {
     internal const int Bytes = 80 * 2 * 11 * 512;
+    internal const int KickstartBytes = 256 * 1024;
+    internal const string KickstartRequirement = "A500 Kickstart 1.3 (rev 34.005)";
     private const string KickstartFile = "kick34005.A500";
     private const string KickstartMd5 = "82A21C1890CAE844B3DF741F2762D48D";
 
@@ -31,27 +38,49 @@ internal static class AmigaDisk
 
     internal static void StageKickstart(string coreSaveDirectory, string workingDirectory)
     {
-        string systemDirectory = Path.Combine(coreSaveDirectory, "system");
-        string path = Path.Combine(systemDirectory, KickstartFile);
-        NesCore.RejectLink(coreSaveDirectory);
-        NesCore.RejectLink(systemDirectory);
-        NesCore.RejectLink(path);
-        string instruction = $"Place an A500 Kickstart 1.3 ROM (rev 34.005) named {KickstartFile} in saves/puae/system.";
+        string path = KickstartPath(coreSaveDirectory);
         try
         {
             using var file = File.OpenRead(path);
-            byte[] image = new byte[256 * 1024];
-            if (file.Length != image.Length)
-                throw EmulatorLoadException.For(GameSystem.Amiga, instruction);
+            if (file.Length != KickstartBytes)
+                throw InvalidKickstart();
+            byte[] image = new byte[KickstartBytes];
             file.ReadExactly(image);
-            if (file.ReadByte() != -1 || Convert.ToHexString(MD5.HashData(image)) != KickstartMd5)
-                throw EmulatorLoadException.For(GameSystem.Amiga, instruction);
+            if (file.ReadByte() != -1 || !IsKickstart(image))
+                throw InvalidKickstart();
             string destination = Directory.CreateDirectory(Path.Combine(workingDirectory, "system")).FullName;
             File.WriteAllBytes(Path.Combine(destination, KickstartFile), image);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
-            throw EmulatorLoadException.For(GameSystem.Amiga, instruction, error);
+            throw new AmigaFirmwareException(
+                $"The {KickstartRequirement} ROM is missing. Upload it through Add games.", error);
         }
     }
+
+    internal static bool IsFirmwareExtension(string extension) => extension is ".rom" or ".a500";
+
+    internal static void InstallKickstart(string coreSaveDirectory, ReadOnlySpan<byte> image)
+    {
+        if (!IsKickstart(image))
+            throw new InvalidDataException($"Choose an unencrypted {KickstartRequirement} ROM.");
+        AtomicFile.Write(KickstartPath(coreSaveDirectory), image);
+    }
+
+    private static bool IsKickstart(ReadOnlySpan<byte> image) =>
+        image.Length == KickstartBytes && Convert.ToHexString(MD5.HashData(image)) == KickstartMd5;
+
+    private static string KickstartPath(string coreSaveDirectory)
+    {
+        string systemDirectory = Path.Combine(coreSaveDirectory, "system");
+        string path = Path.Combine(systemDirectory, KickstartFile);
+        NesCore.RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
+        NesCore.RejectLink(coreSaveDirectory);
+        NesCore.RejectLink(systemDirectory);
+        NesCore.RejectLink(path);
+        return path;
+    }
+
+    private static AmigaFirmwareException InvalidKickstart() =>
+        new($"The Amiga Kickstart ROM is invalid. Upload an unencrypted {KickstartRequirement} ROM through Add games.");
 }

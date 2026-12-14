@@ -295,8 +295,16 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        if (!GameSystems.GameFileExtensions.Contains(extension) ||
-            request.ContentLength64 <= 0 || request.ContentLength64 > NesCore.UploadLimitFor(extension))
+        bool firmware = AmigaDisk.IsFirmwareExtension(extension);
+        if (firmware && request.ContentLength64 != AmigaDisk.KickstartBytes)
+        {
+            await ReplyAsync(context.Response, 400,
+                new { error = $"Choose an unencrypted 256 KiB {AmigaDisk.KickstartRequirement} ROM." },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (!firmware && (!GameSystems.GameFileExtensions.Contains(extension) ||
+            request.ContentLength64 <= 0 || request.ContentLength64 > NesCore.UploadLimitFor(extension)))
         {
             string detail = extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
                 "Not a supported game file";
@@ -327,11 +335,25 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
+                    if (firmware)
+                    {
+                        _core.ImportAmigaFirmware(image.Span);
+                        await ReplyAsync(context.Response, 200,
+                            new { result = "Amiga Kickstart installed", firmwareInstalled = true },
+                            cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
                     result = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (InvalidDataException error)
             {
+                if (firmware)
+                {
+                    await ReplyAsync(context.Response, 400, new { error = error.Message }, cancellationToken)
+                        .ConfigureAwait(false);
+                    return;
+                }
                 result = new GameImportResult(fileName, GameImportStatus.NotSupported,
                     disc || extension == GameSystems.CartridgeArchiveExtension || GameSystems.ForExtension(extension) is GameSystem.C64 or GameSystem.Amiga
                         ? error.Message : "Not a supported game file");
@@ -355,7 +377,9 @@ public sealed partial class LanGameImportSession : IDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                await ReplyAsync(context.Response, 500, new { error = "The launcher could not save that game." }, cancellationToken)
+                string saveError = firmware ? "The launcher could not save the Amiga Kickstart ROM."
+                    : "The launcher could not save that game.";
+                await ReplyAsync(context.Response, 500, new { error = saveError }, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }

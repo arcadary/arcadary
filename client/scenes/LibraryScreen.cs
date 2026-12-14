@@ -878,10 +878,11 @@ public partial class LibraryScreen : Control
             UnauthorizedAccessException or InvalidOperationException)
         {
             LogLaunchFailure(game, savepoint, stage, error);
+            string message = error is AmigaFirmwareException ? error.Message : "Could not start this game.";
             if (_gamePage.Visible)
-                _gamePage.ShowError("Could not start this game.");
+                _gamePage.ShowError(message);
             else
-                _playback.Close("Could not start this game.");
+                _playback.Close(message);
         }
     }
 

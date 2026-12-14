@@ -594,9 +594,10 @@ public sealed class LanGameImportSessionTests
         Assert.Contains("880 KiB", (await JsonAsync(truncated)).GetProperty("result").GetString());
         Assert.Equal(0, catalog.Requests);
 
-        var missingFirmware = Assert.Throws<EmulatorLoadException>(
+        var missingFirmware = Assert.Throws<AmigaFirmwareException>(
             () => browser.Core.Open("puae_libretro", sha1));
-        Assert.Contains("kick34005.A500", missingFirmware.Message);
+        Assert.Contains("ROM is missing", missingFirmware.Message);
+        Assert.Contains("Add games", missingFirmware.Message);
 
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         var match = await browser.Core.LookupAsync(sha1, Cancellation);
@@ -753,6 +754,39 @@ public sealed class LanGameImportSessionTests
         var grouped = Assert.Single(browser.Core.ListLibraryGames(true));
         Assert.Equal("sample", grouped.GameId);
         Assert.Equal(new[] { "Game Boy", "Game Boy Color" }, grouped.Releases.Select(release => release.SystemLabel).Order());
+    }
+
+    [Theory]
+    [InlineData("Firmware.rom", 262144)]
+    [InlineData("kick34005.A500", 9)]
+    public async Task RejectsWrongAmigaFirmwareWithoutAddingAGame(string name, int size)
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+
+        using var upload = await browser.SendAsync("POST", "/upload?name=" + name, token, bytes: new byte[size]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, upload.StatusCode);
+        Assert.Contains("A500 Kickstart 1.3", (await JsonAsync(upload)).GetProperty("error").GetString());
+        Assert.Empty(browser.Core.ListGames());
+        Assert.False(File.Exists(Path.Combine(browser.Data, "saves", "puae", "system", "kick34005.A500")));
+    }
+
+    [Fact]
+    public async Task InstallsAmigaFirmwareOutsideTheGameLibrary()
+    {
+        string? path = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(path), "Set ARCADARY_TEST_KICKSTART13 to a local A500 ROM.");
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] image = File.ReadAllBytes(path!);
+
+        using var upload = await browser.SendAsync("POST", "/upload?name=MyKickstart.rom", token, bytes: image);
+
+        Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+        Assert.True((await JsonAsync(upload)).GetProperty("firmwareInstalled").GetBoolean());
+        Assert.Empty(browser.Core.ListGames());
+        Assert.Equal(image, File.ReadAllBytes(Path.Combine(browser.Data, "saves", "puae", "system", "kick34005.A500")));
     }
 
     [Fact]
