@@ -262,7 +262,7 @@ public sealed partial class NesCore : IDisposable
             // Interactive sessions get the release's overrides.
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
-            string? kickstart = null;
+            NesCatalogRelease? amigaRelease = null;
             NesCatalogLookup? amigaLookup = null;
             if (!replay && (system == GameSystem.Amiga || inputOverrides is null &&
                 system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
@@ -273,7 +273,7 @@ public sealed partial class NesCore : IDisposable
                     if (system == GameSystem.Amiga)
                     {
                         amigaLookup = cached;
-                        kickstart = cached is { IsExactFile: true } ? cached.MatchedRelease?.Kickstart : null;
+                        amigaRelease = cached is { IsExactFile: true } ? cached.MatchedRelease : null;
                     }
                     else
                         inputOverrides = cached?.MatchedRelease?.InputOverrides;
@@ -304,7 +304,7 @@ public sealed partial class NesCore : IDisposable
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
             bool amigaDisk = system == GameSystem.Amiga;
-            var amigaProfile = amigaDisk ? AmigaDisk.ProfileFor(kickstart) : null;
+            var amigaProfile = amigaDisk ? AmigaDisk.ProfileFor(amigaRelease?.Kickstart, amigaRelease?.InputOverrides?.GetValueOrDefault("start_action")) : null;
             string? scratch = ownSaveDirectory || c64Disk || amigaDisk
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
             NesSession session;

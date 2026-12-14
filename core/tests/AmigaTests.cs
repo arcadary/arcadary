@@ -45,6 +45,17 @@ public sealed class AmigaTests
         finally { data.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void StartActionOnlyAppliesToTheConfiguredRelease()
+    {
+        var space = AmigaDisk.ProfileFor("a500-1.3", "space");
+        Assert.Contains(("puae_mapper_start", "RETROK_SPACE"), AmigaDisk.CoreOptions(space));
+        var click = AmigaDisk.ProfileFor("a500-1.3", "mouse_left");
+        Assert.Contains(("puae_mapper_start", "MOUSE_LEFT_BUTTON"), AmigaDisk.CoreOptions(click, 2));
+        Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor("a500-1.3")));
+        Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null, "unknown")));
+    }
+
     [Theory]
     [InlineData("a500-1.3", "A500", "kick34005.A500", "A500 Kickstart 1.3 (rev 34.005)")]
     [InlineData("a500plus-2.04", "A500PLUS", "kick37175.A500", "A500+ Kickstart 2.04 (rev 37.175)")]
