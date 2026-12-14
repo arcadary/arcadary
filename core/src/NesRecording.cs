@@ -64,7 +64,7 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
                 foreach (var entry in given.EnumerateObject())
                 {
                     string? value = entry.Value.GetString();
-                    Require(overrides.Count < 16 && entry.Name.Length <= 64 && value is { Length: > 0 and <= 64 });
+                    Require(overrides.Count < 32 && entry.Name.Length <= 64 && value is { Length: > 0 and <= 64 });
                     overrides[entry.Name] = value;
                 }
             }

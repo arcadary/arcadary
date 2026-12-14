@@ -79,6 +79,10 @@ public sealed class LibraryCheckTests : IDisposable
             VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_true_emulation"] = "enabled" }).ToJsonString());
         Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_sound_emulation"] = "20" }));
         Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(new JsonObject { ["startKey"] = "RUNSTOP" }, null));
+        var mapped = new JsonObject { ["selectKey"] = "Return", ["buttonActions"] = new JsonObject { ["y"] = "run_stop", ["l2"] = "fire" } };
+        Assert.Equal("""{"select_key":"return","y_action":"run_stop","l2_action":"fire"}""", VerifiedLibrary.C64Overrides(mapped, null).ToJsonString());
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(
+            new JsonObject { ["buttonActions"] = new JsonObject { ["y"] = "mouse_left" } }, null));
     }
 
     [Fact]

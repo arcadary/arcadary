@@ -2,10 +2,12 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -65,6 +67,44 @@ public sealed class C64Tests
         var options = C64LaunchSettings.From(overrides).CoreOptions(extension, replay);
         Assert.Equal(expected, options["vice_drive_true_emulation"]);
         Assert.Equal(replay || extension == ".tap" ? "enabled" : "disabled", options["vice_floppy_write_protection"]);
+    }
+
+    [Theory]
+    [InlineData("y", "vice_mapper_y", "a", "RETROK_a")]
+    [InlineData("b", "vice_mapper_a", "7", "RETROK_7")]
+    [InlineData("x", "vice_mapper_x", "f2", "RETROK_F2")]
+    [InlineData("l", "vice_mapper_l", "run_stop", "RETROK_ESCAPE")]
+    [InlineData("r", "vice_mapper_r", "restore", "RETROK_PAGEUP")]
+    [InlineData("l2", "vice_mapper_l2", "commodore", "RETROK_LCTRL")]
+    [InlineData("r2", "vice_mapper_r2", "pound", "RETROK_INSERT")]
+    [InlineData("up", "vice_mapper_up", "cursor_up", "RETROK_UP")]
+    [InlineData("a", "vice_mapper_b", "joy_up", "JOYSTICK_UP")]
+    [InlineData("select", "vice_mapper_select", "fire", "JOYSTICK_FIRE")]
+    [InlineData("start", "vice_mapper_start", "swap_joystick_port", "SWITCH_JOYPORT")]
+    [InlineData("l3", "vice_mapper_l3", "keyboard", "TOGGLE_VKBD")]
+    public void MapsEachKindOfButtonActionToTheViceMapper(string button, string option, string action, string expected)
+    {
+        var settings = C64LaunchSettings.From(new Dictionary<string, string> { [button + "_action"] = action });
+        Assert.Equal(expected, settings.CoreOptions(".crt", replay: false)[option]);
+        Assert.Equal(expected, settings.CoreOptions(".crt", replay: true)[option]);
+        Assert.Equal(1, BitOperations.PopCount((uint)settings.Bindings.Enabled));
+        Assert.True(settings.Bindings.RightStickKeyboard);
+    }
+
+    [Fact]
+    public void KeepsTheDefaultMappingsAndIgnoresUnknownActions()
+    {
+        var settings = C64LaunchSettings.From(new Dictionary<string, string>
+        {
+            ["start_key"] = "f7", ["select_key"] = "return", ["r3_action"] = "space", ["a_action"] = "mouse_left", ["guide_action"] = "f1",
+        });
+        var options = settings.CoreOptions(".d64", replay: false);
+        Assert.Equal((288u, 13u), (settings.StartKey, settings.SelectKey));
+        Assert.Equal(("---", "---", "RETROK_SPACE"), (options["vice_mapper_start"], options["vice_mapper_select"], options["vice_mapper_r3"]));
+        Assert.DoesNotContain("vice_mapper_b", options.Keys);
+        Assert.Equal(NesButtons.R3, settings.Bindings.Enabled);
+        Assert.False(settings.Bindings.RightStickKeyboard);
+        Assert.Equal(289u, C64LaunchSettings.From(new Dictionary<string, string> { ["select_key"] = "f8" }).SelectKey);
     }
 
     [Fact]
@@ -298,6 +338,46 @@ public sealed class C64Tests
         Assert.True(red[0] > red[1] && red[0] > red[2],
             $"Select mapped to Space should produce red, got {Convert.ToHexString(red)}.");
         Assert.True(session.TryResume());
+    }
+
+    [Fact]
+    public void PressesMappedKeysAndTapsTheSelectKeyInPlayAndReplay()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        // Poll GET and use green for F2, whose PETSCII code is 137, or red for Return.
+        byte[] image = Tape(BasicProgram(
+            [0xa1, .. "A$:"u8, 0x8b, .. "A$"u8, 0xb2, 0xc7, .. "(137)"u8, 0xa7, 0x97, .. "53280,5"u8],
+            [0x8b, .. "A$"u8, 0xb2, 0xc7, .. "(13)"u8, 0xa7, 0x97, .. "53280,2"u8],
+            [0x89, .. "10"u8]));
+        var imported = core.Import(new MemoryStream(image), "Keyboard.t64");
+        var overrides = new Dictionary<string, string> { ["y_action"] = "f2", ["select_key"] = "return" };
+        CacheSettings(root.Path, imported.FileSha1, overrides);
+        using (var session = core.Start(library!, imported.FileSha1))
+        {
+            Run(session, 1000);
+            Run(session, 6, NesButtons.Y);
+            byte[] green = Run(session, 20).Rgba.Span[..3].ToArray();
+            Assert.True(green[1] > green[0], $"Y mapped to F2 should produce green, got {Convert.ToHexString(green)}.");
+            session.Step(NesButtons.Select);
+            byte[] red = Run(session, 20).Rgba.Span[..3].ToArray();
+            Assert.True(red[0] > red[1], $"Select mapped to Return should produce red, got {Convert.ToHexString(red)}.");
+        }
+        var recording = new NesRecording("VICE x64sc", "", 0, 1, [], [], overrides);
+        using var replay = core.OpenReplay(library!, imported.FileSha1, recording);
+        Run(replay, 1000);
+        string idle = Convert.ToHexString(replay.PictureSha1());
+        Run(replay, 6, NesButtons.Y);
+        Run(replay, 20);
+        string afterY = Convert.ToHexString(replay.PictureSha1());
+        Run(replay, 3, NesButtons.Select);
+        Run(replay, 20);
+        string afterSelect = Convert.ToHexString(replay.PictureSha1());
+        Run(replay, 20);
+        Assert.Equal(afterSelect, Convert.ToHexString(replay.PictureSha1()));
+        Assert.Equal(3, new[] { idle, afterY, afterSelect }.Distinct().Count());
     }
 
     [Fact]

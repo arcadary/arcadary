@@ -409,7 +409,7 @@ internal static partial class VerifiedLibrary
     }
 
     /// <summary>
-    /// The launcher's C64 input overrides for the recording's VICE options and start key. The playthrough tools default to
+    /// The launcher's C64 input overrides for the recording's VICE options, Start and Select keys and button actions. The playthrough tools default to
     /// joystick port 2 and a PAL C64, as the launcher does.
     /// </summary>
     internal static JsonObject C64Overrides(JsonObject root, JsonObject? options)
@@ -432,12 +432,20 @@ internal static partial class VerifiedLibrary
                     break;
             }
         }
-        if ((string?)root["startKey"] is { } startKey)
-            overrides["start_key"] = startKey.ToLowerInvariant() switch
-            {
-                "space" or "return" or "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" => startKey.ToLowerInvariant(),
-                _ => throw new NotSupportedException($"Its start key {startKey} has no launcher setting."),
-            };
+        foreach (var (field, setting) in new[] { ("startKey", "start_key"), ("selectKey", "select_key") })
+            if ((string?)root[field] is { } key)
+                overrides[setting] = key.ToLowerInvariant() switch
+                {
+                    "space" or "return" or "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" => key.ToLowerInvariant(),
+                    _ => throw new NotSupportedException($"Its {field} {key} has no launcher setting."),
+                };
+        foreach (var (button, value) in root["buttonActions"]?.AsObject() ?? [])
+        {
+            string? action = (string?)value;
+            if (action is null || !C64Bindings.IsAction(button, action))
+                throw new NotSupportedException($"Its {button} button action {action} has no launcher setting.");
+            overrides[button + "_action"] = action;
+        }
         return overrides;
     }
 

@@ -93,7 +93,7 @@ public sealed partial class NesPlayback : Control
         _title = title;
         _fileSha1 = fileSha1;
         _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings, game.N64Bindings,
-            game.CanChangeDisk, game.AmigaRightStickKeyboard);
+            game.CanChangeDisk, game.RightStickKeyboard);
         ConfigureSpeaker((float)game.SampleRate);
         Show();
         if (savepoint is { } frame)
@@ -236,7 +236,8 @@ public sealed partial class NesPlayback : Control
                     _triggerFrames = ConsoleTapFrames;
                 else
                     _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or
-                        GameSystem.N64 or GameSystem.PlayStation
+                        GameSystem.N64 or GameSystem.PlayStation ||
+                        (_game.System == GameSystem.C64 && (_game.MappedButtons & NesButtons.Start) != 0)
                         ? ConsoleTapFrames : 1;
             }
         }
@@ -308,7 +309,7 @@ public sealed partial class NesPlayback : Control
         string message = menu;
         if (_game!.UsesZapper)
             message = $"Tap Start to begin · Right stick to aim · RT to shoot\n{menu}";
-        else if (_game.System == GameSystem.C64 && controller)
+        else if (_game.System == GameSystem.C64 && controller && _game.RightStickKeyboard)
             message = $"Press the right stick for the C64 keyboard · {menu}";
         else if (_game.AmigaDiskCount > 1)
         {
@@ -802,7 +803,7 @@ public sealed partial class NesPlayback : Control
         }
         else if (system == GameSystem.Amiga)
         {
-            var mapped = game.AmigaMappedButtons;
+            var mapped = game.MappedButtons;
             bool Bound(NesButtons mask, JoyButton button) => (mapped & mask) != 0 && Pressed(button, Key.None);
             if (Bound(NesButtons.A, JoyButton.B)) buttons |= NesButtons.A;
             if (Bound(NesButtons.Y, JoyButton.Y)) buttons |= NesButtons.Y;
@@ -824,7 +825,21 @@ public sealed partial class NesPlayback : Control
         }
         else if (system == GameSystem.C64)
         {
+            var mapped = game.MappedButtons;
+            bool Bound(NesButtons mask, JoyButton button) => (mapped & mask) != 0 && Pressed(button, Key.None);
             if (Pressed(JoyButton.A, Key.None)) buttons |= NesButtons.B;
+            if (Bound(NesButtons.A, JoyButton.B)) buttons |= NesButtons.A;
+            if (Bound(NesButtons.X, JoyButton.X)) buttons |= NesButtons.X;
+            if (Bound(NesButtons.Y, JoyButton.Y)) buttons |= NesButtons.Y;
+            if (Bound(NesButtons.Select, JoyButton.Back)) buttons |= NesButtons.Select;
+            if (Bound(NesButtons.L, JoyButton.LeftShoulder)) buttons |= NesButtons.L;
+            if (Bound(NesButtons.R, JoyButton.RightShoulder)) buttons |= NesButtons.R;
+            if (Bound(NesButtons.L3, JoyButton.LeftStick)) buttons |= NesButtons.L3;
+            if (controller >= 0)
+            {
+                if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= mapped & NesButtons.L2;
+                if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= mapped & NesButtons.R2;
+            }
             if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.R3;
         }
         else

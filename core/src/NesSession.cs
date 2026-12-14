@@ -65,7 +65,7 @@ public sealed unsafe class NesSession : IDisposable
     private readonly HashSet<uint> _c64KeysDown = [];
     private byte[]? _lastDisk;
     private int _c64StartFrames, _c64SelectFrames;
-    private bool _c64StartHeld;
+    private bool _c64StartHeld, _c64SelectHeld;
     // Frames a tapped start key stays down: the playthrough tools' TAP, so recordings replay exactly.
     private const int C64KeyTapFrames = 5;
     private byte[] _lastBattery;
@@ -89,8 +89,8 @@ public sealed unsafe class NesSession : IDisposable
     private bool UsesAmigaWorker => _amigaWorker is not null && Environment.CurrentManagedThreadId != _thread;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
-    public bool AmigaRightStickKeyboard { get; }
-    public NesButtons AmigaMappedButtons { get; }
+    public bool RightStickKeyboard { get; }
+    public NesButtons MappedButtons { get; }
     public int AmigaDriveCount { get; }
     public int DiskInDf0 { get; private set; } = 1;
     public bool CanChangeDisk => AmigaDiskCount > AmigaDriveCount;
@@ -127,24 +127,25 @@ public sealed unsafe class NesSession : IDisposable
         System = system;
         _extraDisks = extraDisks ?? [];
         AmigaDriveCount = driveCount;
-        AmigaRightStickKeyboard = amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD";
-        AmigaMappedButtons = amigaProfile?.Bindings.Enabled ?? NesButtons.None;
         IsC64Replay = replayC64Recording;
         IsAmigaRecordingReplay = replay && system == GameSystem.Amiga;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
+        RightStickKeyboard = system == GameSystem.C64 ? c64.Bindings.RightStickKeyboard
+            : amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD";
+        MappedButtons = system == GameSystem.C64 ? c64.Bindings.Enabled : amigaProfile?.Bindings.Enabled ?? NesButtons.None;
         _workingDisk = workingDisk;
         _c64StartKey = c64.StartKey;
-        _c64SelectKey = IsC64Replay ? 0 : c64.SelectKey;
+        _c64SelectKey = c64.SelectKey;
         _lastDisk = workingDisk is null ? null : NesCore.ReadWritableDisk(workingDisk);
         library = Path.GetFullPath(library);
         try
         {
             using var file = File.OpenRead(library);
             _coreHash = SHA256.HashData(file);
-            // Keep the existing snapshot identity when only the live Select binding changes.
+            // Keep the existing snapshot identity when only the Select key or button actions change.
             if (system == GameSystem.C64)
             {
                 string key = $"{c64.Model};{c64.JoystickPort};{c64.StartKey}";
@@ -209,10 +210,11 @@ public sealed unsafe class NesSession : IDisposable
         _player2Axes = player2Axes;
         _samples = 0;
         _badFrame = false;
-        if (System == GameSystem.C64 && _c64StartKey != 0)
-            UpdateC64Start((player1 & NesButtons.Start) != 0);
-        if (HasC64SelectKey && (player1 & NesButtons.Select) != 0)
-            PressC64Tap(_c64SelectKey, ref _c64SelectFrames);
+        if (System == GameSystem.C64)
+        {
+            UpdateC64Tap(_c64StartKey, (player1 & NesButtons.Start) != 0, ref _c64StartFrames, ref _c64StartHeld);
+            UpdateC64Tap(_c64SelectKey, (player1 & NesButtons.Select) != 0, ref _c64SelectFrames, ref _c64SelectHeld);
+        }
         _core.Run();
         if (System == GameSystem.C64 && !IsC64Replay)
         {
@@ -243,25 +245,27 @@ public sealed unsafe class NesSession : IDisposable
         _core.Reset();
     }
 
-    private void UpdateC64Start(bool held)
+    private void UpdateC64Tap(uint key, bool held, ref int remaining, ref bool wasHeld)
     {
+        if (key == 0)
+            return;
         if (IsC64Replay)
         {
             // The recording taps on release and releases the key before the sixth frame.
-            if (_c64StartFrames > 0)
+            if (remaining > 0)
             {
-                if (--_c64StartFrames == 0)
-                    _core.Key(_c64StartKey, false);
+                if (--remaining == 0)
+                    _core.Key(key, false);
             }
-            else if (_c64StartHeld && !held)
+            else if (wasHeld && !held)
             {
-                _c64StartFrames = C64KeyTapFrames;
-                _core.Key(_c64StartKey, true);
+                remaining = C64KeyTapFrames;
+                _core.Key(key, true);
             }
-            _c64StartHeld = held;
+            wasHeld = held;
         }
         else if (held)
-            PressC64Tap(_c64StartKey, ref _c64StartFrames);
+            PressC64Tap(key, ref remaining);
     }
 
     private void PressC64Tap(uint key, ref int remaining)

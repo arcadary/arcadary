@@ -1,20 +1,22 @@
 namespace Arcadary.Core;
 
-internal readonly record struct C64LaunchSettings(string JoystickPort, string Model, uint StartKey, uint SelectKey, bool? TrueDriveEmulation = null)
+internal readonly record struct C64LaunchSettings(string JoystickPort, string Model, uint StartKey, uint SelectKey, bool? TrueDriveEmulation,
+    C64Bindings Bindings)
 {
     internal static C64LaunchSettings From(IReadOnlyDictionary<string, string>? overrides)
     {
         string port = overrides?.GetValueOrDefault("joystick_port") == "port_1" ? "1" : "2";
         string model = overrides?.GetValueOrDefault("video_standard") == "ntsc" ? "C64 NTSC" : "C64 PAL";
-        uint key = overrides?.GetValueOrDefault("start_key") switch
-        {
-            "space" => 32, "return" => 13, "f1" => 282, "f2" => 283, "f3" => 284, "f4" => 285,
-            "f5" => 286, "f6" => 287, "f7" => 288, "f8" => 289, _ => 0,
-        };
-        uint selectKey = overrides?.GetValueOrDefault("select_key") == "space" ? 32u : 0u;
         bool? trueDrive = overrides?.GetValueOrDefault("true_drive_emulation") switch { "enabled" => true, "disabled" => false, _ => null };
-        return new(port, model, key, selectKey, trueDrive);
+        return new(port, model, TapKey(overrides?.GetValueOrDefault("start_key")), TapKey(overrides?.GetValueOrDefault("select_key")),
+            trueDrive, new C64Bindings(overrides));
     }
+
+    private static uint TapKey(string? name) => name switch
+    {
+        "space" => 32, "return" => 13, "f1" => 282, "f2" => 283, "f3" => 284, "f4" => 285,
+        "f5" => 286, "f6" => 287, "f7" => 288, "f8" => 289, _ => 0,
+    };
 
     internal bool EmulatesDrive(bool replay) => TrueDriveEmulation ?? !replay;
 
@@ -32,10 +34,9 @@ internal readonly record struct C64LaunchSettings(string JoystickPort, string Mo
             ["vice_floppy_write_protection"] = writableDisk ? "disabled" : "enabled",
             ["vice_autostart"] = "enabled",
             ["vice_easyflash_write_protection"] = "enabled",
-            ["vice_mapper_select"] = "---",
-            ["vice_mapper_start"] = "---",
-            ["vice_mapper_r3"] = "TOGGLE_VKBD",
         };
+        foreach (var (key, value) in Bindings.Options)
+            options[key] = value;
         if (!replay && extension == ".tap")
         {
             options["vice_autoloadwarp"] = "disabled";
