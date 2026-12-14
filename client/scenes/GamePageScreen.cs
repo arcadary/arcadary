@@ -404,7 +404,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         var release = _releaseRows.FirstOrDefault(row => row.Button == focus).Release;
         // A lookup started earlier in this visit can still carry the previous default.
         if (_chosenDefault is { } chosen && details.GameId == chosen.GameId &&
-            details.Releases.FirstOrDefault(row => row.LocalGame?.FileSha1 == chosen.FileSha1) is { } selected)
+            details.Releases.FirstOrDefault(row => row.OwnedFiles.Any(file => file.FileSha1 == chosen.FileSha1)) is { } selected)
             details = details with { Default = selected, HasExplicitDefault = true };
 
         _details = details;
@@ -412,7 +412,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         Render();
         if (releasesActive && release is not null)
             _releaseRows.FirstOrDefault(row => release.LocalGame is { } file
-                ? row.Release.LocalGame?.FileSha1 == file.FileSha1
+                ? row.Release.OwnedFiles.Any(owned => owned.FileSha1 == file.FileSha1)
                 : row.Release.LocalGame is null && row.Release.SystemLabel == release.SystemLabel &&
                     row.Release.Label == release.Label).Button?.GrabFocus();
         else if (!releasesActive && _actions.FirstOrDefault(candidate => candidate.Name.ToString() == action) is { } focusedAction)

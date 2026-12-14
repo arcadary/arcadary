@@ -24,7 +24,7 @@ public sealed partial class NesPlayback : Control
     private readonly PanelContainer _hintPanel = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private Tween? _hintTween;
-    private bool _c64Toast;
+    private bool _centeredToast, _pickingDisk;
     private readonly ColorRect _menu = new() { Color = new Color(0, 0, 0, 0.58f) };
     private readonly CenterContainer _menuCenter = new();
     private readonly NesControlsScreen _controls = new() { Visible = false };
@@ -161,6 +161,8 @@ public sealed partial class NesPlayback : Control
                     _controlsFocus?.GrabFocus();
                     _controlsFocus = null;
                 }
+                else if (_pickingDisk)
+                    Pause();
                 else if (_pickingStart)
                     Close();
                 else
@@ -196,6 +198,15 @@ public sealed partial class NesPlayback : Control
         {
             GetViewport().SetInputAsHandled();
             Pause();
+        }
+        else if (_game.CanChangeDisk && input is InputEventJoypadButton
+            { Pressed: true, ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder } shoulder &&
+            shoulder.Device == Input.GetConnectedJoypads().FirstOrDefault(-1))
+        {
+            GetViewport().SetInputAsHandled();
+            int[] disks = ChangeableDisks();
+            int next = Array.IndexOf(disks, _game.DiskInDf0) + (shoulder.ButtonIndex == JoyButton.RightShoulder ? 1 : -1);
+            InsertDisk(disks[(next + disks.Length) % disks.Length]);
         }
         else if (_game.System == GameSystem.Atari2600 && HandleTiaSwitch(input))
             GetViewport().SetInputAsHandled();
@@ -283,8 +294,8 @@ public sealed partial class NesPlayback : Control
 
     public override void _Notification(int what)
     {
-        if (what == NotificationResized && _c64Toast)
-            LayoutC64HintWidth();
+        if (what == NotificationResized && _centeredToast)
+            LayoutCenteredHintWidth();
         if (what == NotificationApplicationFocusOut)
         {
             ClearConsoleTaps();
@@ -298,20 +309,20 @@ public sealed partial class NesPlayback : Control
         ResumeGame();
         _hintTween?.Kill();
         _hintTween = null;
-        _c64Toast = _game!.System == GameSystem.C64 && Input.GetConnectedJoypads().Count > 0;
-        _hint.VerticalAlignment = _c64Toast ? VerticalAlignment.Center : VerticalAlignment.Top;
-        _hint.AutowrapMode = _c64Toast ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+        _centeredToast = _game!.System == GameSystem.C64 && Input.GetConnectedJoypads().Count > 0;
+        _hint.VerticalAlignment = _centeredToast ? VerticalAlignment.Center : VerticalAlignment.Top;
+        _hint.AutowrapMode = _centeredToast ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         _hintUntil = Time.GetTicksMsec() + 5_000;
         _hint.Text = Input.GetConnectedJoypads().Count == 0
             ? "Press Escape for the menu"
             : "Hold Start for 1 second for the menu";
         if (_game!.UsesZapper)
             _hint.Text = "Tap Start to begin · Right stick to aim · RT to shoot";
-        if (_c64Toast)
+        if (_centeredToast)
             _hint.Text = "Press the right stick for the C64 keyboard · Hold Start for the menu";
         _hintPanel.Show();
-        if (_c64Toast)
-            AnimateC64HintIn();
+        if (_centeredToast)
+            AnimateCenteredHintIn();
         else
         {
             _hintPanel.Modulate = Colors.White;
@@ -321,13 +332,19 @@ public sealed partial class NesPlayback : Control
             _hintPanel.OffsetRight = -22;
             _hintPanel.OffsetBottom = -22;
         }
+        if (_game.AmigaDiskCount > 1)
+        {
+            string drives = string.Join(" · ", Enumerable.Range(1, _game.AmigaDriveCount)
+                .Select(number => $"DF{number - 1}  Disk {number}"));
+            DiskToast(_game.CanChangeDisk ? $"{drives} · L1 / R1 to change disk" : drives);
+        }
         Started?.Invoke(_fileSha1);
     }
 
-    private void AnimateC64HintIn()
+    private void AnimateCenteredHintIn()
     {
         _hintPanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
-        LayoutC64HintWidth();
+        LayoutCenteredHintWidth();
         _hintPanel.OffsetTop = -82;
         _hintPanel.OffsetBottom = -24;
         _hintPanel.Modulate = new Color(1, 1, 1, 0);
@@ -342,14 +359,14 @@ public sealed partial class NesPlayback : Control
             .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
     }
 
-    private void LayoutC64HintWidth()
+    private void LayoutCenteredHintWidth()
     {
         float width = Math.Max(0, Math.Min(720, GetViewportRect().Size.X - 32));
         _hintPanel.OffsetLeft = -width / 2;
         _hintPanel.OffsetRight = width / 2;
     }
 
-    private void AnimateC64HintOut()
+    private void AnimateCenteredHintOut()
     {
         _hintTween?.Kill();
         _hintTween = CreateTween().SetParallel();
@@ -364,7 +381,7 @@ public sealed partial class NesPlayback : Control
             _hintPanel.Hide();
             _hintPanel.Modulate = Colors.White;
             _hintTween = null;
-            _c64Toast = false;
+            _centeredToast = false;
         }));
     }
 
@@ -373,7 +390,7 @@ public sealed partial class NesPlayback : Control
         _hintTween?.Kill();
         _hintTween = null;
         _hintUntil = 0;
-        _c64Toast = false;
+        _centeredToast = false;
         _hintPanel.Hide();
         _hintPanel.Modulate = Colors.White;
     }
@@ -408,14 +425,69 @@ public sealed partial class NesPlayback : Control
         _menuButtons.GetChild<Button>(1).GrabFocus();
     }
 
+    private void DiskToast(string text)
+    {
+        HideHint();
+        _centeredToast = true;
+        _hint.VerticalAlignment = VerticalAlignment.Center;
+        _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _hint.Text = text;
+        _hintUntil = Time.GetTicksMsec() + 3_000;
+        _hintPanel.Show();
+        AnimateCenteredHintIn();
+    }
+
+    // PUAE moves a disk out of its other drive if it is inserted in DF0.
+    private int[] ChangeableDisks() => Enumerable.Range(1, _game!.AmigaDiskCount)
+        .Where(number => number == 1 || number > _game.AmigaDriveCount).ToArray();
+
+    private void InsertDisk(int number)
+    {
+        try
+        {
+            _game!.InsertAmigaDisk(number);
+            if (_pickingDisk)
+            {
+                _pickingDisk = false;
+                ResumeGame();
+            }
+            DiskToast($"Disk {number} of {_game.AmigaDiskCount} inserted into DF0");
+        }
+        catch (System.IO.IOException error)
+        {
+            if (_pickingDisk) ShowStatus(error.Message);
+            else DiskToast(error.Message);
+        }
+    }
+
+    private void ShowDisks(int page)
+    {
+        _pickingDisk = true;
+        const int size = 5;
+        int[] disks = ChangeableDisks();
+        List<(string Text, Action Activate)> choices = [];
+        if (page > 0) choices.Add(("Previous", () => ShowDisks(page - 1)));
+        foreach (int number in disks.Skip(page * size).Take(size))
+        {
+            string label = number == _game!.DiskInDf0 ? $"Disk {number} · Inserted" : $"Disk {number}";
+            choices.Add((label, () => InsertDisk(number)));
+        }
+        if ((page + 1) * size < disks.Length) choices.Add(("Next", () => ShowDisks(page + 1)));
+        ShowMenu("Back", choices.ToArray());
+        _menuTitle.Text = "Change disk in DF0";
+    }
+
     private void Pause()
     {
+        _pickingDisk = false;
         ClearConsoleTaps();
         _game?.ReleaseC64Keys();
         HideHint();
         _speaker.Stop();
         _audio = null;
         List<(string Text, Action Activate)> choices = [("Resume", ResumeGame)];
+        if (_game?.CanChangeDisk == true)
+            choices.Add(("Change disk", () => ShowDisks(0)));
         if (_game?.SupportsResumeState == true)
             choices.Add(("Save", SaveGame));
         if (_controls.HasMapping)
@@ -573,8 +645,8 @@ public sealed partial class NesPlayback : Control
         if (_hintUntil != 0 && now >= _hintUntil)
         {
             _hintUntil = 0;
-            if (_c64Toast)
-                AnimateC64HintOut();
+            if (_centeredToast)
+                AnimateCenteredHintOut();
             else
                 HideHint();
         }

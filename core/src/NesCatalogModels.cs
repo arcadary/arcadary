@@ -98,9 +98,14 @@ public sealed record NesCatalogRelease(
     public IReadOnlyList<NesCatalogControl>? Controls { get; init; }
     public IReadOnlyDictionary<string, string>? InputOverrides { get; init; }
     public string? Kickstart { get; init; }
+    public int? DiskCount { get; init; }
+    public int? AmigaDriveCount { get; init; }
 }
 
-public sealed record NesCatalogFile(string? Sha1, string? Status);
+public sealed record NesCatalogFile(string? Sha1, string? Status)
+{
+    public int? DiskNumber { get; init; }
+}
 
 /// <summary>Published inputs that recreate a playthrough video on this release.</summary>
 public sealed record NesCatalogRecording(string? Id, string? VideoId);

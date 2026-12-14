@@ -263,6 +263,7 @@ public sealed partial class NesCore : IDisposable
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
             string? kickstart = null;
+            NesCatalogLookup? amigaLookup = null;
             if (!replay && (system == GameSystem.Amiga || inputOverrides is null &&
                 system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
             {
@@ -270,13 +271,32 @@ public sealed partial class NesCore : IDisposable
                 {
                     var cached = GetCachedGame(game.Identity);
                     if (system == GameSystem.Amiga)
+                    {
+                        amigaLookup = cached;
                         kickstart = cached is { IsExactFile: true } ? cached.MatchedRelease?.Kickstart : null;
+                    }
                     else
                         inputOverrides = cached?.MatchedRelease?.InputOverrides;
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     // Optional catalog data must not prevent local play.
+                }
+            }
+            var disks = amigaLookup is null ? null : GetCachedAmigaDiskSet(game.Identity, amigaLookup);
+            if (disks is not null)
+            {
+                if (disks.MissingDiskNumbers.Count > 0 || disks.BootDisk is null)
+                    throw new EmulatorLoadException($"Missing Amiga disk(s) {string.Join(", ", disks.MissingDiskNumbers)}. Add them before playing.");
+                if (disks.Slots.Count is < 2 or > 20 ||
+                    (disks.DriveCount != 1 && disks.DriveCount != Math.Min(disks.Slots.Count, 4)))
+                    throw new EmulatorLoadException("Unsupported Amiga disk or drive count.");
+                if (fileSha1 != disks.BootDisk.FileSha1)
+                {
+                    fileSha1 = disks.BootDisk.FileSha1;
+                    path = GamePath(fileSha1);
+                    RejectLink(path);
+                    game = ReadInstalledGame(path, fileSha1);
                 }
             }
             // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
@@ -331,9 +351,28 @@ public sealed partial class NesCore : IDisposable
                     image ??= game.Image!;
                     File.WriteAllBytes(diskWorkingCopy, image);
                 }
-                session = new NesSession(coreLibrary, diskWorkingCopy ?? path, game.Image, savePrefix, saveDirectory,
+                var extras = new List<AmigaWorkingDisk>();
+                string launchPath = diskWorkingCopy ?? path;
+                if (disks is not null)
+                {
+                    foreach (var slot in disks.Slots.Skip(1))
+                    {
+                        string hash = slot.Preferred!.FileSha1;
+                        string source = GamePath(hash);
+                        RejectLink(source);
+                        var installed = ReadInstalledGame(source, hash);
+                        if (installed.Identity.System != GameSystem.Amiga)
+                            throw new EmulatorLoadException("Expected an Amiga disk.");
+                        extras.Add(new AmigaWorkingDisk(scratch!, hash, SavePrefix(hash), installed.Image!));
+                    }
+                    launchPath = Path.Combine(scratch!, "disks.m3u");
+                    File.WriteAllLines(launchPath, disks.Slots.Select(slot =>
+                        $"{slot.Preferred!.FileSha1}.adf|Disk {slot.Number}"));
+                }
+                session = new NesSession(coreLibrary, launchPath, game.Image, savePrefix, saveDirectory,
                     cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy,
-                    replayC64Recording: replay && system == GameSystem.C64, amigaProfile: amigaProfile);
+                    replayC64Recording: replay && system == GameSystem.C64, amigaProfile: amigaProfile,
+                    extraDisks: extras, driveCount: disks?.DriveCount ?? 1);
             }
             catch
             {

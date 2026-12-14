@@ -218,7 +218,59 @@ public sealed class AmigaTests
         finally { data.Delete(recursive: true); }
     }
 
-    private sealed class Catalog(string sha1, string? kickstartJson, bool hasExactRelease = true) : HttpMessageHandler
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task MultiDiskLaunchUsesTheReleaseDriveLayoutAndIsolatesWrites(int drives)
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
+        string? rom = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(library) && File.Exists(rom), "Requires local PUAE and A500 ROM.");
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-");
+        try
+        {
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.Copy(rom!, Path.Combine(system, "kick34005.A500"));
+            byte[] boot = DiskThatWritesASector();
+            byte[] other = new byte[boot.Length];
+            string second = GameChecksum.Sha1(other);
+            var catalog = new Catalog(GameChecksum.Sha1(boot), null, second: second, drives: drives);
+            using var core = new NesCore(data.FullName, transport: catalog);
+            string first = core.Import(new MemoryStream(boot), "Boot.adf").FileSha1;
+            var cancellation = TestContext.Current.CancellationToken;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            await core.LookupAsync(first, cancellation);
+            Assert.Contains("Missing Amiga disk", Assert.Throws<EmulatorLoadException>(() => core.Start(library!, first)).Message);
+            core.Import(new MemoryStream(other), "Data.adf");
+            using (var session = core.Start(library!, first))
+            {
+                Assert.Equal(2, session.AmigaDiskCount);
+                Assert.Equal(drives, session.AmigaDriveCount);
+                Assert.Throws<GameRunningException>(() => core.RemoveLibraryFile(second));
+                for (int i = 0; i < 1000; i++) session.Step();
+                if (drives == 1)
+                {
+                    session.InsertAmigaDisk(2);
+                    session.Step();
+                    Assert.Equal(2, session.DiskInDf0);
+                    session.InsertAmigaDisk(1);
+                    session.Step();
+                    Assert.Equal(1, session.DiskInDf0);
+                }
+                else Assert.Throws<ArgumentOutOfRangeException>(() => session.InsertAmigaDisk(2));
+                string path = Directory.GetFiles(Path.Combine(data.FullName, "cache"), second + ".adf", SearchOption.AllDirectories).Single();
+                other[42] = 17;
+                File.WriteAllBytes(path, other);
+            }
+            Assert.Equal(boot[512..1024], File.ReadAllBytes(Path.Combine(data.FullName, "saves", first + ".adf"))[1024..1536]);
+            Assert.Equal(other, File.ReadAllBytes(Path.Combine(data.FullName, "saves", second + ".adf")));
+            Assert.Equal(0, File.ReadAllBytes(Path.Combine(data.FullName, "library", second + ".adf"))[42]);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    private sealed class Catalog(string sha1, string? kickstartJson, bool hasExactRelease = true,
+        string? second = null, int drives = 1) : HttpMessageHandler
     {
         public int Requests { get; private set; }
 
@@ -230,13 +282,15 @@ public sealed class AmigaTests
             Assert.Empty(request.RequestUri!.Query);
             string releaseSha1 = hasExactRelease ? sha1 : new string('b', 40);
             string requirement = kickstartJson is null ? "" : $", \"kickstart\": {kickstartJson}";
+            string layout = second is null ? "" : $", \"disk_count\":2" + (drives > 1 ? $", \"amiga_drive_count\":{drives}" : "");
+            string extra = second is null ? "" : $$""", "disk_number":1},{"sha1":"{{second}}","disk_number":2""";
             string body = request.RequestUri.AbsolutePath switch
             {
                 var path when path == $"/v1/files/{sha1}.json" => $$"""{"sha1":"{{sha1}}","system":"amiga","game_id":"amiga-game"}""",
                 "/v1/games/amiga-game.json" => $$"""
                     {"id":"amiga-game","releases":[
                         {"system":"amiga","files":[{"sha1":"{{new string('a', 40)}}"}],"kickstart":"other-profile"},
-                        {"system":"amiga","files":[{"sha1":"{{releaseSha1}}"}]{{requirement}}}
+                        {"system":"amiga","files":[{"sha1":"{{releaseSha1}}"{{extra}}}]{{requirement}}{{layout}}}
                     ]}
                     """,
                 _ => throw new InvalidOperationException($"Unexpected request: {request.RequestUri}"),

@@ -84,6 +84,23 @@ public sealed unsafe class NesSession : IDisposable
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
+    private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
+    internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
+    public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
+    public int AmigaDriveCount { get; }
+    public int DiskInDf0 { get; private set; } = 1;
+    public bool CanChangeDisk => AmigaDiskCount > AmigaDriveCount;
+
+    public void InsertAmigaDisk(int number)
+    {
+        EnsureUsable();
+        if (!CanChangeDisk || number < 1 || number > AmigaDiskCount || (number > 1 && number <= AmigaDriveCount))
+            throw new ArgumentOutOfRangeException(nameof(number));
+        if (number == DiskInDf0) return;
+        _core.ChangeDisk(number);
+        DiskInDf0 = number;
+    }
+
     public bool SupportsResumeState => System != GameSystem.Amiga;
     public bool HasC64SelectKey => _c64SelectKey != 0;
     internal ZapperInput Zapper { get; private set; }
@@ -99,9 +116,12 @@ public sealed unsafe class NesSession : IDisposable
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
         GameSystem system = GameSystem.Nes, string? workingDisk = null, bool replayC64Recording = false,
-        AmigaDisk.LaunchProfile? amigaProfile = null)
+        AmigaDisk.LaunchProfile? amigaProfile = null, IReadOnlyList<AmigaWorkingDisk>? extraDisks = null,
+        int driveCount = 1)
     {
         System = system;
+        _extraDisks = extraDisks ?? [];
+        AmigaDriveCount = driveCount;
         IsC64Replay = replayC64Recording;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
@@ -445,6 +465,8 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (_workingDisk is null || !_hasRun || _replay)
             return;
+        foreach (var disk in _extraDisks)
+            disk.Flush();
         byte[] bytes = CurrentDisk();
         if (!bytes.AsSpan().SequenceEqual(_lastDisk))
         {

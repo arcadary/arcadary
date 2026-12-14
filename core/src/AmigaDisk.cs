@@ -31,13 +31,13 @@ internal static class AmigaDisk
         _ => throw new AmigaFirmwareException("This release requires a different Amiga Kickstart profile. Update the launcher to play it."),
     };
 
-    internal static (string Key, string Value)[] CoreOptions(LaunchProfile profile) =>
+    internal static (string Key, string Value)[] CoreOptions(LaunchProfile profile, int drives = 1) =>
     [
         ("puae_model", profile.Model),
         ("puae_kickstart", profile.RomFileName),
         ("puae_video_standard", profile.VideoStandard),
         ("puae_video_resolution", "lores"),
-        ("puae_floppy_multidrive", "disabled"),
+        ("puae_floppy_multidrive", drives > 1 ? "enabled" : "disabled"),
         ("puae_floppy_write_protection", "disabled"),
         ("puae_floppy_write_redirect", "disabled"),
         ("puae_use_whdload", "disabled"),
@@ -100,4 +100,33 @@ internal static class AmigaDisk
 
     private static AmigaFirmwareException InvalidKickstart(LaunchProfile profile, Exception? inner = null) =>
         new($"The Amiga Kickstart ROM is invalid. Upload an unencrypted {profile.Requirement} ROM through Add games.", inner);
+}
+
+// Each alternate keeps its own writable image, even when it is moved between drives.
+internal sealed class AmigaWorkingDisk
+{
+    internal string Hash { get; }
+    private readonly string _path;
+    private readonly ResumeSave _save;
+    private byte[] _last;
+
+    internal AmigaWorkingDisk(string scratch, string hash, string prefix, byte[] original)
+    {
+        Hash = hash;
+        _path = Path.Combine(scratch, hash + ".adf");
+        _save = new ResumeSave(prefix, ".adf");
+        _save.Recover();
+        _last = NesCore.ReadWritableDisk(_save.Battery) ?? original;
+        AmigaDisk.Validate(_last.Length);
+        File.WriteAllBytes(_path, _last);
+    }
+
+    internal void Flush()
+    {
+        var bytes = NesCore.ReadWritableDisk(_path) ?? throw new IOException("Amiga working disk is missing.");
+        if (bytes.AsSpan().SequenceEqual(_last)) return;
+        _save.Recover();
+        AtomicFile.Write(_save.Battery, bytes);
+        _last = bytes;
+    }
 }

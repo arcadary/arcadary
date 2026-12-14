@@ -67,7 +67,7 @@ The launcher identifies each ROM by its full-image SHA-1 against the pinned
 PUAE firmware table and stores it privately in `saves/puae/system` under its
 canonical name. This covers the major revisions from Kickstart 1.x through 3.2.2
 and selected CDTV and CD32 ROMs. For `mise run run`, the launcher data directory
-is `build/run-data`. Add one standard 880 KiB `.adf` per game through Add Games.
+is `build/run-data`. Add each standard 880 KiB `.adf` separately through Add Games.
 The whole floppy image supplies the catalog checksum.
 
 With catalog consent enabled, the launcher uses `kickstart` from the exact Amiga
@@ -87,6 +87,19 @@ names the required ROM and directs the player to Add games. The launcher checks
 the local copy by SHA-1 at launch. Manual installation at that path also works.
 The boot tests read `ARCADARY_TEST_PUAE`, `ARCADARY_TEST_KICKSTART13`,
 `ARCADARY_TEST_KICKSTART204_A500PLUS` and `ARCADARY_TEST_KICKSTART31_A1200`. Firmware and its inventory stay on the device.
+
+For a cataloged multi-disk release, `disk_count` is 2–20 and every file has a
+one-based `disk_number`. Add one copy per slot. Press right on the Releases row
+to check missing disks or choose between installed copies. Disk 1 boots the game.
+Each copy keeps its own writable image. The originals stay unchanged.
+
+For games tested with additional drives, set `amiga_drive_count` to the smaller
+of the disk count and four. PUAE automatically mounts those disks starting at
+DF0. Leave the field absent for a single drive. For example, the December 1994
+Sensible World of Soccer PDX set uses two disks and two drives with A500 PAL
+and Kickstart 1.3. When swaps are needed, L1 and R1 cycle disks in DF0. Hold
+Start and choose Change disk to select one directly. Disks mounted in DF1–DF3
+stay in place. Without catalog consent or a known set, ADFs launch individually.
 
 The launcher keeps in-game disk writes in app data. Press the right stick to open
 or close the virtual keyboard. Launcher snapshots require a separate restore check

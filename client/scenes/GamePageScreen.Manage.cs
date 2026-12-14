@@ -13,7 +13,7 @@ internal sealed partial class GamePageScreen
     private Button _removeChoice = null!, _cancelRemove = null!;
     private Button? _overlayReturnFocus;
 
-    private bool IsOverlayOpen => _controls.Visible || _manageScrim.Visible || _removePage.Visible;
+    private bool IsOverlayOpen => _controls.Visible || _manageScrim.Visible || _removePage.Visible || _diskManager.Visible;
 
     private void BuildOverlays()
     {
@@ -83,6 +83,7 @@ internal sealed partial class GamePageScreen
         remove.FocusNeighborRight = remove.GetPathTo(remove);
         foreach (var button in new[] { _cancelRemove, remove })
             button.FocusNeighborTop = button.FocusNeighborBottom = button.GetPathTo(button);
+        BuildDiskManager(layer);
     }
 
     private static Button ChoiceButton(string text, System.Action pressed)
@@ -165,16 +166,21 @@ internal sealed partial class GamePageScreen
         _controls.Hide();
         _manageScrim.Hide();
         _removePage.Hide();
+        _diskManager.Hide();
+        _diskPreferenceChanged = false;
         _body.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Inherited;
     }
 
     private void CloseOverlays()
     {
+        bool refreshDisks = _diskManager.Visible && _diskPreferenceChanged;
         HideOverlays();
         if (_overlayReturnFocus is { } focus && IsInstanceValid(focus) && focus.IsVisibleInTree())
             focus.GrabFocus();
         _overlayReturnFocus = null;
         ShowInfoHints();
+        if (refreshDisks && _core.GetCachedGameDetails(_openedGame, DeviceBadge.IsDeck) is { } updated)
+            _pendingDetails = updated;
         ApplyPendingDetails();
     }
 }
