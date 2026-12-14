@@ -424,8 +424,8 @@ public sealed partial class NesCore
     private string SavePrefix(string sha1) => Path.Combine(SaveDirectory, ValidateSha1(sha1));
     private string CoreSaveDirectory(GameSystem system) => Path.Combine(SaveDirectory, system.CoreName().ToLowerInvariant());
 
-    internal void ImportAmigaFirmware(ReadOnlySpan<byte> image) =>
-        AmigaDisk.InstallKickstart(CoreSaveDirectory(GameSystem.Amiga), image);
+    internal void ImportAmigaFirmware(IReadOnlyList<AmigaFirmware.Upload> uploads) =>
+        AmigaDisk.InstallFirmware(CoreSaveDirectory(GameSystem.Amiga), uploads);
 
     private void CheckLibraryDirectory()
     {

@@ -86,7 +86,7 @@ public sealed partial class NesCore
     }
 
     // .NET 10 exposes the stored CRC but does not check it when reading a ZIP entry.
-    private static uint ZipCrc32(byte[] image)
+    internal static uint ZipCrc32(byte[] image)
     {
         uint crc = uint.MaxValue;
         foreach (byte value in image)
