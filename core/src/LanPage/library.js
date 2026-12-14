@@ -751,7 +751,7 @@ async function uploadFiles() {
     tray.showPopover();
   }
   progress.hidden = false;
-  let processed = 0, added = 0;
+  let processed = 0, added = 0, firmwareInstalled = 0;
   while (pendingFiles.length && token === session) {
     progress.max = processed + pendingFiles.length;
     progress.value = processed;
@@ -766,6 +766,7 @@ async function uploadFiles() {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
       })).json();
       status.textContent = reply.result;
+      if (reply.firmwareInstalled) firmwareInstalled++;
       if (reply.fileSha1) {
         newFiles.add(reply.fileSha1);
         added++;
@@ -780,7 +781,7 @@ async function uploadFiles() {
   $('close-tray').disabled = false;
   $('tray-title').textContent = 'Files processed';
   if (token === session) {
-    const skipped = processed - added;
+    const skipped = processed - added - firmwareInstalled;
     if (added) {
       resetFilters();
       $('sort').value = 'added';
@@ -788,7 +789,10 @@ async function uploadFiles() {
     libraryRevision = '';
     try { await loadLibrary(); }
     catch { /* Preserve the per-file results and let the player retry. */ }
-    if (token === session) toast(added + ' added, ' + skipped + ' skipped');
+    if (token === session) {
+      const firmware = firmwareInstalled ? ', ' + firmwareInstalled + ' firmware installed' : '';
+      toast(added + ' added' + firmware + ', ' + skipped + ' skipped');
+    }
   }
   uploading = false;
   if (pendingFiles.length && token) void uploadFiles();
