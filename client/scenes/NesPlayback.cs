@@ -97,7 +97,8 @@ public sealed partial class NesPlayback : Control
         _sight.Hide();
         _title = title;
         _fileSha1 = fileSha1;
-        _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings, game.N64Bindings);
+        _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings, game.N64Bindings,
+            game.CanChangeDisk, game.AmigaRightStickKeyboard);
         ConfigureSpeaker((float)game.SampleRate);
         Show();
         if (savepoint is { } frame)
@@ -827,6 +828,22 @@ public sealed partial class NesPlayback : Control
         }
         else if (system == GameSystem.Amiga)
         {
+            var mapped = game.AmigaMappedButtons;
+            bool Bound(NesButtons mask, JoyButton button) => (mapped & mask) != 0 && Pressed(button, Key.None);
+            if (Bound(NesButtons.A, JoyButton.B)) buttons |= NesButtons.A;
+            if (Bound(NesButtons.Y, JoyButton.Y)) buttons |= NesButtons.Y;
+            if (Bound(NesButtons.Select, JoyButton.Back)) buttons |= NesButtons.Select;
+            if (Bound(NesButtons.L3, JoyButton.LeftStick)) buttons |= NesButtons.L3;
+            if (!game.CanChangeDisk)
+            {
+                if (Bound(NesButtons.L, JoyButton.LeftShoulder)) buttons |= NesButtons.L;
+                if (Bound(NesButtons.R, JoyButton.RightShoulder)) buttons |= NesButtons.R;
+            }
+            if (controller >= 0)
+            {
+                if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= mapped & NesButtons.L2;
+                if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= mapped & NesButtons.R2;
+            }
             if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
             if (Pressed(JoyButton.X, Key.Space)) buttons |= NesButtons.X;
             if (Pressed(JoyButton.RightStick, Key.Shift)) buttons |= NesButtons.R3;

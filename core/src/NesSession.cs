@@ -87,6 +87,8 @@ public sealed unsafe class NesSession : IDisposable
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
+    public bool AmigaRightStickKeyboard { get; }
+    public NesButtons AmigaMappedButtons { get; }
     public int AmigaDriveCount { get; }
     public int DiskInDf0 { get; private set; } = 1;
     public bool CanChangeDisk => AmigaDiskCount > AmigaDriveCount;
@@ -122,6 +124,8 @@ public sealed unsafe class NesSession : IDisposable
         System = system;
         _extraDisks = extraDisks ?? [];
         AmigaDriveCount = driveCount;
+        AmigaRightStickKeyboard = amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD";
+        AmigaMappedButtons = amigaProfile?.Bindings.Enabled ?? NesButtons.None;
         IsC64Replay = replayC64Recording;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);

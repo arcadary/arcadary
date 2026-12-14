@@ -304,7 +304,7 @@ public sealed partial class NesCore : IDisposable
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
             bool amigaDisk = system == GameSystem.Amiga;
-            var amigaProfile = amigaDisk ? AmigaDisk.ProfileFor(amigaRelease?.Kickstart, amigaRelease?.InputOverrides?.GetValueOrDefault("start_action")) : null;
+            var amigaProfile = amigaDisk ? AmigaDisk.ProfileFor(amigaRelease?.Kickstart, amigaRelease?.InputOverrides) : null;
             string? scratch = ownSaveDirectory || c64Disk || amigaDisk
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
             NesSession session;
