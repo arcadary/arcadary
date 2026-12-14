@@ -52,7 +52,6 @@
         "c64",
         "atari8bit",
         "appleii",
-        "colecovision",
         "pc",
         "nes",
         "msx",
@@ -90,7 +89,6 @@
         "atari8bit",
         "appleii",
         "c64",
-        "intellivision",
         "nes",
         "gb",
         "gamegear",
@@ -132,7 +130,6 @@
         "sega32x",
         "snes",
         "3do",
-        "gba",
         "saturn"
       ]
     },
@@ -287,8 +284,6 @@
         "atari5200",
         "atari8bit",
         "c64",
-        "colecovision",
-        "intellivision",
         "msx"
       ]
     },
@@ -547,8 +542,6 @@
       "systems": [
         "dreamcast",
         "arcade",
-        "ps2",
-        "gamecube",
         "pc"
       ]
     },
@@ -619,14 +612,12 @@
       "title": "Donkey Kong",
       "systems": [
         "arcade",
-        "colecovision",
         "nes",
         "atari2600",
         "atari7800",
         "atari8bit",
         "c64",
         "appleii",
-        "intellivision",
         "pc"
       ]
     },
@@ -664,6 +655,14 @@
     },
     {
       "rank": 60,
+      "game": "pong",
+      "title": "Pong",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 61,
       "game": "the-chaos-engine-soldiers-of-fortune",
       "title": "The Chaos Engine (Soldiers of Fortune)",
       "systems": [
@@ -672,7 +671,7 @@
       ]
     },
     {
-      "rank": 61,
+      "rank": 62,
       "game": "silent-hill",
       "title": "Silent Hill",
       "systems": [
@@ -680,7 +679,7 @@
       ]
     },
     {
-      "rank": 62,
+      "rank": 63,
       "game": "super-mario-bros-3",
       "title": "Super Mario Bros. 3",
       "systems": [
@@ -688,7 +687,7 @@
       ]
     },
     {
-      "rank": 63,
+      "rank": 64,
       "game": "adventure",
       "title": "Adventure",
       "systems": [
@@ -696,7 +695,7 @@
       ]
     },
     {
-      "rank": 64,
+      "rank": 65,
       "game": "r-type-pc-engine",
       "title": "R-Type",
       "systems": [
@@ -714,7 +713,7 @@
       ]
     },
     {
-      "rank": 65,
+      "rank": 66,
       "game": "windjammers-flying-power-disc",
       "title": "Windjammers (Flying Power Disc)",
       "systems": [
@@ -722,7 +721,7 @@
       ]
     },
     {
-      "rank": 66,
+      "rank": 67,
       "game": "lode-runner",
       "title": "Lode Runner",
       "systems": [
@@ -738,7 +737,7 @@
       ]
     },
     {
-      "rank": 67,
+      "rank": 68,
       "game": "earthbound",
       "title": "EarthBound",
       "systems": [
@@ -746,7 +745,7 @@
       ]
     },
     {
-      "rank": 68,
+      "rank": 69,
       "game": "pinball-fantasies",
       "title": "Pinball Fantasies",
       "systems": [
@@ -754,7 +753,7 @@
       ]
     },
     {
-      "rank": 69,
+      "rank": 70,
       "game": "gunstar-heroes",
       "title": "Gunstar Heroes",
       "systems": [
@@ -762,7 +761,7 @@
       ]
     },
     {
-      "rank": 70,
+      "rank": 71,
       "game": "the-legend-of-zelda-majora-s-mask",
       "title": "The Legend of Zelda: Majora's Mask",
       "systems": [
@@ -770,7 +769,7 @@
       ]
     },
     {
-      "rank": 71,
+      "rank": 72,
       "game": "contra",
       "title": "Contra",
       "systems": [
@@ -784,16 +783,15 @@
       ]
     },
     {
-      "rank": 72,
+      "rank": 73,
       "game": "rez",
       "title": "Rez",
       "systems": [
-        "dreamcast",
-        "ps2"
+        "dreamcast"
       ]
     },
     {
-      "rank": 73,
+      "rank": 74,
       "game": "tekken-3",
       "title": "Tekken 3",
       "systems": [
@@ -801,7 +799,7 @@
       ]
     },
     {
-      "rank": 74,
+      "rank": 75,
       "game": "penguin-adventure",
       "title": "Penguin Adventure",
       "systems": [
@@ -809,7 +807,7 @@
       ]
     },
     {
-      "rank": 75,
+      "rank": 76,
       "game": "star-fox-64-lylat-wars",
       "title": "Star Fox 64 (Lylat Wars)",
       "systems": [
@@ -817,7 +815,7 @@
       ]
     },
     {
-      "rank": 76,
+      "rank": 77,
       "game": "international-karate-ik",
       "title": "International Karate + (IK+)",
       "systems": [
@@ -825,7 +823,7 @@
       ]
     },
     {
-      "rank": 77,
+      "rank": 78,
       "game": "x-com-ufo-defense-ufo-enemy-unknown",
       "title": "X-COM: UFO Defense (UFO: Enemy Unknown)",
       "systems": [
@@ -835,7 +833,7 @@
       ]
     },
     {
-      "rank": 78,
+      "rank": 79,
       "game": "super-mario-world-2-yoshi-s-island",
       "title": "Super Mario World 2: Yoshi's Island",
       "systems": [
@@ -843,7 +841,7 @@
       ]
     },
     {
-      "rank": 79,
+      "rank": 80,
       "game": "stunt-car-racer",
       "title": "Stunt Car Racer",
       "systems": [
@@ -852,7 +850,7 @@
       ]
     },
     {
-      "rank": 80,
+      "rank": 81,
       "game": "worms-armageddon",
       "title": "Worms Armageddon",
       "systems": [
@@ -862,7 +860,7 @@
       ]
     },
     {
-      "rank": 81,
+      "rank": 82,
       "game": "metal-gear-2-solid-snake",
       "title": "Metal Gear 2: Solid Snake",
       "systems": [
@@ -870,7 +868,7 @@
       ]
     },
     {
-      "rank": 82,
+      "rank": 83,
       "game": "actraiser",
       "title": "ActRaiser",
       "systems": [
@@ -878,7 +876,7 @@
       ]
     },
     {
-      "rank": 83,
+      "rank": 84,
       "game": "ballblazer",
       "title": "Ballblazer",
       "systems": [
@@ -886,7 +884,7 @@
       ]
     },
     {
-      "rank": 84,
+      "rank": 85,
       "game": "uridium",
       "title": "Uridium",
       "systems": [
@@ -894,7 +892,7 @@
       ]
     },
     {
-      "rank": 85,
+      "rank": 86,
       "game": "diablo",
       "title": "Diablo",
       "systems": [
@@ -904,7 +902,7 @@
       ]
     },
     {
-      "rank": 86,
+      "rank": 87,
       "game": "pilotwings-64",
       "title": "Pilotwings 64",
       "systems": [
@@ -912,7 +910,7 @@
       ]
     },
     {
-      "rank": 87,
+      "rank": 88,
       "game": "head-over-heels",
       "title": "Head Over Heels",
       "systems": [
@@ -926,7 +924,7 @@
       ]
     },
     {
-      "rank": 88,
+      "rank": 89,
       "game": "the-king-of-fighters-98-the-slugfest",
       "title": "The King of Fighters '98: The Slugfest",
       "systems": [
@@ -938,7 +936,7 @@
       ]
     },
     {
-      "rank": 89,
+      "rank": 90,
       "game": "blast-corps",
       "title": "Blast Corps",
       "systems": [
@@ -946,7 +944,7 @@
       ]
     },
     {
-      "rank": 90,
+      "rank": 91,
       "game": "micro-machines",
       "title": "Micro Machines",
       "systems": [
@@ -954,7 +952,7 @@
       ]
     },
     {
-      "rank": 91,
+      "rank": 92,
       "game": "shenmue",
       "title": "Shenmue",
       "systems": [
@@ -962,7 +960,7 @@
       ]
     },
     {
-      "rank": 92,
+      "rank": 93,
       "game": "super-mario-world",
       "title": "Super Mario World",
       "systems": [
@@ -970,7 +968,7 @@
       ]
     },
     {
-      "rank": 93,
+      "rank": 94,
       "game": "toejam-earl",
       "title": "ToeJam & Earl",
       "systems": [
@@ -978,7 +976,7 @@
       ]
     },
     {
-      "rank": 94,
+      "rank": 95,
       "game": "bounty-bob-strikes-back",
       "title": "Bounty Bob Strikes Back!",
       "systems": [
@@ -991,7 +989,7 @@
       ]
     },
     {
-      "rank": 95,
+      "rank": 96,
       "game": "nhl-94",
       "title": "NHL '94",
       "systems": [
@@ -1001,7 +999,7 @@
       ]
     },
     {
-      "rank": 96,
+      "rank": 97,
       "game": "the-secret-of-monkey-island-amiga",
       "title": "The Secret of Monkey Island",
       "systems": [
@@ -1014,7 +1012,7 @@
       ]
     },
     {
-      "rank": 97,
+      "rank": 98,
       "game": "vib-ribbon",
       "title": "Vib-Ribbon",
       "systems": [
@@ -1022,7 +1020,7 @@
       ]
     },
     {
-      "rank": 98,
+      "rank": 99,
       "game": "river-raid",
       "title": "River Raid",
       "systems": [
@@ -1030,7 +1028,7 @@
       ]
     },
     {
-      "rank": 99,
+      "rank": 100,
       "game": "panzer-dragoon-saga",
       "title": "Panzer Dragoon Saga",
       "systems": [
@@ -1038,7 +1036,7 @@
       ]
     },
     {
-      "rank": 100,
+      "rank": 101,
       "game": "devil-s-crush-makai-prince",
       "title": "Devil's Crush (Makai Prince)",
       "systems": [
@@ -1046,7 +1044,7 @@
       ]
     },
     {
-      "rank": 101,
+      "rank": 102,
       "game": "nebulus-tower-toppler-c64",
       "title": "Nebulus (Tower Toppler)",
       "systems": [
@@ -1056,23 +1054,11 @@
       ]
     },
     {
-      "rank": 102,
+      "rank": 103,
       "game": "mario-party-2",
       "title": "Mario Party 2",
       "systems": [
         "n64"
-      ]
-    },
-    {
-      "rank": 103,
-      "game": "sid-meier-s-civilization",
-      "title": "Sid Meier's Civilization",
-      "systems": [
-        "snes",
-        "pc",
-        "mac",
-        "amiga",
-        "atarist"
       ]
     },
     {
@@ -1339,8 +1325,7 @@
       "game": "chuchu-rocket",
       "title": "ChuChu Rocket!",
       "systems": [
-        "dreamcast",
-        "gba"
+        "dreamcast"
       ]
     },
     {
@@ -1486,18 +1471,6 @@
     },
     {
       "rank": 149,
-      "game": "super-street-fighter-ii-turbo",
-      "title": "Super Street Fighter II Turbo",
-      "systems": [
-        "arcade",
-        "3do",
-        "pc",
-        "amiga",
-        "dreamcast"
-      ]
-    },
-    {
-      "rank": 150,
       "game": "metroid",
       "title": "Metroid",
       "systems": [
@@ -1505,7 +1478,7 @@
       ]
     },
     {
-      "rank": 151,
+      "rank": 150,
       "game": "resident-evil-3-nemesis",
       "title": "Resident Evil 3: Nemesis",
       "systems": [
@@ -1513,7 +1486,7 @@
       ]
     },
     {
-      "rank": 152,
+      "rank": 151,
       "game": "aladdin",
       "title": "Disney's Aladdin",
       "systems": [
@@ -1521,7 +1494,7 @@
       ]
     },
     {
-      "rank": 153,
+      "rank": 152,
       "game": "ducktales",
       "title": "DuckTales",
       "systems": [
@@ -1529,15 +1502,15 @@
       ]
     },
     {
-      "rank": 154,
+      "rank": 153,
       "game": "zaxxon-colecovision",
-      "title": "Zaxxon (ColecoVision)",
+      "title": "Zaxxon",
       "systems": [
-        "colecovision"
+        "arcade"
       ]
     },
     {
-      "rank": 155,
+      "rank": 154,
       "game": "ikaruga",
       "title": "Ikaruga",
       "systems": [
@@ -1546,7 +1519,7 @@
       ]
     },
     {
-      "rank": 156,
+      "rank": 155,
       "game": "metal-slug-3",
       "title": "Metal Slug 3",
       "systems": [
@@ -1555,7 +1528,7 @@
       ]
     },
     {
-      "rank": 157,
+      "rank": 156,
       "game": "dropzone",
       "title": "Dropzone",
       "systems": [
@@ -1563,7 +1536,7 @@
       ]
     },
     {
-      "rank": 158,
+      "rank": 157,
       "game": "archon-the-light-and-the-dark",
       "title": "Archon: The Light and the Dark",
       "systems": [
@@ -1571,15 +1544,7 @@
       ]
     },
     {
-      "rank": 159,
-      "game": "the-legend-of-zelda-oracle-of-seasons",
-      "title": "The Legend of Zelda: Oracle of Seasons",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 160,
+      "rank": 158,
       "game": "thrust",
       "title": "Thrust",
       "systems": [
@@ -1587,7 +1552,7 @@
       ]
     },
     {
-      "rank": 161,
+      "rank": 159,
       "game": "contra-hard-corps",
       "title": "Contra: Hard Corps",
       "systems": [
@@ -1595,7 +1560,7 @@
       ]
     },
     {
-      "rank": 162,
+      "rank": 160,
       "game": "ape-escape",
       "title": "Ape Escape",
       "systems": [
@@ -1603,7 +1568,7 @@
       ]
     },
     {
-      "rank": 163,
+      "rank": 161,
       "game": "impossible-mission",
       "title": "Impossible Mission",
       "systems": [
@@ -1617,7 +1582,7 @@
       ]
     },
     {
-      "rank": 164,
+      "rank": 162,
       "game": "sonic-the-hedgehog",
       "title": "Sonic the Hedgehog",
       "systems": [
@@ -1625,7 +1590,7 @@
       ]
     },
     {
-      "rank": 165,
+      "rank": 163,
       "game": "super-castlevania-iv",
       "title": "Super Castlevania IV",
       "systems": [
@@ -1633,7 +1598,7 @@
       ]
     },
     {
-      "rank": 166,
+      "rank": 164,
       "game": "conker-s-bad-fur-day",
       "title": "Conker's Bad Fur Day",
       "systems": [
@@ -1641,7 +1606,7 @@
       ]
     },
     {
-      "rank": 167,
+      "rank": 165,
       "game": "nemesis-90-kai",
       "title": "Nemesis '90 Kai",
       "systems": [
@@ -1649,16 +1614,15 @@
       ]
     },
     {
-      "rank": 168,
+      "rank": 166,
       "game": "animal-crossing-dobutsu-no-mori",
       "title": "Animal Crossing (D\u014dbutsu no Mori)",
       "systems": [
-        "n64",
-        "gamecube"
+        "n64"
       ]
     },
     {
-      "rank": 169,
+      "rank": 167,
       "game": "ultima-iv-quest-of-the-avatar",
       "title": "Ultima IV: Quest of the Avatar",
       "systems": [
@@ -1673,7 +1637,7 @@
       ]
     },
     {
-      "rank": 170,
+      "rank": 168,
       "game": "bruce-lee",
       "title": "Bruce Lee",
       "systems": [
@@ -1681,7 +1645,7 @@
       ]
     },
     {
-      "rank": 171,
+      "rank": 169,
       "game": "h-e-r-o",
       "title": "H.E.R.O.",
       "systems": [
@@ -1689,7 +1653,7 @@
       ]
     },
     {
-      "rank": 172,
+      "rank": 170,
       "game": "final-fantasy",
       "title": "Final Fantasy",
       "systems": [
@@ -1698,7 +1662,7 @@
       ]
     },
     {
-      "rank": 173,
+      "rank": 171,
       "game": "power-stone",
       "title": "Power Stone",
       "systems": [
@@ -1707,7 +1671,7 @@
       ]
     },
     {
-      "rank": 174,
+      "rank": 172,
       "game": "splatterhouse",
       "title": "Splatterhouse",
       "systems": [
@@ -1715,7 +1679,7 @@
       ]
     },
     {
-      "rank": 175,
+      "rank": 173,
       "game": "mortal-kombat",
       "title": "Mortal Kombat",
       "systems": [
@@ -1731,7 +1695,7 @@
       ]
     },
     {
-      "rank": 176,
+      "rank": 174,
       "game": "yars-revenge",
       "title": "Yars' Revenge",
       "systems": [
@@ -1739,7 +1703,7 @@
       ]
     },
     {
-      "rank": 177,
+      "rank": 175,
       "game": "pinball-dreams",
       "title": "Pinball Dreams",
       "systems": [
@@ -1747,7 +1711,7 @@
       ]
     },
     {
-      "rank": 178,
+      "rank": 176,
       "game": "metal-slug-x",
       "title": "Metal Slug X",
       "systems": [
@@ -1756,7 +1720,7 @@
       ]
     },
     {
-      "rank": 179,
+      "rank": 177,
       "game": "kikstart-2",
       "title": "Kikstart 2",
       "systems": [
@@ -1764,15 +1728,7 @@
       ]
     },
     {
-      "rank": 180,
-      "game": "vampire-killer-akumajo-dracula-msx",
-      "title": "Vampire Killer (Akumaj\u014d Dracula MSX)",
-      "systems": [
-        "msx"
-      ]
-    },
-    {
-      "rank": 181,
+      "rank": 178,
       "game": "wipeout-2097-wipeout-xl",
       "title": "Wipeout 2097 (Wipeout XL)",
       "systems": [
@@ -1781,7 +1737,7 @@
       ]
     },
     {
-      "rank": 182,
+      "rank": 179,
       "game": "the-legend-of-dragoon",
       "title": "The Legend of Dragoon",
       "systems": [
@@ -1789,7 +1745,15 @@
       ]
     },
     {
-      "rank": 183,
+      "rank": 180,
+      "game": "space-harrier",
+      "title": "Space Harrier",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 181,
       "game": "spy-vs-spy",
       "title": "Spy vs Spy",
       "systems": [
@@ -1797,7 +1761,7 @@
       ]
     },
     {
-      "rank": 184,
+      "rank": 182,
       "game": "super-cars-ii",
       "title": "Super Cars II",
       "systems": [
@@ -1805,16 +1769,7 @@
       ]
     },
     {
-      "rank": 185,
-      "game": "street-fighter-ii-turbo-hyper-fighting",
-      "title": "Street Fighter II Turbo: Hyper Fighting",
-      "systems": [
-        "snes",
-        "arcade"
-      ]
-    },
-    {
-      "rank": 186,
+      "rank": 183,
       "game": "neo-turf-masters-big-tournament-golf",
       "title": "Neo Turf Masters (Big Tournament Golf)",
       "systems": [
@@ -1822,7 +1777,7 @@
       ]
     },
     {
-      "rank": 187,
+      "rank": 184,
       "game": "chuckie-egg",
       "title": "Chuckie Egg",
       "systems": [
@@ -1830,7 +1785,7 @@
       ]
     },
     {
-      "rank": 188,
+      "rank": 185,
       "game": "california-games-c64",
       "title": "California Games",
       "systems": [
@@ -1840,7 +1795,7 @@
       ]
     },
     {
-      "rank": 189,
+      "rank": 186,
       "game": "guardian-heroes",
       "title": "Guardian Heroes",
       "systems": [
@@ -1848,7 +1803,7 @@
       ]
     },
     {
-      "rank": 190,
+      "rank": 187,
       "game": "diddy-kong-racing",
       "title": "Diddy Kong Racing",
       "systems": [
@@ -1856,7 +1811,7 @@
       ]
     },
     {
-      "rank": 191,
+      "rank": 188,
       "game": "herzog-zwei",
       "title": "Herzog Zwei",
       "systems": [
@@ -1864,7 +1819,7 @@
       ]
     },
     {
-      "rank": 192,
+      "rank": 189,
       "game": "castle-of-illusion-starring-mickey-mouse-sms",
       "title": "Castle of Illusion Starring Mickey Mouse (SMS)",
       "systems": [
@@ -1872,7 +1827,15 @@
       ]
     },
     {
-      "rank": 193,
+      "rank": 190,
+      "game": "virtua-tennis",
+      "title": "Virtua Tennis",
+      "systems": [
+        "dreamcast"
+      ]
+    },
+    {
+      "rank": 191,
       "game": "sonic-cd",
       "title": "Sonic CD",
       "systems": [
@@ -1881,7 +1844,7 @@
       ]
     },
     {
-      "rank": 194,
+      "rank": 192,
       "game": "pokemon-gold-and-silver",
       "title": "Pok\u00e9mon Gold and Silver",
       "systems": [
@@ -1889,7 +1852,7 @@
       ]
     },
     {
-      "rank": 195,
+      "rank": 193,
       "game": "tempest-2000",
       "title": "Tempest 2000",
       "systems": [
@@ -1899,7 +1862,7 @@
       ]
     },
     {
-      "rank": 196,
+      "rank": 194,
       "game": "contra-iii-the-alien-wars",
       "title": "Contra III: The Alien Wars",
       "systems": [
@@ -1907,7 +1870,7 @@
       ]
     },
     {
-      "rank": 197,
+      "rank": 195,
       "game": "the-legend-of-zelda-link-s-awakening",
       "title": "The Legend of Zelda: Link's Awakening",
       "systems": [
@@ -1916,15 +1879,7 @@
       ]
     },
     {
-      "rank": 198,
-      "game": "the-legend-of-zelda-oracle-of-ages",
-      "title": "The Legend of Zelda: Oracle of Ages",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 199,
+      "rank": 196,
       "game": "rayman",
       "title": "Rayman",
       "systems": [
@@ -1932,12 +1887,11 @@
         "jaguar",
         "saturn",
         "pc",
-        "gbc",
-        "gba"
+        "gbc"
       ]
     },
     {
-      "rank": 200,
+      "rank": 197,
       "game": "tactics-ogre-let-us-cling-together",
       "title": "Tactics Ogre: Let Us Cling Together",
       "systems": [
@@ -1946,7 +1900,7 @@
       ]
     },
     {
-      "rank": 201,
+      "rank": 198,
       "game": "jetpac",
       "title": "Jetpac",
       "systems": [
@@ -1954,16 +1908,23 @@
       ]
     },
     {
-      "rank": 202,
+      "rank": 199,
       "game": "skies-of-arcadia",
       "title": "Skies of Arcadia",
       "systems": [
-        "dreamcast",
-        "gamecube"
+        "dreamcast"
       ]
     },
     {
-      "rank": 203,
+      "rank": 200,
+      "game": "puyo-puyo-2",
+      "title": "Puyo Puyo 2 (Puyo Puyo Tsu)",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 201,
       "game": "final-fantasy-ix",
       "title": "Final Fantasy IX",
       "systems": [
@@ -1971,7 +1932,7 @@
       ]
     },
     {
-      "rank": 204,
+      "rank": 202,
       "game": "street-fighter-iii-3rd-strike",
       "title": "Street Fighter III: 3rd Strike",
       "systems": [
@@ -1980,7 +1941,7 @@
       ]
     },
     {
-      "rank": 205,
+      "rank": 203,
       "game": "super-bomberman-2",
       "title": "Super Bomberman 2",
       "systems": [
@@ -1988,7 +1949,7 @@
       ]
     },
     {
-      "rank": 206,
+      "rank": 204,
       "game": "rocket-knight-adventures",
       "title": "Rocket Knight Adventures",
       "systems": [
@@ -1996,7 +1957,7 @@
       ]
     },
     {
-      "rank": 207,
+      "rank": 205,
       "game": "secret-of-mana",
       "title": "Secret of Mana",
       "systems": [
@@ -2004,7 +1965,7 @@
       ]
     },
     {
-      "rank": 208,
+      "rank": 206,
       "game": "r-c-pro-am",
       "title": "R.C. Pro-Am",
       "systems": [
@@ -2012,7 +1973,7 @@
       ]
     },
     {
-      "rank": 209,
+      "rank": 207,
       "game": "1080-snowboarding",
       "title": "1080\u00b0 Snowboarding",
       "systems": [
@@ -2020,7 +1981,7 @@
       ]
     },
     {
-      "rank": 210,
+      "rank": 208,
       "game": "manic-miner",
       "title": "Manic Miner",
       "systems": [
@@ -2034,7 +1995,7 @@
       ]
     },
     {
-      "rank": 211,
+      "rank": 209,
       "game": "bushido-blade",
       "title": "Bushido Blade",
       "systems": [
@@ -2042,7 +2003,7 @@
       ]
     },
     {
-      "rank": 212,
+      "rank": 210,
       "game": "mole-mania",
       "title": "Mole Mania",
       "systems": [
@@ -2050,7 +2011,7 @@
       ]
     },
     {
-      "rank": 213,
+      "rank": 211,
       "game": "the-last-ninja",
       "title": "The Last Ninja",
       "systems": [
@@ -2058,7 +2019,7 @@
       ]
     },
     {
-      "rank": 214,
+      "rank": 212,
       "game": "the-maze-of-galious",
       "title": "The Maze of Galious",
       "systems": [
@@ -2066,7 +2027,7 @@
       ]
     },
     {
-      "rank": 215,
+      "rank": 213,
       "game": "the-lost-vikings",
       "title": "The Lost Vikings",
       "systems": [
@@ -2074,7 +2035,7 @@
       ]
     },
     {
-      "rank": 216,
+      "rank": 214,
       "game": "gauntlet",
       "title": "Gauntlet",
       "systems": [
@@ -2092,7 +2053,7 @@
       ]
     },
     {
-      "rank": 217,
+      "rank": 215,
       "game": "gran-turismo",
       "title": "Gran Turismo",
       "systems": [
@@ -2100,7 +2061,7 @@
       ]
     },
     {
-      "rank": 218,
+      "rank": 216,
       "game": "legacy-of-kain-soul-reaver",
       "title": "Legacy of Kain: Soul Reaver",
       "systems": [
@@ -2108,7 +2069,7 @@
       ]
     },
     {
-      "rank": 219,
+      "rank": 217,
       "game": "castlevania-iii-dracula-s-curse",
       "title": "Castlevania III: Dracula's Curse",
       "systems": [
@@ -2116,7 +2077,7 @@
       ]
     },
     {
-      "rank": 220,
+      "rank": 218,
       "game": "wild-arms-2",
       "title": "Wild Arms 2",
       "systems": [
@@ -2124,7 +2085,7 @@
       ]
     },
     {
-      "rank": 221,
+      "rank": 219,
       "game": "repton",
       "title": "Repton",
       "systems": [
@@ -2132,7 +2093,7 @@
       ]
     },
     {
-      "rank": 222,
+      "rank": 220,
       "game": "ninja-golf",
       "title": "Ninja Golf",
       "systems": [
@@ -2140,7 +2101,7 @@
       ]
     },
     {
-      "rank": 223,
+      "rank": 221,
       "game": "kirby-s-dream-course",
       "title": "Kirby's Dream Course",
       "systems": [
@@ -2148,7 +2109,7 @@
       ]
     },
     {
-      "rank": 224,
+      "rank": 222,
       "game": "ristar",
       "title": "Ristar",
       "systems": [
@@ -2156,7 +2117,7 @@
       ]
     },
     {
-      "rank": 225,
+      "rank": 223,
       "game": "the-last-blade",
       "title": "The Last Blade",
       "systems": [
@@ -2164,33 +2125,7 @@
       ]
     },
     {
-      "rank": 226,
-      "game": "nba-jam-tournament-edition",
-      "title": "NBA Jam: Tournament Edition",
-      "systems": [
-        "arcade",
-        "snes",
-        "megadrive",
-        "sega32x",
-        "saturn",
-        "ps1",
-        "jaguar",
-        "gb",
-        "gamegear",
-        "pc"
-      ]
-    },
-    {
-      "rank": 227,
-      "game": "castlevania-chronicles",
-      "title": "Castlevania Chronicles",
-      "systems": [
-        "x68000",
-        "ps1"
-      ]
-    },
-    {
-      "rank": 228,
+      "rank": 224,
       "game": "fifa-international-soccer",
       "title": "FIFA International Soccer",
       "systems": [
@@ -2205,7 +2140,7 @@
       ]
     },
     {
-      "rank": 229,
+      "rank": 225,
       "game": "intelligent-qube-kurushi",
       "title": "Intelligent Qube (Kurushi)",
       "systems": [
@@ -2213,7 +2148,7 @@
       ]
     },
     {
-      "rank": 230,
+      "rank": 226,
       "game": "r4-ridge-racer-type-4",
       "title": "R4: Ridge Racer Type 4",
       "systems": [
@@ -2221,7 +2156,7 @@
       ]
     },
     {
-      "rank": 231,
+      "rank": 227,
       "game": "sonic-adventure",
       "title": "Sonic Adventure",
       "systems": [
@@ -2229,7 +2164,7 @@
       ]
     },
     {
-      "rank": 232,
+      "rank": 228,
       "game": "marble-madness",
       "title": "Marble Madness",
       "systems": [
@@ -2237,7 +2172,7 @@
       ]
     },
     {
-      "rank": 233,
+      "rank": 229,
       "game": "devil-dice",
       "title": "Devil Dice",
       "systems": [
@@ -2245,7 +2180,7 @@
       ]
     },
     {
-      "rank": 234,
+      "rank": 230,
       "game": "brigandine-the-legend-of-forsena",
       "title": "Brigandine: The Legend of Forsena",
       "systems": [
@@ -2253,7 +2188,7 @@
       ]
     },
     {
-      "rank": 235,
+      "rank": 231,
       "game": "bust-a-groove-bust-a-move",
       "title": "Bust-A-Groove (Bust A Move)",
       "systems": [
@@ -2261,23 +2196,7 @@
       ]
     },
     {
-      "rank": 236,
-      "game": "tony-hawk-s-pro-skater-3",
-      "title": "Tony Hawk's Pro Skater 3",
-      "systems": [
-        "ps1",
-        "ps2",
-        "gamecube",
-        "xbox",
-        "pc",
-        "mac",
-        "n64",
-        "gbc",
-        "gba"
-      ]
-    },
-    {
-      "rank": 237,
+      "rank": 232,
       "game": "dragon-force",
       "title": "Dragon Force",
       "systems": [
@@ -2285,7 +2204,7 @@
       ]
     },
     {
-      "rank": 238,
+      "rank": 233,
       "game": "wario-land-super-mario-land-3",
       "title": "Wario Land: Super Mario Land 3",
       "systems": [
@@ -2293,7 +2212,7 @@
       ]
     },
     {
-      "rank": 239,
+      "rank": 234,
       "game": "excitebike",
       "title": "Excitebike",
       "systems": [
@@ -2301,7 +2220,7 @@
       ]
     },
     {
-      "rank": 240,
+      "rank": 235,
       "game": "kula-world",
       "title": "Kula World",
       "systems": [
@@ -2309,7 +2228,7 @@
       ]
     },
     {
-      "rank": 241,
+      "rank": 236,
       "game": "super-mario-rpg-legend-of-the-seven-stars",
       "title": "Super Mario RPG: Legend of the Seven Stars",
       "systems": [
@@ -2317,7 +2236,7 @@
       ]
     },
     {
-      "rank": 242,
+      "rank": 237,
       "game": "mario-kart-64",
       "title": "Mario Kart 64",
       "systems": [
@@ -2325,16 +2244,7 @@
       ]
     },
     {
-      "rank": 243,
-      "game": "gradius-ii-sharp-x68000",
-      "title": "Gradius II",
-      "systems": [
-        "x68000",
-        "pcengine"
-      ]
-    },
-    {
-      "rank": 244,
+      "rank": 238,
       "game": "project-firestart",
       "title": "Project Firestart",
       "systems": [
@@ -2342,7 +2252,7 @@
       ]
     },
     {
-      "rank": 245,
+      "rank": 239,
       "game": "quake-ii",
       "title": "Quake II",
       "systems": [
@@ -2354,7 +2264,7 @@
       ]
     },
     {
-      "rank": 246,
+      "rank": 240,
       "game": "daytona-usa",
       "title": "Daytona USA",
       "systems": [
@@ -2364,7 +2274,7 @@
       ]
     },
     {
-      "rank": 247,
+      "rank": 241,
       "game": "wwf-no-mercy",
       "title": "WWF No Mercy",
       "systems": [
@@ -2372,7 +2282,7 @@
       ]
     },
     {
-      "rank": 248,
+      "rank": 242,
       "game": "xenogears",
       "title": "Xenogears",
       "systems": [
@@ -2380,7 +2290,7 @@
       ]
     },
     {
-      "rank": 249,
+      "rank": 243,
       "game": "thunder-force-iv-lightening-force",
       "title": "Thunder Force IV (Lightening Force)",
       "systems": [
@@ -2388,7 +2298,7 @@
       ]
     },
     {
-      "rank": 250,
+      "rank": 244,
       "game": "spindizzy",
       "title": "Spindizzy",
       "systems": [
@@ -2396,15 +2306,7 @@
       ]
     },
     {
-      "rank": 251,
-      "game": "pokemon-yellow-special-pikachu-edition",
-      "title": "Pok\u00e9mon Yellow: Special Pikachu Edition",
-      "systems": [
-        "gb"
-      ]
-    },
-    {
-      "rank": 252,
+      "rank": 245,
       "game": "umihara-kawase",
       "title": "Umihara Kawase",
       "systems": [
@@ -2412,7 +2314,7 @@
       ]
     },
     {
-      "rank": 253,
+      "rank": 246,
       "game": "dune-ii-battle-for-arrakis",
       "title": "Dune II: The Building of a Dynasty (Battle for Arrakis)",
       "systems": [
@@ -2422,7 +2324,7 @@
       ]
     },
     {
-      "rank": 254,
+      "rank": 247,
       "game": "the-last-ninja-2-back-with-a-vengeance",
       "title": "The Last Ninja 2: Back with a Vengeance",
       "systems": [
@@ -2430,17 +2332,16 @@
       ]
     },
     {
-      "rank": 255,
+      "rank": 248,
       "game": "marvel-vs-capcom-2-new-age-of-heroes",
       "title": "Marvel vs. Capcom 2: New Age of Heroes",
       "systems": [
         "dreamcast",
-        "arcade",
-        "ps2"
+        "arcade"
       ]
     },
     {
-      "rank": 256,
+      "rank": 249,
       "game": "sonic-the-hedgehog-3-knuckles",
       "title": "Sonic the Hedgehog 3 & Knuckles",
       "systems": [
@@ -2448,16 +2349,15 @@
       ]
     },
     {
-      "rank": 257,
-      "game": "sonic-the-hedgehog-8-bit",
-      "title": "Sonic the Hedgehog (8-bit)",
+      "rank": 250,
+      "game": "x-men-arcade",
+      "title": "X-Men (Arcade)",
       "systems": [
-        "mastersystem",
-        "gamegear"
+        "arcade"
       ]
     },
     {
-      "rank": 258,
+      "rank": 251,
       "game": "master-of-darkness-vampire-master-of-darkness",
       "title": "Master of Darkness (Vampire: Master of Darkness)",
       "systems": [
@@ -2465,7 +2365,7 @@
       ]
     },
     {
-      "rank": 259,
+      "rank": 252,
       "game": "wario-land-ii",
       "title": "Wario Land II",
       "systems": [
@@ -2473,7 +2373,7 @@
       ]
     },
     {
-      "rank": 260,
+      "rank": 253,
       "game": "banjo-tooie",
       "title": "Banjo-Tooie",
       "systems": [
@@ -2481,7 +2381,7 @@
       ]
     },
     {
-      "rank": 261,
+      "rank": 254,
       "game": "river-city-ransom",
       "title": "River City Ransom",
       "systems": [
@@ -2489,7 +2389,7 @@
       ]
     },
     {
-      "rank": 262,
+      "rank": 255,
       "game": "medievil",
       "title": "MediEvil",
       "systems": [
@@ -2497,7 +2397,7 @@
       ]
     },
     {
-      "rank": 263,
+      "rank": 256,
       "game": "tail-concerto",
       "title": "Tail Concerto",
       "systems": [
@@ -2505,7 +2405,7 @@
       ]
     },
     {
-      "rank": 264,
+      "rank": 257,
       "game": "the-firemen",
       "title": "The Firemen",
       "systems": [
@@ -2513,7 +2413,7 @@
       ]
     },
     {
-      "rank": 265,
+      "rank": 258,
       "game": "star-wars",
       "title": "Star Wars",
       "systems": [
@@ -2521,7 +2421,6 @@
         "atari2600",
         "atari5200",
         "atari8bit",
-        "colecovision",
         "c64",
         "bbcmicro",
         "zxspectrum",
@@ -2532,7 +2431,7 @@
       ]
     },
     {
-      "rank": 266,
+      "rank": 259,
       "game": "rayman-2-the-great-escape",
       "title": "Rayman 2: The Great Escape",
       "systems": [
@@ -2541,7 +2440,23 @@
       ]
     },
     {
-      "rank": 267,
+      "rank": 260,
+      "game": "power-stone-2",
+      "title": "Power Stone 2",
+      "systems": [
+        "dreamcast"
+      ]
+    },
+    {
+      "rank": 261,
+      "game": "kick-off-2",
+      "title": "Kick Off 2",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 262,
       "game": "wario-land-3",
       "title": "Wario Land 3",
       "systems": [
@@ -2549,19 +2464,7 @@
       ]
     },
     {
-      "rank": 268,
-      "game": "command-conquer",
-      "title": "Command & Conquer",
-      "systems": [
-        "ps1",
-        "pc",
-        "mac",
-        "saturn",
-        "n64"
-      ]
-    },
-    {
-      "rank": 269,
+      "rank": 263,
       "game": "alien-crush",
       "title": "Alien Crush",
       "systems": [
@@ -2569,7 +2472,7 @@
       ]
     },
     {
-      "rank": 270,
+      "rank": 264,
       "game": "mega-man-3",
       "title": "Mega Man 3",
       "systems": [
@@ -2577,7 +2480,7 @@
       ]
     },
     {
-      "rank": 271,
+      "rank": 265,
       "game": "crash-team-racing",
       "title": "Crash Team Racing",
       "systems": [
@@ -2585,7 +2488,7 @@
       ]
     },
     {
-      "rank": 272,
+      "rank": 266,
       "game": "omega-boost",
       "title": "Omega Boost",
       "systems": [
@@ -2593,15 +2496,7 @@
       ]
     },
     {
-      "rank": 273,
-      "game": "castlevania-bloodlines",
-      "title": "Castlevania: Bloodlines",
-      "systems": [
-        "megadrive"
-      ]
-    },
-    {
-      "rank": 274,
+      "rank": 267,
       "game": "streets-of-rage",
       "title": "Streets of Rage",
       "systems": [
@@ -2609,7 +2504,7 @@
       ]
     },
     {
-      "rank": 275,
+      "rank": 268,
       "game": "kirby-s-dream-land",
       "title": "Kirby's Dream Land",
       "systems": [
@@ -2617,7 +2512,7 @@
       ]
     },
     {
-      "rank": 276,
+      "rank": 269,
       "game": "star-fox",
       "title": "Star Fox",
       "systems": [
@@ -2625,16 +2520,7 @@
       ]
     },
     {
-      "rank": 277,
-      "game": "command-conquer-red-alert",
-      "title": "Command & Conquer: Red Alert",
-      "systems": [
-        "ps1",
-        "pc"
-      ]
-    },
-    {
-      "rank": 278,
+      "rank": 270,
       "game": "colin-mcrae-rally-2-0",
       "title": "Colin McRae Rally 2.0",
       "systems": [
@@ -2642,7 +2528,7 @@
       ]
     },
     {
-      "rank": 279,
+      "rank": 271,
       "game": "donkey-kong-64",
       "title": "Donkey Kong 64",
       "systems": [
@@ -2650,7 +2536,7 @@
       ]
     },
     {
-      "rank": 280,
+      "rank": 272,
       "game": "shining-force-iii-scenario-1",
       "title": "Shining Force III (Scenario 1)",
       "systems": [
@@ -2658,7 +2544,7 @@
       ]
     },
     {
-      "rank": 281,
+      "rank": 273,
       "game": "mortal-kombat-ii",
       "title": "Mortal Kombat II",
       "systems": [
@@ -2676,7 +2562,7 @@
       ]
     },
     {
-      "rank": 282,
+      "rank": 274,
       "game": "wario-s-woods",
       "title": "Wario's Woods",
       "systems": [
@@ -2684,7 +2570,7 @@
       ]
     },
     {
-      "rank": 283,
+      "rank": 275,
       "game": "sid-meier-s-pirates-c64",
       "title": "Sid Meier's Pirates!",
       "systems": [
@@ -2700,7 +2586,7 @@
       ]
     },
     {
-      "rank": 284,
+      "rank": 276,
       "game": "virtua-fighter",
       "title": "Virtua Fighter",
       "systems": [
@@ -2710,7 +2596,7 @@
       ]
     },
     {
-      "rank": 285,
+      "rank": 277,
       "game": "mayhem-in-monsterland",
       "title": "Mayhem in Monsterland",
       "systems": [
@@ -2718,7 +2604,7 @@
       ]
     },
     {
-      "rank": 286,
+      "rank": 278,
       "game": "donkey-kong-1994",
       "title": "Donkey Kong (1994)",
       "systems": [
@@ -2726,7 +2612,7 @@
       ]
     },
     {
-      "rank": 287,
+      "rank": 279,
       "game": "alien-breed",
       "title": "Alien Breed",
       "systems": [
@@ -2734,7 +2620,15 @@
       ]
     },
     {
-      "rank": 288,
+      "rank": 280,
+      "game": "dungeons-dragons-shadow-over-mystara",
+      "title": "Dungeons & Dragons: Shadow over Mystara",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 281,
       "game": "panzer-dragoon",
       "title": "Panzer Dragoon",
       "systems": [
@@ -2742,17 +2636,7 @@
       ]
     },
     {
-      "rank": 289,
-      "game": "starcraft",
-      "title": "StarCraft",
-      "systems": [
-        "n64",
-        "pc",
-        "mac"
-      ]
-    },
-    {
-      "rank": 290,
+      "rank": 282,
       "game": "silent-bomber",
       "title": "Silent Bomber",
       "systems": [
@@ -2760,7 +2644,7 @@
       ]
     },
     {
-      "rank": 291,
+      "rank": 283,
       "game": "doom-64",
       "title": "Doom 64",
       "systems": [
@@ -2768,7 +2652,7 @@
       ]
     },
     {
-      "rank": 292,
+      "rank": 284,
       "game": "beyond-oasis-the-story-of-thor",
       "title": "Beyond Oasis (The Story of Thor)",
       "systems": [
@@ -2776,7 +2660,7 @@
       ]
     },
     {
-      "rank": 293,
+      "rank": 285,
       "game": "f-zero",
       "title": "F-Zero",
       "systems": [
@@ -2784,7 +2668,7 @@
       ]
     },
     {
-      "rank": 294,
+      "rank": 286,
       "game": "neutopia-ii",
       "title": "Neutopia II",
       "systems": [
@@ -2792,7 +2676,7 @@
       ]
     },
     {
-      "rank": 295,
+      "rank": 287,
       "game": "kirby-s-dream-land-2",
       "title": "Kirby's Dream Land 2",
       "systems": [
@@ -2800,7 +2684,7 @@
       ]
     },
     {
-      "rank": 296,
+      "rank": 288,
       "game": "cannon-fodder",
       "title": "Cannon Fodder",
       "systems": [
@@ -2815,7 +2699,7 @@
       ]
     },
     {
-      "rank": 297,
+      "rank": 289,
       "game": "mario-tennis",
       "title": "Mario Tennis",
       "systems": [
@@ -2823,7 +2707,7 @@
       ]
     },
     {
-      "rank": 298,
+      "rank": 290,
       "game": "karateka",
       "title": "Karateka",
       "systems": [
@@ -2839,7 +2723,7 @@
       ]
     },
     {
-      "rank": 299,
+      "rank": 291,
       "game": "syphon-filter",
       "title": "Syphon Filter",
       "systems": [
@@ -2847,7 +2731,7 @@
       ]
     },
     {
-      "rank": 300,
+      "rank": 292,
       "game": "jumping-flash",
       "title": "Jumping Flash!",
       "systems": [
@@ -2855,7 +2739,7 @@
       ]
     },
     {
-      "rank": 301,
+      "rank": 293,
       "game": "myst",
       "title": "Myst",
       "systems": [
@@ -2869,15 +2753,7 @@
       ]
     },
     {
-      "rank": 302,
-      "game": "super-mario-bros-2",
-      "title": "Super Mario Bros. 2",
-      "systems": [
-        "nes"
-      ]
-    },
-    {
-      "rank": 303,
+      "rank": 294,
       "game": "hot-shots-golf-2-everybody-s-golf-2",
       "title": "Hot Shots Golf 2 (Everybody's Golf 2)",
       "systems": [
@@ -2885,7 +2761,7 @@
       ]
     },
     {
-      "rank": 304,
+      "rank": 295,
       "game": "final-fantasy-iv-final-fantasy-ii",
       "title": "Final Fantasy IV (Final Fantasy II)",
       "systems": [
@@ -2893,7 +2769,7 @@
       ]
     },
     {
-      "rank": 305,
+      "rank": 296,
       "game": "gekisha-boy-photo-boy",
       "title": "Gekisha Boy (Photo Boy)",
       "systems": [
@@ -2901,7 +2777,7 @@
       ]
     },
     {
-      "rank": 306,
+      "rank": 297,
       "game": "crusader-of-centy-soleil",
       "title": "Crusader of Centy (Soleil)",
       "systems": [
@@ -2909,7 +2785,7 @@
       ]
     },
     {
-      "rank": 307,
+      "rank": 298,
       "game": "aleste",
       "title": "Aleste",
       "systems": [
@@ -2918,15 +2794,7 @@
       ]
     },
     {
-      "rank": 308,
-      "game": "lady-bug",
-      "title": "Lady Bug",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 309,
+      "rank": 299,
       "game": "wolfenstein-3d",
       "title": "Wolfenstein 3D",
       "systems": [
@@ -2934,12 +2802,27 @@
         "pc",
         "snes",
         "3do",
-        "mac",
-        "gba"
+        "mac"
       ]
     },
     {
-      "rank": 310,
+      "rank": 300,
+      "game": "track-field",
+      "title": "Track & Field (Hyper Olympic)",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 301,
+      "game": "resident-evil-code-veronica",
+      "title": "Resident Evil \u2013 Code: Veronica",
+      "systems": [
+        "dreamcast"
+      ]
+    },
+    {
+      "rank": 302,
       "game": "driver",
       "title": "Driver",
       "systems": [
@@ -2947,7 +2830,7 @@
       ]
     },
     {
-      "rank": 311,
+      "rank": 303,
       "game": "alien-breed-ii-the-horror-continues",
       "title": "Alien Breed II: The Horror Continues",
       "systems": [
@@ -2955,7 +2838,7 @@
       ]
     },
     {
-      "rank": 312,
+      "rank": 304,
       "game": "mario-golf",
       "title": "Mario Golf",
       "systems": [
@@ -2963,15 +2846,7 @@
       ]
     },
     {
-      "rank": 313,
-      "game": "sonic-the-hedgehog-2-8-bit",
-      "title": "Sonic the Hedgehog 2 (8-bit)",
-      "systems": [
-        "mastersystem"
-      ]
-    },
-    {
-      "rank": 314,
+      "rank": 305,
       "game": "teenage-mutant-ninja-turtles-iv-turtles-in-time",
       "title": "Teenage Mutant Ninja Turtles IV: Turtles in Time",
       "systems": [
@@ -2979,17 +2854,16 @@
       ]
     },
     {
-      "rank": 315,
+      "rank": 306,
       "game": "phantasy-star-online",
       "title": "Phantasy Star Online",
       "systems": [
         "dreamcast",
-        "pc",
-        "gamecube"
+        "pc"
       ]
     },
     {
-      "rank": 316,
+      "rank": 307,
       "game": "kirby-s-pinball-land",
       "title": "Kirby's Pinball Land",
       "systems": [
@@ -2997,7 +2871,7 @@
       ]
     },
     {
-      "rank": 317,
+      "rank": 308,
       "game": "kid-icarus",
       "title": "Kid Icarus",
       "systems": [
@@ -3005,7 +2879,7 @@
       ]
     },
     {
-      "rank": 318,
+      "rank": 309,
       "game": "the-last-blade-2",
       "title": "The Last Blade 2",
       "systems": [
@@ -3013,7 +2887,15 @@
       ]
     },
     {
-      "rank": 319,
+      "rank": 310,
+      "game": "trials-of-mana",
+      "title": "Trials of Mana (Seiken Densetsu 3)",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 311,
       "game": "panzer-dragoon-ii-zwei",
       "title": "Panzer Dragoon II Zwei",
       "systems": [
@@ -3021,7 +2903,7 @@
       ]
     },
     {
-      "rank": 320,
+      "rank": 312,
       "game": "fatal-fury-special",
       "title": "Fatal Fury Special",
       "systems": [
@@ -3029,7 +2911,7 @@
       ]
     },
     {
-      "rank": 321,
+      "rank": 313,
       "game": "little-samson",
       "title": "Little Samson",
       "systems": [
@@ -3037,7 +2919,7 @@
       ]
     },
     {
-      "rank": 322,
+      "rank": 314,
       "game": "super-punch-out",
       "title": "Super Punch-Out!!",
       "systems": [
@@ -3045,7 +2927,7 @@
       ]
     },
     {
-      "rank": 323,
+      "rank": 315,
       "game": "rainbow-islands-the-story-of-bubble-bobble-2",
       "title": "Rainbow Islands: The Story of Bubble Bobble 2",
       "systems": [
@@ -3062,7 +2944,7 @@
       ]
     },
     {
-      "rank": 324,
+      "rank": 316,
       "game": "twisted-metal-2",
       "title": "Twisted Metal 2",
       "systems": [
@@ -3070,7 +2952,7 @@
       ]
     },
     {
-      "rank": 325,
+      "rank": 317,
       "game": "kickle-cubicle",
       "title": "Kickle Cubicle",
       "systems": [
@@ -3078,7 +2960,7 @@
       ]
     },
     {
-      "rank": 326,
+      "rank": 318,
       "game": "ninja-gaiden",
       "title": "Ninja Gaiden",
       "systems": [
@@ -3086,7 +2968,7 @@
       ]
     },
     {
-      "rank": 327,
+      "rank": 319,
       "game": "neutopia",
       "title": "Neutopia",
       "systems": [
@@ -3094,7 +2976,7 @@
       ]
     },
     {
-      "rank": 328,
+      "rank": 320,
       "game": "food-fight",
       "title": "Food Fight",
       "systems": [
@@ -3102,7 +2984,7 @@
       ]
     },
     {
-      "rank": 329,
+      "rank": 321,
       "game": "monster-world-iv",
       "title": "Monster World IV",
       "systems": [
@@ -3110,7 +2992,7 @@
       ]
     },
     {
-      "rank": 330,
+      "rank": 322,
       "game": "star-wars-rogue-squadron",
       "title": "Star Wars: Rogue Squadron",
       "systems": [
@@ -3118,7 +3000,7 @@
       ]
     },
     {
-      "rank": 331,
+      "rank": 323,
       "game": "earthworm-jim",
       "title": "Earthworm Jim",
       "systems": [
@@ -3127,7 +3009,7 @@
       ]
     },
     {
-      "rank": 332,
+      "rank": 324,
       "game": "shantae",
       "title": "Shantae",
       "systems": [
@@ -3135,7 +3017,7 @@
       ]
     },
     {
-      "rank": 333,
+      "rank": 325,
       "game": "pressure-cooker",
       "title": "Pressure Cooker",
       "systems": [
@@ -3143,7 +3025,7 @@
       ]
     },
     {
-      "rank": 334,
+      "rank": 326,
       "game": "oddworld-abe-s-oddysee",
       "title": "Oddworld: Abe's Oddysee",
       "systems": [
@@ -3151,7 +3033,7 @@
       ]
     },
     {
-      "rank": 335,
+      "rank": 327,
       "game": "g-police",
       "title": "G-Police",
       "systems": [
@@ -3159,15 +3041,7 @@
       ]
     },
     {
-      "rank": 336,
-      "game": "super-mario-all-stars",
-      "title": "Super Mario All-Stars",
-      "systems": [
-        "snes"
-      ]
-    },
-    {
-      "rank": 337,
+      "rank": 328,
       "game": "revenge-of-the-gator",
       "title": "Revenge of the Gator",
       "systems": [
@@ -3175,7 +3049,7 @@
       ]
     },
     {
-      "rank": 338,
+      "rank": 329,
       "game": "castlevania",
       "title": "Castlevania",
       "systems": [
@@ -3183,15 +3057,15 @@
       ]
     },
     {
-      "rank": 339,
-      "game": "zelda-ii-the-adventure-of-link",
-      "title": "Zelda II: The Adventure of Link",
+      "rank": 330,
+      "game": "space-channel-5",
+      "title": "Space Channel 5",
       "systems": [
-        "nes"
+        "dreamcast"
       ]
     },
     {
-      "rank": 340,
+      "rank": 331,
       "game": "bust-a-move-again-puzzle-bobble-2",
       "title": "Puzzle Bobble 2 (Bust-A-Move Again)",
       "systems": [
@@ -3205,7 +3079,7 @@
       ]
     },
     {
-      "rank": 341,
+      "rank": 332,
       "game": "moonstone-a-hard-days-knight",
       "title": "Moonstone: A Hard Days Knight",
       "systems": [
@@ -3213,7 +3087,7 @@
       ]
     },
     {
-      "rank": 342,
+      "rank": 333,
       "game": "legend-of-mana",
       "title": "Legend of Mana",
       "systems": [
@@ -3221,15 +3095,7 @@
       ]
     },
     {
-      "rank": 343,
-      "game": "venture-colecovision",
-      "title": "Venture (ColecoVision)",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 344,
+      "rank": 334,
       "game": "landstalker-the-treasures-of-king-nole",
       "title": "Landstalker: The Treasures of King Nole",
       "systems": [
@@ -3237,7 +3103,7 @@
       ]
     },
     {
-      "rank": 345,
+      "rank": 335,
       "game": "wizardry-proving-grounds-of-the-mad-overlord",
       "title": "Wizardry: Proving Grounds of the Mad Overlord",
       "systems": [
@@ -3252,7 +3118,7 @@
       ]
     },
     {
-      "rank": 346,
+      "rank": 336,
       "game": "tetris-attack",
       "title": "Tetris Attack",
       "systems": [
@@ -3260,7 +3126,7 @@
       ]
     },
     {
-      "rank": 347,
+      "rank": 337,
       "game": "star-wars-episode-i-racer",
       "title": "Star Wars Episode I: Racer",
       "systems": [
@@ -3268,7 +3134,7 @@
       ]
     },
     {
-      "rank": 348,
+      "rank": 338,
       "game": "oddworld-abe-s-exoddus",
       "title": "Oddworld: Abe's Exoddus",
       "systems": [
@@ -3276,7 +3142,7 @@
       ]
     },
     {
-      "rank": 349,
+      "rank": 339,
       "game": "rollcage",
       "title": "Rollcage",
       "systems": [
@@ -3284,7 +3150,15 @@
       ]
     },
     {
-      "rank": 350,
+      "rank": 340,
+      "game": "paperboy",
+      "title": "Paperboy",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 341,
       "game": "blaster-master",
       "title": "Blaster Master",
       "systems": [
@@ -3292,7 +3166,7 @@
       ]
     },
     {
-      "rank": 351,
+      "rank": 342,
       "game": "aleste-2",
       "title": "Aleste 2",
       "systems": [
@@ -3300,7 +3174,7 @@
       ]
     },
     {
-      "rank": 352,
+      "rank": 343,
       "game": "ninja-spirit-saigo-no-nindo",
       "title": "Ninja Spirit (Saigo no Nind\u014d)",
       "systems": [
@@ -3308,7 +3182,7 @@
       ]
     },
     {
-      "rank": 353,
+      "rank": 344,
       "game": "banshee",
       "title": "Banshee",
       "systems": [
@@ -3316,15 +3190,7 @@
       ]
     },
     {
-      "rank": 354,
-      "game": "super-mario-land",
-      "title": "Super Mario Land",
-      "systems": [
-        "gb"
-      ]
-    },
-    {
-      "rank": 355,
+      "rank": 345,
       "game": "virtua-racing",
       "title": "Virtua Racing",
       "systems": [
@@ -3335,7 +3201,7 @@
       ]
     },
     {
-      "rank": 356,
+      "rank": 346,
       "game": "battlezone",
       "title": "Battlezone",
       "systems": [
@@ -3349,7 +3215,7 @@
       ]
     },
     {
-      "rank": 357,
+      "rank": 347,
       "game": "demon-attack",
       "title": "Demon Attack",
       "systems": [
@@ -3357,7 +3223,7 @@
       ]
     },
     {
-      "rank": 358,
+      "rank": 348,
       "game": "fighters-megamix",
       "title": "Fighters Megamix",
       "systems": [
@@ -3365,7 +3231,7 @@
       ]
     },
     {
-      "rank": 359,
+      "rank": 349,
       "game": "real-bout-fatal-fury-special",
       "title": "Real Bout Fatal Fury Special",
       "systems": [
@@ -3373,7 +3239,7 @@
       ]
     },
     {
-      "rank": 360,
+      "rank": 350,
       "game": "grandia",
       "title": "Grandia",
       "systems": [
@@ -3382,16 +3248,7 @@
       ]
     },
     {
-      "rank": 361,
-      "game": "theme-hospital",
-      "title": "Theme Hospital",
-      "systems": [
-        "ps1",
-        "pc"
-      ]
-    },
-    {
-      "rank": 362,
+      "rank": 351,
       "game": "secret-of-evermore",
       "title": "Secret of Evermore",
       "systems": [
@@ -3399,7 +3256,7 @@
       ]
     },
     {
-      "rank": 363,
+      "rank": 352,
       "game": "excitebike-64",
       "title": "Excitebike 64",
       "systems": [
@@ -3407,7 +3264,7 @@
       ]
     },
     {
-      "rank": 364,
+      "rank": 353,
       "game": "defenders-of-oasis",
       "title": "Defenders of Oasis",
       "systems": [
@@ -3415,7 +3272,7 @@
       ]
     },
     {
-      "rank": 365,
+      "rank": 354,
       "game": "the-revenge-of-shinobi",
       "title": "The Revenge of Shinobi",
       "systems": [
@@ -3423,7 +3280,7 @@
       ]
     },
     {
-      "rank": 366,
+      "rank": 355,
       "game": "q-bert",
       "title": "Q*bert",
       "systems": [
@@ -3432,7 +3289,7 @@
       ]
     },
     {
-      "rank": 367,
+      "rank": 356,
       "game": "tomb-raider-ii",
       "title": "Tomb Raider II",
       "systems": [
@@ -3442,7 +3299,7 @@
       ]
     },
     {
-      "rank": 368,
+      "rank": 357,
       "game": "rampage",
       "title": "Rampage",
       "systems": [
@@ -3452,7 +3309,7 @@
       ]
     },
     {
-      "rank": 369,
+      "rank": 358,
       "game": "mega-man-v",
       "title": "Mega Man V",
       "systems": [
@@ -3460,7 +3317,7 @@
       ]
     },
     {
-      "rank": 370,
+      "rank": 359,
       "game": "moon-patrol",
       "title": "Moon Patrol",
       "systems": [
@@ -3468,7 +3325,7 @@
       ]
     },
     {
-      "rank": 371,
+      "rank": 360,
       "game": "star-ocean-the-second-story",
       "title": "Star Ocean: The Second Story",
       "systems": [
@@ -3476,7 +3333,7 @@
       ]
     },
     {
-      "rank": 372,
+      "rank": 361,
       "game": "defender",
       "title": "Defender",
       "systems": [
@@ -3484,15 +3341,7 @@
       ]
     },
     {
-      "rank": 373,
-      "game": "pokemon-crystal",
-      "title": "Pok\u00e9mon Crystal",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 374,
+      "rank": 362,
       "game": "double-dragon",
       "title": "Double Dragon",
       "systems": [
@@ -3502,15 +3351,7 @@
       ]
     },
     {
-      "rank": 375,
-      "game": "frenzy",
-      "title": "Frenzy",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 376,
+      "rank": 363,
       "game": "lufia-ii-rise-of-the-sinistrals",
       "title": "Lufia II: Rise of the Sinistrals",
       "systems": [
@@ -3518,7 +3359,7 @@
       ]
     },
     {
-      "rank": 377,
+      "rank": 364,
       "game": "tapper",
       "title": "Tapper",
       "systems": [
@@ -3526,7 +3367,7 @@
       ]
     },
     {
-      "rank": 378,
+      "rank": 365,
       "game": "turok-2-seeds-of-evil",
       "title": "Turok 2: Seeds of Evil",
       "systems": [
@@ -3534,16 +3375,7 @@
       ]
     },
     {
-      "rank": 379,
-      "game": "mortal-kombat-trilogy",
-      "title": "Mortal Kombat Trilogy",
-      "systems": [
-        "n64",
-        "ps1"
-      ]
-    },
-    {
-      "rank": 380,
+      "rank": 366,
       "game": "ginga-fukei-densetsu-sapphire",
       "title": "Ginga Fukei Densetsu Sapphire",
       "systems": [
@@ -3551,7 +3383,7 @@
       ]
     },
     {
-      "rank": 381,
+      "rank": 367,
       "game": "blades-of-steel",
       "title": "Blades of Steel",
       "systems": [
@@ -3559,7 +3391,7 @@
       ]
     },
     {
-      "rank": 382,
+      "rank": 368,
       "game": "lunar-silver-star-story-complete",
       "title": "Lunar: Silver Star Story Complete",
       "systems": [
@@ -3568,7 +3400,7 @@
       ]
     },
     {
-      "rank": 383,
+      "rank": 369,
       "game": "speed-punks-speed-freaks",
       "title": "Speed Punks (Speed Freaks)",
       "systems": [
@@ -3576,12 +3408,12 @@
       ]
     },
     {
-      "rank": 384,
+      "rank": 370,
       "game": "missile-command",
       "title": "Missile Command",
       "systems": [
-        "atari2600",
         "arcade",
+        "atari2600",
         "atari5200",
         "atari8bit",
         "atarist",
@@ -3590,7 +3422,7 @@
       ]
     },
     {
-      "rank": 385,
+      "rank": 371,
       "game": "winter-games",
       "title": "Winter Games",
       "systems": [
@@ -3601,7 +3433,7 @@
       ]
     },
     {
-      "rank": 386,
+      "rank": 372,
       "game": "fighting-vipers",
       "title": "Fighting Vipers",
       "systems": [
@@ -3609,7 +3441,7 @@
       ]
     },
     {
-      "rank": 387,
+      "rank": 373,
       "game": "golvellius-valley-of-doom",
       "title": "Golvellius: Valley of Doom",
       "systems": [
@@ -3617,7 +3449,7 @@
       ]
     },
     {
-      "rank": 388,
+      "rank": 374,
       "game": "summer-games",
       "title": "Summer Games",
       "systems": [
@@ -3626,7 +3458,7 @@
       ]
     },
     {
-      "rank": 389,
+      "rank": 375,
       "game": "alien-soldier",
       "title": "Alien Soldier",
       "systems": [
@@ -3634,7 +3466,7 @@
       ]
     },
     {
-      "rank": 390,
+      "rank": 376,
       "game": "mario-golf-gbc",
       "title": "Mario Golf (GBC)",
       "systems": [
@@ -3642,7 +3474,7 @@
       ]
     },
     {
-      "rank": 391,
+      "rank": 377,
       "game": "illusion-of-gaia",
       "title": "Illusion of Gaia",
       "systems": [
@@ -3650,7 +3482,7 @@
       ]
     },
     {
-      "rank": 392,
+      "rank": 378,
       "game": "shock-troopers",
       "title": "Shock Troopers",
       "systems": [
@@ -3658,7 +3490,7 @@
       ]
     },
     {
-      "rank": 393,
+      "rank": 379,
       "game": "sin-and-punishment",
       "title": "Sin and Punishment",
       "systems": [
@@ -3666,7 +3498,15 @@
       ]
     },
     {
-      "rank": 394,
+      "rank": 380,
+      "game": "pitstop-ii",
+      "title": "Pitstop II",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 381,
       "game": "battle-squadron",
       "title": "Battle Squadron",
       "systems": [
@@ -3675,7 +3515,7 @@
       ]
     },
     {
-      "rank": 395,
+      "rank": 382,
       "game": "turok-3-shadow-of-oblivion",
       "title": "Turok 3: Shadow of Oblivion",
       "systems": [
@@ -3683,7 +3523,7 @@
       ]
     },
     {
-      "rank": 396,
+      "rank": 383,
       "game": "donkey-kong-junior",
       "title": "Donkey Kong Jr.",
       "systems": [
@@ -3691,15 +3531,13 @@
         "nes",
         "atari2600",
         "atari7800",
-        "colecovision",
-        "intellivision",
         "atari8bit",
         "bbcmicro",
         "appleii"
       ]
     },
     {
-      "rank": 397,
+      "rank": 384,
       "game": "lunar-2-eternal-blue-complete",
       "title": "Lunar 2: Eternal Blue Complete",
       "systems": [
@@ -3708,15 +3546,7 @@
       ]
     },
     {
-      "rank": 398,
-      "game": "golvellius-msx",
-      "title": "Golvellius (MSX)",
-      "systems": [
-        "msx"
-      ]
-    },
-    {
-      "rank": 399,
+      "rank": 385,
       "game": "shadowrun",
       "title": "Shadowrun",
       "systems": [
@@ -3724,7 +3554,7 @@
       ]
     },
     {
-      "rank": 400,
+      "rank": 386,
       "game": "golden-axe",
       "title": "Golden Axe",
       "systems": [
@@ -3732,7 +3562,7 @@
       ]
     },
     {
-      "rank": 401,
+      "rank": 387,
       "game": "metal-gear",
       "title": "Metal Gear",
       "systems": [
@@ -3743,7 +3573,7 @@
       ]
     },
     {
-      "rank": 402,
+      "rank": 388,
       "game": "valkyrie-profile",
       "title": "Valkyrie Profile",
       "systems": [
@@ -3751,7 +3581,7 @@
       ]
     },
     {
-      "rank": 403,
+      "rank": 389,
       "game": "mario-tennis-gbc",
       "title": "Mario Tennis (GBC)",
       "systems": [
@@ -3759,7 +3589,7 @@
       ]
     },
     {
-      "rank": 404,
+      "rank": 390,
       "game": "lords-of-thunder-winds-of-thunder",
       "title": "Lords of Thunder (Winds of Thunder)",
       "systems": [
@@ -3767,7 +3597,7 @@
       ]
     },
     {
-      "rank": 405,
+      "rank": 391,
       "game": "ogre-battle-64-person-of-lordly-caliber",
       "title": "Ogre Battle 64: Person of Lordly Caliber",
       "systems": [
@@ -3775,15 +3605,7 @@
       ]
     },
     {
-      "rank": 406,
-      "game": "pepper-ii",
-      "title": "Pepper II",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 407,
+      "rank": 392,
       "game": "duke-nukem-3d",
       "title": "Duke Nukem 3D",
       "systems": [
@@ -3796,7 +3618,7 @@
       ]
     },
     {
-      "rank": 408,
+      "rank": 393,
       "game": "mega-man-x2",
       "title": "Mega Man X2",
       "systems": [
@@ -3804,7 +3626,7 @@
       ]
     },
     {
-      "rank": 409,
+      "rank": 394,
       "game": "comix-zone",
       "title": "Comix Zone",
       "systems": [
@@ -3812,7 +3634,7 @@
       ]
     },
     {
-      "rank": 410,
+      "rank": 395,
       "game": "parasite-eve",
       "title": "Parasite Eve",
       "systems": [
@@ -3820,7 +3642,7 @@
       ]
     },
     {
-      "rank": 411,
+      "rank": 396,
       "game": "last-bronx",
       "title": "Last Bronx",
       "systems": [
@@ -3828,7 +3650,7 @@
       ]
     },
     {
-      "rank": 412,
+      "rank": 397,
       "game": "super-puzzle-fighter-ii-turbo",
       "title": "Super Puzzle Fighter II Turbo",
       "systems": [
@@ -3840,7 +3662,7 @@
       ]
     },
     {
-      "rank": 413,
+      "rank": 398,
       "game": "kirby-s-adventure",
       "title": "Kirby's Adventure",
       "systems": [
@@ -3848,7 +3670,7 @@
       ]
     },
     {
-      "rank": 414,
+      "rank": 399,
       "game": "ninja-gaiden-sms",
       "title": "Ninja Gaiden (SMS)",
       "systems": [
@@ -3856,7 +3678,15 @@
       ]
     },
     {
-      "rank": 415,
+      "rank": 400,
+      "game": "goof-troop",
+      "title": "Goof Troop",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 401,
       "game": "beetle-adventure-racing",
       "title": "Beetle Adventure Racing!",
       "systems": [
@@ -3864,7 +3694,7 @@
       ]
     },
     {
-      "rank": 416,
+      "rank": 402,
       "game": "hybris",
       "title": "Hybris",
       "systems": [
@@ -3872,7 +3702,7 @@
       ]
     },
     {
-      "rank": 417,
+      "rank": 403,
       "game": "kirby-super-star",
       "title": "Kirby Super Star",
       "systems": [
@@ -3880,7 +3710,7 @@
       ]
     },
     {
-      "rank": 418,
+      "rank": 404,
       "game": "pokemon-pinball",
       "title": "Pok\u00e9mon Pinball",
       "systems": [
@@ -3888,7 +3718,7 @@
       ]
     },
     {
-      "rank": 419,
+      "rank": 405,
       "game": "golden-axe-the-revenge-of-death-adder",
       "title": "Golden Axe: The Revenge of Death Adder",
       "systems": [
@@ -3896,7 +3726,7 @@
       ]
     },
     {
-      "rank": 420,
+      "rank": 406,
       "game": "shock-troopers-2nd-squad",
       "title": "Shock Troopers: 2nd Squad",
       "systems": [
@@ -3904,7 +3734,7 @@
       ]
     },
     {
-      "rank": 421,
+      "rank": 407,
       "game": "vectorman",
       "title": "Vectorman",
       "systems": [
@@ -3912,7 +3742,7 @@
       ]
     },
     {
-      "rank": 422,
+      "rank": 408,
       "game": "spider-man",
       "title": "Spider-Man",
       "systems": [
@@ -3921,7 +3751,7 @@
       ]
     },
     {
-      "rank": 423,
+      "rank": 409,
       "game": "dino-crisis",
       "title": "Dino Crisis",
       "systems": [
@@ -3929,7 +3759,7 @@
       ]
     },
     {
-      "rank": 424,
+      "rank": 410,
       "game": "baseball-stars",
       "title": "Baseball Stars",
       "systems": [
@@ -3937,7 +3767,7 @@
       ]
     },
     {
-      "rank": 425,
+      "rank": 411,
       "game": "gate-of-thunder",
       "title": "Gate of Thunder",
       "systems": [
@@ -3945,7 +3775,7 @@
       ]
     },
     {
-      "rank": 426,
+      "rank": 412,
       "game": "pitfall-ii-lost-caverns",
       "title": "Pitfall II: Lost Caverns",
       "systems": [
@@ -3953,21 +3783,7 @@
       ]
     },
     {
-      "rank": 427,
-      "game": "simcity-2000",
-      "title": "SimCity 2000",
-      "systems": [
-        "ps1",
-        "pc",
-        "mac",
-        "amiga",
-        "saturn",
-        "snes",
-        "n64"
-      ]
-    },
-    {
-      "rank": 428,
+      "rank": 413,
       "game": "gradius-2-msx",
       "title": "Gradius 2 (MSX)",
       "systems": [
@@ -3975,7 +3791,7 @@
       ]
     },
     {
-      "rank": 429,
+      "rank": 414,
       "game": "space-station-silicon-valley",
       "title": "Space Station Silicon Valley",
       "systems": [
@@ -3983,7 +3799,7 @@
       ]
     },
     {
-      "rank": 430,
+      "rank": 415,
       "game": "dino-crisis-2",
       "title": "Dino Crisis 2",
       "systems": [
@@ -3991,7 +3807,7 @@
       ]
     },
     {
-      "rank": 431,
+      "rank": 416,
       "game": "pokemon-trading-card-game",
       "title": "Pok\u00e9mon Trading Card Game",
       "systems": [
@@ -3999,7 +3815,7 @@
       ]
     },
     {
-      "rank": 432,
+      "rank": 417,
       "game": "sinistar",
       "title": "Sinistar",
       "systems": [
@@ -4007,7 +3823,7 @@
       ]
     },
     {
-      "rank": 433,
+      "rank": 418,
       "game": "adventure-island-ii",
       "title": "Adventure Island II",
       "systems": [
@@ -4015,7 +3831,7 @@
       ]
     },
     {
-      "rank": 434,
+      "rank": 419,
       "game": "snk-vs-capcom-the-match-of-the-millennium",
       "title": "SNK vs. Capcom: The Match of the Millennium",
       "systems": [
@@ -4023,15 +3839,23 @@
       ]
     },
     {
-      "rank": 435,
-      "game": "cosmic-avenger",
-      "title": "Cosmic Avenger",
+      "rank": 420,
+      "game": "xenon-2-megablast",
+      "title": "Xenon 2 Megablast",
       "systems": [
-        "colecovision"
+        "amiga"
       ]
     },
     {
-      "rank": 436,
+      "rank": 421,
+      "game": "knightmare",
+      "title": "Knightmare",
+      "systems": [
+        "msx"
+      ]
+    },
+    {
+      "rank": 422,
       "game": "breath-of-fire-ii",
       "title": "Breath of Fire II",
       "systems": [
@@ -4039,7 +3863,7 @@
       ]
     },
     {
-      "rank": 437,
+      "rank": 423,
       "game": "mega-man",
       "title": "Mega Man",
       "systems": [
@@ -4047,7 +3871,7 @@
       ]
     },
     {
-      "rank": 438,
+      "rank": 424,
       "game": "alundra",
       "title": "Alundra",
       "systems": [
@@ -4055,7 +3879,7 @@
       ]
     },
     {
-      "rank": 439,
+      "rank": 425,
       "game": "burning-rangers",
       "title": "Burning Rangers",
       "systems": [
@@ -4063,7 +3887,7 @@
       ]
     },
     {
-      "rank": 440,
+      "rank": 426,
       "game": "body-harvest",
       "title": "Body Harvest",
       "systems": [
@@ -4071,7 +3895,7 @@
       ]
     },
     {
-      "rank": 441,
+      "rank": 427,
       "game": "shinobi-game-gear",
       "title": "Shinobi (Game Gear)",
       "systems": [
@@ -4079,7 +3903,7 @@
       ]
     },
     {
-      "rank": 442,
+      "rank": 428,
       "game": "super-ghouls-n-ghosts",
       "title": "Super Ghouls 'n Ghosts",
       "systems": [
@@ -4087,7 +3911,7 @@
       ]
     },
     {
-      "rank": 443,
+      "rank": 429,
       "game": "solaris",
       "title": "Solaris",
       "systems": [
@@ -4095,7 +3919,7 @@
       ]
     },
     {
-      "rank": 444,
+      "rank": 430,
       "game": "blazing-star",
       "title": "Blazing Star",
       "systems": [
@@ -4103,7 +3927,7 @@
       ]
     },
     {
-      "rank": 445,
+      "rank": 431,
       "game": "dragon-warrior-monsters-dragon-quest-monsters",
       "title": "Dragon Warrior Monsters (Dragon Quest Monsters)",
       "systems": [
@@ -4111,7 +3935,7 @@
       ]
     },
     {
-      "rank": 446,
+      "rank": 432,
       "game": "phantasy-star-ii",
       "title": "Phantasy Star II",
       "systems": [
@@ -4119,7 +3943,7 @@
       ]
     },
     {
-      "rank": 447,
+      "rank": 433,
       "game": "cadash",
       "title": "Cadash",
       "systems": [
@@ -4127,7 +3951,7 @@
       ]
     },
     {
-      "rank": 448,
+      "rank": 434,
       "game": "klonoa-door-to-phantomile",
       "title": "Klonoa: Door to Phantomile",
       "systems": [
@@ -4135,7 +3959,7 @@
       ]
     },
     {
-      "rank": 449,
+      "rank": 435,
       "game": "donkey-kong-country-3-dixie-kong-s-double-trouble",
       "title": "Donkey Kong Country 3: Dixie Kong's Double Trouble!",
       "systems": [
@@ -4143,7 +3967,7 @@
       ]
     },
     {
-      "rank": 450,
+      "rank": 436,
       "game": "fantasy-zone",
       "title": "Fantasy Zone",
       "systems": [
@@ -4151,7 +3975,7 @@
       ]
     },
     {
-      "rank": 451,
+      "rank": 437,
       "game": "mischief-makers",
       "title": "Mischief Makers",
       "systems": [
@@ -4159,7 +3983,7 @@
       ]
     },
     {
-      "rank": 452,
+      "rank": 438,
       "game": "shining-force",
       "title": "Shining Force",
       "systems": [
@@ -4167,7 +3991,7 @@
       ]
     },
     {
-      "rank": 453,
+      "rank": 439,
       "game": "flashback-the-quest-for-identity",
       "title": "Flashback: The Quest for Identity",
       "systems": [
@@ -4176,7 +4000,7 @@
       ]
     },
     {
-      "rank": 454,
+      "rank": 440,
       "game": "defender-of-the-crown-c64",
       "title": "Defender of the Crown (C64)",
       "systems": [
@@ -4184,7 +4008,7 @@
       ]
     },
     {
-      "rank": 455,
+      "rank": 441,
       "game": "snake-rattle-n-roll",
       "title": "Snake Rattle 'n' Roll",
       "systems": [
@@ -4192,23 +4016,7 @@
       ]
     },
     {
-      "rank": 456,
-      "game": "dragon-warrior-monsters-2",
-      "title": "Dragon Warrior Monsters 2",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 457,
-      "game": "jumpman-junior",
-      "title": "Jumpman Junior",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 458,
+      "rank": 442,
       "game": "pilotwings",
       "title": "Pilotwings",
       "systems": [
@@ -4216,7 +4024,7 @@
       ]
     },
     {
-      "rank": 459,
+      "rank": 443,
       "game": "salamander-msx",
       "title": "Salamander (MSX)",
       "systems": [
@@ -4224,7 +4032,7 @@
       ]
     },
     {
-      "rank": 460,
+      "rank": 444,
       "game": "berzerk",
       "title": "Berzerk",
       "systems": [
@@ -4235,7 +4043,7 @@
       ]
     },
     {
-      "rank": 461,
+      "rank": 445,
       "game": "turok-dinosaur-hunter",
       "title": "Turok: Dinosaur Hunter",
       "systems": [
@@ -4243,7 +4051,7 @@
       ]
     },
     {
-      "rank": 462,
+      "rank": 446,
       "game": "albert-odyssey-legend-of-eldean",
       "title": "Albert Odyssey: Legend of Eldean",
       "systems": [
@@ -4251,7 +4059,7 @@
       ]
     },
     {
-      "rank": 463,
+      "rank": 447,
       "game": "road-rash-ii",
       "title": "Road Rash II",
       "systems": [
@@ -4259,7 +4067,7 @@
       ]
     },
     {
-      "rank": 464,
+      "rank": 448,
       "game": "the-great-giana-sisters",
       "title": "The Great Giana Sisters",
       "systems": [
@@ -4267,7 +4075,7 @@
       ]
     },
     {
-      "rank": 465,
+      "rank": 449,
       "game": "parasol-stars-the-story-of-bubble-bobble-iii",
       "title": "Parasol Stars: The Story of Bubble Bobble III",
       "systems": [
@@ -4275,7 +4083,15 @@
       ]
     },
     {
-      "rank": 466,
+      "rank": 450,
+      "game": "jet-force-gemini",
+      "title": "Jet Force Gemini",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 451,
       "game": "pinball-illusions",
       "title": "Pinball Illusions",
       "systems": [
@@ -4283,7 +4099,7 @@
       ]
     },
     {
-      "rank": 467,
+      "rank": 452,
       "game": "batman-the-video-game",
       "title": "Batman: The Video Game",
       "systems": [
@@ -4291,7 +4107,7 @@
       ]
     },
     {
-      "rank": 468,
+      "rank": 453,
       "game": "midnight-mutants",
       "title": "Midnight Mutants",
       "systems": [
@@ -4299,7 +4115,7 @@
       ]
     },
     {
-      "rank": 469,
+      "rank": 454,
       "game": "pulstar",
       "title": "Pulstar",
       "systems": [
@@ -4307,7 +4123,7 @@
       ]
     },
     {
-      "rank": 470,
+      "rank": 455,
       "game": "sol-feace-sharp-x68000",
       "title": "Sol-Feace (Sharp X68000)",
       "systems": [
@@ -4316,24 +4132,7 @@
       ]
     },
     {
-      "rank": 471,
-      "game": "dragon-warrior-i-ii",
-      "title": "Dragon Warrior I & II",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 472,
-      "game": "ultima-vii-the-black-gate",
-      "title": "Ultima VII: The Black Gate",
-      "systems": [
-        "snes",
-        "pc"
-      ]
-    },
-    {
-      "rank": 473,
+      "rank": 456,
       "game": "demon-s-crest",
       "title": "Demon's Crest",
       "systems": [
@@ -4341,7 +4140,7 @@
       ]
     },
     {
-      "rank": 474,
+      "rank": 457,
       "game": "crash-bandicoot-2-cortex-strikes-back",
       "title": "Crash Bandicoot 2: Cortex Strikes Back",
       "systems": [
@@ -4349,7 +4148,7 @@
       ]
     },
     {
-      "rank": 475,
+      "rank": 458,
       "game": "snk-vs-capcom-card-fighters-clash",
       "title": "SNK vs. Capcom: Card Fighters' Clash",
       "systems": [
@@ -4357,7 +4156,7 @@
       ]
     },
     {
-      "rank": 476,
+      "rank": 459,
       "game": "zombies-ate-my-neighbors",
       "title": "Zombies Ate My Neighbors",
       "systems": [
@@ -4366,7 +4165,7 @@
       ]
     },
     {
-      "rank": 477,
+      "rank": 460,
       "game": "gradius",
       "title": "Gradius",
       "systems": [
@@ -4381,7 +4180,7 @@
       ]
     },
     {
-      "rank": 478,
+      "rank": 461,
       "game": "thunder-force-iii",
       "title": "Thunder Force III",
       "systems": [
@@ -4389,7 +4188,7 @@
       ]
     },
     {
-      "rank": 479,
+      "rank": 462,
       "game": "fantasy-zone-ii-the-tears-of-opa-opa",
       "title": "Fantasy Zone II: The Tears of Opa-Opa",
       "systems": [
@@ -4397,7 +4196,7 @@
       ]
     },
     {
-      "rank": 480,
+      "rank": 463,
       "game": "spyro-the-dragon",
       "title": "Spyro the Dragon",
       "systems": [
@@ -4405,7 +4204,7 @@
       ]
     },
     {
-      "rank": 481,
+      "rank": 464,
       "game": "r-type-iii-the-third-lightning",
       "title": "R-Type III: The Third Lightning",
       "systems": [
@@ -4413,15 +4212,7 @@
       ]
     },
     {
-      "rank": 482,
-      "game": "fortune-builder",
-      "title": "Fortune Builder",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 483,
+      "rank": 465,
       "game": "dragon-warrior-iii-gbc",
       "title": "Dragon Warrior III (GBC)",
       "systems": [
@@ -4429,7 +4220,7 @@
       ]
     },
     {
-      "rank": 484,
+      "rank": 466,
       "game": "startropics",
       "title": "StarTropics",
       "systems": [
@@ -4437,7 +4228,7 @@
       ]
     },
     {
-      "rank": 485,
+      "rank": 467,
       "game": "ridge-racer-64",
       "title": "Ridge Racer 64",
       "systems": [
@@ -4445,7 +4236,7 @@
       ]
     },
     {
-      "rank": 486,
+      "rank": 468,
       "game": "star-parodier",
       "title": "Star Parodier",
       "systems": [
@@ -4453,7 +4244,7 @@
       ]
     },
     {
-      "rank": 487,
+      "rank": 469,
       "game": "skate-or-die-c64",
       "title": "Skate or Die! (C64)",
       "systems": [
@@ -4461,7 +4252,7 @@
       ]
     },
     {
-      "rank": 488,
+      "rank": 470,
       "game": "combat",
       "title": "Combat",
       "systems": [
@@ -4469,7 +4260,7 @@
       ]
     },
     {
-      "rank": 489,
+      "rank": 471,
       "game": "shining-the-holy-ark",
       "title": "Shining the Holy Ark",
       "systems": [
@@ -4477,7 +4268,7 @@
       ]
     },
     {
-      "rank": 490,
+      "rank": 472,
       "game": "mega-man-legends",
       "title": "Mega Man Legends",
       "systems": [
@@ -4486,7 +4277,7 @@
       ]
     },
     {
-      "rank": 491,
+      "rank": 473,
       "game": "m-u-s-h-a",
       "title": "M.U.S.H.A.",
       "systems": [
@@ -4494,7 +4285,7 @@
       ]
     },
     {
-      "rank": 492,
+      "rank": 474,
       "game": "axelay",
       "title": "Axelay",
       "systems": [
@@ -4502,7 +4293,7 @@
       ]
     },
     {
-      "rank": 493,
+      "rank": 475,
       "game": "parodius-msx",
       "title": "Parodius (MSX)",
       "systems": [
@@ -4510,7 +4301,7 @@
       ]
     },
     {
-      "rank": 494,
+      "rank": 476,
       "game": "faxanadu",
       "title": "Faxanadu",
       "systems": [
@@ -4518,7 +4309,7 @@
       ]
     },
     {
-      "rank": 495,
+      "rank": 477,
       "game": "dr-robotnik-s-mean-bean-machine",
       "title": "Dr. Robotnik's Mean Bean Machine",
       "systems": [
@@ -4526,7 +4317,7 @@
       ]
     },
     {
-      "rank": 496,
+      "rank": 478,
       "game": "final-fantasy-adventure-seiken-densetsu",
       "title": "Final Fantasy Adventure (Seiken Densetsu)",
       "systems": [
@@ -4534,7 +4325,7 @@
       ]
     },
     {
-      "rank": 497,
+      "rank": 479,
       "game": "mega-man-x4",
       "title": "Mega Man X4",
       "systems": [
@@ -4543,7 +4334,23 @@
       ]
     },
     {
-      "rank": 498,
+      "rank": 480,
+      "game": "fantasy-world-dizzy",
+      "title": "Fantasy World Dizzy",
+      "systems": [
+        "zxspectrum"
+      ]
+    },
+    {
+      "rank": 481,
+      "game": "mystical-ninja-starring-goemon",
+      "title": "Mystical Ninja Starring Goemon",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 482,
       "game": "joust",
       "title": "Joust",
       "systems": [
@@ -4559,7 +4366,7 @@
       ]
     },
     {
-      "rank": 499,
+      "rank": 483,
       "game": "space-megaforce-super-aleste",
       "title": "Space Megaforce (Super Aleste)",
       "systems": [
@@ -4567,15 +4374,7 @@
       ]
     },
     {
-      "rank": 500,
-      "game": "sonic-the-hedgehog-triple-trouble",
-      "title": "Sonic the Hedgehog: Triple Trouble",
-      "systems": [
-        "gamegear"
-      ]
-    },
-    {
-      "rank": 501,
+      "rank": 484,
       "game": "jackal",
       "title": "Jackal",
       "systems": [
@@ -4583,7 +4382,7 @@
       ]
     },
     {
-      "rank": 502,
+      "rank": 485,
       "game": "mad-stalker-full-metal-force",
       "title": "Mad Stalker: Full Metal Force",
       "systems": [
@@ -4591,7 +4390,7 @@
       ]
     },
     {
-      "rank": 503,
+      "rank": 486,
       "game": "dungeon-explorer",
       "title": "Dungeon Explorer",
       "systems": [
@@ -4599,7 +4398,7 @@
       ]
     },
     {
-      "rank": 504,
+      "rank": 487,
       "game": "breath-of-fire-iii",
       "title": "Breath of Fire III",
       "systems": [
@@ -4607,7 +4406,7 @@
       ]
     },
     {
-      "rank": 505,
+      "rank": 488,
       "game": "quackshot-starring-donald-duck",
       "title": "QuackShot Starring Donald Duck",
       "systems": [
@@ -4615,15 +4414,7 @@
       ]
     },
     {
-      "rank": 506,
-      "game": "wargames",
-      "title": "WarGames",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 507,
+      "rank": 489,
       "game": "frogger",
       "title": "Frogger",
       "systems": [
@@ -4631,8 +4422,6 @@
         "atari2600",
         "atari5200",
         "atari8bit",
-        "colecovision",
-        "intellivision",
         "c64",
         "zxspectrum",
         "appleii",
@@ -4640,7 +4429,7 @@
       ]
     },
     {
-      "rank": 508,
+      "rank": 490,
       "game": "final-fantasy-legend-ii-saga-2",
       "title": "Final Fantasy Legend II (SaGa 2)",
       "systems": [
@@ -4648,7 +4437,7 @@
       ]
     },
     {
-      "rank": 509,
+      "rank": 491,
       "game": "shining-wisdom",
       "title": "Shining Wisdom",
       "systems": [
@@ -4656,7 +4445,7 @@
       ]
     },
     {
-      "rank": 510,
+      "rank": 492,
       "game": "uniracers-unirally",
       "title": "Uniracers (Unirally)",
       "systems": [
@@ -4664,7 +4453,7 @@
       ]
     },
     {
-      "rank": 511,
+      "rank": 493,
       "game": "life-force",
       "title": "Life Force",
       "systems": [
@@ -4672,7 +4461,7 @@
       ]
     },
     {
-      "rank": 512,
+      "rank": 494,
       "game": "breath-of-fire-iv",
       "title": "Breath of Fire IV",
       "systems": [
@@ -4680,7 +4469,7 @@
       ]
     },
     {
-      "rank": 513,
+      "rank": 495,
       "game": "sunset-riders",
       "title": "Sunset Riders",
       "systems": [
@@ -4689,7 +4478,7 @@
       ]
     },
     {
-      "rank": 514,
+      "rank": 496,
       "game": "ogre-battle-the-march-of-the-black-queen",
       "title": "Ogre Battle: The March of the Black Queen",
       "systems": [
@@ -4698,7 +4487,7 @@
       ]
     },
     {
-      "rank": 515,
+      "rank": 497,
       "game": "magical-drop-iii",
       "title": "Magical Drop III",
       "systems": [
@@ -4706,7 +4495,7 @@
       ]
     },
     {
-      "rank": 516,
+      "rank": 498,
       "game": "boulderdash-ii-rockford-s-revenge",
       "title": "Boulderdash II: Rockford's Revenge",
       "systems": [
@@ -4714,7 +4503,7 @@
       ]
     },
     {
-      "rank": 517,
+      "rank": 499,
       "game": "castle-of-illusion-starring-mickey-mouse",
       "title": "Castle of Illusion Starring Mickey Mouse",
       "systems": [
@@ -4722,7 +4511,7 @@
       ]
     },
     {
-      "rank": 518,
+      "rank": 500,
       "game": "benefactor",
       "title": "Benefactor",
       "systems": [
@@ -4730,7 +4519,7 @@
       ]
     },
     {
-      "rank": 519,
+      "rank": 501,
       "game": "wild-arms",
       "title": "Wild Arms",
       "systems": [
@@ -4738,7 +4527,7 @@
       ]
     },
     {
-      "rank": 520,
+      "rank": 502,
       "game": "final-fantasy-legend-iii-saga-3",
       "title": "Final Fantasy Legend III (SaGa 3)",
       "systems": [
@@ -4746,7 +4535,7 @@
       ]
     },
     {
-      "rank": 521,
+      "rank": 503,
       "game": "dragon-warrior-iv",
       "title": "Dragon Warrior IV",
       "systems": [
@@ -4754,7 +4543,7 @@
       ]
     },
     {
-      "rank": 522,
+      "rank": 504,
       "game": "zanac-ex",
       "title": "Zanac-Ex",
       "systems": [
@@ -4762,7 +4551,7 @@
       ]
     },
     {
-      "rank": 523,
+      "rank": 505,
       "game": "summer-games-ii",
       "title": "Summer Games II",
       "systems": [
@@ -4770,7 +4559,7 @@
       ]
     },
     {
-      "rank": 524,
+      "rank": 506,
       "game": "world-of-illusion-starring-mickey-mouse-and-donald-duck",
       "title": "World of Illusion Starring Mickey Mouse and Donald Duck",
       "systems": [
@@ -4778,7 +4567,7 @@
       ]
     },
     {
-      "rank": 525,
+      "rank": 507,
       "game": "tengai-makyo-ii-manji-maru",
       "title": "Tengai Maky\u014d II: Manji Maru",
       "systems": [
@@ -4786,23 +4575,21 @@
       ]
     },
     {
-      "rank": 526,
+      "rank": 508,
       "game": "centipede",
       "title": "Centipede",
       "systems": [
-        "atari7800",
         "arcade",
+        "atari7800",
         "atari2600",
         "atari5200",
         "atari8bit",
-        "colecovision",
-        "intellivision",
         "appleii",
         "c64"
       ]
     },
     {
-      "rank": 527,
+      "rank": 509,
       "game": "tales-of-destiny",
       "title": "Tales of Destiny",
       "systems": [
@@ -4810,7 +4597,7 @@
       ]
     },
     {
-      "rank": 528,
+      "rank": 510,
       "game": "battletoads",
       "title": "Battletoads",
       "systems": [
@@ -4818,15 +4605,7 @@
       ]
     },
     {
-      "rank": 529,
-      "game": "cabbage-patch-kids-adventures-in-the-park",
-      "title": "Cabbage Patch Kids: Adventures in the Park",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 530,
+      "rank": 511,
       "game": "get-dexter-crafton-xunk",
       "title": "Get Dexter (Crafton & Xunk)",
       "systems": [
@@ -4836,17 +4615,7 @@
       ]
     },
     {
-      "rank": 531,
-      "game": "sid-meier-s-civilization-ii",
-      "title": "Sid Meier's Civilization II",
-      "systems": [
-        "ps1",
-        "pc",
-        "mac"
-      ]
-    },
-    {
-      "rank": 532,
+      "rank": 512,
       "game": "deep-fear",
       "title": "Deep Fear",
       "systems": [
@@ -4854,7 +4623,7 @@
       ]
     },
     {
-      "rank": 533,
+      "rank": 513,
       "game": "wild-guns",
       "title": "Wild Guns",
       "systems": [
@@ -4862,7 +4631,7 @@
       ]
     },
     {
-      "rank": 534,
+      "rank": 514,
       "game": "gargoyle-s-quest",
       "title": "Gargoyle's Quest",
       "systems": [
@@ -4870,7 +4639,7 @@
       ]
     },
     {
-      "rank": 535,
+      "rank": 515,
       "game": "wonder-boy-in-monster-world",
       "title": "Wonder Boy in Monster World",
       "systems": [
@@ -4878,7 +4647,7 @@
       ]
     },
     {
-      "rank": 536,
+      "rank": 516,
       "game": "power-strike-ii",
       "title": "Power Strike II",
       "systems": [
@@ -4886,7 +4655,7 @@
       ]
     },
     {
-      "rank": 537,
+      "rank": 517,
       "game": "metal-gear-solid-ghost-babel",
       "title": "Metal Gear Solid (Ghost Babel)",
       "systems": [
@@ -4894,7 +4663,7 @@
       ]
     },
     {
-      "rank": 538,
+      "rank": 518,
       "game": "tenchu-stealth-assassins",
       "title": "Tenchu: Stealth Assassins",
       "systems": [
@@ -4902,7 +4671,7 @@
       ]
     },
     {
-      "rank": 539,
+      "rank": 519,
       "game": "teenage-mutant-ninja-turtles-ii-the-arcade-game",
       "title": "Teenage Mutant Ninja Turtles (Arcade)",
       "systems": [
@@ -4917,7 +4686,23 @@
       ]
     },
     {
-      "rank": 540,
+      "rank": 520,
+      "game": "bomberman-64",
+      "title": "Bomberman 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 521,
+      "game": "tecmo-bowl",
+      "title": "Tecmo Bowl",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 522,
       "game": "twinkle-star-sprites",
       "title": "Twinkle Star Sprites",
       "systems": [
@@ -4925,7 +4710,7 @@
       ]
     },
     {
-      "rank": 541,
+      "rank": 523,
       "game": "bonk-s-adventure-pc-genjin",
       "title": "Bonk's Adventure (PC Genjin)",
       "systems": [
@@ -4933,7 +4718,7 @@
       ]
     },
     {
-      "rank": 542,
+      "rank": 524,
       "game": "enduro",
       "title": "Enduro",
       "systems": [
@@ -4941,7 +4726,7 @@
       ]
     },
     {
-      "rank": 543,
+      "rank": 525,
       "game": "tenchu-2-birth-of-the-stealth-assassins",
       "title": "Tenchu 2: Birth of the Stealth Assassins",
       "systems": [
@@ -4949,7 +4734,7 @@
       ]
     },
     {
-      "rank": 544,
+      "rank": 526,
       "game": "jet-set-willy",
       "title": "Jet Set Willy",
       "systems": [
@@ -4962,7 +4747,7 @@
       ]
     },
     {
-      "rank": 545,
+      "rank": 527,
       "game": "bionic-commando-game-boy",
       "title": "Bionic Commando (Game Boy)",
       "systems": [
@@ -4970,7 +4755,7 @@
       ]
     },
     {
-      "rank": 546,
+      "rank": 528,
       "game": "killer-instinct",
       "title": "Killer Instinct",
       "systems": [
@@ -4978,7 +4763,7 @@
       ]
     },
     {
-      "rank": 547,
+      "rank": 529,
       "game": "wing-commander",
       "title": "Wing Commander",
       "systems": [
@@ -4991,7 +4776,7 @@
       ]
     },
     {
-      "rank": 548,
+      "rank": 530,
       "game": "shadow-man",
       "title": "Shadow Man",
       "systems": [
@@ -4999,7 +4784,7 @@
       ]
     },
     {
-      "rank": 549,
+      "rank": 531,
       "game": "lode-runner-the-legend-returns",
       "title": "Lode Runner: The Legend Returns",
       "systems": [
@@ -5010,7 +4795,7 @@
       ]
     },
     {
-      "rank": 550,
+      "rank": 532,
       "game": "crystalis",
       "title": "Crystalis",
       "systems": [
@@ -5019,7 +4804,7 @@
       ]
     },
     {
-      "rank": 551,
+      "rank": 533,
       "game": "lemmings-2-the-tribes",
       "title": "Lemmings 2: The Tribes",
       "systems": [
@@ -5032,7 +4817,7 @@
       ]
     },
     {
-      "rank": 552,
+      "rank": 534,
       "game": "dune",
       "title": "Dune",
       "systems": [
@@ -5042,16 +4827,15 @@
       ]
     },
     {
-      "rank": 553,
+      "rank": 535,
       "game": "gradius-iv",
       "title": "Gradius IV",
       "systems": [
-        "arcade",
-        "ps2"
+        "arcade"
       ]
     },
     {
-      "rank": 554,
+      "rank": 536,
       "game": "international-superstar-soccer-deluxe",
       "title": "International Superstar Soccer Deluxe",
       "systems": [
@@ -5059,31 +4843,7 @@
       ]
     },
     {
-      "rank": 555,
-      "game": "lunar-the-silver-star",
-      "title": "Lunar: The Silver Star",
-      "systems": [
-        "segacd"
-      ]
-    },
-    {
-      "rank": 556,
-      "game": "ys-i-ancient-ys-vanished-msx2",
-      "title": "Ys I: Ancient Ys Vanished",
-      "systems": [
-        "pc88",
-        "pc98",
-        "msx",
-        "x1",
-        "nes",
-        "mastersystem",
-        "pc",
-        "appleiigs",
-        "x68000"
-      ]
-    },
-    {
-      "rank": 557,
+      "rank": 537,
       "game": "alien-vs-predator-jaguar",
       "title": "Alien vs Predator (Jaguar)",
       "systems": [
@@ -5091,7 +4851,7 @@
       ]
     },
     {
-      "rank": 558,
+      "rank": 538,
       "game": "soul-blade-soul-edge",
       "title": "Soul Blade (Soul Edge)",
       "systems": [
@@ -5099,7 +4859,7 @@
       ]
     },
     {
-      "rank": 559,
+      "rank": 539,
       "game": "dragon-s-lair",
       "title": "Dragon's Lair",
       "systems": [
@@ -5116,7 +4876,15 @@
       ]
     },
     {
-      "rank": 560,
+      "rank": 540,
+      "game": "harvest-moon-64",
+      "title": "Harvest Moon 64",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 541,
       "game": "return-fire",
       "title": "Return Fire",
       "systems": [
@@ -5126,7 +4894,7 @@
       ]
     },
     {
-      "rank": 561,
+      "rank": 542,
       "game": "road-rash-1994",
       "title": "Road Rash (1994)",
       "systems": [
@@ -5137,7 +4905,7 @@
       ]
     },
     {
-      "rank": 562,
+      "rank": 543,
       "game": "ninja-gaiden-ii-the-dark-sword-of-chaos",
       "title": "Ninja Gaiden II: The Dark Sword of Chaos",
       "systems": [
@@ -5145,24 +4913,7 @@
       ]
     },
     {
-      "rank": 563,
-      "game": "super-mario-bros-the-lost-levels",
-      "title": "Super Mario Bros.: The Lost Levels",
-      "systems": [
-        "fds",
-        "snes"
-      ]
-    },
-    {
-      "rank": 564,
-      "game": "yume-kojo-doki-doki-panic",
-      "title": "Yume K\u014dj\u014d: Doki Doki Panic",
-      "systems": [
-        "fds"
-      ]
-    },
-    {
-      "rank": 565,
+      "rank": 544,
       "game": "the-simpsons",
       "title": "The Simpsons",
       "systems": [
@@ -5172,7 +4923,7 @@
       ]
     },
     {
-      "rank": 566,
+      "rank": 545,
       "game": "enemy-zero",
       "title": "Enemy Zero",
       "systems": [
@@ -5180,7 +4931,7 @@
       ]
     },
     {
-      "rank": 567,
+      "rank": 546,
       "game": "the-punisher",
       "title": "The Punisher",
       "systems": [
@@ -5189,15 +4940,7 @@
       ]
     },
     {
-      "rank": 568,
-      "game": "gateway-to-apshai",
-      "title": "Gateway to Apshai",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 569,
+      "rank": 547,
       "game": "alien-vs-predator-arcade",
       "title": "Alien vs. Predator (Arcade)",
       "systems": [
@@ -5205,7 +4948,7 @@
       ]
     },
     {
-      "rank": 570,
+      "rank": 548,
       "game": "kid-dracula",
       "title": "Kid Dracula",
       "systems": [
@@ -5213,15 +4956,7 @@
       ]
     },
     {
-      "rank": 571,
-      "game": "castlevania-legacy-of-darkness",
-      "title": "Castlevania: Legacy of Darkness",
-      "systems": [
-        "n64"
-      ]
-    },
-    {
-      "rank": 572,
+      "rank": 549,
       "game": "the-guardian-legend",
       "title": "The Guardian Legend",
       "systems": [
@@ -5229,7 +4964,15 @@
       ]
     },
     {
-      "rank": 573,
+      "rank": 550,
+      "game": "balloon-fight",
+      "title": "Balloon Fight",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 551,
       "game": "dead-or-alive",
       "title": "Dead or Alive",
       "systems": [
@@ -5238,7 +4981,7 @@
       ]
     },
     {
-      "rank": 574,
+      "rank": 552,
       "game": "keystone-kapers",
       "title": "Keystone Kapers",
       "systems": [
@@ -5246,7 +4989,7 @@
       ]
     },
     {
-      "rank": 575,
+      "rank": 553,
       "game": "bonk-3-bonk-s-big-adventure",
       "title": "Bonk 3: Bonk's Big Adventure",
       "systems": [
@@ -5254,7 +4997,7 @@
       ]
     },
     {
-      "rank": 576,
+      "rank": 554,
       "game": "tails-adventure",
       "title": "Tails Adventure",
       "systems": [
@@ -5262,7 +5005,7 @@
       ]
     },
     {
-      "rank": 577,
+      "rank": 555,
       "game": "ken-griffey-jr-presents-major-league-baseball",
       "title": "Ken Griffey Jr. Presents Major League Baseball",
       "systems": [
@@ -5270,7 +5013,7 @@
       ]
     },
     {
-      "rank": 578,
+      "rank": 556,
       "game": "world-games-c64",
       "title": "World Games (C64)",
       "systems": [
@@ -5278,7 +5021,7 @@
       ]
     },
     {
-      "rank": 579,
+      "rank": 557,
       "game": "golden-axe-warrior",
       "title": "Golden Axe Warrior",
       "systems": [
@@ -5286,7 +5029,7 @@
       ]
     },
     {
-      "rank": 580,
+      "rank": 558,
       "game": "the-newzealand-story",
       "title": "The NewZealand Story",
       "systems": [
@@ -5294,7 +5037,7 @@
       ]
     },
     {
-      "rank": 581,
+      "rank": 559,
       "game": "klax",
       "title": "Klax",
       "systems": [
@@ -5302,7 +5045,31 @@
       ]
     },
     {
-      "rank": 582,
+      "rank": 560,
+      "game": "hang-on",
+      "title": "Hang-On",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 561,
+      "game": "it-came-from-the-desert",
+      "title": "It Came from the Desert",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 562,
+      "game": "tekken-2",
+      "title": "Tekken 2",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 563,
       "game": "rod-land",
       "title": "Rod Land",
       "systems": [
@@ -5310,7 +5077,7 @@
       ]
     },
     {
-      "rank": 583,
+      "rank": 564,
       "game": "the-king-of-fighters-97",
       "title": "The King of Fighters '97",
       "systems": [
@@ -5318,7 +5085,7 @@
       ]
     },
     {
-      "rank": 584,
+      "rank": 565,
       "game": "superfrog",
       "title": "Superfrog",
       "systems": [
@@ -5326,7 +5093,7 @@
       ]
     },
     {
-      "rank": 585,
+      "rank": 566,
       "game": "pang",
       "title": "Pang",
       "systems": [
@@ -5334,7 +5101,7 @@
       ]
     },
     {
-      "rank": 586,
+      "rank": 567,
       "game": "battle-garegga",
       "title": "Battle Garegga",
       "systems": [
@@ -5343,7 +5110,7 @@
       ]
     },
     {
-      "rank": 587,
+      "rank": 568,
       "game": "swiv",
       "title": "SWIV",
       "systems": [
@@ -5351,7 +5118,7 @@
       ]
     },
     {
-      "rank": 588,
+      "rank": 569,
       "game": "rival-schools-united-by-fate",
       "title": "Rival Schools: United by Fate",
       "systems": [
@@ -5359,7 +5126,7 @@
       ]
     },
     {
-      "rank": 589,
+      "rank": 570,
       "game": "dodonpachi",
       "title": "DoDonPachi",
       "systems": [
@@ -5369,7 +5136,7 @@
       ]
     },
     {
-      "rank": 590,
+      "rank": 571,
       "game": "snowboard-kids-2",
       "title": "Snowboard Kids 2",
       "systems": [
@@ -5377,7 +5144,7 @@
       ]
     },
     {
-      "rank": 591,
+      "rank": 572,
       "game": "outrunners",
       "title": "OutRunners",
       "systems": [
@@ -5386,7 +5153,7 @@
       ]
     },
     {
-      "rank": 592,
+      "rank": 573,
       "game": "fester-s-quest",
       "title": "Fester's Quest",
       "systems": [
@@ -5394,7 +5161,7 @@
       ]
     },
     {
-      "rank": 593,
+      "rank": 574,
       "game": "silkworm",
       "title": "Silkworm",
       "systems": [
@@ -5402,7 +5169,7 @@
       ]
     },
     {
-      "rank": 594,
+      "rank": 575,
       "game": "ridge-racer",
       "title": "Ridge Racer",
       "systems": [
@@ -5411,15 +5178,7 @@
       ]
     },
     {
-      "rank": 595,
-      "game": "castlevania-ii-belmont-s-revenge",
-      "title": "Castlevania II: Belmont's Revenge",
-      "systems": [
-        "gb"
-      ]
-    },
-    {
-      "rank": 596,
+      "rank": 576,
       "game": "bubble-symphony-bubble-bobble-ii",
       "title": "Bubble Symphony (Bubble Bobble II)",
       "systems": [
@@ -5428,7 +5187,7 @@
       ]
     },
     {
-      "rank": 597,
+      "rank": 577,
       "game": "james-pond-2-codename-robocod",
       "title": "James Pond 2: Codename RoboCod",
       "systems": [
@@ -5436,7 +5195,7 @@
       ]
     },
     {
-      "rank": 598,
+      "rank": 578,
       "game": "zeewolf",
       "title": "Zeewolf",
       "systems": [
@@ -5444,7 +5203,7 @@
       ]
     },
     {
-      "rank": 599,
+      "rank": 579,
       "game": "ultimate-mortal-kombat-3",
       "title": "Ultimate Mortal Kombat 3",
       "systems": [
@@ -5455,7 +5214,15 @@
       ]
     },
     {
-      "rank": 600,
+      "rank": 580,
+      "game": "dead-or-alive-2",
+      "title": "Dead or Alive 2",
+      "systems": [
+        "dreamcast"
+      ]
+    },
+    {
+      "rank": 581,
       "game": "fire-ice",
       "title": "Fire & Ice",
       "systems": [
@@ -5463,7 +5230,7 @@
       ]
     },
     {
-      "rank": 601,
+      "rank": 582,
       "game": "darius-gaiden",
       "title": "Darius Gaiden",
       "systems": [
@@ -5474,7 +5241,7 @@
       ]
     },
     {
-      "rank": 602,
+      "rank": 583,
       "game": "the-great-american-cross-country-road-race",
       "title": "The Great American Cross-Country Road Race",
       "systems": [
@@ -5482,7 +5249,7 @@
       ]
     },
     {
-      "rank": 603,
+      "rank": 584,
       "game": "strider",
       "title": "Strider",
       "systems": [
@@ -5491,7 +5258,7 @@
       ]
     },
     {
-      "rank": 604,
+      "rank": 585,
       "game": "after-burner-ii",
       "title": "After Burner II",
       "systems": [
@@ -5503,7 +5270,7 @@
       ]
     },
     {
-      "rank": 605,
+      "rank": 586,
       "game": "megamania",
       "title": "Megamania",
       "systems": [
@@ -5511,7 +5278,7 @@
       ]
     },
     {
-      "rank": 606,
+      "rank": 587,
       "game": "policenauts",
       "title": "Policenauts",
       "systems": [
@@ -5522,7 +5289,7 @@
       ]
     },
     {
-      "rank": 607,
+      "rank": 588,
       "game": "street-fighter-alpha-3",
       "title": "Street Fighter Alpha 3",
       "systems": [
@@ -5531,7 +5298,7 @@
       ]
     },
     {
-      "rank": 608,
+      "rank": 589,
       "game": "the-way-of-the-exploding-fist",
       "title": "The Way of the Exploding Fist",
       "systems": [
@@ -5539,7 +5306,7 @@
       ]
     },
     {
-      "rank": 609,
+      "rank": 590,
       "game": "metal-storm",
       "title": "Metal Storm",
       "systems": [
@@ -5547,7 +5314,7 @@
       ]
     },
     {
-      "rank": 610,
+      "rank": 591,
       "game": "d-sega-saturn",
       "title": "D (Sega Saturn)",
       "systems": [
@@ -5556,15 +5323,7 @@
       ]
     },
     {
-      "rank": 611,
-      "game": "time-pilot-colecovision",
-      "title": "Time Pilot (ColecoVision)",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 612,
+      "rank": 592,
       "game": "monty-on-the-run",
       "title": "Monty on the Run",
       "systems": [
@@ -5572,7 +5331,7 @@
       ]
     },
     {
-      "rank": 613,
+      "rank": 593,
       "game": "super-star-wars-the-empire-strikes-back",
       "title": "Super Star Wars: The Empire Strikes Back",
       "systems": [
@@ -5580,7 +5339,7 @@
       ]
     },
     {
-      "rank": 614,
+      "rank": 594,
       "game": "snowboard-kids",
       "title": "Snowboard Kids",
       "systems": [
@@ -5588,7 +5347,7 @@
       ]
     },
     {
-      "rank": 615,
+      "rank": 595,
       "game": "trailblazer",
       "title": "Trailblazer",
       "systems": [
@@ -5596,7 +5355,7 @@
       ]
     },
     {
-      "rank": 616,
+      "rank": 596,
       "game": "descent",
       "title": "Descent",
       "systems": [
@@ -5606,7 +5365,7 @@
       ]
     },
     {
-      "rank": 617,
+      "rank": 597,
       "game": "super-star-soldier",
       "title": "Super Star Soldier",
       "systems": [
@@ -5614,7 +5373,7 @@
       ]
     },
     {
-      "rank": 618,
+      "rank": 598,
       "game": "ducktales-2",
       "title": "DuckTales 2",
       "systems": [
@@ -5623,7 +5382,7 @@
       ]
     },
     {
-      "rank": 619,
+      "rank": 599,
       "game": "ghouls-n-ghosts",
       "title": "Ghouls 'n Ghosts",
       "systems": [
@@ -5640,15 +5399,39 @@
       ]
     },
     {
-      "rank": 620,
-      "game": "ys-ii-ancient-ys-vanished-the-final-chapter-msx2",
-      "title": "Ys II: Ancient Ys Vanished - The Final Chapter (MSX2)",
+      "rank": 600,
+      "game": "barbarian-the-ultimate-warrior",
+      "title": "Barbarian: The Ultimate Warrior",
       "systems": [
-        "msx"
+        "c64"
       ]
     },
     {
-      "rank": 621,
+      "rank": 601,
+      "game": "micro-machines-v3",
+      "title": "Micro Machines V3",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 602,
+      "game": "super-sprint",
+      "title": "Super Sprint",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 603,
+      "game": "earthbound-beginnings",
+      "title": "EarthBound Beginnings (Mother)",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 604,
       "game": "operation-c-probotector",
       "title": "Operation C (Probotector)",
       "systems": [
@@ -5656,7 +5439,7 @@
       ]
     },
     {
-      "rank": 622,
+      "rank": 605,
       "game": "atic-atac",
       "title": "Atic Atac",
       "systems": [
@@ -5664,7 +5447,7 @@
       ]
     },
     {
-      "rank": 623,
+      "rank": 606,
       "game": "vice-project-doom",
       "title": "Vice: Project Doom",
       "systems": [
@@ -5672,15 +5455,7 @@
       ]
     },
     {
-      "rank": 624,
-      "game": "capcom-vs-snk-pro",
-      "title": "Capcom vs. SNK Pro",
-      "systems": [
-        "ps1"
-      ]
-    },
-    {
-      "rank": 625,
+      "rank": 607,
       "game": "terranigma",
       "title": "Terranigma",
       "systems": [
@@ -5688,15 +5463,16 @@
       ]
     },
     {
-      "rank": 626,
+      "rank": 608,
       "game": "north-south",
       "title": "North & South",
       "systems": [
+        "amiga",
         "nes"
       ]
     },
     {
-      "rank": 627,
+      "rank": 609,
       "game": "sabre-wulf",
       "title": "Sabre Wulf",
       "systems": [
@@ -5704,7 +5480,7 @@
       ]
     },
     {
-      "rank": 628,
+      "rank": 610,
       "game": "zeewolf-2-wild-justice",
       "title": "Zeewolf 2: Wild Justice",
       "systems": [
@@ -5712,7 +5488,7 @@
       ]
     },
     {
-      "rank": 629,
+      "rank": 611,
       "game": "desert-strike-return-to-the-gulf",
       "title": "Desert Strike: Return to the Gulf",
       "systems": [
@@ -5720,7 +5496,7 @@
       ]
     },
     {
-      "rank": 630,
+      "rank": 612,
       "game": "the-king-of-fighters-2000",
       "title": "The King of Fighters 2000",
       "systems": [
@@ -5728,7 +5504,7 @@
       ]
     },
     {
-      "rank": 631,
+      "rank": 613,
       "game": "hydro-thunder",
       "title": "Hydro Thunder",
       "systems": [
@@ -5736,7 +5512,7 @@
       ]
     },
     {
-      "rank": 632,
+      "rank": 614,
       "game": "shinobi-sms",
       "title": "Shinobi (SMS)",
       "systems": [
@@ -5744,7 +5520,7 @@
       ]
     },
     {
-      "rank": 633,
+      "rank": 615,
       "game": "jumpman",
       "title": "Jumpman",
       "systems": [
@@ -5752,7 +5528,7 @@
       ]
     },
     {
-      "rank": 634,
+      "rank": 616,
       "game": "cybernator-assault-suits-valken",
       "title": "Cybernator (Assault Suits Valken)",
       "systems": [
@@ -5760,7 +5536,7 @@
       ]
     },
     {
-      "rank": 635,
+      "rank": 617,
       "game": "dynamite-headdy",
       "title": "Dynamite Headdy",
       "systems": [
@@ -5768,7 +5544,7 @@
       ]
     },
     {
-      "rank": 636,
+      "rank": 618,
       "game": "final-soldier",
       "title": "Final Soldier",
       "systems": [
@@ -5776,7 +5552,7 @@
       ]
     },
     {
-      "rank": 637,
+      "rank": 619,
       "game": "die-hard-arcade-dynamite-deka",
       "title": "Die Hard Arcade (Dynamite Deka)",
       "systems": [
@@ -5785,7 +5561,15 @@
       ]
     },
     {
-      "rank": 638,
+      "rank": 620,
+      "game": "cadillacs-and-dinosaurs",
+      "title": "Cadillacs and Dinosaurs",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 621,
       "game": "king-s-valley",
       "title": "King's Valley",
       "systems": [
@@ -5793,7 +5577,7 @@
       ]
     },
     {
-      "rank": 639,
+      "rank": 622,
       "game": "kid-niki-radical-ninja",
       "title": "Kid Niki: Radical Ninja",
       "systems": [
@@ -5801,7 +5585,7 @@
       ]
     },
     {
-      "rank": 640,
+      "rank": 623,
       "game": "bushido-blade-2",
       "title": "Bushido Blade 2",
       "systems": [
@@ -5809,7 +5593,7 @@
       ]
     },
     {
-      "rank": 641,
+      "rank": 624,
       "game": "san-francisco-rush-extreme-racing",
       "title": "San Francisco Rush: Extreme Racing",
       "systems": [
@@ -5817,7 +5601,7 @@
       ]
     },
     {
-      "rank": 642,
+      "rank": 625,
       "game": "armalyte",
       "title": "Armalyte",
       "systems": [
@@ -5825,15 +5609,7 @@
       ]
     },
     {
-      "rank": 643,
-      "game": "tarzan",
-      "title": "Tarzan",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 644,
+      "rank": 626,
       "game": "super-star-wars",
       "title": "Super Star Wars",
       "systems": [
@@ -5841,7 +5617,7 @@
       ]
     },
     {
-      "rank": 645,
+      "rank": 627,
       "game": "xevious",
       "title": "Xevious",
       "systems": [
@@ -5859,7 +5635,7 @@
       ]
     },
     {
-      "rank": 646,
+      "rank": 628,
       "game": "ranger-x",
       "title": "Ranger X",
       "systems": [
@@ -5867,7 +5643,7 @@
       ]
     },
     {
-      "rank": 647,
+      "rank": 629,
       "game": "picross-2",
       "title": "Picross 2",
       "systems": [
@@ -5875,7 +5651,7 @@
       ]
     },
     {
-      "rank": 648,
+      "rank": 630,
       "game": "tobal-2",
       "title": "Tobal 2",
       "systems": [
@@ -5883,7 +5659,7 @@
       ]
     },
     {
-      "rank": 649,
+      "rank": 631,
       "game": "shadowgate",
       "title": "Shadowgate",
       "systems": [
@@ -5891,7 +5667,7 @@
       ]
     },
     {
-      "rank": 650,
+      "rank": 632,
       "game": "rush-2-extreme-racing-usa",
       "title": "Rush 2: Extreme Racing USA",
       "systems": [
@@ -5899,7 +5675,7 @@
       ]
     },
     {
-      "rank": 651,
+      "rank": 633,
       "game": "breath-of-fire",
       "title": "Breath of Fire",
       "systems": [
@@ -5907,7 +5683,7 @@
       ]
     },
     {
-      "rank": 652,
+      "rank": 634,
       "game": "samurai-shodown-iv-amakusa-s-revenge",
       "title": "Samurai Shodown IV: Amakusa's Revenge",
       "systems": [
@@ -5915,7 +5691,7 @@
       ]
     },
     {
-      "rank": 653,
+      "rank": 635,
       "game": "fray-in-magical-adventure",
       "title": "Fray in Magical Adventure",
       "systems": [
@@ -5923,7 +5699,7 @@
       ]
     },
     {
-      "rank": 654,
+      "rank": 636,
       "game": "dig-dug",
       "title": "Dig Dug",
       "systems": [
@@ -5932,8 +5708,6 @@
         "atari5200",
         "atari7800",
         "atari8bit",
-        "colecovision",
-        "intellivision",
         "nes",
         "c64",
         "appleii",
@@ -5941,7 +5715,7 @@
       ]
     },
     {
-      "rank": 655,
+      "rank": 637,
       "game": "dr-mario",
       "title": "Dr. Mario",
       "systems": [
@@ -5950,7 +5724,7 @@
       ]
     },
     {
-      "rank": 656,
+      "rank": 638,
       "game": "einhander",
       "title": "Einh\u00e4nder",
       "systems": [
@@ -5958,7 +5732,7 @@
       ]
     },
     {
-      "rank": 657,
+      "rank": 639,
       "game": "legendary-axe",
       "title": "Legendary Axe",
       "systems": [
@@ -5966,7 +5740,23 @@
       ]
     },
     {
-      "rank": 658,
+      "rank": 640,
+      "game": "zool",
+      "title": "Zool",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 641,
+      "game": "vampire-savior",
+      "title": "Vampire Savior (Darkstalkers 3)",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 642,
       "game": "pulseman",
       "title": "Pulseman",
       "systems": [
@@ -5974,7 +5764,7 @@
       ]
     },
     {
-      "rank": 659,
+      "rank": 643,
       "game": "mario-s-picross",
       "title": "Mario's Picross",
       "systems": [
@@ -5982,7 +5772,7 @@
       ]
     },
     {
-      "rank": 660,
+      "rank": 644,
       "game": "gg-shinobi-ii-the-silent-fury",
       "title": "GG Shinobi II: The Silent Fury",
       "systems": [
@@ -5990,7 +5780,7 @@
       ]
     },
     {
-      "rank": 661,
+      "rank": 645,
       "game": "delta",
       "title": "Delta",
       "systems": [
@@ -5998,7 +5788,7 @@
       ]
     },
     {
-      "rank": 662,
+      "rank": 646,
       "game": "san-francisco-rush-2049",
       "title": "San Francisco Rush 2049",
       "systems": [
@@ -6006,7 +5796,7 @@
       ]
     },
     {
-      "rank": 663,
+      "rank": 647,
       "game": "baku-baku-animal",
       "title": "Baku Baku Animal",
       "systems": [
@@ -6014,7 +5804,7 @@
       ]
     },
     {
-      "rank": 664,
+      "rank": 648,
       "game": "adventures-of-lolo-3",
       "title": "Adventures of Lolo 3",
       "systems": [
@@ -6022,15 +5812,7 @@
       ]
     },
     {
-      "rank": 665,
-      "game": "castlevania-ii-simon-s-quest",
-      "title": "Castlevania II: Simon's Quest",
-      "systems": [
-        "nes"
-      ]
-    },
-    {
-      "rank": 666,
+      "rank": 649,
       "game": "r-type-delta",
       "title": "R-Type Delta",
       "systems": [
@@ -6038,7 +5820,23 @@
       ]
     },
     {
-      "rank": 667,
+      "rank": 650,
+      "game": "mr-do",
+      "title": "Mr. Do!",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 651,
+      "game": "suikoden",
+      "title": "Suikoden",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 652,
       "game": "micro-machines-2-turbo-tournament",
       "title": "Micro Machines 2: Turbo Tournament",
       "systems": [
@@ -6046,15 +5844,7 @@
       ]
     },
     {
-      "rank": 668,
-      "game": "the-heist",
-      "title": "The Heist",
-      "systems": [
-        "colecovision"
-      ]
-    },
-    {
-      "rank": 669,
+      "rank": 653,
       "game": "seaquest",
       "title": "Seaquest",
       "systems": [
@@ -6062,7 +5852,7 @@
       ]
     },
     {
-      "rank": 670,
+      "rank": 654,
       "game": "mega-man-x3",
       "title": "Mega Man X3",
       "systems": [
@@ -6070,7 +5860,7 @@
       ]
     },
     {
-      "rank": 671,
+      "rank": 655,
       "game": "thunder-force-v-perfect-system",
       "title": "Thunder Force V: Perfect System",
       "systems": [
@@ -6079,7 +5869,7 @@
       ]
     },
     {
-      "rank": 672,
+      "rank": 656,
       "game": "madden-nfl-94",
       "title": "Madden NFL '94",
       "systems": [
@@ -6087,7 +5877,7 @@
       ]
     },
     {
-      "rank": 673,
+      "rank": 657,
       "game": "world-driver-championship",
       "title": "World Driver Championship",
       "systems": [
@@ -6095,7 +5885,7 @@
       ]
     },
     {
-      "rank": 674,
+      "rank": 658,
       "game": "tecmo-super-bowl",
       "title": "Tecmo Super Bowl",
       "systems": [
@@ -6104,7 +5894,7 @@
       ]
     },
     {
-      "rank": 675,
+      "rank": 659,
       "game": "legendary-axe-ii",
       "title": "Legendary Axe II",
       "systems": [
@@ -6112,7 +5902,7 @@
       ]
     },
     {
-      "rank": 676,
+      "rank": 660,
       "game": "waku-waku-7",
       "title": "Waku Waku 7",
       "systems": [
@@ -6120,7 +5910,7 @@
       ]
     },
     {
-      "rank": 677,
+      "rank": 661,
       "game": "ghosts-n-goblins",
       "title": "Ghosts 'n Goblins",
       "systems": [
@@ -6128,7 +5918,7 @@
       ]
     },
     {
-      "rank": 678,
+      "rank": 662,
       "game": "super-skidmarks",
       "title": "Super Skidmarks",
       "systems": [
@@ -6136,7 +5926,7 @@
       ]
     },
     {
-      "rank": 679,
+      "rank": 663,
       "game": "g-darius",
       "title": "G-Darius",
       "systems": [
@@ -6144,7 +5934,7 @@
       ]
     },
     {
-      "rank": 680,
+      "rank": 664,
       "game": "cybernoid-the-fighting-machine",
       "title": "Cybernoid: The Fighting Machine",
       "systems": [
@@ -6152,7 +5942,7 @@
       ]
     },
     {
-      "rank": 681,
+      "rank": 665,
       "game": "streets-of-rage-3-bare-knuckle-iii",
       "title": "Streets of Rage 3 (Bare Knuckle III)",
       "systems": [
@@ -6160,7 +5950,7 @@
       ]
     },
     {
-      "rank": 682,
+      "rank": 666,
       "game": "top-gear-rally",
       "title": "Top Gear Rally",
       "systems": [
@@ -6168,7 +5958,7 @@
       ]
     },
     {
-      "rank": 683,
+      "rank": 667,
       "game": "super-tennis",
       "title": "Super Tennis",
       "systems": [
@@ -6176,7 +5966,7 @@
       ]
     },
     {
-      "rank": 684,
+      "rank": 668,
       "game": "yoshi-s-cookie",
       "title": "Yoshi's Cookie",
       "systems": [
@@ -6184,7 +5974,7 @@
       ]
     },
     {
-      "rank": 685,
+      "rank": 669,
       "game": "double-dragon-iii-the-sacred-stones",
       "title": "Double Dragon III: The Sacred Stones",
       "systems": [
@@ -6192,7 +5982,7 @@
       ]
     },
     {
-      "rank": 686,
+      "rank": 670,
       "game": "colony-wars",
       "title": "Colony Wars",
       "systems": [
@@ -6200,7 +5990,7 @@
       ]
     },
     {
-      "rank": 687,
+      "rank": 671,
       "game": "asterix-sms",
       "title": "Asterix (SMS)",
       "systems": [
@@ -6208,7 +5998,7 @@
       ]
     },
     {
-      "rank": 688,
+      "rank": 672,
       "game": "teenage-mutant-ninja-turtles-the-hyperstone-heist",
       "title": "Teenage Mutant Ninja Turtles: The Hyperstone Heist",
       "systems": [
@@ -6216,15 +6006,7 @@
       ]
     },
     {
-      "rank": 689,
-      "game": "fortress-of-narzod",
-      "title": "Fortress of Narzod",
-      "systems": [
-        "vectrex"
-      ]
-    },
-    {
-      "rank": 690,
+      "rank": 673,
       "game": "wizards-warriors",
       "title": "Wizards & Warriors",
       "systems": [
@@ -6232,7 +6014,7 @@
       ]
     },
     {
-      "rank": 691,
+      "rank": 674,
       "game": "ecco-the-dolphin",
       "title": "Ecco the Dolphin",
       "systems": [
@@ -6240,7 +6022,7 @@
       ]
     },
     {
-      "rank": 692,
+      "rank": 675,
       "game": "top-gear-overdrive",
       "title": "Top Gear Overdrive",
       "systems": [
@@ -6248,7 +6030,7 @@
       ]
     },
     {
-      "rank": 693,
+      "rank": 676,
       "game": "pole-position-ii",
       "title": "Pole Position II",
       "systems": [
@@ -6256,7 +6038,7 @@
       ]
     },
     {
-      "rank": 694,
+      "rank": 677,
       "game": "colony-wars-vengeance",
       "title": "Colony Wars: Vengeance",
       "systems": [
@@ -6264,7 +6046,7 @@
       ]
     },
     {
-      "rank": 695,
+      "rank": 678,
       "game": "ruff-n-tumble",
       "title": "Ruff 'n' Tumble",
       "systems": [
@@ -6272,7 +6054,7 @@
       ]
     },
     {
-      "rank": 696,
+      "rank": 679,
       "game": "catrap-pitman",
       "title": "Catrap (Pitman)",
       "systems": [
@@ -6280,7 +6062,15 @@
       ]
     },
     {
-      "rank": 697,
+      "rank": 680,
+      "game": "bomb-jack",
+      "title": "Bomb Jack",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 681,
       "game": "super-smash-tv",
       "title": "Super Smash TV",
       "systems": [
@@ -6288,7 +6078,7 @@
       ]
     },
     {
-      "rank": 698,
+      "rank": 682,
       "game": "cybernoid-ii-the-revenge",
       "title": "Cybernoid II: The Revenge",
       "systems": [
@@ -6296,7 +6086,7 @@
       ]
     },
     {
-      "rank": 699,
+      "rank": 683,
       "game": "frostbite",
       "title": "Frostbite",
       "systems": [
@@ -6304,7 +6094,7 @@
       ]
     },
     {
-      "rank": 700,
+      "rank": 684,
       "game": "rad-racer",
       "title": "Rad Racer",
       "systems": [
@@ -6312,7 +6102,7 @@
       ]
     },
     {
-      "rank": 701,
+      "rank": 685,
       "game": "ace-combat-2",
       "title": "Ace Combat 2",
       "systems": [
@@ -6320,7 +6110,7 @@
       ]
     },
     {
-      "rank": 702,
+      "rank": 686,
       "game": "mario-party",
       "title": "Mario Party",
       "systems": [
@@ -6328,7 +6118,7 @@
       ]
     },
     {
-      "rank": 703,
+      "rank": 687,
       "game": "ecco-the-tides-of-time",
       "title": "Ecco: The Tides of Time",
       "systems": [
@@ -6336,7 +6126,7 @@
       ]
     },
     {
-      "rank": 704,
+      "rank": 688,
       "game": "super-star-wars-return-of-the-jedi",
       "title": "Super Star Wars: Return of the Jedi",
       "systems": [
@@ -6344,7 +6134,7 @@
       ]
     },
     {
-      "rank": 705,
+      "rank": 689,
       "game": "decathlete-athlete-kings",
       "title": "DecAthlete (Athlete Kings)",
       "systems": [
@@ -6352,7 +6142,15 @@
       ]
     },
     {
-      "rank": 706,
+      "rank": 690,
+      "game": "karate-champ",
+      "title": "Karate Champ",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 691,
       "game": "mega-man-6",
       "title": "Mega Man 6",
       "systems": [
@@ -6360,7 +6158,7 @@
       ]
     },
     {
-      "rank": 707,
+      "rank": 692,
       "game": "avenging-spirit",
       "title": "Avenging Spirit",
       "systems": [
@@ -6368,7 +6166,7 @@
       ]
     },
     {
-      "rank": 708,
+      "rank": 693,
       "game": "super-turrican-2",
       "title": "Super Turrican 2",
       "systems": [
@@ -6376,7 +6174,7 @@
       ]
     },
     {
-      "rank": 709,
+      "rank": 694,
       "game": "ace-combat-3-electrosphere",
       "title": "Ace Combat 3: Electrosphere",
       "systems": [
@@ -6384,7 +6182,7 @@
       ]
     },
     {
-      "rank": 710,
+      "rank": 695,
       "game": "dungeon-explorer-ii",
       "title": "Dungeon Explorer II",
       "systems": [
@@ -6392,7 +6190,7 @@
       ]
     },
     {
-      "rank": 711,
+      "rank": 696,
       "game": "lionheart",
       "title": "Lionheart",
       "systems": [
@@ -6400,7 +6198,7 @@
       ]
     },
     {
-      "rank": 712,
+      "rank": 697,
       "game": "mega-turrican",
       "title": "Mega Turrican",
       "systems": [
@@ -6408,7 +6206,7 @@
       ]
     },
     {
-      "rank": 713,
+      "rank": 698,
       "game": "land-of-illusion-starring-mickey-mouse",
       "title": "Land of Illusion Starring Mickey Mouse",
       "systems": [
@@ -6416,7 +6214,7 @@
       ]
     },
     {
-      "rank": 714,
+      "rank": 699,
       "game": "tony-hawk-s-pro-skater",
       "title": "Tony Hawk's Pro Skater",
       "systems": [
@@ -6424,7 +6222,31 @@
       ]
     },
     {
-      "rank": 715,
+      "rank": 700,
+      "game": "captain-commando",
+      "title": "Captain Commando",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 701,
+      "game": "tetris-the-grand-master",
+      "title": "Tetris: The Grand Master",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 702,
+      "game": "skool-daze",
+      "title": "Skool Daze",
+      "systems": [
+        "zxspectrum"
+      ]
+    },
+    {
+      "rank": 703,
       "game": "chopper-command",
       "title": "Chopper Command",
       "systems": [
@@ -6432,7 +6254,7 @@
       ]
     },
     {
-      "rank": 716,
+      "rank": 704,
       "game": "rygar",
       "title": "Rygar",
       "systems": [
@@ -6440,7 +6262,7 @@
       ]
     },
     {
-      "rank": 717,
+      "rank": 705,
       "game": "blue-lightning",
       "title": "Blue Lightning",
       "systems": [
@@ -6448,7 +6270,7 @@
       ]
     },
     {
-      "rank": 718,
+      "rank": 706,
       "game": "super-stardust",
       "title": "Super Stardust",
       "systems": [
@@ -6456,7 +6278,7 @@
       ]
     },
     {
-      "rank": 719,
+      "rank": 707,
       "game": "creatures",
       "title": "Creatures",
       "systems": [
@@ -6464,7 +6286,7 @@
       ]
     },
     {
-      "rank": 720,
+      "rank": 708,
       "game": "snow-bros",
       "title": "Snow Bros.",
       "systems": [
@@ -6472,16 +6294,7 @@
       ]
     },
     {
-      "rank": 721,
-      "game": "syndicate-wars",
-      "title": "Syndicate Wars",
-      "systems": [
-        "ps1",
-        "pc"
-      ]
-    },
-    {
-      "rank": 722,
+      "rank": 709,
       "game": "pocky-rocky",
       "title": "Pocky & Rocky",
       "systems": [
@@ -6489,15 +6302,7 @@
       ]
     },
     {
-      "rank": 723,
-      "game": "r-type-dx",
-      "title": "R-Type DX",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 724,
+      "rank": 710,
       "game": "yu-yu-hakusho-makyo-toitsusen",
       "title": "Yu Yu Hakusho: Maky\u014d T\u014ditsusen",
       "systems": [
@@ -6505,7 +6310,7 @@
       ]
     },
     {
-      "rank": 725,
+      "rank": 711,
       "game": "super-sidekicks-2-the-world-championship",
       "title": "Super Sidekicks 2: The World Championship",
       "systems": [
@@ -6513,7 +6318,7 @@
       ]
     },
     {
-      "rank": 726,
+      "rank": 712,
       "game": "commando",
       "title": "Commando",
       "systems": [
@@ -6521,7 +6326,7 @@
       ]
     },
     {
-      "rank": 727,
+      "rank": 713,
       "game": "super-c",
       "title": "Super C",
       "systems": [
@@ -6529,7 +6334,7 @@
       ]
     },
     {
-      "rank": 728,
+      "rank": 714,
       "game": "front-mission-3",
       "title": "Front Mission 3",
       "systems": [
@@ -6537,7 +6342,7 @@
       ]
     },
     {
-      "rank": 729,
+      "rank": 715,
       "game": "winter-heat",
       "title": "Winter Heat",
       "systems": [
@@ -6545,15 +6350,7 @@
       ]
     },
     {
-      "rank": 730,
-      "game": "shadow-dancer-the-secret-of-shinobi",
-      "title": "Shadow Dancer: The Secret of Shinobi",
-      "systems": [
-        "megadrive"
-      ]
-    },
-    {
-      "rank": 731,
+      "rank": 716,
       "game": "super-air-zonk-rockabilly-paradise",
       "title": "Super Air Zonk: Rockabilly-Paradise",
       "systems": [
@@ -6561,7 +6358,7 @@
       ]
     },
     {
-      "rank": 732,
+      "rank": 717,
       "game": "pokemon-stadium",
       "title": "Pok\u00e9mon Stadium",
       "systems": [
@@ -6569,7 +6366,7 @@
       ]
     },
     {
-      "rank": 733,
+      "rank": 718,
       "game": "guardian-force",
       "title": "Guardian Force",
       "systems": [
@@ -6577,15 +6374,7 @@
       ]
     },
     {
-      "rank": 734,
-      "game": "daytona-usa-championship-circuit-edition",
-      "title": "Daytona USA: Championship Circuit Edition",
-      "systems": [
-        "saturn"
-      ]
-    },
-    {
-      "rank": 735,
+      "rank": 719,
       "game": "persona-2-eternal-punishment",
       "title": "Persona 2: Eternal Punishment",
       "systems": [
@@ -6593,15 +6382,15 @@
       ]
     },
     {
-      "rank": 736,
-      "game": "pick-axe-pete",
-      "title": "Pick Axe Pete!",
+      "rank": 720,
+      "game": "wonder-boy",
+      "title": "Wonder Boy",
       "systems": [
-        "odyssey2"
+        "arcade"
       ]
     },
     {
-      "rank": 737,
+      "rank": 721,
       "game": "creatures-ii-torture-trouble",
       "title": "Creatures II: Torture Trouble",
       "systems": [
@@ -6609,7 +6398,7 @@
       ]
     },
     {
-      "rank": 738,
+      "rank": 722,
       "game": "golden-axe-ii",
       "title": "Golden Axe II",
       "systems": [
@@ -6617,7 +6406,7 @@
       ]
     },
     {
-      "rank": 739,
+      "rank": 723,
       "game": "kung-fu",
       "title": "Kung Fu",
       "systems": [
@@ -6625,7 +6414,7 @@
       ]
     },
     {
-      "rank": 740,
+      "rank": 724,
       "game": "kenseiden",
       "title": "Kenseiden",
       "systems": [
@@ -6633,7 +6422,7 @@
       ]
     },
     {
-      "rank": 741,
+      "rank": 725,
       "game": "pokemon-stadium-2",
       "title": "Pok\u00e9mon Stadium 2",
       "systems": [
@@ -6641,7 +6430,7 @@
       ]
     },
     {
-      "rank": 742,
+      "rank": 726,
       "game": "final-fight",
       "title": "Final Fight",
       "systems": [
@@ -6657,7 +6446,7 @@
       ]
     },
     {
-      "rank": 743,
+      "rank": 727,
       "game": "rock-n-roll-racing",
       "title": "Rock n' Roll Racing",
       "systems": [
@@ -6665,7 +6454,7 @@
       ]
     },
     {
-      "rank": 744,
+      "rank": 728,
       "game": "survival-kids-stranded-kids",
       "title": "Survival Kids (Stranded Kids)",
       "systems": [
@@ -6673,7 +6462,7 @@
       ]
     },
     {
-      "rank": 745,
+      "rank": 729,
       "game": "baseball-stars-2",
       "title": "Baseball Stars 2",
       "systems": [
@@ -6681,7 +6470,7 @@
       ]
     },
     {
-      "rank": 746,
+      "rank": 730,
       "game": "jungle-strike",
       "title": "Jungle Strike",
       "systems": [
@@ -6689,7 +6478,7 @@
       ]
     },
     {
-      "rank": 747,
+      "rank": 731,
       "game": "gradius-iii",
       "title": "Gradius III",
       "systems": [
@@ -6697,7 +6486,7 @@
       ]
     },
     {
-      "rank": 748,
+      "rank": 732,
       "game": "wildsnake",
       "title": "Wildsnake",
       "systems": [
@@ -6705,7 +6494,7 @@
       ]
     },
     {
-      "rank": 749,
+      "rank": 733,
       "game": "rusty",
       "title": "Rusty",
       "systems": [
@@ -6714,7 +6503,7 @@
       ]
     },
     {
-      "rank": 750,
+      "rank": 734,
       "game": "vandal-hearts",
       "title": "Vandal Hearts",
       "systems": [
@@ -6722,7 +6511,7 @@
       ]
     },
     {
-      "rank": 751,
+      "rank": 735,
       "game": "gargoyle-s-quest-ii",
       "title": "Gargoyle's Quest II",
       "systems": [
@@ -6730,7 +6519,7 @@
       ]
     },
     {
-      "rank": 752,
+      "rank": 736,
       "game": "super-double-dragon",
       "title": "Super Double Dragon",
       "systems": [
@@ -6738,7 +6527,7 @@
       ]
     },
     {
-      "rank": 753,
+      "rank": 737,
       "game": "starmaster",
       "title": "Starmaster",
       "systems": [
@@ -6746,7 +6535,7 @@
       ]
     },
     {
-      "rank": 754,
+      "rank": 738,
       "game": "radar-mission",
       "title": "Radar Mission",
       "systems": [
@@ -6754,7 +6543,7 @@
       ]
     },
     {
-      "rank": 755,
+      "rank": 739,
       "game": "myth-history-in-the-making",
       "title": "Myth: History in the Making",
       "systems": [
@@ -6762,7 +6551,15 @@
       ]
     },
     {
-      "rank": 756,
+      "rank": 740,
+      "game": "rolling-thunder",
+      "title": "Rolling Thunder",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 741,
       "game": "michael-jackson-s-moonwalker",
       "title": "Michael Jackson's Moonwalker",
       "systems": [
@@ -6770,7 +6567,7 @@
       ]
     },
     {
-      "rank": 757,
+      "rank": 742,
       "game": "survival-kids-2-dasshutsu-futago-jima",
       "title": "Survival Kids 2: Dasshutsu!! Futago-Jima!",
       "systems": [
@@ -6778,7 +6575,7 @@
       ]
     },
     {
-      "rank": 758,
+      "rank": 743,
       "game": "vandal-hearts-ii",
       "title": "Vandal Hearts II",
       "systems": [
@@ -6786,23 +6583,15 @@
       ]
     },
     {
-      "rank": 759,
+      "rank": 744,
       "game": "burgertime-intellivision",
-      "title": "BurgerTime (Intellivision)",
+      "title": "BurgerTime",
       "systems": [
-        "intellivision"
+        "arcade"
       ]
     },
     {
-      "rank": 760,
-      "game": "thunder-castle",
-      "title": "Thunder Castle",
-      "systems": [
-        "intellivision"
-      ]
-    },
-    {
-      "rank": 761,
+      "rank": 745,
       "game": "flicky",
       "title": "Flicky",
       "systems": [
@@ -6810,7 +6599,7 @@
       ]
     },
     {
-      "rank": 762,
+      "rank": 746,
       "game": "columns",
       "title": "Columns",
       "systems": [
@@ -6818,7 +6607,7 @@
       ]
     },
     {
-      "rank": 763,
+      "rank": 747,
       "game": "super-adventure-island-ii",
       "title": "Super Adventure Island II",
       "systems": [
@@ -6826,7 +6615,7 @@
       ]
     },
     {
-      "rank": 764,
+      "rank": 748,
       "game": "toca-2-touring-cars",
       "title": "TOCA 2 Touring Cars",
       "systems": [
@@ -6834,7 +6623,7 @@
       ]
     },
     {
-      "rank": 765,
+      "rank": 749,
       "game": "ironsword-wizards-warriors-ii",
       "title": "Ironsword: Wizards & Warriors II",
       "systems": [
@@ -6842,7 +6631,7 @@
       ]
     },
     {
-      "rank": 766,
+      "rank": 750,
       "game": "kirby-64-the-crystal-shards",
       "title": "Kirby 64: The Crystal Shards",
       "systems": [
@@ -6850,7 +6639,7 @@
       ]
     },
     {
-      "rank": 767,
+      "rank": 751,
       "game": "altered-beast",
       "title": "Altered Beast",
       "systems": [
@@ -6858,7 +6647,7 @@
       ]
     },
     {
-      "rank": 768,
+      "rank": 752,
       "game": "haunting-starring-polterguy",
       "title": "Haunting Starring Polterguy",
       "systems": [
@@ -6866,7 +6655,7 @@
       ]
     },
     {
-      "rank": 769,
+      "rank": 753,
       "game": "road-rash",
       "title": "Road Rash",
       "systems": [
@@ -6874,7 +6663,7 @@
       ]
     },
     {
-      "rank": 770,
+      "rank": 754,
       "game": "league-bowling",
       "title": "League Bowling",
       "systems": [
@@ -6882,7 +6671,7 @@
       ]
     },
     {
-      "rank": 771,
+      "rank": 755,
       "game": "stinger",
       "title": "Stinger",
       "systems": [
@@ -6890,7 +6679,7 @@
       ]
     },
     {
-      "rank": 772,
+      "rank": 756,
       "game": "millipede",
       "title": "Millipede",
       "systems": [
@@ -6899,7 +6688,7 @@
       ]
     },
     {
-      "rank": 773,
+      "rank": 757,
       "game": "psycho-fox",
       "title": "Psycho Fox",
       "systems": [
@@ -6907,7 +6696,7 @@
       ]
     },
     {
-      "rank": 774,
+      "rank": 758,
       "game": "gauntlet-legends",
       "title": "Gauntlet Legends",
       "systems": [
@@ -6915,7 +6704,7 @@
       ]
     },
     {
-      "rank": 775,
+      "rank": 759,
       "game": "mutant-league-hockey",
       "title": "Mutant League Hockey",
       "systems": [
@@ -6923,15 +6712,31 @@
       ]
     },
     {
-      "rank": 776,
-      "game": "final-fantasy-mystic-quest",
-      "title": "Final Fantasy: Mystic Quest",
+      "rank": 760,
+      "game": "chase-h-q",
+      "title": "Chase H.Q.",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 761,
+      "game": "prehistorik-2",
+      "title": "Prehistorik 2",
+      "systems": [
+        "amstradcpc"
+      ]
+    },
+    {
+      "rank": 762,
+      "game": "top-gear",
+      "title": "Top Gear",
       "systems": [
         "snes"
       ]
     },
     {
-      "rank": 777,
+      "rank": 763,
       "game": "lufia-the-legend-returns",
       "title": "Lufia: The Legend Returns",
       "systems": [
@@ -6939,7 +6744,7 @@
       ]
     },
     {
-      "rank": 778,
+      "rank": 764,
       "game": "destruction-derby-2",
       "title": "Destruction Derby 2",
       "systems": [
@@ -6947,7 +6752,7 @@
       ]
     },
     {
-      "rank": 779,
+      "rank": 765,
       "game": "katakis-denaris",
       "title": "Katakis (Denaris)",
       "systems": [
@@ -6955,7 +6760,7 @@
       ]
     },
     {
-      "rank": 780,
+      "rank": 766,
       "game": "yoshi-s-story",
       "title": "Yoshi's Story",
       "systems": [
@@ -6963,7 +6768,7 @@
       ]
     },
     {
-      "rank": 781,
+      "rank": 767,
       "game": "ironclad-chotetsu-brikin-ger",
       "title": "Ironclad (Ch\u014dtetsu Brikin'ger)",
       "systems": [
@@ -6971,7 +6776,7 @@
       ]
     },
     {
-      "rank": 782,
+      "rank": 768,
       "game": "skitchin",
       "title": "Skitchin'",
       "systems": [
@@ -6979,7 +6784,7 @@
       ]
     },
     {
-      "rank": 783,
+      "rank": 769,
       "game": "cobra-triangle",
       "title": "Cobra Triangle",
       "systems": [
@@ -6987,7 +6792,7 @@
       ]
     },
     {
-      "rank": 784,
+      "rank": 770,
       "game": "zombie-nation",
       "title": "Zombie Nation",
       "systems": [
@@ -6995,7 +6800,7 @@
       ]
     },
     {
-      "rank": 785,
+      "rank": 771,
       "game": "choplifter",
       "title": "Choplifter!",
       "systems": [
@@ -7004,7 +6809,7 @@
       ]
     },
     {
-      "rank": 786,
+      "rank": 772,
       "game": "decap-attack",
       "title": "Decap Attack",
       "systems": [
@@ -7012,7 +6817,7 @@
       ]
     },
     {
-      "rank": 787,
+      "rank": 773,
       "game": "super-off-road",
       "title": "Super Off Road",
       "systems": [
@@ -7020,7 +6825,7 @@
       ]
     },
     {
-      "rank": 788,
+      "rank": 774,
       "game": "super-turrican",
       "title": "Super Turrican",
       "systems": [
@@ -7028,7 +6833,7 @@
       ]
     },
     {
-      "rank": 789,
+      "rank": 775,
       "game": "rollcage-stage-ii",
       "title": "Rollcage Stage II",
       "systems": [
@@ -7036,7 +6841,7 @@
       ]
     },
     {
-      "rank": 790,
+      "rank": 776,
       "game": "cloud-master",
       "title": "Cloud Master",
       "systems": [
@@ -7044,7 +6849,7 @@
       ]
     },
     {
-      "rank": 791,
+      "rank": 777,
       "game": "balloon-kid",
       "title": "Balloon Kid",
       "systems": [
@@ -7052,15 +6857,7 @@
       ]
     },
     {
-      "rank": 792,
-      "game": "harvest-moon-3-gbc",
-      "title": "Harvest Moon 3 GBC",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 793,
+      "rank": 778,
       "game": "willow",
       "title": "Willow",
       "systems": [
@@ -7068,15 +6865,7 @@
       ]
     },
     {
-      "rank": 794,
-      "game": "night-stalker",
-      "title": "Night Stalker",
-      "systems": [
-        "intellivision"
-      ]
-    },
-    {
-      "rank": 795,
+      "rank": 779,
       "game": "revelations-demon-slayer-megami-tensei-gaiden-last-bible",
       "title": "Revelations: Demon Slayer (Megami Tensei Gaiden: Last Bible)",
       "systems": [
@@ -7084,7 +6873,15 @@
       ]
     },
     {
-      "rank": 796,
+      "rank": 780,
+      "game": "raiden",
+      "title": "Raiden",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 781,
       "game": "qix",
       "title": "Qix",
       "systems": [
@@ -7092,7 +6889,7 @@
       ]
     },
     {
-      "rank": 797,
+      "rank": 782,
       "game": "kid-chameleon",
       "title": "Kid Chameleon",
       "systems": [
@@ -7100,7 +6897,7 @@
       ]
     },
     {
-      "rank": 798,
+      "rank": 783,
       "game": "glover",
       "title": "Glover",
       "systems": [
@@ -7108,15 +6905,7 @@
       ]
     },
     {
-      "rank": 799,
-      "game": "salamander-pc-engine",
-      "title": "Salamander (PC Engine)",
-      "systems": [
-        "pcengine"
-      ]
-    },
-    {
-      "rank": 800,
+      "rank": 784,
       "game": "kwirk",
       "title": "Kwirk",
       "systems": [
@@ -7124,7 +6913,7 @@
       ]
     },
     {
-      "rank": 801,
+      "rank": 785,
       "game": "spider-fighter",
       "title": "Spider Fighter",
       "systems": [
@@ -7132,7 +6921,7 @@
       ]
     },
     {
-      "rank": 802,
+      "rank": 786,
       "game": "top-hunter-roddy-cathy",
       "title": "Top Hunter: Roddy & Cathy",
       "systems": [
@@ -7140,7 +6929,7 @@
       ]
     },
     {
-      "rank": 803,
+      "rank": 787,
       "game": "battle-mania-daiginjo",
       "title": "Battle Mania Daiginj\u014d",
       "systems": [
@@ -7148,15 +6937,7 @@
       ]
     },
     {
-      "rank": 804,
-      "game": "toki-tori",
-      "title": "Toki Tori",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 805,
+      "rank": 788,
       "game": "hawkeye",
       "title": "Hawkeye",
       "systems": [
@@ -7164,7 +6945,7 @@
       ]
     },
     {
-      "rank": 806,
+      "rank": 789,
       "game": "little-nemo-the-dream-master",
       "title": "Little Nemo: The Dream Master",
       "systems": [
@@ -7172,7 +6953,7 @@
       ]
     },
     {
-      "rank": 807,
+      "rank": 790,
       "game": "section-z",
       "title": "Section Z",
       "systems": [
@@ -7180,7 +6961,7 @@
       ]
     },
     {
-      "rank": 808,
+      "rank": 791,
       "game": "target-earth-assault-suits-valken-prequel",
       "title": "Target Earth (Assault Suits Valken Prequel)",
       "systems": [
@@ -7188,7 +6969,7 @@
       ]
     },
     {
-      "rank": 809,
+      "rank": 792,
       "game": "rocket-robot-on-wheels",
       "title": "Rocket: Robot on Wheels",
       "systems": [
@@ -7196,7 +6977,7 @@
       ]
     },
     {
-      "rank": 810,
+      "rank": 793,
       "game": "the-combatribes",
       "title": "The Combatribes",
       "systems": [
@@ -7204,7 +6985,7 @@
       ]
     },
     {
-      "rank": 811,
+      "rank": 794,
       "game": "shadow-of-the-beast",
       "title": "Shadow of the Beast",
       "systems": [
@@ -7212,7 +6993,7 @@
       ]
     },
     {
-      "rank": 812,
+      "rank": 795,
       "game": "fifa-98-road-to-world-cup",
       "title": "FIFA 98: Road to World Cup",
       "systems": [
@@ -7221,7 +7002,7 @@
       ]
     },
     {
-      "rank": 813,
+      "rank": 796,
       "game": "pokemon-puzzle-challenge",
       "title": "Pok\u00e9mon Puzzle Challenge",
       "systems": [
@@ -7229,7 +7010,7 @@
       ]
     },
     {
-      "rank": 814,
+      "rank": 797,
       "game": "zillion",
       "title": "Zillion",
       "systems": [
@@ -7237,7 +7018,7 @@
       ]
     },
     {
-      "rank": 815,
+      "rank": 798,
       "game": "kizuna-encounter-super-tag-battle",
       "title": "Kizuna Encounter: Super Tag Battle",
       "systems": [
@@ -7245,7 +7026,7 @@
       ]
     },
     {
-      "rank": 816,
+      "rank": 799,
       "game": "tecmo-world-wrestling",
       "title": "Tecmo World Wrestling",
       "systems": [
@@ -7253,7 +7034,15 @@
       ]
     },
     {
-      "rank": 817,
+      "rank": 800,
+      "game": "sorcery-plus",
+      "title": "Sorcery+",
+      "systems": [
+        "amstradcpc"
+      ]
+    },
+    {
+      "rank": 801,
       "game": "ikari-warriors",
       "title": "Ikari Warriors",
       "systems": [
@@ -7263,7 +7052,7 @@
       ]
     },
     {
-      "rank": 818,
+      "rank": 802,
       "game": "truxton-tatsujin",
       "title": "Truxton (Tatsujin)",
       "systems": [
@@ -7271,7 +7060,7 @@
       ]
     },
     {
-      "rank": 819,
+      "rank": 803,
       "game": "dark-chambers",
       "title": "Dark Chambers",
       "systems": [
@@ -7279,7 +7068,7 @@
       ]
     },
     {
-      "rank": 820,
+      "rank": 804,
       "game": "solar-jetman",
       "title": "Solar Jetman",
       "systems": [
@@ -7287,15 +7076,7 @@
       ]
     },
     {
-      "rank": 821,
-      "game": "astrosmash",
-      "title": "Astrosmash",
-      "systems": [
-        "intellivision"
-      ]
-    },
-    {
-      "rank": 822,
+      "rank": 805,
       "game": "parodius-da",
       "title": "Parodius Da!",
       "systems": [
@@ -7303,7 +7084,7 @@
       ]
     },
     {
-      "rank": 823,
+      "rank": 806,
       "game": "iss-pro-evolution",
       "title": "ISS Pro Evolution",
       "systems": [
@@ -7311,15 +7092,7 @@
       ]
     },
     {
-      "rank": 824,
-      "game": "wendy-every-witch-way",
-      "title": "Wendy: Every Witch Way",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 825,
+      "rank": 807,
       "game": "freeway",
       "title": "Freeway",
       "systems": [
@@ -7327,7 +7100,7 @@
       ]
     },
     {
-      "rank": 826,
+      "rank": 808,
       "game": "dragonfire",
       "title": "Dragonfire",
       "systems": [
@@ -7335,7 +7108,7 @@
       ]
     },
     {
-      "rank": 827,
+      "rank": 809,
       "game": "skate-or-die-2-the-search-for-double-trouble",
       "title": "Skate or Die 2: The Search for Double Trouble",
       "systems": [
@@ -7343,15 +7116,7 @@
       ]
     },
     {
-      "rank": 828,
-      "game": "guilty-gear-petit-2",
-      "title": "Guilty Gear Petit 2",
-      "systems": [
-        "wonderswancolor"
-      ]
-    },
-    {
-      "rank": 829,
+      "rank": 810,
       "game": "return-of-the-ninja",
       "title": "Return of the Ninja",
       "systems": [
@@ -7359,7 +7124,7 @@
       ]
     },
     {
-      "rank": 830,
+      "rank": 811,
       "game": "adventures-of-lolo",
       "title": "Adventures of Lolo",
       "systems": [
@@ -7367,7 +7132,7 @@
       ]
     },
     {
-      "rank": 831,
+      "rank": 812,
       "game": "star-wars-shadows-of-the-empire",
       "title": "Star Wars: Shadows of the Empire",
       "systems": [
@@ -7375,7 +7140,7 @@
       ]
     },
     {
-      "rank": 832,
+      "rank": 813,
       "game": "penguin-land",
       "title": "Penguin Land",
       "systems": [
@@ -7383,7 +7148,7 @@
       ]
     },
     {
-      "rank": 833,
+      "rank": 814,
       "game": "legendary-wings",
       "title": "Legendary Wings",
       "systems": [
@@ -7391,7 +7156,7 @@
       ]
     },
     {
-      "rank": 834,
+      "rank": 815,
       "game": "toejam-earl-in-panic-on-funkotron",
       "title": "ToeJam & Earl in Panic on Funkotron",
       "systems": [
@@ -7399,7 +7164,7 @@
       ]
     },
     {
-      "rank": 835,
+      "rank": 816,
       "game": "gaiares",
       "title": "Gaiares",
       "systems": [
@@ -7407,7 +7172,7 @@
       ]
     },
     {
-      "rank": 836,
+      "rank": 817,
       "game": "gomola-speed",
       "title": "Gomola Speed",
       "systems": [
@@ -7415,7 +7180,7 @@
       ]
     },
     {
-      "rank": 837,
+      "rank": 818,
       "game": "umjammer-lammy",
       "title": "UmJammer Lammy",
       "systems": [
@@ -7423,15 +7188,7 @@
       ]
     },
     {
-      "rank": 838,
-      "game": "shark-shark",
-      "title": "Shark! Shark!",
-      "systems": [
-        "intellivision"
-      ]
-    },
-    {
-      "rank": 839,
+      "rank": 819,
       "game": "pocky-rocky-2",
       "title": "Pocky & Rocky 2",
       "systems": [
@@ -7439,7 +7196,23 @@
       ]
     },
     {
-      "rank": 840,
+      "rank": 820,
+      "game": "bangai-o",
+      "title": "Bangai-O",
+      "systems": [
+        "n64"
+      ]
+    },
+    {
+      "rank": 821,
+      "game": "body-blows",
+      "title": "Body Blows",
+      "systems": [
+        "amiga"
+      ]
+    },
+    {
+      "rank": 822,
       "game": "bishi-bashi-special",
       "title": "Bishi Bashi Special",
       "systems": [
@@ -7447,15 +7220,7 @@
       ]
     },
     {
-      "rank": 841,
-      "game": "hamtaro-ham-hams-unite",
-      "title": "Hamtaro: Ham-Hams Unite!",
-      "systems": [
-        "gbc"
-      ]
-    },
-    {
-      "rank": 842,
+      "rank": 823,
       "game": "shining-in-the-darkness",
       "title": "Shining in the Darkness",
       "systems": [
@@ -7463,7 +7228,7 @@
       ]
     },
     {
-      "rank": 843,
+      "rank": 824,
       "game": "gods",
       "title": "Gods",
       "systems": [
@@ -7472,7 +7237,7 @@
       ]
     },
     {
-      "rank": 844,
+      "rank": 825,
       "game": "turmoil",
       "title": "Turmoil",
       "systems": [
@@ -7480,7 +7245,7 @@
       ]
     },
     {
-      "rank": 845,
+      "rank": 826,
       "game": "chip-n-dale-rescue-rangers",
       "title": "Chip 'n Dale: Rescue Rangers",
       "systems": [
@@ -7488,15 +7253,7 @@
       ]
     },
     {
-      "rank": 846,
-      "game": "knuckles-chaotix",
-      "title": "Knuckles' Chaotix",
-      "systems": [
-        "sega32x"
-      ]
-    },
-    {
-      "rank": 847,
+      "rank": 827,
       "game": "wwf-smackdown-2-know-your-role",
       "title": "WWF SmackDown! 2: Know Your Role",
       "systems": [
@@ -7504,7 +7261,7 @@
       ]
     },
     {
-      "rank": 848,
+      "rank": 828,
       "game": "spinmaster",
       "title": "Spinmaster",
       "systems": [
@@ -7512,7 +7269,7 @@
       ]
     },
     {
-      "rank": 849,
+      "rank": 829,
       "game": "x-game-boy",
       "title": "X (Game Boy)",
       "systems": [
@@ -7520,7 +7277,15 @@
       ]
     },
     {
-      "rank": 850,
+      "rank": 830,
+      "game": "wrecking-crew",
+      "title": "Wrecking Crew",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 831,
       "game": "wetrix",
       "title": "Wetrix",
       "systems": [
@@ -7528,7 +7293,7 @@
       ]
     },
     {
-      "rank": 851,
+      "rank": 832,
       "game": "un-squadron-area-88",
       "title": "UN Squadron (Area 88)",
       "systems": [
@@ -7536,7 +7301,7 @@
       ]
     },
     {
-      "rank": 852,
+      "rank": 833,
       "game": "bionic-commando-elite-forces",
       "title": "Bionic Commando: Elite Forces",
       "systems": [
@@ -7544,7 +7309,7 @@
       ]
     },
     {
-      "rank": 853,
+      "rank": 834,
       "game": "incredible-crisis",
       "title": "Incredible Crisis",
       "systems": [
@@ -7552,7 +7317,7 @@
       ]
     },
     {
-      "rank": 854,
+      "rank": 835,
       "game": "sub-terrania",
       "title": "Sub-Terrania",
       "systems": [
@@ -7560,7 +7325,7 @@
       ]
     },
     {
-      "rank": 855,
+      "rank": 836,
       "game": "crash-bandicoot",
       "title": "Crash Bandicoot",
       "systems": [
@@ -7568,7 +7333,7 @@
       ]
     },
     {
-      "rank": 856,
+      "rank": 837,
       "game": "brave-fencer-musashi",
       "title": "Brave Fencer Musashi",
       "systems": [
@@ -7576,7 +7341,7 @@
       ]
     },
     {
-      "rank": 857,
+      "rank": 838,
       "game": "jungle-hunt",
       "title": "Jungle Hunt",
       "systems": [
@@ -7584,7 +7349,7 @@
       ]
     },
     {
-      "rank": 858,
+      "rank": 839,
       "game": "seirei-senshi-spriggan",
       "title": "Seirei Senshi Spriggan",
       "systems": [
@@ -7592,7 +7357,15 @@
       ]
     },
     {
-      "rank": 859,
+      "rank": 840,
+      "game": "renegade",
+      "title": "Renegade",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 841,
       "game": "coryoon-child-of-dragon",
       "title": "Coryoon: Child of Dragon",
       "systems": [
@@ -7600,7 +7373,7 @@
       ]
     },
     {
-      "rank": 860,
+      "rank": 842,
       "game": "crossed-swords-ii",
       "title": "Crossed Swords II",
       "systems": [
@@ -7608,15 +7381,7 @@
       ]
     },
     {
-      "rank": 861,
-      "game": "dragon-warrior-iii",
-      "title": "Dragon Warrior III",
-      "systems": [
-        "nes"
-      ]
-    },
-    {
-      "rank": 862,
+      "rank": 843,
       "game": "no-one-can-stop-mr-domino",
       "title": "No One Can Stop Mr. Domino!",
       "systems": [
@@ -7624,7 +7389,7 @@
       ]
     },
     {
-      "rank": 863,
+      "rank": 844,
       "game": "super-bonk",
       "title": "Super Bonk",
       "systems": [
@@ -7632,7 +7397,7 @@
       ]
     },
     {
-      "rank": 864,
+      "rank": 845,
       "game": "zillion-ii-the-tri-formation",
       "title": "Zillion II: The Tri-Formation",
       "systems": [
@@ -7640,7 +7405,7 @@
       ]
     },
     {
-      "rank": 865,
+      "rank": 846,
       "game": "alisia-dragoon",
       "title": "Alisia Dragoon",
       "systems": [
@@ -7648,15 +7413,7 @@
       ]
     },
     {
-      "rank": 866,
-      "game": "minestorm",
-      "title": "Minestorm",
-      "systems": [
-        "vectrex"
-      ]
-    },
-    {
-      "rank": 867,
+      "rank": 847,
       "game": "the-new-tetris",
       "title": "The New Tetris",
       "systems": [
@@ -7664,7 +7421,7 @@
       ]
     },
     {
-      "rank": 868,
+      "rank": 848,
       "game": "fire-shark-same-same-same",
       "title": "Fire Shark (Same! Same! Same!)",
       "systems": [
@@ -7672,7 +7429,7 @@
       ]
     },
     {
-      "rank": 869,
+      "rank": 849,
       "game": "elevator-action-returns",
       "title": "Elevator Action Returns",
       "systems": [
@@ -7680,7 +7437,15 @@
       ]
     },
     {
-      "rank": 870,
+      "rank": 850,
+      "game": "skweek",
+      "title": "Skweek",
+      "systems": [
+        "amstradcpc"
+      ]
+    },
+    {
+      "rank": 851,
       "game": "spyro-2-ripto-s-rage",
       "title": "Spyro 2: Ripto's Rage!",
       "systems": [
@@ -7688,7 +7453,7 @@
       ]
     },
     {
-      "rank": 871,
+      "rank": 852,
       "game": "astyanax",
       "title": "Astyanax",
       "systems": [
@@ -7696,7 +7461,7 @@
       ]
     },
     {
-      "rank": 872,
+      "rank": 853,
       "game": "plok",
       "title": "Plok",
       "systems": [
@@ -7704,7 +7469,7 @@
       ]
     },
     {
-      "rank": 873,
+      "rank": 854,
       "game": "teenage-mutant-ninja-turtles",
       "title": "Teenage Mutant Ninja Turtles",
       "systems": [
@@ -7712,15 +7477,7 @@
       ]
     },
     {
-      "rank": 874,
-      "game": "mega-man-dr-wily-s-revenge",
-      "title": "Mega Man: Dr. Wily's Revenge",
-      "systems": [
-        "gb"
-      ]
-    },
-    {
-      "rank": 875,
+      "rank": 855,
       "game": "stargate-defender-ii",
       "title": "Stargate / Defender II",
       "systems": [
@@ -7728,7 +7485,7 @@
       ]
     },
     {
-      "rank": 876,
+      "rank": 856,
       "game": "desert-falcon",
       "title": "Desert Falcon",
       "systems": [
@@ -7736,7 +7493,7 @@
       ]
     },
     {
-      "rank": 877,
+      "rank": 857,
       "game": "pengo",
       "title": "Pengo",
       "systems": [
@@ -7744,7 +7501,7 @@
       ]
     },
     {
-      "rank": 878,
+      "rank": 858,
       "game": "magic-pockets",
       "title": "Magic Pockets",
       "systems": [
@@ -7752,7 +7509,7 @@
       ]
     },
     {
-      "rank": 879,
+      "rank": 859,
       "game": "saga-frontier-2",
       "title": "SaGa Frontier 2",
       "systems": [
@@ -7760,7 +7517,15 @@
       ]
     },
     {
-      "rank": 880,
+      "rank": 860,
+      "game": "pro-wrestling",
+      "title": "Pro Wrestling",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 861,
       "game": "microprose-soccer",
       "title": "MicroProse Soccer",
       "systems": [
@@ -7768,7 +7533,7 @@
       ]
     },
     {
-      "rank": 881,
+      "rank": 862,
       "game": "rush-n-attack",
       "title": "Rush'n Attack",
       "systems": [
@@ -7776,7 +7541,7 @@
       ]
     },
     {
-      "rank": 882,
+      "rank": 863,
       "game": "warsong-langrisser",
       "title": "Warsong (Langrisser)",
       "systems": [
@@ -7784,7 +7549,7 @@
       ]
     },
     {
-      "rank": 883,
+      "rank": 864,
       "game": "quarth",
       "title": "Quarth",
       "systems": [
@@ -7792,7 +7557,7 @@
       ]
     },
     {
-      "rank": 884,
+      "rank": 865,
       "game": "todd-s-adventures-in-slime-world",
       "title": "Todd's Adventures in Slime World",
       "systems": [
@@ -7800,7 +7565,7 @@
       ]
     },
     {
-      "rank": 885,
+      "rank": 866,
       "game": "xenophobe",
       "title": "Xenophobe",
       "systems": [
@@ -7810,7 +7575,7 @@
       ]
     },
     {
-      "rank": 886,
+      "rank": 867,
       "game": "the-legend-of-the-mystical-ninja",
       "title": "The Legend of the Mystical Ninja",
       "systems": [
@@ -7818,7 +7583,7 @@
       ]
     },
     {
-      "rank": 887,
+      "rank": 868,
       "game": "jurassic-park",
       "title": "Jurassic Park",
       "systems": [
@@ -7826,7 +7591,7 @@
       ]
     },
     {
-      "rank": 888,
+      "rank": 869,
       "game": "rally-x",
       "title": "Rally-X",
       "systems": [
@@ -7834,7 +7599,31 @@
       ]
     },
     {
-      "rank": 889,
+      "rank": 870,
+      "game": "the-magical-quest-starring-mickey-mouse",
+      "title": "Magical Quest Starring Mickey Mouse",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 871,
+      "game": "princess-crown",
+      "title": "Princess Crown",
+      "systems": [
+        "saturn"
+      ]
+    },
+    {
+      "rank": 872,
+      "game": "rastan",
+      "title": "Rastan",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 873,
       "game": "tomba-tombi",
       "title": "Tomba! (Tombi!)",
       "systems": [
@@ -7842,7 +7631,7 @@
       ]
     },
     {
-      "rank": 890,
+      "rank": 874,
       "game": "mountain-king",
       "title": "Mountain King",
       "systems": [
@@ -7850,7 +7639,7 @@
       ]
     },
     {
-      "rank": 891,
+      "rank": 875,
       "game": "tetrisphere",
       "title": "Tetrisphere",
       "systems": [
@@ -7858,7 +7647,7 @@
       ]
     },
     {
-      "rank": 892,
+      "rank": 876,
       "game": "threads-of-fate",
       "title": "Threads of Fate",
       "systems": [
@@ -7866,7 +7655,7 @@
       ]
     },
     {
-      "rank": 893,
+      "rank": 877,
       "game": "robocop",
       "title": "RoboCop",
       "systems": [
@@ -7880,7 +7669,7 @@
       ]
     },
     {
-      "rank": 894,
+      "rank": 878,
       "game": "x-men-2-clone-wars",
       "title": "X-Men 2: Clone Wars",
       "systems": [
@@ -7888,7 +7677,7 @@
       ]
     },
     {
-      "rank": 895,
+      "rank": 879,
       "game": "a-boy-and-his-blob-trouble-on-blobolonia",
       "title": "A Boy and His Blob: Trouble on Blobolonia",
       "systems": [
@@ -7896,7 +7685,23 @@
       ]
     },
     {
-      "rank": 896,
+      "rank": 880,
+      "game": "fruity-frank",
+      "title": "Fruity Frank",
+      "systems": [
+        "amstradcpc"
+      ]
+    },
+    {
+      "rank": 881,
+      "game": "heart-of-darkness",
+      "title": "Heart of Darkness",
+      "systems": [
+        "ps1"
+      ]
+    },
+    {
+      "rank": 882,
       "game": "thunder-blade",
       "title": "Thunder Blade",
       "systems": [
@@ -7912,7 +7717,7 @@
       ]
     },
     {
-      "rank": 897,
+      "rank": 883,
       "game": "tiny-toon-adventures-buster-s-hidden-treasure",
       "title": "Tiny Toon Adventures: Buster's Hidden Treasure",
       "systems": [
@@ -7920,7 +7725,7 @@
       ]
     },
     {
-      "rank": 898,
+      "rank": 884,
       "game": "zoo-keeper",
       "title": "Zoo Keeper",
       "systems": [
@@ -7928,15 +7733,7 @@
       ]
     },
     {
-      "rank": 899,
-      "game": "sengoku-3",
-      "title": "Sengoku 3",
-      "systems": [
-        "neogeo"
-      ]
-    },
-    {
-      "rank": 900,
+      "rank": 885,
       "game": "sega-touring-car-championship",
       "title": "Sega Touring Car Championship",
       "systems": [
@@ -7944,7 +7741,7 @@
       ]
     },
     {
-      "rank": 901,
+      "rank": 886,
       "game": "basketbrawl",
       "title": "Basketbrawl",
       "systems": [
@@ -7952,7 +7749,7 @@
       ]
     },
     {
-      "rank": 902,
+      "rank": 887,
       "game": "phoenix",
       "title": "Phoenix",
       "systems": [
@@ -7960,7 +7757,7 @@
       ]
     },
     {
-      "rank": 903,
+      "rank": 888,
       "game": "spriggan-powered",
       "title": "Spriggan Powered",
       "systems": [
@@ -7968,15 +7765,31 @@
       ]
     },
     {
-      "rank": 904,
-      "game": "mega-man-ii-game-boy",
-      "title": "Mega Man II (Game Boy)",
+      "rank": 889,
+      "game": "rescue-on-fractalus",
+      "title": "Rescue on Fractalus!",
       "systems": [
-        "gb"
+        "atari8bit"
       ]
     },
     {
-      "rank": 905,
+      "rank": 890,
+      "game": "yie-ar-kung-fu",
+      "title": "Yie Ar Kung-Fu",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 891,
+      "game": "street-racer",
+      "title": "Street Racer",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 892,
       "game": "dig-dug-ii",
       "title": "Dig Dug II",
       "systems": [
@@ -7984,7 +7797,7 @@
       ]
     },
     {
-      "rank": 906,
+      "rank": 893,
       "game": "langrisser-ii",
       "title": "Langrisser II",
       "systems": [
@@ -7992,7 +7805,7 @@
       ]
     },
     {
-      "rank": 907,
+      "rank": 894,
       "game": "time-soldiers",
       "title": "Time Soldiers",
       "systems": [
@@ -8000,7 +7813,7 @@
       ]
     },
     {
-      "rank": 908,
+      "rank": 895,
       "game": "tomba-2-the-evil-swine-return",
       "title": "Tomba! 2: The Evil Swine Return",
       "systems": [
@@ -8008,7 +7821,7 @@
       ]
     },
     {
-      "rank": 909,
+      "rank": 896,
       "game": "atlantis",
       "title": "Atlantis",
       "systems": [
@@ -8016,7 +7829,7 @@
       ]
     },
     {
-      "rank": 910,
+      "rank": 897,
       "game": "aero-fighters-sonic-wings",
       "title": "Aero Fighters (Sonic Wings)",
       "systems": [
@@ -8024,7 +7837,7 @@
       ]
     },
     {
-      "rank": 911,
+      "rank": 898,
       "game": "the-goonies-ii",
       "title": "The Goonies II",
       "systems": [
@@ -8032,7 +7845,7 @@
       ]
     },
     {
-      "rank": 912,
+      "rank": 899,
       "game": "eternal-champions",
       "title": "Eternal Champions",
       "systems": [
@@ -8040,7 +7853,31 @@
       ]
     },
     {
-      "rank": 913,
+      "rank": 900,
+      "game": "super-cauldron",
+      "title": "Super Cauldron",
+      "systems": [
+        "amstradcpc"
+      ]
+    },
+    {
+      "rank": 901,
+      "game": "jojos-bizarre-adventure",
+      "title": "JoJo's Bizarre Adventure",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 902,
+      "game": "super-dodge-ball",
+      "title": "Super Dodge Ball",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 903,
       "game": "vanguard",
       "title": "Vanguard",
       "systems": [
@@ -8048,7 +7885,7 @@
       ]
     },
     {
-      "rank": 914,
+      "rank": 904,
       "game": "spy-hunter",
       "title": "Spy Hunter",
       "systems": [
@@ -8057,23 +7894,7 @@
       ]
     },
     {
-      "rank": 915,
-      "game": "space-spartan",
-      "title": "Space Spartan",
-      "systems": [
-        "intellivision"
-      ]
-    },
-    {
-      "rank": 916,
-      "game": "street-fighter-alpha-2",
-      "title": "Street Fighter Alpha 2",
-      "systems": [
-        "snes"
-      ]
-    },
-    {
-      "rank": 917,
+      "rank": 905,
       "game": "gex-enter-the-gecko",
       "title": "Gex: Enter the Gecko",
       "systems": [
@@ -8082,7 +7903,7 @@
       ]
     },
     {
-      "rank": 918,
+      "rank": 906,
       "game": "battletoads-double-dragon",
       "title": "Battletoads & Double Dragon",
       "systems": [
@@ -8090,15 +7911,7 @@
       ]
     },
     {
-      "rank": 919,
-      "game": "mega-man-iii-game-boy",
-      "title": "Mega Man III (Game Boy)",
-      "systems": [
-        "gb"
-      ]
-    },
-    {
-      "rank": 920,
+      "rank": 907,
       "game": "mario-bros",
       "title": "Mario Bros.",
       "systems": [
@@ -8107,7 +7920,7 @@
       ]
     },
     {
-      "rank": 921,
+      "rank": 908,
       "game": "haunted-house",
       "title": "Haunted House",
       "systems": [
@@ -8115,7 +7928,7 @@
       ]
     },
     {
-      "rank": 922,
+      "rank": 909,
       "game": "croc-legend-of-the-gobbos",
       "title": "Croc: Legend of the Gobbos",
       "systems": [
@@ -8124,7 +7937,31 @@
       ]
     },
     {
-      "rank": 923,
+      "rank": 910,
+      "game": "rampart",
+      "title": "Rampart",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 911,
+      "game": "starquake",
+      "title": "Starquake",
+      "systems": [
+        "zxspectrum"
+      ]
+    },
+    {
+      "rank": 912,
+      "game": "toobin",
+      "title": "Toobin'",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 913,
       "game": "general-chaos",
       "title": "General Chaos",
       "systems": [
@@ -8132,7 +7969,7 @@
       ]
     },
     {
-      "rank": 924,
+      "rank": 914,
       "game": "bloody-wolf",
       "title": "Bloody Wolf",
       "systems": [
@@ -8140,7 +7977,7 @@
       ]
     },
     {
-      "rank": 925,
+      "rank": 915,
       "game": "bulk-slash",
       "title": "Bulk Slash",
       "systems": [
@@ -8148,7 +7985,7 @@
       ]
     },
     {
-      "rank": 926,
+      "rank": 916,
       "game": "robo-army",
       "title": "Robo Army",
       "systems": [
@@ -8156,15 +7993,7 @@
       ]
     },
     {
-      "rank": 927,
-      "game": "kirby-s-dream-land-3",
-      "title": "Kirby's Dream Land 3",
-      "systems": [
-        "snes"
-      ]
-    },
-    {
-      "rank": 928,
+      "rank": 917,
       "game": "rick-dangerous",
       "title": "Rick Dangerous",
       "systems": [
@@ -8172,7 +8001,7 @@
       ]
     },
     {
-      "rank": 929,
+      "rank": 918,
       "game": "pole-position",
       "title": "Pole Position",
       "systems": [
@@ -8180,15 +8009,7 @@
       ]
     },
     {
-      "rank": 930,
-      "game": "mega-man-iv-game-boy",
-      "title": "Mega Man IV (Game Boy)",
-      "systems": [
-        "gb"
-      ]
-    },
-    {
-      "rank": 931,
+      "rank": 919,
       "game": "crystal-castles",
       "title": "Crystal Castles",
       "systems": [
@@ -8196,7 +8017,23 @@
       ]
     },
     {
-      "rank": 932,
+      "rank": 920,
+      "game": "nintendo-world-cup",
+      "title": "Nintendo World Cup",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 921,
+      "game": "miner-2049er",
+      "title": "Miner 2049er",
+      "systems": [
+        "atari8bit"
+      ]
+    },
+    {
+      "rank": 922,
       "game": "medal-of-honor",
       "title": "Medal of Honor",
       "systems": [
@@ -8204,7 +8041,7 @@
       ]
     },
     {
-      "rank": 933,
+      "rank": 923,
       "game": "metal-warriors",
       "title": "Metal Warriors",
       "systems": [
@@ -8212,7 +8049,7 @@
       ]
     },
     {
-      "rank": 934,
+      "rank": 924,
       "game": "gorf",
       "title": "Gorf",
       "systems": [
@@ -8220,7 +8057,7 @@
       ]
     },
     {
-      "rank": 935,
+      "rank": 925,
       "game": "wcw-nwo-revenge",
       "title": "WCW/nWo Revenge",
       "systems": [
@@ -8228,7 +8065,7 @@
       ]
     },
     {
-      "rank": 936,
+      "rank": 926,
       "game": "mutant-league-football",
       "title": "Mutant League Football",
       "systems": [
@@ -8236,7 +8073,7 @@
       ]
     },
     {
-      "rank": 937,
+      "rank": 927,
       "game": "galaxian",
       "title": "Galaxian",
       "systems": [
@@ -8245,7 +8082,7 @@
       ]
     },
     {
-      "rank": 938,
+      "rank": 928,
       "game": "ring-king",
       "title": "Ring King",
       "systems": [
@@ -8253,7 +8090,7 @@
       ]
     },
     {
-      "rank": 939,
+      "rank": 929,
       "game": "cosmic-ark",
       "title": "Cosmic Ark",
       "systems": [
@@ -8261,7 +8098,31 @@
       ]
     },
     {
-      "rank": 940,
+      "rank": 930,
+      "game": "shadow-of-the-ninja",
+      "title": "Shadow of the Ninja",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 931,
+      "game": "saboteur",
+      "title": "Saboteur!",
+      "systems": [
+        "zxspectrum"
+      ]
+    },
+    {
+      "rank": 932,
+      "game": "asterix-arcade",
+      "title": "Asterix (Arcade)",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 933,
       "game": "knights-of-the-round",
       "title": "Knights of the Round",
       "systems": [
@@ -8269,15 +8130,7 @@
       ]
     },
     {
-      "rank": 941,
-      "game": "major-league-baseball",
-      "title": "Major League Baseball",
-      "systems": [
-        "intellivision"
-      ]
-    },
-    {
-      "rank": 942,
+      "rank": 934,
       "game": "medal-of-honor-underground",
       "title": "Medal of Honor: Underground",
       "systems": [
@@ -8285,7 +8138,7 @@
       ]
     },
     {
-      "rank": 943,
+      "rank": 935,
       "game": "beamrider",
       "title": "Beamrider",
       "systems": [
@@ -8293,17 +8146,7 @@
       ]
     },
     {
-      "rank": 944,
-      "game": "burn-cycle",
-      "title": "Burn:Cycle",
-      "systems": [
-        "cdi",
-        "pc",
-        "mac"
-      ]
-    },
-    {
-      "rank": 945,
+      "rank": 936,
       "game": "game-watch-gallery",
       "title": "Game & Watch Gallery",
       "systems": [
@@ -8311,7 +8154,7 @@
       ]
     },
     {
-      "rank": 946,
+      "rank": 937,
       "game": "wonder-boy-in-monster-land",
       "title": "Wonder Boy in Monster Land",
       "systems": [
@@ -8319,7 +8162,7 @@
       ]
     },
     {
-      "rank": 947,
+      "rank": 938,
       "game": "ice-climber",
       "title": "Ice Climber",
       "systems": [
@@ -8327,7 +8170,7 @@
       ]
     },
     {
-      "rank": 948,
+      "rank": 939,
       "game": "rick-dangerous-2",
       "title": "Rick Dangerous 2",
       "systems": [
@@ -8335,7 +8178,23 @@
       ]
     },
     {
-      "rank": 949,
+      "rank": 940,
+      "game": "ghostbusters",
+      "title": "Ghostbusters",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 941,
+      "game": "r-b-i-baseball",
+      "title": "R.B.I. Baseball",
+      "systems": [
+        "nes"
+      ]
+    },
+    {
+      "rank": 942,
       "game": "alien-trilogy",
       "title": "Alien Trilogy",
       "systems": [
@@ -8344,7 +8203,7 @@
       ]
     },
     {
-      "rank": 950,
+      "rank": 943,
       "game": "ice-hockey",
       "title": "Ice Hockey",
       "systems": [
@@ -8353,7 +8212,7 @@
       ]
     },
     {
-      "rank": 951,
+      "rank": 944,
       "game": "king-of-dragons",
       "title": "King of Dragons",
       "systems": [
@@ -8361,7 +8220,7 @@
       ]
     },
     {
-      "rank": 952,
+      "rank": 945,
       "game": "silhouette-mirage",
       "title": "Silhouette Mirage",
       "systems": [
@@ -8370,7 +8229,7 @@
       ]
     },
     {
-      "rank": 953,
+      "rank": 946,
       "game": "mutation-nation",
       "title": "Mutation Nation",
       "systems": [
@@ -8378,7 +8237,7 @@
       ]
     },
     {
-      "rank": 954,
+      "rank": 947,
       "game": "sensible-soccer-european-champions",
       "title": "Sensible Soccer: European Champions",
       "systems": [
@@ -8386,7 +8245,7 @@
       ]
     },
     {
-      "rank": 955,
+      "rank": 948,
       "game": "raid-on-bungeling-bay-c64",
       "title": "Raid on Bungeling Bay (C64)",
       "systems": [
@@ -8394,7 +8253,7 @@
       ]
     },
     {
-      "rank": 956,
+      "rank": 949,
       "game": "wayne-gretzky-s-3d-hockey",
       "title": "Wayne Gretzky's 3D Hockey",
       "systems": [
@@ -8402,7 +8261,24 @@
       ]
     },
     {
-      "rank": 957,
+      "rank": 950,
+      "game": "one-on-one-basketball",
+      "title": "One-on-One: Dr. J vs. Larry Bird",
+      "systems": [
+        "c64",
+        "atari7800"
+      ]
+    },
+    {
+      "rank": 951,
+      "game": "mappy",
+      "title": "Mappy",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 952,
       "game": "demon-sword",
       "title": "Demon Sword",
       "systems": [
@@ -8410,7 +8286,7 @@
       ]
     },
     {
-      "rank": 958,
+      "rank": 953,
       "game": "solar-fox",
       "title": "Solar Fox",
       "systems": [
@@ -8418,7 +8294,7 @@
       ]
     },
     {
-      "rank": 959,
+      "rank": 954,
       "game": "disruptor",
       "title": "Disruptor",
       "systems": [
@@ -8426,7 +8302,7 @@
       ]
     },
     {
-      "rank": 960,
+      "rank": 955,
       "game": "stampede",
       "title": "Stampede",
       "systems": [
@@ -8434,7 +8310,7 @@
       ]
     },
     {
-      "rank": 961,
+      "rank": 956,
       "game": "super-baseball-2020",
       "title": "Super Baseball 2020",
       "systems": [
@@ -8442,7 +8318,7 @@
       ]
     },
     {
-      "rank": 962,
+      "rank": 957,
       "game": "fishing-derby",
       "title": "Fishing Derby",
       "systems": [
@@ -8450,7 +8326,7 @@
       ]
     },
     {
-      "rank": 963,
+      "rank": 958,
       "game": "chip-s-challenge-lynx",
       "title": "Chip's Challenge (Lynx)",
       "systems": [
@@ -8458,7 +8334,7 @@
       ]
     },
     {
-      "rank": 964,
+      "rank": 959,
       "game": "montezuma-s-revenge",
       "title": "Montezuma's Revenge",
       "systems": [
@@ -8466,7 +8342,31 @@
       ]
     },
     {
-      "rank": 965,
+      "rank": 960,
+      "game": "hardball",
+      "title": "HardBall!",
+      "systems": [
+        "c64"
+      ]
+    },
+    {
+      "rank": 961,
+      "game": "final-fight-3",
+      "title": "Final Fight 3",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 962,
+      "game": "the-ninja-warriors-again",
+      "title": "The Ninja Warriors Again",
+      "systems": [
+        "snes"
+      ]
+    },
+    {
+      "rank": 963,
       "game": "bomberman-94",
       "title": "Bomberman '94",
       "systems": [
@@ -8475,7 +8375,7 @@
       ]
     },
     {
-      "rank": 966,
+      "rank": 964,
       "game": "boxing",
       "title": "Boxing",
       "systems": [
@@ -8483,7 +8383,7 @@
       ]
     },
     {
-      "rank": 967,
+      "rank": 965,
       "game": "apidya",
       "title": "Apidya",
       "systems": [
@@ -8491,7 +8391,7 @@
       ]
     },
     {
-      "rank": 968,
+      "rank": 966,
       "game": "journey-to-silius",
       "title": "Journey to Silius",
       "systems": [
@@ -8499,7 +8399,7 @@
       ]
     },
     {
-      "rank": 969,
+      "rank": 967,
       "game": "nba-hangtime",
       "title": "NBA Hangtime",
       "systems": [
@@ -8507,7 +8407,7 @@
       ]
     },
     {
-      "rank": 970,
+      "rank": 968,
       "game": "barnstorming",
       "title": "Barnstorming",
       "systems": [
@@ -8515,7 +8415,7 @@
       ]
     },
     {
-      "rank": 971,
+      "rank": 969,
       "game": "earthworm-jim-2",
       "title": "Earthworm Jim 2",
       "systems": [
@@ -8524,7 +8424,15 @@
       ]
     },
     {
-      "rank": 972,
+      "rank": 970,
+      "game": "wings-of-fury",
+      "title": "Wings of Fury",
+      "systems": [
+        "appleii"
+      ]
+    },
+    {
+      "rank": 971,
       "game": "game-watch-gallery-3",
       "title": "Game & Watch Gallery 3",
       "systems": [
@@ -8532,7 +8440,7 @@
       ]
     },
     {
-      "rank": 973,
+      "rank": 972,
       "game": "power-blade",
       "title": "Power Blade",
       "systems": [
@@ -8540,7 +8448,7 @@
       ]
     },
     {
-      "rank": 974,
+      "rank": 973,
       "game": "skiing",
       "title": "Skiing",
       "systems": [
@@ -8548,15 +8456,7 @@
       ]
     },
     {
-      "rank": 975,
-      "game": "battle-heat",
-      "title": "Battle Heat",
-      "systems": [
-        "pcfx"
-      ]
-    },
-    {
-      "rank": 976,
+      "rank": 974,
       "game": "astra-superstars",
       "title": "Astra Superstars",
       "systems": [
@@ -8564,7 +8464,7 @@
       ]
     },
     {
-      "rank": 977,
+      "rank": 975,
       "game": "enduro-racer-sms",
       "title": "Enduro Racer (SMS)",
       "systems": [
@@ -8572,7 +8472,7 @@
       ]
     },
     {
-      "rank": 978,
+      "rank": 976,
       "game": "zak-mckracken-and-the-alien-mindbenders",
       "title": "Zak McKracken and the Alien Mindbenders",
       "systems": [
@@ -8581,7 +8481,7 @@
       ]
     },
     {
-      "rank": 979,
+      "rank": 977,
       "game": "aero-fighters-2-sonic-wings-2",
       "title": "Aero Fighters 2 (Sonic Wings 2)",
       "systems": [
@@ -8589,7 +8489,7 @@
       ]
     },
     {
-      "rank": 980,
+      "rank": 978,
       "game": "dolphin",
       "title": "Dolphin",
       "systems": [
@@ -8597,7 +8497,7 @@
       ]
     },
     {
-      "rank": 981,
+      "rank": 979,
       "game": "nfl-blitz-2000",
       "title": "NFL Blitz 2000",
       "systems": [
@@ -8605,7 +8505,15 @@
       ]
     },
     {
-      "rank": 982,
+      "rank": 980,
+      "game": "gyruss",
+      "title": "Gyruss",
+      "systems": [
+        "arcade"
+      ]
+    },
+    {
+      "rank": 981,
       "game": "robot-tank",
       "title": "Robot Tank",
       "systems": [
@@ -8613,7 +8521,7 @@
       ]
     },
     {
-      "rank": 983,
+      "rank": 982,
       "game": "double-dragon-ii-the-revenge",
       "title": "Double Dragon II: The Revenge",
       "systems": [
@@ -8621,7 +8529,7 @@
       ]
     },
     {
-      "rank": 984,
+      "rank": 983,
       "game": "dragster",
       "title": "Dragster",
       "systems": [
@@ -8629,11 +8537,19 @@
       ]
     },
     {
-      "rank": 985,
+      "rank": 984,
       "game": "project-x",
       "title": "Project-X",
       "systems": [
         "amiga"
+      ]
+    },
+    {
+      "rank": 985,
+      "game": "elevator-action",
+      "title": "Elevator Action",
+      "systems": [
+        "arcade"
       ]
     },
     {
@@ -8670,6 +8586,14 @@
     },
     {
       "rank": 990,
+      "game": "the-lion-king",
+      "title": "The Lion King",
+      "systems": [
+        "megadrive"
+      ]
+    },
+    {
+      "rank": 991,
       "game": "the-activision-decathlon",
       "title": "The Activision Decathlon",
       "systems": [
@@ -8677,7 +8601,7 @@
       ]
     },
     {
-      "rank": 991,
+      "rank": 992,
       "game": "kaeru-no-tame-ni-kane-wa-naru-for-the-frog-the-bell-tolls",
       "title": "Kaeru no Tame ni Kane wa Naru (For the Frog the Bell Tolls)",
       "systems": [
@@ -8685,7 +8609,7 @@
       ]
     },
     {
-      "rank": 992,
+      "rank": 993,
       "game": "cosmic-fantasy-2",
       "title": "Cosmic Fantasy 2",
       "systems": [
@@ -8693,7 +8617,7 @@
       ]
     },
     {
-      "rank": 993,
+      "rank": 994,
       "game": "outlaw",
       "title": "Outlaw",
       "systems": [
@@ -8701,19 +8625,11 @@
       ]
     },
     {
-      "rank": 994,
+      "rank": 995,
       "game": "joe-mac",
       "title": "Joe & Mac",
       "systems": [
         "snes"
-      ]
-    },
-    {
-      "rank": 995,
-      "game": "snafu",
-      "title": "Snafu",
-      "systems": [
-        "intellivision"
       ]
     },
     {
