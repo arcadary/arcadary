@@ -162,6 +162,8 @@ internal sealed partial class NesControlsScreen : Control
         bool keyboard = pad == Pad.Keyboard;
         bool dualSense = pad == Pad.DualSense;
         bool generic = pad == Pad.Generic;
+        if (_system == GameSystem.Amiga)
+            AddRow(_left, "swap", keyboard ? "Pause menu" : dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
         if (_system != GameSystem.N64 && (!keyboard || _system != GameSystem.C64))
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
@@ -244,7 +246,6 @@ internal sealed partial class NesControlsScreen : Control
         }
         else if (_system == GameSystem.Amiga)
         {
-            AddRow(_left, "swap", keyboard ? "Pause menu" : dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
             AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A",
                 dualSense ? "cross" : "a");
             AddRow(_right, "x", keyboard ? "Space" : dualSense ? "□" : generic ? "West" : "X",
