@@ -29,6 +29,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
 | `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
 | `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
+| `tools/package-windows.sh` | Builds a private Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; bsnes, Tia and ProSystem are added when they build. The **Windows preview** workflow runs it on `windows-latest` and uploads the zip as an artifact. Windows core builds have no release SHA-256 pins yet, so this zip is for private testing only. |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
