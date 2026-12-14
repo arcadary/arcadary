@@ -38,6 +38,10 @@ internal static class AmigaDisk
         ("puae_video_standard", profile.VideoStandard),
         ("puae_video_resolution", "lores"),
         ("puae_floppy_multidrive", drives > 1 ? "enabled" : "disabled"),
+        // PUAE uses attenuation, so 85 means 15% volume.
+        ("puae_floppy_sound", "85"),
+        ("puae_floppy_sound_type", "internal"),
+        ("puae_floppy_sound_empty_mute", "enabled"),
         ("puae_floppy_write_protection", "disabled"),
         ("puae_floppy_write_redirect", "disabled"),
         ("puae_use_whdload", "disabled"),

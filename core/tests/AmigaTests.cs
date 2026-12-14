@@ -57,6 +57,9 @@ public sealed class AmigaTests
         Assert.Equal(model, options["puae_model"]);
         Assert.Equal(rom, options["puae_kickstart"]);
         Assert.Equal("PAL", options["puae_video_standard"]);
+        Assert.Equal("85", options["puae_floppy_sound"]);
+        Assert.Equal("internal", options["puae_floppy_sound_type"]);
+        Assert.Equal("enabled", options["puae_floppy_sound_empty_mute"]);
     }
 
     [Theory]
@@ -153,8 +156,11 @@ public sealed class AmigaTests
             using (var session = core.Start(library!, sha1))
             {
                 Assert.InRange(session.FramesPerSecond, 49.5, 50.5);
+                // The synthetic boot block never plays audio. Only the floppy drive should be audible.
+                bool heardDrive = false;
                 for (int frame = 0; frame < 1000; frame++)
-                    session.Step();
+                    heardDrive |= session.Step().StereoPcm.Span.ContainsAnyExcept((short)0);
+                Assert.True(heardDrive, "Expected floppy sounds during disk access.");
 
                 byte[] gameFrame = session.Step().Rgba.ToArray();
                 session.Step(NesButtons.Select);
