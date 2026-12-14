@@ -757,9 +757,11 @@ public sealed class LanGameImportSessionTests
     }
 
     [Theory]
-    [InlineData("Firmware.rom", 262144)]
-    [InlineData("kick34005.A500", 9)]
-    public async Task RejectsWrongAmigaFirmwareWithoutAddingAGame(string name, int size)
+    [InlineData("Firmware.rom", 262144, "Kickstart ROM")]
+    [InlineData("kick34005.A500", 9, "Kickstart ROM")]
+    [InlineData("kick40068.A1200", 524288, "Kickstart ROM")]
+    [InlineData("Firmware.rom.gz", 100, "GZip")]
+    public async Task RejectsWrongAmigaFirmwareWithoutAddingAGame(string name, int size, string message)
     {
         using var browser = new Browser();
         string token = await browser.PairAsync();
@@ -767,13 +769,17 @@ public sealed class LanGameImportSessionTests
         using var upload = await browser.SendAsync("POST", "/upload?name=" + name, token, bytes: new byte[size]);
 
         Assert.Equal(HttpStatusCode.BadRequest, upload.StatusCode);
-        Assert.Contains("A500 Kickstart 1.3", (await JsonAsync(upload)).GetProperty("error").GetString());
+        Assert.Contains(message, (await JsonAsync(upload)).GetProperty("error").GetString());
         Assert.Empty(browser.Core.ListGames());
         Assert.False(File.Exists(Path.Combine(browser.Data, "saves", "puae", "system", "kick34005.A500")));
     }
 
-    [Fact]
-    public async Task InstallsAmigaFirmwareOutsideTheGameLibrary()
+    [Theory]
+    [InlineData("MyKickstart.rom")]
+    [InlineData("MyKickstart.bin")]
+    [InlineData("MyKickstart.rom.gz")]
+    [InlineData("MyKickstarts.zip")]
+    public async Task InstallsAmigaFirmwareOutsideTheGameLibrary(string name)
     {
         string? path = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
         Assert.SkipUnless(File.Exists(path), "Set ARCADARY_TEST_KICKSTART13 to a local A500 ROM.");
@@ -781,12 +787,64 @@ public sealed class LanGameImportSessionTests
         string token = await browser.PairAsync();
         byte[] image = File.ReadAllBytes(path!);
 
-        using var upload = await browser.SendAsync("POST", "/upload?name=MyKickstart.rom", token, bytes: image);
+        byte[] body = name switch
+        {
+            "MyKickstart.rom.gz" => Gzip(image),
+            "MyKickstarts.zip" => CartridgeZip(("model/custom.rom", image), ("duplicate.a500", image),
+                ("README.txt", "Kickstart collection"u8.ToArray())),
+            _ => image,
+        };
+        using var upload = await browser.SendAsync("POST", "/upload?name=" + name, token, bytes: body);
 
         Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
         Assert.True((await JsonAsync(upload)).GetProperty("firmwareInstalled").GetBoolean());
         Assert.Empty(browser.Core.ListGames());
         Assert.Equal(image, File.ReadAllBytes(Path.Combine(browser.Data, "saves", "puae", "system", "kick34005.A500")));
+    }
+
+    [Fact]
+    public async Task SortsDifferentKickstartsInOneZipIntoSeparateFirmwareSlots()
+    {
+        string? a500Path = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        string? a1200Path = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART31_A1200");
+        Assert.SkipUnless(File.Exists(a500Path) && File.Exists(a1200Path), "Set the local A500 and A1200 Kickstart ROM paths.");
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] a500 = File.ReadAllBytes(a500Path!);
+        byte[] a1200 = File.ReadAllBytes(a1200Path!);
+        byte[] archive = CartridgeZip(("A500.rom", a500), ("renamed.bin", a1200));
+        using var upload = await browser.SendAsync("POST", "/upload?name=TwoROMs.zip", token, bytes: archive);
+
+        Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+        Assert.True((await JsonAsync(upload)).GetProperty("firmwareInstalled").GetBoolean());
+        string firmware = Path.Combine(browser.Data, "saves", "puae", "system");
+        Assert.Equal(a500, File.ReadAllBytes(Path.Combine(firmware, "kick34005.A500")));
+        Assert.Equal(a1200, File.ReadAllBytes(Path.Combine(firmware, "kick40068.A1200")));
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    [Fact]
+    public async Task RejectsMixedAmigaFirmwareAndGameZipWithoutInstallingEither()
+    {
+        string? path = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(path), "Set ARCADARY_TEST_KICKSTART13 to a local A500 ROM.");
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] archive = CartridgeZip(("Kickstart.rom", File.ReadAllBytes(path!)), ("Game.adf", new byte[880 * 1024]));
+        using var upload = await browser.SendAsync("POST", "/upload?name=Mixed.zip", token, bytes: archive);
+
+        Assert.Equal(HttpStatusCode.BadRequest, upload.StatusCode);
+        Assert.Contains("separate ZIPs", (await JsonAsync(upload)).GetProperty("error").GetString());
+        Assert.Empty(browser.Core.ListGames());
+        Assert.False(File.Exists(Path.Combine(browser.Data, "saves", "puae", "system", "kick34005.A500")));
+    }
+
+    private static byte[] Gzip(byte[] bytes)
+    {
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionMode.Compress, leaveOpen: true))
+            gzip.Write(bytes);
+        return buffer.ToArray();
     }
 
     [Fact]

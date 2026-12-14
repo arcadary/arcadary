@@ -60,10 +60,15 @@ device package includes the Linux build and its corresponding source. Packaging
 builds the pinned source when it is missing, using the locally installed SDK.
 Public packaging is outside this preview.
 
-Upload an unencrypted A500 Kickstart 1.3 rev 34.005 ROM with a `.rom` or
-`.A500` extension through the paired Add Games page. The launcher checks
-the ROM and stores it privately as `saves/puae/system/kick34005.A500` in
-its data directory. Manual installation at the same path also works.
+Upload unencrypted Kickstart ROMs through the paired Add Games page as raw files
+(`.rom`, `.bin`, or a model-specific filename), a GZip containing one ROM,
+or a ZIP containing one or more ROMs. Use separate ZIPs for firmware and games.
+The launcher identifies each ROM by its full-image SHA-1 against the pinned
+PUAE firmware table and stores it privately in `saves/puae/system` under its
+canonical name. This covers the major revisions from Kickstart 1.x through 3.2.2
+and selected CDTV and CD32 ROMs. The launcher boots games using the A500 PAL
+profile with Kickstart 1.3 rev 34.005 at `saves/puae/system/kick34005.A500`.
+Manual installation of that ROM at the same path also works.
 For `mise run run`, that directory is `build/run-data`. Add one
 standard 880 KiB `.adf` per game through Add Games. The whole floppy image
 supplies the catalog checksum. The launcher boots an A500 in PAL mode. It

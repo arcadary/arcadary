@@ -295,11 +295,13 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        bool firmware = AmigaDisk.IsFirmwareExtension(extension);
-        if (firmware && request.ContentLength64 != AmigaDisk.KickstartBytes)
+        bool firmware = AmigaFirmware.IsExplicitExtension(extension);
+        long length = request.ContentLength64;
+        if (firmware && (extension == ".gz" ? length <= 0 || length > 2 * AmigaFirmware.MaximumRomBytes
+            : !AmigaFirmware.IsRomSize(length)))
         {
             await ReplyAsync(context.Response, 400,
-                new { error = $"Choose an unencrypted 256 KiB {AmigaDisk.KickstartRequirement} ROM." },
+                new { error = "Choose a recognized, unencrypted Amiga Kickstart ROM or a ZIP or GZip containing one." },
                 cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -335,16 +337,28 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
-                    if (firmware)
+                    if (firmware || extension is ".bin" or ".zip")
                     {
-                        _core.ImportAmigaFirmware(image.Span);
-                        await ReplyAsync(context.Response, 200,
-                            new { result = "Amiga Kickstart installed", firmwareInstalled = true },
-                            cancellationToken).ConfigureAwait(false);
-                        return;
+                        var uploads = AmigaFirmware.ReadUpload(image, extension);
+                        if (uploads.Count != 0)
+                        {
+                            firmware = true;
+                            _core.ImportAmigaFirmware(uploads);
+                            string installed = string.Join(", ", uploads.Select(upload => upload.Rom.Label).Distinct());
+                            await ReplyAsync(context.Response, 200,
+                                new { result = $"Installed {installed}", firmwareInstalled = true },
+                                cancellationToken).ConfigureAwait(false);
+                            return;
+                        }
                     }
                     result = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
                 }
+            }
+            catch (AmigaFirmwareUploadException error)
+            {
+                await ReplyAsync(context.Response, 400, new { error = error.Message }, cancellationToken)
+                    .ConfigureAwait(false);
+                return;
             }
             catch (InvalidDataException error)
             {
