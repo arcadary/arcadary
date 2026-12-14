@@ -9,7 +9,8 @@ internal readonly record struct NesRecordingCheckpoint(int Frame, byte[] Picture
 
 /// <summary>The player-one inputs of a playthrough from power-on, with a picture hash at the end of each chapter.</summary>
 internal sealed record NesRecording(string CoreName, string CoreVersion, int VideoStart, int Frames,
-    NesRecordingRun[] Inputs, NesRecordingCheckpoint[] Checkpoints, IReadOnlyDictionary<string, string>? InputOverrides = null)
+    NesRecordingRun[] Inputs, NesRecordingCheckpoint[] Checkpoints, IReadOnlyDictionary<string, string>? InputOverrides = null,
+    NesAmigaRecordingSetup? AmigaSetup = null)
 {
     internal const int MaxFrames = 8_000_000;
     private const int MaxRuns = 1_000_000;
@@ -67,7 +68,17 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
                     overrides[entry.Name] = value;
                 }
             }
-            return new NesRecording(name, version, videoStart, frames, runs, marks, overrides);
+            NesAmigaRecordingSetup? amigaSetup = null;
+            if (root.TryGetProperty("amiga_setup", out var setup))
+            {
+                var disks = setup.GetProperty("disk_sha1s");
+                Require(disks.GetArrayLength() is >= 1 and <= 4);
+                amigaSetup = new NesAmigaRecordingSetup(setup.GetProperty("kickstart").GetString(),
+                    disks.EnumerateArray().Select(disk => disk.GetString() ?? "").ToArray());
+                Require(amigaSetup.IsValid());
+            }
+            Require(string.Equals(name, GameSystem.Amiga.CoreName(), StringComparison.OrdinalIgnoreCase) == (amigaSetup is not null));
+            return new NesRecording(name, version, videoStart, frames, runs, marks, overrides, amigaSetup);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

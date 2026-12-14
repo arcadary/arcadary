@@ -59,7 +59,7 @@ public sealed unsafe class NesSession : IDisposable
     private readonly Action<NesSession, bool> _onClosed;
     private readonly byte[] _coreHash;
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
-    private readonly bool _replay;
+    private bool _replay;
     private readonly string? _workingDisk;
     private readonly uint _c64StartKey, _c64SelectKey;
     private readonly HashSet<uint> _c64KeysDown = [];
@@ -85,6 +85,8 @@ public sealed unsafe class NesSession : IDisposable
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
+    private AmigaReplayWorker? _amigaWorker;
+    private bool UsesAmigaWorker => _amigaWorker is not null && Environment.CurrentManagedThreadId != _thread;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
     public bool AmigaRightStickKeyboard { get; }
@@ -95,9 +97,9 @@ public sealed unsafe class NesSession : IDisposable
 
     public void InsertAmigaDisk(int number)
     {
-        EnsureUsable();
         if (!CanChangeDisk || number < 1 || number > AmigaDiskCount || (number > 1 && number <= AmigaDriveCount))
             throw new ArgumentOutOfRangeException(nameof(number));
+        EnsureUsable();
         if (number == DiskInDf0) return;
         _core.ChangeDisk(number);
         DiskInDf0 = number;
@@ -110,6 +112,7 @@ public sealed unsafe class NesSession : IDisposable
     internal int PixelFormat { get; set; }
     internal string CoreName => _core.Name;
     internal bool IsC64Replay { get; }
+    internal bool IsAmigaRecordingReplay { get; }
     internal string CoreVersion => _core.Version;
 
     public static bool UsesZapperWith(GameSystem system, IReadOnlyDictionary<string, string>? inputOverrides) =>
@@ -127,6 +130,7 @@ public sealed unsafe class NesSession : IDisposable
         AmigaRightStickKeyboard = amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD";
         AmigaMappedButtons = amigaProfile?.Bindings.Enabled ?? NesButtons.None;
         IsC64Replay = replayC64Recording;
+        IsAmigaRecordingReplay = replay && system == GameSystem.Amiga;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
@@ -193,6 +197,8 @@ public sealed unsafe class NesSession : IDisposable
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
         N64Axes player1Axes = default, N64Axes player2Axes = default)
     {
+        if (UsesAmigaWorker)
+            return _amigaWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
@@ -227,6 +233,11 @@ public sealed unsafe class NesSession : IDisposable
 
     public void Reset()
     {
+        if (UsesAmigaWorker)
+        {
+            _amigaWorker!.Run(() => { Reset(); return true; });
+            return;
+        }
         EnsureUsable();
         FlushBattery();
         _core.Reset();
@@ -272,9 +283,9 @@ public sealed unsafe class NesSession : IDisposable
 
     public void SetC64Key(uint key, bool pressed)
     {
-        EnsureUsable();
         if (System != GameSystem.C64 || key == 0)
             return;
+        EnsureUsable();
         bool changed = pressed ? _c64KeysDown.Add(key) : _c64KeysDown.Remove(key);
         if (changed && !C64KeyTapped(key))
             _core.Key(key, pressed);
@@ -282,6 +293,8 @@ public sealed unsafe class NesSession : IDisposable
 
     public void ReleaseC64Keys()
     {
+        if (System != GameSystem.C64)
+            return;
         EnsureUsable();
         if (_c64StartFrames > 0)
             _c64KeysDown.Add(_c64StartKey);
@@ -296,19 +309,27 @@ public sealed unsafe class NesSession : IDisposable
     public bool HasResume() => HasResume(out _);
 
     public bool HasResume(out bool batteryChanged)
-    {
-        EnsureUsable();
-        return ReadResume(out batteryChanged, out _, includePicture: false) is not null;
-    }
+        => HasResume(out batteryChanged, out _, includePicture: false);
 
     public bool HasResume(out bool batteryChanged, out NesResumePicture? picture)
+        => HasResume(out batteryChanged, out picture, includePicture: true);
+
+    private bool HasResume(out bool batteryChanged, out NesResumePicture? picture, bool includePicture)
     {
+        if (!SupportsResumeState)
+        {
+            batteryChanged = false;
+            picture = null;
+            return false;
+        }
         EnsureUsable();
-        return ReadResume(out batteryChanged, out picture, includePicture: true) is not null;
+        return ReadResume(out batteryChanged, out picture, includePicture) is not null;
     }
 
     public bool TryResume()
     {
+        if (!SupportsResumeState)
+            return false;
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
@@ -334,6 +355,17 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame)
+        => new(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(), ReplayPicture(), beforeFinalFrame?.Input);
+
+    internal NesSavepoint HoldAmigaFrame(string fileSha1, AmigaReplayWorker worker)
+    {
+        var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
+        _amigaWorker = worker;
+        _replay = false;
+        return savepoint;
+    }
+
+    internal NesResumePicture ReplayPicture()
     {
         EnsureUsable();
         if (_raw.Length == 0)
@@ -341,8 +373,7 @@ public sealed unsafe class NesSession : IDisposable
         // A replay keeps only the core's pixels. Convert the last one so the player sees where the savepoint stands.
         fixed (byte* raw = _raw)
             ConvertPicture(raw, (nuint)(_raw.Length / _height));
-        return new NesSavepoint(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(),
-            new NesResumePicture(_rgba.ToArray(), _width, _height), beforeFinalFrame?.Input);
+        return new NesResumePicture(_rgba.ToArray(), _width, _height);
     }
 
     internal void Load(NesSavepoint savepoint)
@@ -362,10 +393,12 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
-    internal byte[] PictureSha1() => SHA1.HashData(_raw);
+    internal byte[] PictureSha1() => UsesAmigaWorker ? _amigaWorker!.Run(PictureSha1) : SHA1.HashData(_raw);
 
     public void SaveResume()
     {
+        if (!SupportsResumeState)
+            throw new InvalidOperationException($"{System.CoreName()} does not support persistent save states.");
         EnsureUsable();
         int size = StateSize();
         if (size == 0)
@@ -467,7 +500,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushDisk()
     {
-        if (_workingDisk is null || !_hasRun || _replay)
+        if (_workingDisk is null || !_hasRun || _replay || _amigaWorker is not null)
             return;
         foreach (var disk in _extraDisks)
             disk.Flush();
@@ -585,14 +618,15 @@ public sealed unsafe class NesSession : IDisposable
 
         _width = (int)width;
         _height = (int)height;
-        if (_replay)
+        if (_replay || _amigaWorker is not null)
         {
             int rowBytes = _width * bytesPerPixel;
             if (_raw.Length != rowBytes * _height)
                 _raw = new byte[rowBytes * _height];
             for (int y = 0; y < _height; y++)
                 new ReadOnlySpan<byte>((byte*)data + y * (int)pitch, rowBytes).CopyTo(_raw.AsSpan(y * rowBytes));
-            return;
+            if (_replay)
+                return;
         }
 
         ConvertPicture((byte*)data, pitch);
@@ -657,6 +691,11 @@ public sealed unsafe class NesSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        if (UsesAmigaWorker)
+        {
+            _amigaWorker!.Close(Dispose);
+            return;
+        }
         EnsureUsable();
         try { FlushBattery(); }
         finally

@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -295,6 +296,98 @@ public sealed class AmigaTests
             Assert.Equal(0, File.ReadAllBytes(Path.Combine(data.FullName, "library", second + ".adf"))[42]);
         }
         finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task PlayFromHereReplaysAndRestoresTwoPrivateDisks()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
+        string? rom = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(library) && File.Exists(rom), "Requires local PUAE and A500 ROM.");
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-replay-");
+        try
+        {
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.Copy(rom!, Path.Combine(system, "kick34005.A500"));
+            byte[] boot = DiskThatWritesASector(), second = new byte[boot.Length];
+            string bootHash = GameChecksum.Sha1(boot), secondHash = GameChecksum.Sha1(second);
+            var setup = new NesAmigaRecordingSetup(AmigaDisk.A500Kickstart13Id, [bootHash, secondHash]);
+            var recording = new NesRecording("PUAE", "test", 800, 1000, [new(NesButtons.None, 1000)], [], AmigaSetup: setup);
+            var transport = new AmigaRecordingTransport();
+            using var core = new NesCore(data.FullName, transport: transport);
+            core.Import(new MemoryStream(boot), "Boot.adf");
+            var missing = Assert.Throws<NesSavepointException>(() => core.OpenReplay(library!, bootHash, recording));
+            Assert.Equal(NesSavepointFailure.MissingAmigaDisks, missing.Failure);
+            core.Import(new MemoryStream(second), "Data.adf");
+
+            var playerDisk = boot.ToArray();
+            playerDisk[3000] = 17;
+            string playerSave = Path.Combine(data.FullName, "saves", bootHash + ".adf");
+            File.WriteAllBytes(playerSave, playerDisk);
+
+            string startPicture, endPicture;
+            byte[] expectedFrame;
+            using (var continuous = core.OpenReplay(library!, bootHash, recording))
+            {
+                for (int i = 0; i < 800; i++) continuous.Step();
+                expectedFrame = continuous.ReplayPicture().Rgba.ToArray();
+                startPicture = Convert.ToHexStringLower(continuous.PictureSha1());
+                for (int i = 800; i < 1000; i++) continuous.Step();
+                endPicture = Convert.ToHexStringLower(continuous.PictureSha1());
+            }
+
+            transport.Document = JsonSerializer.Serialize(new
+            {
+                id = "recording-1",
+                core = new { name = "PUAE", version = "test" },
+                frames = 1000,
+                video_start = 800,
+                inputs = new[] { new[] { 0, 1000 } },
+                checkpoints = new[] { new { frame = 800, picture_sha1 = startPicture }, new { frame = 1000, picture_sha1 = endPicture } },
+                amiga_setup = new { kickstart = setup.Kickstart, disk_sha1s = setup.DiskSha1s },
+            });
+            var cancellation = TestContext.Current.CancellationToken;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            var wrongRate = await Assert.ThrowsAsync<NesSavepointException>(() =>
+                core.CreateSavepointAsync(library!, bootHash, "recording-1", 0, cancellationToken: cancellation, videoFramesPerSecond: 60));
+            Assert.Equal(NesSavepointFailure.Unavailable, wrongRate.Failure);
+            using (var discarded = await core.CreateSavepointAsync(library!, bootHash, "recording-1", 0, cancellationToken: cancellation,
+                videoFramesPerSecond: 50))
+                Assert.Throws<GameRunningException>(() => core.RemoveLibraryFile(secondHash));
+            using var savepoint = await core.CreateSavepointAsync(library!, bootHash, "recording-1", 0, cancellationToken: cancellation,
+                videoFramesPerSecond: 50);
+            Assert.Equal(expectedFrame, savepoint.Picture.Rgba.ToArray());
+            using (var resumed = core.Start(library!, bootHash, savepoint))
+            {
+                Assert.Equal(2, resumed.AmigaDriveCount);
+                Assert.False(resumed.CanChangeDisk);
+                Assert.False(resumed.SupportsResumeState);
+                Assert.False(resumed.HasResume());
+                Assert.False(resumed.TryResume());
+                Assert.Throws<InvalidOperationException>(() => core.Start(library!, bootHash, savepoint));
+                string path = Directory.GetFiles(Path.Combine(data.FullName, "cache"), bootHash + ".adf", SearchOption.AllDirectories).Single();
+                byte[] disk = File.ReadAllBytes(path);
+                Assert.Equal(boot[512..1024], disk[1024..1536]);
+                Assert.Equal(0, disk[3000]);
+                for (int i = 800; i < 1000; i++) resumed.Step();
+                Assert.Equal(endPicture, Convert.ToHexStringLower(resumed.PictureSha1()));
+            }
+            Assert.Equal(playerDisk, File.ReadAllBytes(playerSave));
+            Assert.Equal(boot, File.ReadAllBytes(Path.Combine(data.FullName, "library", bootHash + ".adf")));
+            Assert.False(File.Exists(Path.Combine(data.FullName, "saves", secondHash + ".adf")));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    private sealed class AmigaRecordingTransport : HttpMessageHandler
+    {
+        public string Document { get; set; } = "";
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/v1/recordings/recording-1.json", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Document) });
+        }
     }
 
     private sealed class Catalog(string sha1, string? kickstartJson, bool hasExactRelease = true,

@@ -108,7 +108,15 @@ public sealed record NesCatalogFile(string? Sha1, string? Status)
 }
 
 /// <summary>Published inputs that recreate a playthrough video on this release.</summary>
-public sealed record NesCatalogRecording(string? Id, string? VideoId);
+public sealed record NesCatalogRecording(string? Id, string? VideoId, NesAmigaRecordingSetup? AmigaSetup = null);
+
+/// <summary>Amiga disks mounted in DF0–DF3 at power-on and the firmware that boots them.</summary>
+public sealed record NesAmigaRecordingSetup(string? Kickstart, IReadOnlyList<string>? DiskSha1s)
+{
+    internal bool IsValid() =>
+        Kickstart is AmigaDisk.A500Kickstart13Id or AmigaDisk.A500PlusKickstart204Id or AmigaDisk.A1200Kickstart31Id &&
+        DiskSha1s is { Count: >= 1 and <= 4 } disks && disks.All(NesCore.IsSha1) && disks.Distinct().Count() == disks.Count;
+}
 
 public sealed record NesCatalogVerification(
     NesCatalogVerificationResult? Emulator, NesCatalogVerificationResult? SteamMachine, NesCatalogVerificationResult? SteamDeck);
