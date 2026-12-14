@@ -48,7 +48,7 @@ build_core() {
   local core=$1 library=$2 directory=$3 found
   shift 3
   if make -C "$directory" -j"$jobs" platform=win CC=gcc CXX=g++ "$@" > "$work/logs/$core.log" 2>&1 &&
-     found=$(find "$directory" -maxdepth 2 -name "$library" | head -1) && [[ -n $found ]]; then
+     found=$(find "$directory" "$(dirname "$directory")" -maxdepth 2 -name "$library" | head -1) && [[ -n $found ]]; then
     install -m 755 "$found" "$output/$library"
     built+=("$core")
   else
@@ -94,8 +94,8 @@ sameboy_windows() {
 sameboy_windows || true
 
 vice=$(source_archive vice-x64sc)
-sed -i '/^   global: retro_\*;$/a\           resources_set_int;\n           lib_rand_seed;' "$vice/libretro/link.T"
-if build_core vice vice_x64sc_libretro.dll "$vice" EMUTYPE=x64sc DEBUG=0; then
+if build_core vice vice_x64sc_libretro.dll "$vice" EMUTYPE=x64sc DEBUG=0 \
+  CC="gcc -Wl,--export-all-symbols" CXX="g++ -Wl,--export-all-symbols"; then
   for symbol in resources_set_int lib_rand_seed; do
     objdump -p "$output/vice_x64sc_libretro.dll" | grep -qw "$symbol" ||
       echo "package-windows: VICE does not export $symbol, so C64 games will refuse to start" >&2
