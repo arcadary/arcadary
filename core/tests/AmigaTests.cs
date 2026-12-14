@@ -46,8 +46,10 @@ public sealed class AmigaTests
     }
 
     [Fact]
-    public void StartClickOnlyAppliesToTheConfiguredRelease()
+    public void StartActionOnlyAppliesToTheConfiguredRelease()
     {
+        var space = AmigaDisk.ProfileFor("a500-1.3", "space");
+        Assert.Contains(("puae_mapper_start", "RETROK_SPACE"), AmigaDisk.CoreOptions(space));
         var click = AmigaDisk.ProfileFor("a500-1.3", "mouse_left");
         Assert.Contains(("puae_mapper_start", "MOUSE_LEFT_BUTTON"), AmigaDisk.CoreOptions(click, 2));
         Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor("a500-1.3")));
