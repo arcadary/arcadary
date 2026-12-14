@@ -88,7 +88,7 @@ internal sealed partial class NesControlsScreen : Control
     }
 
     internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl?>? entries, bool usesZapper,
-        SnesPadBindings snesBindings, N64PadBindings n64Bindings)
+        SnesPadBindings snesBindings, N64PadBindings n64Bindings, bool diskSwaps = false, bool rightStickKeyboard = true)
     {
         _system = system;
         _snesBindings = snesBindings;
@@ -99,6 +99,12 @@ internal sealed partial class NesControlsScreen : Control
         {
             if (SupportsButton(system, button))
                 _mapping.Add(button, mapping);
+        }
+        if (system == GameSystem.Amiga && diskSwaps)
+        {
+            _mapping["swap"] = new("swap", "Swap disks", "Left shoulder for previous, right shoulder for next.");
+            if (rightStickKeyboard)
+                _mapping.TryAdd("r3", new("r3", "Keyboard", "Press the right stick to open the Amiga keyboard."));
         }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
@@ -238,6 +244,7 @@ internal sealed partial class NesControlsScreen : Control
         }
         else if (_system == GameSystem.Amiga)
         {
+            AddRow(_left, "swap", keyboard ? "Pause menu" : dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
             AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A",
                 dualSense ? "cross" : "a");
             AddRow(_right, "x", keyboard ? "Space" : dualSense ? "□" : generic ? "West" : "X",

@@ -2,6 +2,7 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -46,14 +47,24 @@ public sealed class AmigaTests
     }
 
     [Fact]
-    public void StartActionOnlyAppliesToTheConfiguredRelease()
+    public void AmigaMappingsAreExplicitAndIsolatedByRelease()
     {
-        var space = AmigaDisk.ProfileFor("a500-1.3", "space");
-        Assert.Contains(("puae_mapper_start", "RETROK_SPACE"), AmigaDisk.CoreOptions(space));
-        var click = AmigaDisk.ProfileFor("a500-1.3", "mouse_left");
-        Assert.Contains(("puae_mapper_start", "MOUSE_LEFT_BUTTON"), AmigaDisk.CoreOptions(click, 2));
-        Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor("a500-1.3")));
-        Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null, "unknown")));
+        var settings = new Dictionary<string, string> {
+            ["start_action"] = "mouse_left", ["select_action"] = "space",
+            ["a_action"] = "f1", ["b_action"] = "return", ["l2_action"] = "fire",
+            ["r3_action"] = "unknown", ["reset_action"] = "f1"
+        };
+        var profile = AmigaDisk.ProfileFor("a500-1.3", settings);
+        var map = AmigaDisk.CoreOptions(profile, 2).ToDictionary(o => o.Key, o => o.Value);
+        Assert.Equal("RETROK_F1", map["puae_mapper_b"]);
+        Assert.Equal("RETROK_RETURN", map["puae_mapper_a"]);
+        Assert.Equal("MOUSE_LEFT_BUTTON", map["puae_mapper_start"]);
+        Assert.Equal("RETROK_SPACE", map["puae_mapper_select"]);
+        Assert.Equal("JOYSTICK_FIRE", map["puae_mapper_l2"]);
+        Assert.Equal("TOGGLE_VKBD", map["puae_mapper_r3"]);
+        Assert.DoesNotContain("puae_mapper_reset", map.Keys);
+        Assert.Equal(NesButtons.Start | NesButtons.Select | NesButtons.A | NesButtons.B | NesButtons.L2, profile.Bindings.Enabled);
+        Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null)));
     }
 
     [Theory]

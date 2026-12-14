@@ -8,7 +8,10 @@ public sealed class AmigaFirmwareException : EmulatorLoadException
 internal static class AmigaDisk
 {
     internal const int Bytes = 80 * 2 * 11 * 512;
-    internal sealed record LaunchProfile(string Model, string VideoStandard, string RomFileName, string Requirement, string StartMapping = "---");
+    internal sealed record LaunchProfile(string Model, string VideoStandard, string RomFileName, string Requirement)
+    {
+        internal AmigaBindings Bindings { get; init; } = new(null);
+    }
 
     // Catalog release `kickstart` values, kept identical to the service's Release::KICKSTARTS.
     internal const string A500Kickstart13Id = "a500-1.3";
@@ -23,7 +26,7 @@ internal static class AmigaDisk
     private static readonly LaunchProfile A1200Kickstart31 =
         new("A1200OG", "PAL", "kick40068.A1200", "A1200 Kickstart 3.1 (rev 40.068)");
 
-    internal static LaunchProfile ProfileFor(string? kickstart, string? startAction = null) => (kickstart switch
+    internal static LaunchProfile ProfileFor(string? kickstart, IReadOnlyDictionary<string, string>? overrides = null) => (kickstart switch
     {
         null or A500Kickstart13Id => A500Kickstart13,
         A500PlusKickstart204Id => A500PlusKickstart204,
@@ -31,12 +34,7 @@ internal static class AmigaDisk
         _ => throw new AmigaFirmwareException("This release requires a different Amiga Kickstart profile. Update the launcher to play it."),
     }) with
     {
-        StartMapping = startAction switch
-        {
-            "mouse_left" => "MOUSE_LEFT_BUTTON",
-            "space" => "RETROK_SPACE",
-            _ => "---",
-        },
+        Bindings = new(overrides)
     };
 
     internal static (string Key, string Value)[] CoreOptions(LaunchProfile profile, int drives = 1) =>
@@ -54,9 +52,7 @@ internal static class AmigaDisk
         ("puae_floppy_write_redirect", "disabled"),
         ("puae_use_whdload", "disabled"),
         ("puae_use_boot_hd", "disabled"),
-        ("puae_mapper_r3", "TOGGLE_VKBD"),
-        ("puae_mapper_start", profile.StartMapping),
-        ("puae_mapper_select", "---"),
+        .. profile.Bindings.Options.Select(option => (option.Key, option.Value)),
     ];
 
     internal static void Validate(long length)
