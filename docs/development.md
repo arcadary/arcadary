@@ -66,14 +66,23 @@ or a ZIP containing one or more ROMs. Use separate ZIPs for firmware and games.
 The launcher identifies each ROM by its full-image SHA-1 against the pinned
 PUAE firmware table and stores it privately in `saves/puae/system` under its
 canonical name. This covers the major revisions from Kickstart 1.x through 3.2.2
-and selected CDTV and CD32 ROMs. The launcher boots games using the A500 PAL
-profile with Kickstart 1.3 rev 34.005 at `saves/puae/system/kick34005.A500`.
-Manual installation of that ROM at the same path also works.
-For `mise run run`, that directory is `build/run-data`. Add one
-standard 880 KiB `.adf` per game through Add Games. The whole floppy image
-supplies the catalog checksum. The launcher boots an A500 in PAL mode. It
-keeps in-game disk writes in app data. Press the right stick to open or close
-the virtual keyboard. Launcher snapshots require a separate restore check before enablement.
+and selected CDTV and CD32 ROMs. For `mise run run`, the launcher data directory
+is `build/run-data`. Add one standard 880 KiB `.adf` per game through Add Games.
+The whole floppy image supplies the catalog checksum.
+
+With catalog consent enabled, the launcher uses `kickstart` from the exact Amiga
+release in its cached game data. `a500-1.3` selects the A500 PAL profile with
+Kickstart 1.3 rev 34.005. The same profile is the offline default and also
+supports legacy cached releases with an omitted or null `kickstart`. An
+unrecognized requirement prompts the player to update the launcher. If the ROM
+is missing or invalid, the launcher names the required ROM and directs the player
+to Add games. The launcher checks the local copy at
+`saves/puae/system/kick34005.A500` by SHA-1 at launch. Manual installation at that
+path also works. Firmware and its inventory stay on the device.
+
+The launcher keeps in-game disk writes in app data. Press the right stick to open
+or close the virtual keyboard. Launcher snapshots require a separate restore check
+before enablement.
 Set `ARCADARY_TEST_PUAE` and `ARCADARY_TEST_KICKSTART13` to run the native test
 that writes an emulated sector and checks it after reopening the disk.
 

@@ -48,7 +48,8 @@ internal sealed unsafe class Libretro : IDisposable
     private (uint Port, uint Device)? _expansionDisconnect;
 
     internal Libretro(NesSession session, string path, string gamePath, byte[]? image, string saveDirectory,
-        string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides, C64LaunchSettings c64Settings)
+        string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides, C64LaunchSettings c64Settings,
+        AmigaDisk.LaunchProfile? amigaProfile)
     {
         _session = session;
         _disableExpansion = inputOverrides?.GetValueOrDefault("expansion_port") == "none";
@@ -122,8 +123,8 @@ internal sealed unsafe class Libretro : IDisposable
             if (system == GameSystem.C64)
                 foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath), session.IsC64Replay))
                     _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
-            if (system == GameSystem.Amiga)
-                foreach (var (key, value) in AmigaDisk.CoreOptions)
+            if (amigaProfile is not null)
+                foreach (var (key, value) in AmigaDisk.CoreOptions(amigaProfile))
                     _amigaOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();

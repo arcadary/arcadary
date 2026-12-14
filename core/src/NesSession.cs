@@ -98,7 +98,8 @@ public sealed unsafe class NesSession : IDisposable
 
     internal NesSession(string library, string gamePath, byte[]? image, string savePrefix, string saveDirectory,
         string cartridgeCache, Action<NesSession, bool> onClosed, IReadOnlyDictionary<string, string>? inputOverrides, bool replay = false,
-        GameSystem system = GameSystem.Nes, string? workingDisk = null, bool replayC64Recording = false)
+        GameSystem system = GameSystem.Nes, string? workingDisk = null, bool replayC64Recording = false,
+        AmigaDisk.LaunchProfile? amigaProfile = null)
     {
         System = system;
         IsC64Replay = replayC64Recording;
@@ -134,7 +135,7 @@ public sealed unsafe class NesSession : IDisposable
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides, c64);
+        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides, c64, amigaProfile);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)

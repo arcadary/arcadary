@@ -262,9 +262,18 @@ public sealed partial class NesCore : IDisposable
             // Interactive sessions get the release's overrides.
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
-            if (inputOverrides is null && !replay && system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64)
+            string? kickstart = null;
+            if (!replay && (system == GameSystem.Amiga || inputOverrides is null &&
+                system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
             {
-                try { inputOverrides = GetCachedGame(game.Identity)?.MatchedRelease?.InputOverrides; }
+                try
+                {
+                    var cached = GetCachedGame(game.Identity);
+                    if (system == GameSystem.Amiga)
+                        kickstart = cached is { IsExactFile: true } ? cached.MatchedRelease?.Kickstart : null;
+                    else
+                        inputOverrides = cached?.MatchedRelease?.InputOverrides;
+                }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     // Optional catalog data must not prevent local play.
@@ -274,6 +283,7 @@ public sealed partial class NesCore : IDisposable
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
             bool amigaDisk = system == GameSystem.Amiga;
+            var amigaProfile = amigaDisk ? AmigaDisk.ProfileFor(kickstart) : null;
             string? scratch = ownSaveDirectory || c64Disk || amigaDisk
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
             NesSession session;
@@ -308,8 +318,8 @@ public sealed partial class NesCore : IDisposable
                     RejectLink(Path.Combine(_data, "cache"));
                     RejectLink(Path.GetDirectoryName(scratch!)!);
                     Directory.CreateDirectory(scratch!);
-                    if (amigaDisk)
-                        AmigaDisk.StageKickstart(coreSaveDirectory, scratch!);
+                    if (amigaProfile is not null)
+                        AmigaDisk.StageKickstart(coreSaveDirectory, scratch!, amigaProfile);
                     byte[]? image = replay ? null : ReadWritableDisk(disk.Battery);
                     if (image is null && mediaExtension == ".nib")
                     {
@@ -323,7 +333,7 @@ public sealed partial class NesCore : IDisposable
                 }
                 session = new NesSession(coreLibrary, diskWorkingCopy ?? path, game.Image, savePrefix, saveDirectory,
                     cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy,
-                    replayC64Recording: replay && system == GameSystem.C64);
+                    replayC64Recording: replay && system == GameSystem.C64, amigaProfile: amigaProfile);
             }
             catch
             {
