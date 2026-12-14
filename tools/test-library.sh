@@ -50,9 +50,13 @@ if [[ -z $cores ]]; then
   fi
   cores="$work/package"
   mkdir "$cores"
-  # List the cores first: GNU tar needs --wildcards for a pattern, and the bsdtar macOS ships has no such option.
-  tar -tzf "$archive" | grep '_libretro\.so$' > "$work/cores.txt"
-  tar -xzf "$archive" -C "$cores" -T "$work/cores.txt"
+  # Both GNU tar and bsdtar accept exact member names via -T.
+  tar -tzf "$archive" | sed -n '/_libretro[.]so$/p' > "$work/cores.txt" || exit 2
+  if [[ ! -s $work/cores.txt ]]; then
+    echo "No libretro cores in $archive. Run mise run package or pass --cores." >&2
+    exit 2
+  fi
+  tar -xzf "$archive" -C "$cores" -T "$work/cores.txt" || exit 2
 fi
 
 dotnet build "$root/tools/library-check/Arcadary.LibraryCheck.csproj" -c Release --nologo -v quiet -o "$work/runner" > "$work/build.log" ||
