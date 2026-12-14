@@ -275,7 +275,8 @@ public sealed partial class NesCore
             ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
             : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
                 savedDefault, steamDeck, match.Status == "verified" &&
-                    (opened.System != GameSystem.Atari7800 || opened.FileSha1 == match.Sha1));
+                    (opened.System != GameSystem.Atari7800 || opened.FileSha1 == match.Sha1),
+                catalog.Releases?.Any(AmigaDiskSet.HasDiskLayout) is true ? ReadPreferredAmigaDisks(gameId) : new HashSet<string>());
         var listed = OwnedFiles(details).Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
         // File matches can survive a missing or older game page. Keep their exact copies accessible.
         var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !listed.Contains(copy.File.FileSha1))
@@ -286,7 +287,7 @@ public sealed partial class NesCore
             Releases = extra.Length == 0 ? details.Releases : details.Releases.Concat(extra)
                 .OrderByDescending(release => release.LocalGame is not null).ToArray(),
             Default = preferred,
-            HasExplicitDefault = preferred.LocalGame?.FileSha1 == savedDefault && savedDefault is not null,
+            HasExplicitDefault = preferred.OwnedFiles.Any(file => file.FileSha1 == savedDefault),
         };
     }
 
@@ -364,7 +365,7 @@ public sealed partial class NesCore
         lock (_libraryLock)
         {
             var files = fileSha1s.Select(ValidateSha1).ToHashSet(StringComparer.Ordinal);
-            if (_playing is { } playing && files.Contains(playing.File))
+            if (_playing is { } playing && (files.Contains(playing.File) || files.Any(playing.Session.UsesExtraDisk)))
                 throw new GameRunningException();
 
             CheckRemovalPaths();

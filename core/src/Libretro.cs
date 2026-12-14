@@ -20,6 +20,34 @@ public sealed class MesenLoadException : EmulatorLoadException
 // The callback order follows the libretro lifecycle.
 internal sealed unsafe class Libretro : IDisposable
 {
+    // Common prefix of libretro's basic and extended disk control interfaces.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DiskControls
+    {
+        public delegate* unmanaged[Cdecl]<byte, byte> Eject;
+        public delegate* unmanaged[Cdecl]<byte> Ejected;
+        public delegate* unmanaged[Cdecl]<uint> Index;
+        public delegate* unmanaged[Cdecl]<uint, byte> Select;
+        public delegate* unmanaged[Cdecl]<uint> Count;
+    }
+
+    private DiskControls _disks;
+
+    private bool Insert(uint index) =>
+        _disks.Eject(1) != 0 && _disks.Select(index) != 0 && _disks.Eject(0) != 0 &&
+        _disks.Ejected() == 0 && _disks.Index() == index;
+
+    internal void ChangeDisk(int number)
+    {
+        uint previous = _disks.Index();
+        if (!Insert((uint)(number - 1)))
+        {
+            if (!Insert(previous))
+                throw new IOException("Unable to restore the previous disk. Restart the game.");
+            throw new IOException("Unable to change the disk in DF0.");
+        }
+    }
+
     internal string Name { get; }
     private const uint RetroDeviceNone = 0;
     private const uint DualShockDevice = (1 << 8) | 5;
@@ -124,7 +152,7 @@ internal sealed unsafe class Libretro : IDisposable
                 foreach (var (key, value) in c64Settings.CoreOptions(Path.GetExtension(mediaPath), session.IsC64Replay))
                     _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             if (amigaProfile is not null)
-                foreach (var (key, value) in AmigaDisk.CoreOptions(amigaProfile))
+                foreach (var (key, value) in AmigaDisk.CoreOptions(amigaProfile, session.AmigaDriveCount))
                     _amigaOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
             ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Export("retro_set_environment"))(&Environment);
             ((delegate* unmanaged[Cdecl]<void>)Export("retro_init"))();
@@ -150,6 +178,11 @@ internal sealed unsafe class Libretro : IDisposable
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
                 throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} game.");
             _loaded = true;
+            if (session.AmigaDiskCount > 1 &&
+                (_disks.Eject == null || _disks.Ejected == null || _disks.Index == null ||
+                 _disks.Select == null || _disks.Count == null || _disks.Count() != session.AmigaDiskCount ||
+                 _disks.Index() != 0 || _disks.Ejected() != 0))
+                throw new EmulatorLoadException("PUAE could not mount the complete Amiga disk set.");
             if (session.IsC64Replay)
                 PinViceRandomness();
 
@@ -237,6 +270,12 @@ internal sealed unsafe class Libretro : IDisposable
 
         switch (command)
         {
+            case 57 when core._session.AmigaDiskCount > 1:
+                *(uint*)data = 1;
+                return 1;
+            case 13 or 58 when core._session.AmigaDiskCount > 1:
+                core._disks = *(DiskControls*)data;
+                return 1;
             case 3: *(byte*)data = 1; return 1; // Can dupe
             case 9: *(nint*)data = core._systemPath != 0 ? core._systemPath : core._savePath; return 1; // System directory
             case 31: *(nint*)data = core._savePath; return 1; // Save directory

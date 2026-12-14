@@ -4,6 +4,7 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
     bool VerifiedCopy, NesCatalogVerificationResult? DeviceResult, DateTimeOffset? LastPlayed)
 {
     public IReadOnlyList<NesLibraryGame> OwnedFiles { get; init; } = LocalGame is null ? [] : [LocalGame];
+    public AmigaDiskSet? AmigaDisks { get; init; }
     internal string? CopyLabel { get; init; }
 
     public string Label => string.Join(" · ", new[] { Catalog?.Region, Catalog?.Revision, Catalog?.Label, CopyLabel }
@@ -92,7 +93,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
 
     internal static NesGameDetails Resolve(NesLibraryGame opened, NesGamePage catalog, string gameId,
         IEnumerable<(NesLibraryGame Game, NesIdentity? Identity)> copies, string? savedDefault, bool steamDeck,
-        bool openedVerified)
+        bool openedVerified, IReadOnlySet<string> preferredAmigaDisks)
     {
         var releases = (catalog.Releases ?? []).Where(release => release is not null).ToArray();
         var checksumsBySystem = Enum.GetValues<GameSystem>().ToDictionary(system => system, system => ReleaseChecksums(releases, system));
@@ -138,15 +139,22 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
                 }
                 continue;
             }
-            var row = new NesReleaseDetails(release, selected.Game, selected.Verified, device,
+            var amigaDisks = AmigaDiskSet.Resolve(release, owned.Select(copy => copy.Game), preferredAmigaDisks);
+            var preferredDisk = amigaDisks?.BootDisk ?? amigaDisks?.Slots.FirstOrDefault(slot => slot.Preferred is not null)?.Preferred;
+            if (preferredDisk is not null)
+                selected = owned.First(copy => copy.Game.FileSha1 == preferredDisk.FileSha1);
+            bool verified = amigaDisks is null ? selected.Verified : amigaDisks.Slots.All(slot =>
+                slot.Preferred is { } disk && owned.Any(copy => copy.Verified && copy.Game.FileSha1 == disk.FileSha1));
+            var row = new NesReleaseDetails(release, selected.Game, verified, device,
                 owned.Max(copy => copy.Game.LastPlayed))
             {
+                AmigaDisks = amigaDisks,
                 OwnedFiles = owned.Select(copy => copy.Game).DistinctBy(copy => copy.FileSha1).ToArray(),
             };
             rows.Add(row);
             if (owned.Any(copy => copy.Game.FileSha1 == opened.FileSha1))
                 openedRow ??= row;
-            if (row.LocalGame?.FileSha1 is { } checksum && checksum == savedDefault)
+            if (row.OwnedFiles.Any(copy => copy.FileSha1 == savedDefault))
                 savedRow ??= row;
         }
 
