@@ -28,7 +28,7 @@ public sealed partial class NesCore
 
     private string StagedPath(string path) => Path.Combine(PendingRemoval, Path.GetRelativePath(_data, path));
 
-    private void StageRemoval(HashSet<string> files, string[] paths)
+    private void StageRemoval(HashSet<string> files, string[] paths, IReadOnlyList<string>? keptSharedDisks = null)
     {
         if (Directory.Exists(PendingRemoval) || Directory.Exists(CommittedRemoval))
             throw new IOException("Restart Arcadary to finish the previous removal.");
@@ -43,6 +43,18 @@ public sealed partial class NesCore
                 string staged = StagedPath(path);
                 Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
                 File.Move(path, staged, overwrite: true);
+            }
+
+            foreach (string hash in keptSharedDisks ?? [])
+            {
+                string marker = RetainedAmigaDiskPath(hash);
+                RejectLink(marker);
+                if (File.Exists(marker))
+                    continue;
+                // Record each new marker before publishing it so an interrupted removal can undo it.
+                string staged = Path.Combine(PendingRemoval, Path.GetFileName(marker));
+                using (File.Create(staged)) { }
+                File.Copy(staged, marker);
             }
 
             var settings = ReadSettings();
@@ -102,6 +114,15 @@ public sealed partial class NesCore
             if (favorites.Count != before)
                 WriteSettings(settings with { FavoriteGames = favorites });
             File.Delete(RemovedFavorites);
+        }
+
+        foreach (string staged in Directory.EnumerateFiles(PendingRemoval, "*" + RetainedAmigaDiskSuffix))
+        {
+            RejectLink(staged);
+            string marker = RetainedAmigaDiskPath(Path.GetFileNameWithoutExtension(staged));
+            RejectLink(marker);
+            File.Delete(marker);
+            File.Delete(staged);
         }
 
         // A crash during the atomic favorites write can leave a temporary file.

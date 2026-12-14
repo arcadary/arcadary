@@ -14,6 +14,13 @@ func run() -> void:
 			print("C64 Controls smoke passed.")
 			tree.quit()
 		return
+	if OS.get_cmdline_user_args().has("--smoke-manage-release"):
+		await tree.process_frame
+		await wait_for_library()
+		if await check_manage_release(tree.current_scene, get_window()):
+			print("Manage release smoke passed.")
+			tree.quit()
+		return
 	seed_gallery_artwork()
 	await tree.process_frame
 	var launcher := tree.current_scene
@@ -65,6 +72,17 @@ func run() -> void:
 	if not check(alternate != null and alternate.accessibility_name == "Europe",
 			"Releases focuses the second owned copy"):
 		return
+	var chevron := button_named(alternate.get_parent(), "Manage release")
+	if not check(chevron != null, "an installed cartridge has a release management chevron"):
+		return
+	await click_at(chevron.get_global_rect().get_center())
+	var manage := launcher.find_child("ManagePopup", true, false) as Control
+	if not check(manage.is_visible_in_tree() and viewport.gui_get_focus_owner() == button_named(manage, "Remove release")
+			and button_named(manage, "Manage disks") == null, "the cartridge chevron opens a menu with only Remove release"):
+		return
+	await tap(JOY_BUTTON_B)
+	if not check(viewport.gui_get_focus_owner() == alternate, "Back from the menu restores the cartridge release"):
+		return
 	await hold_key(KEY_F1, true)
 	await hold_key(KEY_F1, false)
 	if not check(settings.is_visible_in_tree(), "F1 opens Settings from Releases"):
@@ -103,9 +121,11 @@ func run() -> void:
 	var unowned := viewport.gui_get_focus_owner() as Button
 	await tap(JOY_BUTTON_Y)
 	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
 	if not check(unowned == viewport.gui_get_focus_owner() and unowned.accessibility_name == "NES · Region 0"
-			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set as default"),
-			"an uninstalled row can be inspected without offering play or default actions"):
+			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set as default")
+			and not label_shown(launcher, "Manage release"),
+			"an uninstalled row can be inspected without offering play, default or management actions"):
 		return
 	await tap(JOY_BUTTON_X)
 	if not check(viewport.gui_get_focus_owner().accessibility_name == "USA" and button_named(launcher, "Region 0") == null
@@ -300,7 +320,7 @@ func run() -> void:
 	for node in scroll_ancestor(nes_row).find_children("*", "", true, false):
 		if node is Label and (node.text in ["NES", "Atari 7800", "Super NES"] or node.text.contains(" owned · ")):
 			sequence.append(node)
-		elif node is Button:
+		elif node is Button and node.focus_mode != Control.FOCUS_NONE:
 			sequence.append(node)
 	sequence.sort_custom(func(a, b): return a.global_position.y < b.global_position.y)
 	sequence = sequence.map(func(node): return node.text if node is Label else node.accessibility_name)
@@ -1188,6 +1208,72 @@ func tile_texture(tile: Button) -> Texture2D:
 func tile_texture_size(tile: Button) -> Vector2:
 	var texture := tile_texture(tile)
 	return texture.get_size() if texture else Vector2.ZERO
+
+
+func check_manage_release(launcher: Node, viewport: Window) -> bool:
+	var game := button_named(launcher, "Manage Release Fixture")
+	if not check(game != null, "the two Amiga releases are grouped as one game"):
+		return false
+	game.grab_focus()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	var first := button_named(launcher, "Europe")
+	var second := button_named(launcher, "USA")
+	if not check(first != null and second != null, "both releases are installed"):
+		return false
+	first.grab_focus()
+	await tap(JOY_BUTTON_Y)
+	first = viewport.gui_get_focus_owner() as Button
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	var menu := launcher.find_child("ManagePopup", true, false) as Control
+	if not check(menu.is_visible_in_tree() and viewport.gui_get_focus_owner() == button_named(menu, "Manage disks")
+			and button_named(menu, "Remove release") != null, "Right opens the release menu with both Amiga actions"):
+		return false
+	await tap(JOY_BUTTON_A)
+	var disks := launcher.find_child("ManageDisks", true, false) as Control
+	if not check(disks.is_visible_in_tree() and not menu.is_visible_in_tree(), "A opens the disk manager from the menu"):
+		return false
+	await tap(JOY_BUTTON_B)
+	if not check(viewport.gui_get_focus_owner() == first, "Back from the disk manager restores the release row"):
+		return false
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	var confirm := launcher.find_child("RemoveGame", true, false) as Control
+	if not check(confirm.is_visible_in_tree() and viewport.gui_get_focus_owner() == button_named(confirm, "Cancel")
+			and label_shown(confirm, "Amiga · Europe")
+			and label_shown(confirm, "This deletes files used only by this release. Your saved progress and files used by other releases will be kept."),
+			"confirmation identifies the release, explains what is kept, and focuses Cancel"):
+		return false
+	await tap(JOY_BUTTON_A)
+	if not check(not confirm.is_visible_in_tree() and viewport.gui_get_focus_owner() == first
+			and default_marker_on(first), "Cancel restores the same installed release and default"):
+		return false
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	var remaining := viewport.gui_get_focus_owner() as Button
+	if not check(not confirm.is_visible_in_tree() and button_named(launcher, "Europe") == null
+			and remaining != null and remaining == button_named(launcher, "USA") and default_marker_on(remaining)
+			and label_shown(remaining.get_parent(), "2/2 disks"),
+			"removing the default focuses the remaining launch release and keeps its shared disk installed"):
+		return false
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	if not check(disks.is_visible_in_tree() and label_shown(disks, "Shared data.adf · Shared disk"),
+			"the disk manager identifies the retained shared disk"):
+		return false
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await wait_for_library()
+	return check(button_named(launcher, "Game Info") == null and button_named(launcher, "Manage Release Fixture") == null
+			and viewport.gui_get_focus_owner() != null, "removing the last release returns focus to the refreshed library")
 
 
 func check_c64_controls(launcher: Node) -> bool:

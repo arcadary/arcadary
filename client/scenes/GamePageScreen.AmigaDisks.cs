@@ -41,29 +41,29 @@ internal sealed partial class GamePageScreen
         page.AddChild(HintBar(Hints(("B", "Back"), ("A", "Choose"))));
     }
 
-    private Control DiskManagerChevron(Button returnFocus, NesReleaseDetails release)
+    private Control ManageReleaseChevron(Button returnFocus, NesReleaseDetails release)
     {
         var padding = Inset(8, 0);
         padding.MouseFilter = MouseFilterEnum.Ignore;
         var button = new Button
         {
             Text = "›",
-            AccessibilityName = "Manage disks",
-            TooltipText = "Manage disks",
+            AccessibilityName = "Manage release",
+            TooltipText = "Manage release",
             FocusMode = FocusModeEnum.None,
             SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             CustomMinimumSize = new Vector2(32, 38),
         };
         button.AddThemeFontSizeOverride("font_size", 26);
-        button.Pressed += () => OpenDiskManager(returnFocus, release);
+        button.Pressed += () => OpenManageRelease(returnFocus, release);
         padding.AddChild(button);
         return padding;
     }
 
-    private void OpenDiskManager(Button returnFocus, NesReleaseDetails release)
+    private void OpenDiskManager(NesReleaseDetails release)
     {
-        OpenOverlay(returnFocus);
+        _manageScrim.Hide();
         _diskError.Hide();
         _diskManager.Show();
         RenderDiskSlots(release);
@@ -87,6 +87,11 @@ internal sealed partial class GamePageScreen
             if (slot.Preferred is null)
             {
                 section.AddChild(Text("Missing · Add games", 15, ReleaseAccent));
+                continue;
+            }
+            if (slot.UsesSharedDisk)
+            {
+                section.AddChild(Paragraph($"{slot.Preferred.Title}{slot.Preferred.Extension} · Shared disk", 16, QuietColor));
                 continue;
             }
             if (slot.OwnedFiles.Count == 1)

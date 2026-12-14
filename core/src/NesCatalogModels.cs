@@ -99,8 +99,11 @@ public sealed record NesCatalogRelease(
     public IReadOnlyDictionary<string, string>? InputOverrides { get; init; }
     public string? Kickstart { get; init; }
     public int? DiskCount { get; init; }
+    public IReadOnlyList<NesCatalogSharedDisk>? SharedDisks { get; init; }
     public int? AmigaDriveCount { get; init; }
 }
+
+public sealed record NesCatalogSharedDisk(string? Sha1, int? DiskNumber);
 
 public sealed record NesCatalogFile(string? Sha1, string? Status)
 {

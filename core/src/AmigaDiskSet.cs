@@ -1,6 +1,11 @@
 namespace Arcadary.Core;
 
-public sealed record AmigaDiskSlot(int Number, NesLibraryGame? Preferred, IReadOnlyList<NesLibraryGame> OwnedFiles);
+public sealed record AmigaDiskSlot(int Number, NesLibraryGame? Preferred, IReadOnlyList<NesLibraryGame> OwnedFiles)
+{
+    public bool UsesSharedDisk => Preferred is not null && OwnedFiles.Count == 0;
+    internal bool PreferredIsVerified { get; init; }
+    internal IReadOnlyList<NesLibraryGame> SharedFiles { get; init; } = [];
+}
 
 public sealed class AmigaDiskSet
 {
@@ -26,7 +31,8 @@ public sealed class AmigaDiskSet
         release?.System == GameSystem.Amiga.Key() && release.DiskCount is >= 2 and <= 20;
 
     internal static AmigaDiskSet? Resolve(NesCatalogRelease release, IEnumerable<NesLibraryGame> ownedFiles,
-        IReadOnlySet<string> preferredFiles)
+        IReadOnlySet<string> preferredFiles, IEnumerable<NesLibraryGame>? availableMedia = null,
+        IEnumerable<NesCatalogRelease>? gameReleases = null)
     {
         if (!HasDiskLayout(release))
             return null;
@@ -34,6 +40,9 @@ public sealed class AmigaDiskSet
         var disks = (release.Files ?? []).Where(file => file?.Sha1 is not null &&
             file.DiskNumber is { } number && number >= 1 && number <= count).ToLookup(file => file.DiskNumber!.Value);
         var installed = ownedFiles.Where(file => file.System == GameSystem.Amiga)
+            .ToLookup(file => file.FileSha1, StringComparer.OrdinalIgnoreCase);
+        var shared = SharedSecondaryDisks(release, gameReleases).ToLookup(file => file.Number);
+        var media = (availableMedia ?? []).Where(file => file.System == GameSystem.Amiga)
             .ToLookup(file => file.FileSha1, StringComparer.OrdinalIgnoreCase);
         var slots = new AmigaDiskSlot[count];
         for (int i = 0; i < slots.Length; i++)
@@ -44,10 +53,42 @@ public sealed class AmigaDiskSet
                 .OrderByDescending(copy => preferredFiles.Contains(copy.Game.FileSha1))
                 .ThenByDescending(copy => copy.Verified)
                 .ThenBy(copy => copy.Game.FileSha1, StringComparer.Ordinal)
-                .Select(copy => copy.Game).DistinctBy(game => game.FileSha1).ToArray();
-            slots[i] = new AmigaDiskSlot(number, variants.FirstOrDefault(), variants);
+                .DistinctBy(copy => copy.Game.FileSha1).ToArray();
+            var compatible = shared[number].SelectMany(file => media[file.Sha1].Select(game => (Game: game, file.Verified)))
+                .DistinctBy(copy => copy.Game.FileSha1)
+                .OrderByDescending(copy => copy.Verified)
+                .ThenBy(copy => copy.Game.FileSha1, StringComparer.Ordinal).ToArray();
+            var preferred = variants.Length > 0 ? variants[0] : compatible.FirstOrDefault();
+            slots[i] = new AmigaDiskSlot(number, preferred.Game, variants.Select(copy => copy.Game).ToArray())
+            {
+                PreferredIsVerified = preferred.Verified,
+                SharedFiles = compatible.Select(copy => copy.Game).ToArray(),
+            };
         }
         int drives = release.AmigaDriveCount == Math.Min(count, 4) ? release.AmigaDriveCount.Value : 1;
         return new AmigaDiskSet(slots, drives);
+    }
+
+    private static IEnumerable<(string Sha1, int Number, bool Verified)> SharedSecondaryDisks(NesCatalogRelease release,
+        IEnumerable<NesCatalogRelease>? gameReleases)
+    {
+        if (release.SharedDisks is not { Count: > 0 } shared)
+            yield break;
+
+        var ownChecksums = (release.Files ?? []).Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var otherDisks = (gameReleases ?? []).Where(owner => !ReferenceEquals(owner, release) && HasDiskLayout(owner))
+            .SelectMany(owner => (owner.Files ?? []).Where(file => file?.DiskNumber is >= 2 &&
+                file.DiskNumber <= owner.DiskCount && NesCore.IsSha1(file.Sha1)))
+            .ToLookup(file => (file.Sha1!.ToLowerInvariant(), file.DiskNumber));
+        foreach (var file in shared)
+        {
+            if (file?.DiskNumber is not (>= 2) || file.DiskNumber > release.DiskCount ||
+                !NesCore.IsSha1(file.Sha1) || ownChecksums.Contains(file.Sha1))
+                continue;
+            string sha1 = file.Sha1!.ToLowerInvariant();
+            var matches = otherDisks[(sha1, file.DiskNumber)];
+            if (matches.Any())
+                yield return (sha1, file.DiskNumber.Value, matches.All(match => match.Status == "verified"));
+        }
     }
 }

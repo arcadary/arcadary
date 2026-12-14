@@ -89,9 +89,19 @@ The boot tests read `ARCADARY_TEST_PUAE`, `ARCADARY_TEST_KICKSTART13`,
 `ARCADARY_TEST_KICKSTART204_A500PLUS` and `ARCADARY_TEST_KICKSTART31_A1200`. Firmware and its inventory stay on the device.
 
 For a cataloged multi-disk release, `disk_count` is 2–20 and every file has a
-one-based `disk_number`. Add one copy per slot. Press right on the Releases row
-to check missing disks or choose between installed copies. Disk 1 boots the game.
-Each copy keeps its own writable image. The originals stay unchanged.
+one-based `disk_number`. Disk 1 boots the game. A release can list compatible
+secondary disks in `shared_disks`. Each entry names a `sha1` and the matching
+`disk_number` on another Amiga release of the same game. An installed copy
+belonging to this release takes priority. If that slot is empty, the launcher
+can use a listed shared disk. Each release keeps its own writes. The original
+disk images stay unchanged.
+
+On Releases, press D-pad Right on an installed row to open **Manage release**.
+Choose **Manage disks** for a multi-disk set to see missing disks and select
+copies. **Remove release** asks for confirmation, then removes only that
+release's installed files. It keeps saved progress and media needed by other
+installed releases. The separate **Remove from library** command on Game Info
+removes the whole game and its progress.
 
 For games tested with additional drives, set `amiga_drive_count` to the smaller
 of the disk count and four. PUAE automatically mounts those disks starting at
