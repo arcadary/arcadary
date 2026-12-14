@@ -82,6 +82,35 @@ public sealed class LibraryCheckTests : IDisposable
     }
 
     [Fact]
+    public void ReportsMissingAmigaDisksAndFirmwareBeforeReplay()
+    {
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "Amiga", "S", "Synthetic (2026)")).FullName;
+        var boot = new byte[901_120];
+        string bootSha1 = GameChecksum.Sha1(boot);
+        File.WriteAllBytes(Path.Combine(game, $"Synthetic Disk 1 ({bootSha1[..6]}).adf"), boot);
+        var second = new byte[boot.Length];
+        second[0] = 1;
+        string secondSha1 = GameChecksum.Sha1(second);
+        WriteRecording(game, bootSha1, Enumerable.Repeat(new string('0', 40), Chapters.Length).ToArray());
+        string recordingPath = Path.Combine(game, "_playthroughs", bootSha1, "public", "recording.json");
+        var recording = JsonNode.Parse(File.ReadAllText(recordingPath))!.AsObject();
+        recording["system"] = "amiga";
+        recording["coreName"] = "PUAE";
+        recording["disks"] = new JsonArray(new JsonObject { ["sha1"] = secondSha1 });
+        File.WriteAllText(recordingPath, recording.ToJsonString());
+
+        var options = new LibraryCheckOptions(_root, _root, System: "amiga");
+        var missingDisk = Assert.Single(VerifiedLibrary.Run(options).Results, result => result.Check == VerifiedLibrary.Replay);
+        Assert.Equal(Outcome.MissingEvidence, missingDisk.Outcome);
+        Assert.Contains(secondSha1, missingDisk.Detail);
+
+        File.WriteAllBytes(Path.Combine(game, $"Synthetic Disk 2 ({secondSha1[..6]}).adf"), second);
+        var missingFirmware = Assert.Single(VerifiedLibrary.Run(options).Results, result => result.Check == VerifiedLibrary.Replay);
+        Assert.Equal(Outcome.MissingEvidence, missingFirmware.Outcome);
+        Assert.Contains("kick34005.A500", missingFirmware.Detail);
+    }
+
+    [Fact]
     public void FailsIdentityWhenAFiledRecordingHasNoMatchingRelease()
     {
         const string sha1 = "0d38ea51ac34a21caf2103650cb5cc07ea979bf3";

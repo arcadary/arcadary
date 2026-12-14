@@ -119,13 +119,14 @@ internal sealed class AmigaWorkingDisk
     private readonly ResumeSave _save;
     private byte[] _last;
 
-    internal AmigaWorkingDisk(string scratch, string hash, string prefix, byte[] original)
+    internal AmigaWorkingDisk(string scratch, string hash, string prefix, byte[] original, bool isolated = false)
     {
         Hash = hash;
         _path = Path.Combine(scratch, hash + ".adf");
         _save = new ResumeSave(prefix, ".adf");
-        _save.Recover();
-        _last = NesCore.ReadWritableDisk(_save.Battery) ?? original;
+        if (!isolated)
+            _save.Recover();
+        _last = isolated ? original : NesCore.ReadWritableDisk(_save.Battery) ?? original;
         AmigaDisk.Validate(_last.Length);
         File.WriteAllBytes(_path, _last);
     }

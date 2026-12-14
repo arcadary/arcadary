@@ -25,7 +25,7 @@ internal static partial class VerifiedLibrary
 
     // The systems whose recordings the library check can replay.
     private static readonly GameSystem[] Replayable =
-        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.C64];
+        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.C64, GameSystem.Amiga];
 
     private sealed record Case(LibraryCheckOptions Options, string SystemName, GameSystem System, string Game, string Sha1,
         string Route, string Folder, string? Release, NesIdentity? Identity);
@@ -91,6 +91,7 @@ internal static partial class VerifiedLibrary
         GameSystem.Atari2600 => "tia",
         GameSystem.Atari7800 => "prosystem",
         GameSystem.C64 => "vice_x64sc",
+        GameSystem.Amiga => "puae",
         _ => "mesen",
     } + (OperatingSystem.IsMacOS() ? "_libretro.dylib" : "_libretro.so");
 
@@ -123,6 +124,7 @@ internal static partial class VerifiedLibrary
         string playthroughs = Path.Combine(gameFolder, "_playthroughs");
         if (!Directory.Exists(playthroughs))
             return results;
+        var localFiles = releases.Select(candidate => candidate.Identity.FileSha1).ToHashSet(StringComparer.Ordinal);
         foreach (string folder in Directory.EnumerateDirectories(playthroughs).Order(StringComparer.Ordinal))
         {
             string sha1 = Path.GetFileName(folder);
@@ -136,7 +138,7 @@ internal static partial class VerifiedLibrary
                     .Select(routeFolder => (Path.GetFileName(routeFolder), routeFolder)));
             foreach (var route in routes.Where(candidate => options.Route is null || options.Route == candidate.Name))
                 results.AddRange(CheckRecording(core, new Case(options, systemName, system, game, sha1, route.Name, route.Folder,
-                    release.File, release.Identity), cores));
+                    release.File, release.Identity), cores, localFiles));
         }
         return results;
     }
@@ -167,12 +169,13 @@ internal static partial class VerifiedLibrary
         return (identity, Result(identity.FileSha1, Outcome.Pass, $"SHA-1 {string.Join(" or ", Sha1s(identity))}."));
     }
 
-    private static CheckResult[] CheckRecording(NesCore core, Case c, IDictionary<string, string> cores)
+    private static CheckResult[] CheckRecording(NesCore core, Case c, IDictionary<string, string> cores, IReadOnlySet<string> localFiles)
     {
         CheckResult Result(string check, Outcome outcome, string detail, int? chapter = null) =>
             new(c.SystemName, c.Game, c.Sha1, c.Route, c.Release, check, outcome, detail,
                 outcome == Outcome.Fail ? RerunCommand(c, chapter) : null);
         bool supportsSavepoints = c.System != GameSystem.C64;
+        bool amigaHandoff = c.System == GameSystem.Amiga;
         CheckResult PlayFromHereResult(Outcome outcome, string detail) => supportsSavepoints
             ? Result(PlayFromHere, outcome, detail)
             : Result(PlayFromHere, Outcome.NotApplicable, "The launcher offers no Play from here for Commodore 64 yet.");
@@ -196,6 +199,18 @@ internal static partial class VerifiedLibrary
             return Both(Outcome.Fail, $"The recording is malformed: {error.Message}");
         }
 
+        if (recording.AmigaSetup is { Kickstart: { } kickstart, DiskSha1s: { } disks })
+        {
+            if (disks.FirstOrDefault(sha1 => !localFiles.Contains(sha1)) is { } missingDisk)
+                return Both(Outcome.MissingEvidence, $"The recording's Amiga disk {missingDisk} is missing from this game folder.");
+            try { ImportAmigaFirmware(core, c.Options.Library, kickstart); }
+            catch (MissingEvidenceException missing) { return Both(Outcome.MissingEvidence, missing.Message); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return Both(Outcome.Fail, $"Stage firmware: {error.Message}");
+            }
+        }
+
         string corePath = Path.Combine(c.Options.Cores, CoreFile(c.System));
         if (!File.Exists(corePath))
             return Both(Outcome.Fail, $"Stage core: {CoreFile(c.System)} is missing from {c.Options.Cores}.");
@@ -213,7 +228,7 @@ internal static partial class VerifiedLibrary
         try
         {
             using var session = core.OpenReplay(corePath, fileSha1, recording);
-            if (supportsSavepoints)
+            if (supportsSavepoints && !amigaHandoff)
             {
                 int created = 0;
                 NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
@@ -254,14 +269,18 @@ internal static partial class VerifiedLibrary
         {
             int from = marks[index].Frame, to = marks[index + 1].Frame;
             string resumed = $"Resumed at the end of chapter {index + 1} ({titles[index]}, frame {from})";
-            byte[] expected = SHA1.HashData(savepoints[to].Picture.Rgba.Span), actual;
+            byte[] expected = amigaHandoff ? marks[index + 1].PictureSha1 : SHA1.HashData(savepoints[to].Picture.Rgba.Span);
+            byte[] actual;
             try
             {
-                using var session = core.Start(corePath, fileSha1, savepoints[from]);
+                using var prepared = amigaHandoff
+                    ? core.CreateAmigaSavepointAsync(corePath, fileSha1, recording, from, CancellationToken.None).GetAwaiter().GetResult()
+                    : null;
+                using var session = core.Start(corePath, fileSha1, prepared ?? savepoints[from]);
                 NesFrame frame = default;
                 foreach (var buttons in Buttons(recording, from, to))
                     frame = session.Step(buttons);
-                actual = SHA1.HashData(frame.Rgba.Span);
+                actual = amigaHandoff ? session.PictureSha1() : SHA1.HashData(frame.Rgba.Span);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -272,7 +291,7 @@ internal static partial class VerifiedLibrary
                 [
                     replayed,
                     Result(PlayFromHere, Outcome.Fail, $"{resumed}. At the end of chapter {index + 2} ({titles[index + 1]}, frame {to}) " +
-                        $"the picture differs from continuous playback: RGBA SHA-1 {Convert.ToHexStringLower(actual)}, " +
+                        $"the picture differs from continuous playback: {(amigaHandoff ? "picture" : "RGBA")} SHA-1 {Convert.ToHexStringLower(actual)}, " +
                         $"expected {Convert.ToHexStringLower(expected)}.", index + 1),
                 ];
             savepoints.Remove(from);
@@ -289,7 +308,8 @@ internal static partial class VerifiedLibrary
             throw new InvalidDataException($"It names gameSha1 {named}.");
         var options = root["options"]?.AsObject();
         JsonObject? overrides = c.System == GameSystem.C64 ? C64Overrides(root, options) : null;
-        bool launcherOptions = overrides is not null || options is null || options.Count == 0 ||
+        JsonObject? amiga = c.System == GameSystem.Amiga ? AmigaSetup(root, options, c.Sha1) : null;
+        bool launcherOptions = overrides is not null || amiga is not null || options is null || options.Count == 0 ||
             c.System == GameSystem.GameBoy && options.Count == 1 && (string?)options["sameboy_model"] == "Game Boy";
         if (!launcherOptions)
             throw new NotSupportedException($"It sets core options {options!.ToJsonString()}, which the launcher does not apply.");
@@ -334,7 +354,58 @@ internal static partial class VerifiedLibrary
         };
         if (overrides is not null)
             document["input_overrides"] = overrides;
+        if (amiga is not null)
+            document["amiga_setup"] = amiga;
         return (NesRecording.Parse(Encoding.UTF8.GetBytes(document.ToJsonString()), id), [.. titles]);
+    }
+
+    private static JsonObject AmigaSetup(JsonObject root, JsonObject? options, string bootSha1)
+    {
+        var model = (string?)options?["puae_model"];
+        var firmware = (string?)options?["puae_kickstart"];
+        string kickstart = (model, firmware) switch
+        {
+            (null, null) or ("A500", "kick34005.A500") => AmigaDisk.A500Kickstart13Id,
+            ("A500PLUS", "kick37175.A500") => AmigaDisk.A500PlusKickstart204Id,
+            ("A1200OG", "kick40068.A1200") => AmigaDisk.A1200Kickstart31Id,
+            _ => throw new NotSupportedException("The recording uses an unsupported Amiga model and Kickstart pair."),
+        };
+        var hashes = new JsonArray(bootSha1);
+        foreach (var disk in root["disks"]?.AsArray() ?? [])
+            hashes.Add((string?)disk?["sha1"]);
+        if (hashes.Count > 4)
+            throw new NotSupportedException("Amiga recordings support at most four disks mounted from power-on.");
+        if (root["startKey"] is not null)
+            throw new NotSupportedException("The recording uses a separate keyboard Start action.");
+
+        var defaults = AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(kickstart), hashes.Count)
+            .ToDictionary(option => option.Key, option => option.Value);
+        foreach (var (key, value) in options ?? [])
+        {
+            string? text = (string?)value;
+            if (key == "puae_floppy_multidrive" && hashes.Count == 1 && text == "enabled")
+                continue;
+            if (!defaults.TryGetValue(key, out string? expected) || expected != text)
+                throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");
+        }
+        return new JsonObject { ["kickstart"] = kickstart, ["disk_sha1s"] = hashes };
+    }
+
+    private static void ImportAmigaFirmware(NesCore core, string library, string kickstart)
+    {
+        string verified = Directory.Exists(Path.Combine(library, "Verified")) ? Path.Combine(library, "Verified") : library;
+        string name = AmigaDisk.ProfileFor(kickstart).RomFileName;
+        string path = Path.Combine(verified, "_firmware", "Amiga", name);
+        if (!File.Exists(path))
+            throw new MissingEvidenceException($"Place the recording's Kickstart ROM at _firmware/Amiga/{name} under Verified.");
+        using var stream = File.OpenRead(path);
+        if (!AmigaFirmware.IsRomSize(stream.Length))
+            throw new InvalidDataException($"The Amiga Kickstart ROM {name} has an invalid size.");
+        byte[] image = new byte[stream.Length];
+        stream.ReadExactly(image);
+        if (AmigaFirmware.Identify(image) is not { } rom || rom.FileName != name)
+            throw new InvalidDataException($"The Amiga Kickstart ROM {name} does not match the recording's profile.");
+        core.ImportAmigaFirmware([new AmigaFirmware.Upload(rom, image)]);
     }
 
     /// <summary>

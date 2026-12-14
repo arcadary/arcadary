@@ -32,7 +32,7 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
             for (int index = 0; index < playable.Length; index++)
             {
                 var video = playable[index];
-                var recording = owned.Select(release => (Game: release.LocalGame, Id: release.RecordingFor(video.VideoId, video.IsSample)))
+                var recording = owned.Select(release => release.RecordingFor(video.VideoId, video.IsSample))
                     .FirstOrDefault(match => match.Id is not null);
                 string label = GameSystems.LabelForKey(key);
                 if (playable.Length > 1)

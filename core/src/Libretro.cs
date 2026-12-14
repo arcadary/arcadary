@@ -288,7 +288,11 @@ internal sealed unsafe class Libretro : IDisposable
                 core._keyboard = *(delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void>*)data;
                 return 1;
             case 16 when core._session.System == GameSystem.C64:
-                core.ReadViceDefaults((Variable*)data);
+                ReadOptionDefaults((Variable*)data, core._viceOptions);
+                return 1;
+            case 16 when core._session.IsAmigaRecordingReplay:
+                // The recording frontend answers PUAE's unpinned options with their declared defaults.
+                ReadOptionDefaults((Variable*)data, core._amigaOptions);
                 return 1;
             case 15 when core._session.System is GameSystem.C64 or GameSystem.Amiga:
                 var options = core._session.System == GameSystem.Amiga ? core._amigaOptions : core._viceOptions;
@@ -340,11 +344,11 @@ internal sealed unsafe class Libretro : IDisposable
         }
     }
 
-    private void ReadViceDefaults(Variable* variables)
+    private static void ReadOptionDefaults(Variable* variables, Dictionary<string, nint> options)
     {
         for (int i = 0; i < 4096 && variables[i].Key != 0; i++)
         {
-            if (Marshal.PtrToStringUTF8(variables[i].Key) is not { } key || _viceOptions.ContainsKey(key) ||
+            if (Marshal.PtrToStringUTF8(variables[i].Key) is not { } key || options.ContainsKey(key) ||
                 Marshal.PtrToStringUTF8(variables[i].Value) is not { } description)
                 continue;
             int start = description.IndexOf("; ", StringComparison.Ordinal);
@@ -352,7 +356,7 @@ internal sealed unsafe class Libretro : IDisposable
                 continue;
             int end = description.IndexOf('|', start + 2);
             string value = end < 0 ? description[(start + 2)..] : description[(start + 2)..end];
-            _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
+            options.Add(key, Marshal.StringToCoTaskMemUTF8(value));
         }
     }
 

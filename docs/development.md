@@ -254,6 +254,13 @@ nor writes emulated memory to select a control mode. Native-input replays bypass
 
 On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--container`. For Commodore 64 on Linux, pass `--cores <dir>` with the approved private `vice_x64sc_libretro.so` alongside any other cores you plan to check. The standard Linux package excludes VICE. Use `--system` to select a system supported by the installed cores when checking a library that also contains C64 recordings. Commodore 64 runs identity and replay only.
 
+For Amiga, pass `--cores <dir>` with `puae_libretro.so` on Linux x86-64.
+File the recording's exact ADFs together in its game folder and place its
+Kickstart ROM under `Verified/_firmware/Amiga/`, using the canonical firmware
+name above. After verifying the recording from power-on, the runner opens a
+fresh PUAE session for each selected chapter boundary and compares the frame
+after continuing to the next chapter.
+
 For each release and recording it reports one of pass, fail, missing evidence or not applicable:
 
 - **identity**: the launcher accepts the file, including a ZIP with one cartridge. Its SHA-1, by the launcher's rules for the system, matches the `(sha6)` tag and the `_playthroughs/<sha1>` folder. An SNES folder may use the SHA-1 without a copier header.
