@@ -94,8 +94,15 @@ sameboy_windows() {
 sameboy_windows || true
 
 vice=$(source_archive vice-x64sc)
-if build_core vice vice_x64sc_libretro.dll "$vice" EMUTYPE=x64sc DEBUG=0 \
-  CC="gcc -Wl,--export-all-symbols" CXX="g++ -Wl,--export-all-symbols"; then
+for symbol in "int resources_set_int(" "void lib_rand_seed("; do
+  definition=$(grep -rlE "^${symbol//(/\\(}" "$vice" --include='*.c' | head -1)
+  if [[ -n $definition ]]; then
+    sed -i -E "s/^${symbol//(/\\(}/__declspec(dllexport) &/" "$definition"
+  else
+    echo "package-windows: no VICE definition of ${symbol%(}" >&2
+  fi
+done
+if build_core vice vice_x64sc_libretro.dll "$vice" EMUTYPE=x64sc DEBUG=0; then
   for symbol in resources_set_int lib_rand_seed; do
     objdump -p "$output/vice_x64sc_libretro.dll" | grep -qw "$symbol" ||
       echo "package-windows: VICE does not export $symbol, so C64 games will refuse to start" >&2
