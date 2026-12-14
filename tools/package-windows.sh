@@ -13,7 +13,7 @@ shasum() { [[ ${1:-} == -a && ${2:-} == 256 ]] && shift 2; sha256sum "$@"; }
 export -f shasum
 hash_of() { sha256sum "$1" | cut -d' ' -f1; }
 jobs=$(nproc)
-work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/arcadary-windows.XXXXXXXX")
+work=$(mktemp -d "$(cygpath -u "${RUNNER_TEMP:-/tmp}")/arcadary-windows.XXXXXXXX")
 output="$work/Arcadary"
 mkdir -p "$output/source" "$work/src" "$work/logs"
 
