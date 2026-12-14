@@ -636,7 +636,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	var picker := launcher.find_child("BestSystemPicker", true, false) as HBoxContainer
 	var columns := launcher.find_child("BestColumns", true, false) as Control
 	var heading_y := columns.global_position.y
-	var counts := {"2600": 80, "NES": 134, "PS1": 155}
+	var counts := {"2600": 80, "NES": 138, "PS1": 147}
 	var systems := ["All systems", "2600", "PS1"]
 	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join("mesen_libretro.so")):
 		systems.insert(2, "NES")
