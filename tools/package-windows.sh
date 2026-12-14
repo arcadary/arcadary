@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a private Windows x86-64 preview zip from the pinned core sources.
 # Runs in an MSYS2 MINGW64 shell with dotnet on PATH, as the Windows workflow does.
-# The NES core is required; the SNES, Atari 2600 and Atari 7800 cores are added when they build.
+# The NES core is required; every other core is added when it builds.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,31 +17,44 @@ work=$(mktemp -d "$(cygpath -u "${RUNNER_TEMP:-/tmp}")/arcadary-windows.XXXXXXXX
 output="$work/Arcadary"
 mkdir -p "$output/source" "$work/src" "$work/logs"
 
-source_archive() {
-  local core=$1 repository commit prefix
-  repository=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cores"][sys.argv[2]]["repository"])' \
-    "$root/core/src/data/emulator-cores.json" "$core")
-  commit=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cores"][sys.argv[2]]["commit"])' \
-    "$root/core/src/data/emulator-cores.json" "$core")
-  prefix="$core-${commit:0:7}"
-  git init -q "$work/git-$core"
-  git -C "$work/git-$core" fetch -q --depth 1 "$repository" "$commit"
-  [[ $(git -C "$work/git-$core" rev-parse 'FETCH_HEAD^{commit}') == "$commit" ]] || die "fetched the wrong $core commit"
-  git -C "$work/git-$core" archive --format=tar.gz --prefix="$prefix/" -o "$output/source/$prefix.tar.gz" "$commit"
+pin() {
+  python3 -c 'import functools,json,sys; print(functools.reduce(lambda o, k: o[k], sys.argv[2:], json.load(open(sys.argv[1]))))' \
+    "$root/core/src/data/emulator-cores.json" "$@"
+}
+
+fetch_source() {
+  local repository=$1 commit=$2 prefix=$3
+  shift 3
+  git init -q "$work/git-$prefix"
+  git -C "$work/git-$prefix" fetch -q --depth 1 "$repository" "$commit"
+  [[ $(git -C "$work/git-$prefix" rev-parse 'FETCH_HEAD^{commit}') == "$commit" ]] || die "fetched the wrong $prefix commit"
+  git -C "$work/git-$prefix" archive --format=tar.gz --prefix="$prefix/" -o "$output/source/$prefix.tar.gz" "$commit" -- . "$@"
   tar -xzf "$output/source/$prefix.tar.gz" -C "$work/src"
   printf '%s\n' "$work/src/$prefix"
 }
 
-built=()
+source_archive() {
+  local core=$1 commit
+  shift
+  commit=$(pin cores "$core" commit)
+  fetch_source "$(pin cores "$core" repository)" "$commit" "$core-${commit:0:7}" "$@"
+}
 
+built=()
+skipped=()
+
+# build_core CORE LIBRARY DIRECTORY [MAKE ARGUMENTS...]
 build_core() {
-  local core=$1 library=$2 directory=$3
-  if make -C "$directory" -j"$jobs" platform=win CC=gcc CXX=g++ > "$work/logs/$core.log" 2>&1 &&
-     [[ -f $directory/$library ]]; then
-    install -m 755 "$directory/$library" "$output/$library"
+  local core=$1 library=$2 directory=$3 found
+  shift 3
+  if make -C "$directory" -j"$jobs" platform=win CC=gcc CXX=g++ "$@" > "$work/logs/$core.log" 2>&1 &&
+     found=$(find "$directory" -maxdepth 2 -name "$library" | head -1) && [[ -n $found ]]; then
+    install -m 755 "$found" "$output/$library"
     built+=("$core")
   else
-    tail -30 "$work/logs/$core.log" >&2
+    echo "package-windows: $core did not build" >&2
+    tail -40 "$work/logs/$core.log" >&2
+    skipped+=("$core")
     return 1
   fi
 }
@@ -51,7 +64,7 @@ build_core mesen mesen_libretro.dll "$mesen/Libretro" || die "could not build Me
 
 bsnes=$(source_archive bsnes)
 sed -i 's/Size = 4_KiB \* sizeof(void\*)/Size = 64_KiB * sizeof(void*)/' "$bsnes/bsnes/sfc/sfc.hpp"
-build_core bsnes bsnes_libretro.dll "$bsnes" || echo "package-windows: skipping bsnes" >&2
+build_core bsnes bsnes_libretro.dll "$bsnes" || true
 
 for core in tia prosystem; do
   IFS=$'\t' read -r _ path sha256 <<< "$(core_pins source "$core")"
@@ -63,8 +76,41 @@ for core in tia prosystem; do
   [[ -z $(find "$work/src/$core" \( -iname '*.bin' -o -iname '*.rom' -o -iname '*.a26' -o -iname '*.a78' \)) ]] ||
     die "the $core source contains a ROM image"
   tar -czf "$output/source/$core-source.tar.gz" -C "$work/src" "$core"
-  build_core "$core" "${core}_libretro.dll" "$work/src/$core" || echo "package-windows: skipping $core" >&2
+  build_core "$core" "${core}_libretro.dll" "$work/src/$core" || true
 done
+
+sameboy_windows() {
+  local sameboy rgbds rgbds_commit
+  sameboy=$(source_archive sameboy ':(exclude).github')
+  rgbds_commit=$(pin cores sameboy build_tools rgbds commit)
+  rgbds=$(fetch_source "$(pin cores sameboy build_tools rgbds repository)" "$rgbds_commit" "rgbds-${rgbds_commit:0:7}" ':(exclude)test')
+  sed -n "/^cat > \"\$scratch\/prepare.py\" <<'PYTHON'\$/,/^PYTHON\$/p" "$root/tools/sameboy.sh" | sed '1d;$d' > "$work/sameboy-prepare.py"
+  python3 "$work/sameboy-prepare.py" "$sameboy" &&
+    make -C "$rgbds" -j"$jobs" CXXFLAGS="-O3 -DNDEBUG" rgbasm rgblink rgbgfx > "$work/logs/rgbds.log" 2>&1 &&
+    PATH="$rgbds:$PATH" make -C "$sameboy" -j"$jobs" CC=gcc bootroms >> "$work/logs/rgbds.log" 2>&1 ||
+    { tail -40 "$work/logs/rgbds.log" >&2; skipped+=(sameboy); return 1; }
+  build_core sameboy sameboy_libretro.dll "$sameboy/libretro" BOOTROMS_DIR="$sameboy/build/bin/BootROMs"
+}
+sameboy_windows || true
+
+vice=$(source_archive vice-x64sc)
+sed -i '/^   global: retro_\*;$/a\           resources_set_int;\n           lib_rand_seed;' "$vice/libretro/link.T"
+if build_core vice vice_x64sc_libretro.dll "$vice" EMUTYPE=x64sc DEBUG=0; then
+  for symbol in resources_set_int lib_rand_seed; do
+    objdump -p "$output/vice_x64sc_libretro.dll" | grep -qw "$symbol" ||
+      echo "package-windows: VICE does not export $symbol, so C64 games will refuse to start" >&2
+  done
+fi
+
+puae=$(source_archive puae)
+build_core puae puae_libretro.dll "$puae" || true
+
+mupen=$(source_archive mupen64plus)
+build_core mupen64plus mupen64plus_next_libretro.dll "$mupen" \
+  HAVE_THR_AL=1 LLE=1 HAVE_PARALLEL_RSP=0 HAVE_PARALLEL_RDP=0 || true
+
+swanstation=$(source_archive swanstation)
+build_core swanstation swanstation_libretro.dll "$swanstation" -f Makefile.libretro || true
 
 dav1d_source=$(bash "$root/tools/fetch.sh" build/downloads/dav1d/dav1d-1.5.5.tar.xz)
 tar -xf "$dav1d_source" -C "$work/src"
@@ -134,9 +180,11 @@ cp "$dav1d_source" "$output/source/"
   echo "Arcadary private Windows preview, built from $(git -C "$root" rev-parse HEAD)"
   echo "compiler $(g++ --version | sed -n 1p)"
   echo "cores ${built[*]}"
+  echo "not built ${skipped[*]:-none}"
+  echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware: private use only."
   echo "Every core and dav1d were built from the source archives in source/ by source/package-windows.sh."
   echo "MinGW-w64 runtime DLLs, if present, are under the GCC Runtime Library Exception; libzstd.dll is BSD-3-Clause."
-  for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
+  for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }
   done
 } > "$output/THIRD_PARTY_NOTICES.txt"
@@ -146,4 +194,4 @@ mkdir -p "$root/build"
 archive="$root/build/arcadary-windows-x64.zip"
 rm -f "$archive"
 (cd "$work" && python3 -m zipfile -c "$archive" Arcadary)
-echo "package-windows: wrote $archive with cores: ${built[*]}"
+echo "package-windows: wrote $archive with cores: ${built[*]}; not built: ${skipped[*]:-none}"

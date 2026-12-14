@@ -15,7 +15,7 @@ permissions:
 jobs:
   package:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       MISE_DISABLE_TOOLS: github:godotengine/godot
       MSYS2_PATH_TYPE: inherit
@@ -29,8 +29,8 @@ jobs:
       - name: Install the MinGW-w64 toolchain
         run: >-
           C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed
-          git make rsync unzip python
-          mingw-w64-x86_64-gcc mingw-w64-x86_64-meson mingw-w64-x86_64-ninja mingw-w64-x86_64-nasm mingw-w64-x86_64-zstd"
+          git make rsync unzip python bison flex
+          mingw-w64-x86_64-gcc mingw-w64-x86_64-meson mingw-w64-x86_64-ninja mingw-w64-x86_64-nasm mingw-w64-x86_64-zstd mingw-w64-x86_64-libpng mingw-w64-x86_64-pkgconf"
       - name: Build the Windows preview zip
         run: C:\msys64\usr\bin\bash.exe -lc "bash tools/package-windows.sh"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
