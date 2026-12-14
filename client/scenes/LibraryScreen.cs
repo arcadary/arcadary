@@ -19,6 +19,7 @@ public partial class LibraryScreen : Control
     private NesPlayback _playback = null!;
     private GamePageScreen _gamePage = null!;
     private SettingsScreen _settings = null!;
+    private bool _settingsFromGamePage;
     private Label _playError = null!;
     private NesCore _core = null!;
     private LanGameImportSession? _session;
@@ -93,12 +94,12 @@ public partial class LibraryScreen : Control
         BuildAddGames();
         _add.Hide();
         BuildCatalogPrompt();
-        _settings = new SettingsScreen(_core, ShowLibrary, SetAutoCompressionPending) { Name = "SettingsScreen" };
+        _settings = new SettingsScreen(_core, CloseSettings, SetAutoCompressionPending) { Name = "SettingsScreen" };
         _settings.Hide();
         AddChild(_settings);
         _settings.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         ReadAutoCompressionPreference();
-        _gamePage = new GamePageScreen(_core, Play, CloseGamePage);
+        _gamePage = new GamePageScreen(_core, Play, CloseGamePage, OpenSettings);
         _gamePage.Hide();
         AddChild(_gamePage);
         _gamePage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -400,9 +401,23 @@ public partial class LibraryScreen : Control
 
     private void OpenSettings()
     {
-        RememberLibraryScroll();
-        _library.Hide();
+        _settingsFromGamePage = _gamePage.Visible;
+        if (_settingsFromGamePage)
+            _gamePage.SuspendForSettings();
+        else
+        {
+            RememberLibraryScroll();
+            _library.Hide();
+        }
         _settings.Open();
+    }
+
+    private void CloseSettings()
+    {
+        if (_settingsFromGamePage)
+            _gamePage.ReturnFromSettings(_core.CatalogConsent is true);
+        else
+            ShowLibrary();
     }
 
     private void BuildCatalogPrompt()

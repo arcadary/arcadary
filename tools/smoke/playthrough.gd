@@ -41,6 +41,16 @@ func run() -> void:
 	if not check(button_named(launcher, "Game Info") != null and button_named(launcher, "Playthrough") == null,
 			"a game with only an SNES playthrough and no owned SNES release keeps the Playthrough tab hidden"):
 		return
+	var settings := launcher.find_child("SettingsScreen", true, false) as Control
+	var info_focus := viewport.gui_get_focus_owner()
+	await tap(JOY_BUTTON_START)
+	if not check(settings.is_visible_in_tree() and button_named(launcher, "Game Info") == null,
+			"Menu opens Arcadary Settings from Game Info"):
+		return
+	await tap(JOY_BUTTON_B)
+	if not check(not settings.is_visible_in_tree() and viewport.gui_get_focus_owner() == info_focus,
+			"Back from Settings restores focus on Game Info"):
+		return
 
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	if not check(default_marker_on(viewport.gui_get_focus_owner()) and label_shown(launcher, "Set as default"),
@@ -54,6 +64,13 @@ func run() -> void:
 	var alternate := viewport.gui_get_focus_owner() as Button
 	if not check(alternate != null and alternate.accessibility_name == "Europe",
 			"Releases focuses the second owned copy"):
+		return
+	await hold_key(KEY_F1, true)
+	await hold_key(KEY_F1, false)
+	if not check(settings.is_visible_in_tree(), "F1 opens Settings from Releases"):
+		return
+	await tap(JOY_BUTTON_B)
+	if not check(viewport.gui_get_focus_owner() == alternate, "Back from Settings restores the focused release"):
 		return
 	var device := "Steam Deck" if OS.get_environment("SteamDeck") == "1" else "Steam Machine"
 	var explanation := "Needs attention on %s. The title screen flickers." % device
@@ -233,6 +250,16 @@ func run() -> void:
 			and not label_shown(launcher, "RT") and not label_shown(launcher, "Chapters")
 			and viewport.gui_get_focus_owner() == launcher.find_child("PlaythroughVideo", true, false),
 			"a single-segment sample autoplays with video focus and no chapter list or system picker"):
+		return
+	var sample_video := visible_video(launcher)
+	var sample_focus := viewport.gui_get_focus_owner()
+	await tap(JOY_BUTTON_START)
+	if not check(settings.is_visible_in_tree() and not sample_video.is_visible_in_tree(),
+			"Menu opens Settings from Playthrough"):
+		return
+	await tap(JOY_BUTTON_B)
+	if not check(visible_video(launcher) == sample_video and viewport.gui_get_focus_owner() == sample_focus,
+			"Back from Settings restores the current video and focus"):
 		return
 	await tap(JOY_BUTTON_X)
 	var sample_savepoint := launcher.find_child("SavepointPanel", true, false) as Control
