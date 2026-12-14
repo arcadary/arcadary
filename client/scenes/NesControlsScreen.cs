@@ -100,13 +100,6 @@ internal sealed partial class NesControlsScreen : Control
             if (SupportsButton(system, button))
                 _mapping.Add(button, mapping);
         }
-        if (system == GameSystem.Amiga)
-        {
-            _mapping.TryAdd("dpad", new("dpad", "Joystick", null));
-            _mapping.TryAdd("b", new("b", "Fire", null));
-            _mapping.TryAdd("x", new("x", "Space", null));
-            _mapping.TryAdd("r3", new("r3", "Keyboard", null));
-        }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
         {
