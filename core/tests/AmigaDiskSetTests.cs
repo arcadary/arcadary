@@ -179,6 +179,14 @@ public sealed class AmigaDiskSetTests : IDisposable
         Assert.Equal(Disk(51), await File.ReadAllBytesAsync(Path.Combine(reopenedScratch, shared + ".adf"), Cancellation));
 
         Assert.Equal(new[] { borrower, shared }, NesCore.InstalledMedia(remaining).Select(file => file.FileSha1));
+        var restored = await offline.ImportForBrowserAsync(common, "Shared.adf", Cancellation);
+        Assert.Equal(GameImportStatus.Added, restored.Status);
+        Assert.Equal(shared, restored.FileSha1);
+        Assert.Equal(GameImportStatus.AlreadyInLibrary,
+            (await offline.ImportForBrowserAsync(common, "Shared.adf", Cancellation)).Status);
+        var reinstalled = Assert.Single(offline.ListLibraryGames(false));
+        Assert.True(offline.RemoveInstalledRelease(reinstalled, Release(reinstalled, "Europe")));
+        remaining = Assert.Single(offline.ListLibraryGames(false));
         Assert.True(offline.RemoveInstalledRelease(remaining, remaining.Default));
         Assert.Empty(offline.ListLibraryGames(false));
         Assert.False(File.Exists(Path.Combine(library, shared + ".adf")));

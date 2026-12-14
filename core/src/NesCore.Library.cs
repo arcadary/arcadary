@@ -164,7 +164,8 @@ public sealed partial class NesCore
             }
             string path = GamePath(identity.FileSha1, extension);
             RejectLink(path);
-            bool alreadyStored = File.Exists(path);
+            bool alreadyStored = File.Exists(path) &&
+                !(identity.System == GameSystem.Amiga && File.Exists(RetainedAmigaDiskPath(identity.FileSha1)));
             if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)
             {
                 var installed = ReadLibrary();
