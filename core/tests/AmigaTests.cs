@@ -4,6 +4,10 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -12,7 +16,74 @@ namespace Arcadary.Core.Tests;
 public sealed class AmigaTests
 {
     [Fact]
-    public void A500WritesToThePrivateDiskAndReopensWithTheWrite()
+    public async Task UnknownExactKickstartRequiresAnUpdateOnlyWithCatalogConsent()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-");
+        try
+        {
+            byte[] image = new byte[880 * 1024];
+            var catalog = new Catalog(GameChecksum.Sha1(image), "\"a1200-3.1\"");
+            using var core = new NesCore(data.FullName, transport: catalog);
+            string sha1 = core.Import(new MemoryStream(image), "Game.adf").FileSha1;
+            const string unusedCorePath = "unused-core";
+
+            var offline = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Contains("A500 Kickstart 1.3 (rev 34.005) ROM is missing", offline.Message);
+            Assert.Equal(0, catalog.Requests);
+
+            await core.SetCatalogConsentAsync(true, cancellation);
+            Assert.Equal("a1200-3.1", (await core.LookupAsync(sha1, cancellation))?.MatchedRelease?.Kickstart);
+            var unsupported = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Contains("Update the launcher", unsupported.Message);
+
+            await core.SetCatalogConsentAsync(false, cancellation);
+            var optedOut = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Equal(offline.Message, optedOut.Message);
+            Assert.Equal(2, catalog.Requests);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("null", true)]
+    [InlineData("\"a1200-3.1\"", false)]
+    [InlineData("\"a500-1.3\"", true)]
+    public async Task LaunchNamesTheRequiredRomForMissingAndInvalidFirmware(string? kickstartJson, bool hasExactRelease)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-");
+        try
+        {
+            byte[] image = new byte[880 * 1024];
+            var catalog = new Catalog(GameChecksum.Sha1(image), kickstartJson, hasExactRelease);
+            using var core = new NesCore(data.FullName, transport: catalog);
+            string sha1 = core.Import(new MemoryStream(image), "Game.adf").FileSha1;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            var lookup = Assert.IsType<NesCatalogLookup>(await core.LookupAsync(sha1, cancellation));
+            Assert.Equal(hasExactRelease, lookup.MatchedRelease is not null);
+            const string unusedCorePath = "unused-core";
+
+            var missing = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Contains("A500 Kickstart 1.3 (rev 34.005) ROM is missing", missing.Message);
+            Assert.Contains("Add games", missing.Message);
+
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.WriteAllBytes(Path.Combine(system, "kick34005.A500"), new byte[256 * 1024]);
+            var invalid = Assert.Throws<AmigaFirmwareException>(() => core.Start(unusedCorePath, sha1));
+            Assert.Contains("Amiga Kickstart ROM is invalid", invalid.Message);
+            Assert.Contains("A500 Kickstart 1.3 (rev 34.005)", invalid.Message);
+            Assert.Contains("Add games", invalid.Message);
+            Assert.Equal(2, catalog.Requests);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A500WritesToThePrivateDiskAndReopensWithTheWrite(bool useCatalog)
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
         string? rom = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
@@ -24,10 +95,17 @@ public sealed class AmigaTests
         {
             string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
             File.Copy(rom!, Path.Combine(system, "kick34005.A500"));
-            using var core = new NesCore(data.FullName);
             byte[] image = DiskThatWritesASector();
+            var catalog = new Catalog(GameChecksum.Sha1(image), "\"a500-1.3\"");
+            using var core = new NesCore(data.FullName, transport: catalog);
             string sha1 = core.Import(new MemoryStream(image), "Write test.adf").FileSha1;
             string file = sha1 + ".adf";
+            if (useCatalog)
+            {
+                var cancellation = TestContext.Current.CancellationToken;
+                await core.SetCatalogConsentAsync(true, cancellation);
+                Assert.Equal("a500-1.3", (await core.LookupAsync(sha1, cancellation))?.MatchedRelease?.Kickstart);
+            }
 
             using (var session = core.Start(library!, sha1))
             {
@@ -56,8 +134,36 @@ public sealed class AmigaTests
                     file, SearchOption.AllDirectories).Single();
                 Assert.Equal(saved, File.ReadAllBytes(workingFile));
             }
+            Assert.Equal(useCatalog ? 2 : 0, catalog.Requests);
         }
         finally { data.Delete(recursive: true); }
+    }
+
+    private sealed class Catalog(string sha1, string? kickstartJson, bool hasExactRelease = true) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Null(request.Content);
+            Assert.Empty(request.RequestUri!.Query);
+            string releaseSha1 = hasExactRelease ? sha1 : new string('b', 40);
+            string requirement = kickstartJson is null ? "" : $", \"kickstart\": {kickstartJson}";
+            string body = request.RequestUri.AbsolutePath switch
+            {
+                var path when path == $"/v1/files/{sha1}.json" => $$"""{"sha1":"{{sha1}}","system":"amiga","game_id":"amiga-game"}""",
+                "/v1/games/amiga-game.json" => $$"""
+                    {"id":"amiga-game","releases":[
+                        {"system":"amiga","files":[{"sha1":"{{new string('a', 40)}}"}],"kickstart":"other-profile"},
+                        {"system":"amiga","files":[{"sha1":"{{releaseSha1}}"}]{{requirement}}}
+                    ]}
+                    """,
+                _ => throw new InvalidOperationException($"Unexpected request: {request.RequestUri}"),
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        }
     }
 
     private static byte[] DiskThatWritesASector()

@@ -8,13 +8,22 @@ public sealed class AmigaFirmwareException : EmulatorLoadException
 internal static class AmigaDisk
 {
     internal const int Bytes = 80 * 2 * 11 * 512;
-    internal const int KickstartBytes = 256 * 1024;
-    internal const string KickstartRequirement = "A500 Kickstart 1.3 (rev 34.005)";
-    internal static readonly (string Key, string Value)[] CoreOptions =
+    internal sealed record LaunchProfile(string Model, string VideoStandard, string RomFileName, string Requirement);
+
+    private static readonly LaunchProfile A500Kickstart13 =
+        new("A500", "PAL", AmigaFirmware.A500BootRom, "A500 Kickstart 1.3 (rev 34.005)");
+
+    internal static LaunchProfile ProfileFor(string? kickstart) => kickstart switch
+    {
+        null or "a500-1.3" => A500Kickstart13,
+        _ => throw new AmigaFirmwareException("This release requires a different Amiga Kickstart profile. Update the launcher to play it."),
+    };
+
+    internal static (string Key, string Value)[] CoreOptions(LaunchProfile profile) =>
     [
-        ("puae_model", "A500"),
-        ("puae_kickstart", AmigaFirmware.A500BootRom),
-        ("puae_video_standard", "PAL"),
+        ("puae_model", profile.Model),
+        ("puae_kickstart", profile.RomFileName),
+        ("puae_video_standard", profile.VideoStandard),
         ("puae_video_resolution", "lores"),
         ("puae_floppy_multidrive", "disabled"),
         ("puae_floppy_write_protection", "disabled"),
@@ -31,26 +40,32 @@ internal static class AmigaDisk
             throw new InvalidDataException("Expected a complete 880 KiB Amiga ADF disk image.");
     }
 
-    internal static void StageKickstart(string coreSaveDirectory, string workingDirectory)
+    internal static void StageKickstart(string coreSaveDirectory, string workingDirectory, LaunchProfile profile)
     {
-        string path = KickstartPath(coreSaveDirectory, AmigaFirmware.A500BootRom);
+        string path = KickstartPath(coreSaveDirectory, profile.RomFileName);
+        byte[] image;
         try
         {
             using var file = File.OpenRead(path);
-            if (file.Length != KickstartBytes)
-                throw InvalidKickstart();
-            byte[] image = new byte[KickstartBytes];
+            long length = file.Length;
+            if (!AmigaFirmware.IsRomSize(length))
+                throw InvalidKickstart(profile);
+            image = new byte[(int)length];
             file.ReadExactly(image);
-            if (file.ReadByte() != -1 || AmigaFirmware.Identify(image)?.FileName != AmigaFirmware.A500BootRom)
-                throw InvalidKickstart();
-            string destination = Directory.CreateDirectory(Path.Combine(workingDirectory, "system")).FullName;
-            File.WriteAllBytes(Path.Combine(destination, AmigaFirmware.A500BootRom), image);
+            if (file.ReadByte() != -1 || AmigaFirmware.Identify(image)?.FileName != profile.RomFileName)
+                throw InvalidKickstart(profile);
+        }
+        catch (EndOfStreamException error)
+        {
+            throw InvalidKickstart(profile, error);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
             throw new AmigaFirmwareException(
-                $"The {KickstartRequirement} ROM is missing. Upload it through Add games.", error);
+                $"The {profile.Requirement} ROM is missing. Upload it through Add games.", error);
         }
+        string destination = Directory.CreateDirectory(Path.Combine(workingDirectory, "system")).FullName;
+        File.WriteAllBytes(Path.Combine(destination, profile.RomFileName), image);
     }
 
     internal static void InstallFirmware(string coreSaveDirectory, IReadOnlyList<AmigaFirmware.Upload> uploads)
@@ -71,6 +86,6 @@ internal static class AmigaDisk
         return path;
     }
 
-    private static AmigaFirmwareException InvalidKickstart() =>
-        new($"The Amiga Kickstart ROM is invalid. Upload an unencrypted {KickstartRequirement} ROM through Add games.");
+    private static AmigaFirmwareException InvalidKickstart(LaunchProfile profile, Exception? inner = null) =>
+        new($"The Amiga Kickstart ROM is invalid. Upload an unencrypted {profile.Requirement} ROM through Add games.", inner);
 }

@@ -97,6 +97,7 @@ public sealed record NesCatalogRelease(
 {
     public IReadOnlyList<NesCatalogControl>? Controls { get; init; }
     public IReadOnlyDictionary<string, string>? InputOverrides { get; init; }
+    public string? Kickstart { get; init; }
 }
 
 public sealed record NesCatalogFile(string? Sha1, string? Status);
