@@ -31,6 +31,8 @@ internal sealed class AmigaBindings
         }
     }
 
+    internal static bool IsAction(string button, string action) => Buttons.Contains(button) && Actions.ContainsKey(action);
+
     private static Dictionary<string, string> BuildActions()
     {
         var result = new Dictionary<string, string>

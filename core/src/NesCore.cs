@@ -272,8 +272,9 @@ public sealed partial class NesCore : IDisposable
             if (amigaDisk && ownSaveDirectory && amigaSetup is null)
                 throw new NesSavepointException(NesSavepointFailure.Unavailable);
 
-            // Recordings replay from power-on with core defaults, except the C64 settings a recording names.
-            // Interactive sessions get the release's overrides.
+            // Recordings replay from power-on with core defaults, except the C64 settings and Amiga button actions a
+            // recording names. Interactive sessions get the release's overrides.
+            var recordedAmigaActions = replay && amigaDisk ? inputOverrides : null;
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
             NesCatalogRelease? amigaRelease = null;
@@ -319,7 +320,7 @@ public sealed partial class NesCore : IDisposable
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
             var amigaProfile = amigaDisk
-                ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, amigaRelease?.InputOverrides)
+                ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, recordedAmigaActions ?? amigaRelease?.InputOverrides)
                 : null;
             string? scratch = ownSaveDirectory || c64Disk || amigaDisk
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
@@ -390,7 +391,7 @@ public sealed partial class NesCore : IDisposable
                 session = new NesSession(coreLibrary, launchPath, game.Image, savePrefix, saveDirectory,
                     cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy,
                     replayC64Recording: replay && system == GameSystem.C64, amigaProfile: amigaProfile,
-                    extraDisks: extras, driveCount: amigaSetup?.DiskSha1s?.Count ?? disks?.DriveCount ?? 1);
+                    extraDisks: extras, driveCount: amigaSetup?.Drives ?? disks?.DriveCount ?? 1);
             }
             catch
             {
