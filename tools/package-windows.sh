@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a private Windows x86-64 preview zip from the pinned core sources.
+# Builds the Windows x86-64 preview zip from the pinned core sources.
 # Runs in an MSYS2 MINGW64 shell with dotnet on PATH, as the Windows workflow does.
 # The NES core is required; every other core is added when it builds.
 set -euo pipefail
@@ -156,6 +156,7 @@ unzip -q -j "$templates" 'templates/windows_release_x86_64.exe' -d "$work/templa
 stage="$work/stage"
 mkdir "$stage"
 rsync -a --exclude=.godot --exclude=bin --exclude=obj "$root/client" "$root/core" "$root/LICENSE" "$stage/"
+mkdir "$stage/docs" && cp -R "$root/docs/licenses" "$stage/docs/"
 cat > "$stage/client/export_presets.cfg" <<EOF
 [preset.0]
 name="Windows"
@@ -182,14 +183,14 @@ for file in Arcadary.Client.dll Arcadary.Core.dll Concentus.dll hostfxr.dll core
 done
 
 cp "$root/LICENSE" "$output/LICENSE.txt"
-cp "$root/core/src/data/emulator-cores.json" "$root/tools/package-windows.sh" "$output/source/"
+cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{package-windows.sh,core-pins.py,fetch.sh,downloads.tsv,sameboy.sh} "$output/source/"
 cp "$dav1d_source" "$output/source/"
 {
   echo "Arcadary private Windows preview, built from $(git -C "$root" rev-parse HEAD)"
   echo "compiler $(g++ --version | sed -n 1p)"
   echo "cores ${built[*]}"
   echo "not built ${skipped[*]:-none}"
-  echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware: private use only."
+  echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
   echo "Every core and dav1d were built from the source archives in source/ by source/package-windows.sh."
   echo "MinGW-w64 runtime DLLs, if present, are under the GCC Runtime Library Exception; libzstd.dll is BSD-3-Clause."
   for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
