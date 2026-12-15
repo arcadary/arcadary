@@ -175,7 +175,6 @@ internal static partial class VerifiedLibrary
             new(c.SystemName, c.Game, c.Sha1, c.Route, c.Release, check, outcome, detail,
                 outcome == Outcome.Fail ? RerunCommand(c, chapter) : null);
         bool supportsSavepoints = c.System != GameSystem.C64;
-        bool amigaHandoff = c.System == GameSystem.Amiga;
         CheckResult PlayFromHereResult(Outcome outcome, string detail) => supportsSavepoints
             ? Result(PlayFromHere, outcome, detail)
             : Result(PlayFromHere, Outcome.NotApplicable, "The launcher offers no Play from here for Commodore 64 yet.");
@@ -228,7 +227,7 @@ internal static partial class VerifiedLibrary
         try
         {
             using var session = core.OpenReplay(corePath, fileSha1, recording);
-            if (supportsSavepoints && !amigaHandoff)
+            if (supportsSavepoints)
             {
                 int created = 0;
                 NesCore.ReplayToSavepoints(session, fileSha1, recording, targets,
@@ -269,18 +268,15 @@ internal static partial class VerifiedLibrary
         {
             int from = marks[index].Frame, to = marks[index + 1].Frame;
             string resumed = $"Resumed at the end of chapter {index + 1} ({titles[index]}, frame {from})";
-            byte[] expected = amigaHandoff ? marks[index + 1].PictureSha1 : SHA1.HashData(savepoints[to].Picture.Rgba.Span);
+            byte[] expected = SHA1.HashData(savepoints[to].Picture.Rgba.Span);
             byte[] actual;
             try
             {
-                using var prepared = amigaHandoff
-                    ? core.CreateAmigaSavepointAsync(corePath, fileSha1, recording, from, CancellationToken.None).GetAwaiter().GetResult()
-                    : null;
-                using var session = core.Start(corePath, fileSha1, prepared ?? savepoints[from]);
+                using var session = core.Start(corePath, fileSha1, savepoints[from]);
                 NesFrame frame = default;
                 foreach (var buttons in Buttons(recording, from, to))
                     frame = session.Step(buttons);
-                actual = amigaHandoff ? session.PictureSha1() : SHA1.HashData(frame.Rgba.Span);
+                actual = SHA1.HashData(frame.Rgba.Span);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -291,7 +287,7 @@ internal static partial class VerifiedLibrary
                 [
                     replayed,
                     Result(PlayFromHere, Outcome.Fail, $"{resumed}. At the end of chapter {index + 2} ({titles[index + 1]}, frame {to}) " +
-                        $"the picture differs from continuous playback: {(amigaHandoff ? "picture" : "RGBA")} SHA-1 {Convert.ToHexStringLower(actual)}, " +
+                        $"the picture differs from continuous playback: RGBA SHA-1 {Convert.ToHexStringLower(actual)}, " +
                         $"expected {Convert.ToHexStringLower(expected)}.", index + 1),
                 ];
             savepoints.Remove(from);

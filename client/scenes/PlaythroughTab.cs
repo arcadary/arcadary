@@ -469,7 +469,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 if (_savepointWork == work)
                     ShowSavepointProgress(value);
             });
-            using var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
+            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
                 progress, work.Token, _shownFramesPerSecond);
             if (_savepointWork == work)
             {

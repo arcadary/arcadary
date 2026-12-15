@@ -70,6 +70,7 @@ internal sealed unsafe class Libretro : IDisposable
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
     private delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void> _keyboard;
     private bool _savingC64;
+    private bool _optionsChanged;
     private GCHandle _gameData;
     private string? _cartridgeDirectory;
     private uint? _zapperDevice;
@@ -249,6 +250,17 @@ internal sealed unsafe class Libretro : IDisposable
             _keyboard(pressed ? (byte)1 : (byte)0, key, key is >= 32 and <= 126 ? key : 0, 0);
     }
 
+    /// <summary>PUAE captures an exact savestate on frames run with puae_savestate_capture on. It reads the option at its next frame.</summary>
+    internal void SetExactStateCapture(bool enabled)
+    {
+        const string key = "puae_savestate_capture";
+        if (!_amigaOptions.TryGetValue(key, out nint old))
+            throw new InvalidOperationException("The Amiga launch options lack the savestate capture option.");
+        _amigaOptions[key] = Marshal.StringToCoTaskMemUTF8(enabled ? "enabled" : "disabled");
+        Marshal.FreeCoTaskMem(old);
+        _optionsChanged = true;
+    }
+
     internal bool SerializeC64(void* state, nuint size)
     {
         _savingC64 = true;
@@ -315,7 +327,10 @@ internal sealed unsafe class Libretro : IDisposable
                     _ => 0,
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
-            case 17: *(byte*)data = 0; return 1; // Options never changed
+            case 17: // Options changed
+                *(byte*)data = core._optionsChanged ? (byte)1 : (byte)0;
+                core._optionsChanged = false;
+                return 1;
             case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
