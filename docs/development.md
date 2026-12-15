@@ -68,8 +68,10 @@ the machine where a restore resumes, in the frame it runs, and
 `retro_serialize` returns that capture. It slows emulation, so the launcher
 turns it on only for the frame a savepoint saves and pins the cycle-exact CPU
 (`puae_cpu_compatibility=exact`) it needs. The input of the captured frame is
-not part of the state: run one frame with it before `retro_unserialize`. States
-without the patch's trailer still load as before. Set `ARCADARY_TEST_PUAE` and
+not part of the state: run one frame with it before `retro_unserialize`. Disk
+contents are not part of it either: `retro_serialize` flushes the drives' disk
+files, so the frontend can copy them with the state. States without the patch's
+trailer still load as before; Play from here refuses to create one. Set `ARCADARY_TEST_PUAE` and
 `ARCADARY_TEST_KICKSTART13` to run the real-core tests, which need Linux
 x86-64.
 

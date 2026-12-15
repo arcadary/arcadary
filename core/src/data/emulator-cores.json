@@ -114,7 +114,7 @@
       "source_prefix": "libretro-uae",
       "targets": ["linux-x64", "macos-arm64"],
       "release_sha256": {
-        "linux-x64": "5c5d4f99c00a094d6be838464d01d548bdd3784fce2277adc33dd66999265ff1"
+        "linux-x64": "e184b226f11ba720a1795cecc4df7f09a2c90dc25ae58254d19fb30030a0d68b"
       }
     },
     "sameboy": {

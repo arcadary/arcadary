@@ -332,7 +332,10 @@ install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
 mkdir "$stage/output/source"
 cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{core-pins.py,fetch.sh,downloads.tsv} "$stage/output/source/"
 cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
-cp "$bsnes_build/$bsnes_source" "$root/tools/bsnes.sh" "$root/tools/patches/bsnes-exact-savestates.patch" "$stage/output/source/"
+cp "$bsnes_build/$bsnes_source" "$root/tools/bsnes.sh" "$stage/output/source/"
+# The build scripts read their patches from patches/ beside them.
+mkdir "$stage/output/source/patches"
+cp "$root/tools/patches/bsnes-exact-savestates.patch" "$stage/output/source/patches/"
 cp "$bsnes_build/provenance.txt" "$stage/output/source/bsnes-provenance.txt"
 cp "$sameboy_build/$sameboy_source" "$sameboy_build/$rgbds_source" "$root/tools/sameboy.sh" "$stage/output/source/"
 cp "$sameboy_provenance" "$stage/output/source/sameboy-provenance.txt"
@@ -348,7 +351,7 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
 (
   cd "$stage/output"
   shasum -a 256 source/{emulator-cores.json,core-pins.py,fetch.sh,downloads.tsv} >> SHA256SUMS
-  shasum -a 256 source/bsnes-exact-savestates.patch >> SHA256SUMS
+  shasum -a 256 source/patches/bsnes-exact-savestates.patch >> SHA256SUMS
   shasum -a 256 "source/$sameboy_source" "source/$rgbds_source" source/{sameboy.sh,sameboy-provenance.txt} >> SHA256SUMS
 )
 {
@@ -356,7 +359,7 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
     "Built from $mesen_repo commit $mesen_commit. Its source is in source/$mesen_source, built by source/mesen.sh as recorded in source/provenance.txt."
   cat "$root/docs/licenses/mesen-LICENSE.txt"
   printf '\n\n%s\n%s\n' "bsnes $(sed -n 's/^version //p' "$bsnes_build/provenance.txt") (GPL-3.0-or-later, ISC, MIT)" \
-    "The corresponding source and build instructions are in source/$bsnes_source, source/bsnes-exact-savestates.patch, source/bsnes.sh and source/bsnes-provenance.txt."
+    "The corresponding source and build instructions are in source/$bsnes_source, source/patches/bsnes-exact-savestates.patch, source/bsnes.sh and source/bsnes-provenance.txt."
   for notice in bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE; do
     printf '\n\n'
     cat "$root/docs/licenses/$notice.txt"
@@ -413,16 +416,17 @@ fi
 
 if [[ $include_amiga == 1 ]]; then
   install -m 755 "$puae_build/$puae_library" "$stage/output/$puae_library"
-  cp "$puae_build/$puae_source" "$root/tools/puae.sh" "$root/tools/patches/puae-exact-savestates.patch" "$stage/output/source/"
+  cp "$puae_build/$puae_source" "$root/tools/puae.sh" "$stage/output/source/"
+  cp "$root/tools/patches/puae-exact-savestates.patch" "$stage/output/source/patches/"
   cp "$puae_build/provenance.txt" "$stage/output/source/puae-provenance.txt"
   (
     cd "$stage/output"
     printf '%s  %s\n' "$puae_sha256" "$puae_library" >> SHA256SUMS
-    shasum -a 256 "source/$puae_source" source/puae.sh source/puae-exact-savestates.patch source/puae-provenance.txt >> SHA256SUMS
+    shasum -a 256 "source/$puae_source" source/puae.sh source/patches/puae-exact-savestates.patch source/puae-provenance.txt >> SHA256SUMS
   )
   {
     printf '\n\n%s\n%s\n\n' "PUAE ${puae_commit:0:7} (GPL-2.0)" \
-      "The corresponding source and build instructions are in source/$puae_source, source/puae-exact-savestates.patch, source/puae.sh and source/puae-provenance.txt. A500 Kickstart 1.3 is supplied by the player."
+      "The corresponding source and build instructions are in source/$puae_source, source/patches/puae-exact-savestates.patch, source/puae.sh and source/puae-provenance.txt. A500 Kickstart 1.3 is supplied by the player."
     tar -xOzf "$puae_build/$puae_source" "$puae_tree/COPYING"
   } >> "$stage/output/THIRD_PARTY_NOTICES"
 fi

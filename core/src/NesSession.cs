@@ -383,11 +383,18 @@ public sealed unsafe class NesSession : IDisposable
         // The input of the captured frame is not part of PUAE's state. Loading runs one frame with it first.
         try
         {
-            return new(fileSha1, _coreHash, CaptureState(), ReplayPicture(), null, targetInput,
+            byte[] state = CaptureState();
+            // A PUAE build without Arcadary's patch, or a failed capture, gives a state that does not resume exactly.
+            if (state.AsSpan().IndexOf(ExactAmigaStateMark) < 0)
+                throw new InvalidOperationException("PUAE did not capture an exact state. Play from here needs Arcadary's PUAE build.");
+            return new(fileSha1, _coreHash, state, ReplayPicture(), null, targetInput,
                 recording.AmigaSetup, recording.InputOverrides, [CurrentDisk(), .. _extraDisks.Select(disk => disk.Read())]);
         }
         finally { _core.SetExactStateCapture(false); }
     }
+
+    // UAE's END chunk followed by the trailer of the exact capture (tools/patches/puae-exact-savestates.patch).
+    private static ReadOnlySpan<byte> ExactAmigaStateMark => "END \0\0\0\bARCX"u8;
 
     internal NesResumePicture ReplayPicture()
     {

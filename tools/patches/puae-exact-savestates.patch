@@ -52,7 +52,7 @@
     /* Resume emulation for 1 frame (may_quit, resume) */
     libretro_runloop_active = true;
     restart_pending = m68k_go(1, 1);
-@@ -8826,16 +8850,162 @@
+@@ -8826,16 +8850,166 @@
     return false;
  }
  
@@ -195,12 +195,16 @@
 +   return save_state_file_size + ARCX_SIZE;
  }
  
++extern void disk_flush_files(void);
  bool retro_serialize(void *data_, size_t size)
  {
 -   struct zfile *state_file = save_state("libretro", (uae_u64)save_state_file_size);
 +   struct zfile *state_file;
     bool success = false;
  
++   /* The state does not hold the disks: let the frontend copy them as written so far */
++   disk_flush_files();
++
 +   if (vsync_capture && vsync_capture_valid)
 +   {
 +      if (size < vsync_capture_size)
@@ -217,7 +221,7 @@
     if (state_file)
     {
        uae_s64 state_file_size = zfile_size(state_file);
-@@ -8881,6 +9051,39 @@
+@@ -8881,6 +9055,39 @@
           retro_deserialize_file = NULL;
        }
  
@@ -257,7 +261,7 @@
        retro_deserialize_file = zfile_fopen_empty(NULL, "libretro", size);
  
        if (retro_deserialize_file)
-@@ -8927,6 +9130,20 @@
+@@ -8927,6 +9134,20 @@
               * completed successfully... */
              request_reset_drawing = true;
              success               = true;
@@ -468,7 +472,7 @@
  	dskbytr_val = pdskbytr;
  }
  
-@@ -6046,6 +6050,55 @@
+@@ -6046,6 +6050,67 @@
  	return src;
  }
  
@@ -521,10 +525,22 @@
 +}
 +#endif
 +
++#ifdef __LIBRETRO__
++/* Arcadary: a frontend copies the disk images with a savestate, which does not hold them */
++void disk_flush_files(void)
++{
++	extern void zfile_flush_file(struct zfile *z);
++	for (int i = 0; i < MAX_FLOPPY_DRIVES; i++) {
++		zfile_flush_file(floppy[i].diskfile);
++		zfile_flush_file(floppy[i].writediskfile);
++	}
++}
++#endif
++
  uae_u8 *restore_disk2 (int num,uae_u8 *src)
  {
  	drive *drv = &floppy[num];
-@@ -6148,11 +6201,17 @@
+@@ -6148,11 +6213,17 @@
  	for (int i = 0; i < 3; i++) {
  		fifo[i] = restore_u16 ();
  		fifo_inuse[i] = restore_u8 ();
@@ -757,3 +773,21 @@
  	return true;
  }
  
+--- a/sources/src/zfile.c
++++ b/sources/src/zfile.c
+@@ -2333,6 +2333,15 @@
+ 	return fread (b, l1, l2, z->f);
+ }
+ 
++#ifdef __LIBRETRO__
++/* Arcadary: push buffered writes of a plain file to disk, so others can read them */
++void zfile_flush_file(struct zfile *z)
++{
++	if (z && z->f)
++		fflush(z->f);
++}
++#endif
++
+ size_t zfile_fwrite(const void *b, size_t l1, size_t l2, struct zfile *z)
+ {
+ 	if (z->archiveparent)
