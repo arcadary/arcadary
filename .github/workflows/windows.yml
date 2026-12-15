@@ -2,12 +2,12 @@ name: Windows preview
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - .github/workflows/windows.yml
       - tools/package-windows.sh
-      - client/**
-      - core/**
 
 permissions:
   contents: read
