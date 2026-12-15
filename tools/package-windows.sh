@@ -186,7 +186,7 @@ cp "$root/LICENSE" "$output/LICENSE.txt"
 cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{package-windows.sh,core-pins.py,fetch.sh,downloads.tsv,sameboy.sh} "$output/source/"
 cp "$dav1d_source" "$output/source/"
 {
-  echo "Arcadary private Windows preview, built from $(git -C "$root" rev-parse HEAD)"
+  echo "Arcadary Windows preview, built from $(git -C "$root" rev-parse HEAD)"
   echo "compiler $(g++ --version | sed -n 1p)"
   echo "cores ${built[*]}"
   echo "not built ${skipped[*]:-none}"
