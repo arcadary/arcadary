@@ -85,8 +85,8 @@ public sealed unsafe class NesSession : IDisposable
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
-    private AmigaReplayWorker? _amigaWorker;
-    private bool UsesAmigaWorker => _amigaWorker is not null && Environment.CurrentManagedThreadId != _thread;
+    // An Amiga savepoint session plays on the recording's disks: its writes stay in the session's private copies.
+    private bool _isolatedDisks;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
     public bool RightStickKeyboard { get; }
@@ -99,11 +99,6 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (!CanChangeDisk || number < 1 || number > AmigaDiskCount || (number > 1 && number <= AmigaDriveCount))
             throw new ArgumentOutOfRangeException(nameof(number));
-        if (UsesAmigaWorker)
-        {
-            _amigaWorker!.Run(() => { InsertAmigaDisk(number); return true; });
-            return;
-        }
         EnsureUsable();
         if (number == DiskInDf0) return;
         _core.ChangeDisk(number);
@@ -203,8 +198,6 @@ public sealed unsafe class NesSession : IDisposable
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
         N64Axes player1Axes = default, N64Axes player2Axes = default)
     {
-        if (UsesAmigaWorker)
-            return _amigaWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
@@ -240,11 +233,6 @@ public sealed unsafe class NesSession : IDisposable
 
     public void Reset()
     {
-        if (UsesAmigaWorker)
-        {
-            _amigaWorker!.Run(() => { Reset(); return true; });
-            return;
-        }
         EnsureUsable();
         FlushBattery();
         _core.Reset();
@@ -350,29 +338,63 @@ public sealed unsafe class NesSession : IDisposable
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
     }
 
-    internal byte[] CaptureState()
+    /// <summary>
+    /// The core's state for a savepoint. bsnes may read the controller while it brings its processors to a common
+    /// point for the state, at the start of the next frame: <paramref name="nextInput"/> is what that frame reads.
+    /// </summary>
+    internal byte[] CaptureState(NesButtons? nextInput = null)
     {
         EnsureUsable();
-        int size = StateSize();
+        int size = StateSize(savepoint: true);
         byte[] state = new byte[size];
-        fixed (byte* bytes = state)
+        var held = _player1;
+        if (nextInput is { } next)
+            _player1 = next;
+        try
         {
-            if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
-                throw new InvalidOperationException($"{System.CoreName()} did not provide a state for the savepoint.");
+            fixed (byte* bytes = state)
+            {
+                if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
+                    throw new InvalidOperationException($"{System.CoreName()} did not provide a state for the savepoint.");
+            }
         }
+        finally { _player1 = held; }
         return state;
     }
 
-    internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame)
-        => new(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(), ReplayPicture(), beforeFinalFrame?.Input);
-
-    internal NesSavepoint HoldAmigaFrame(string fileSha1, AmigaReplayWorker worker)
+    /// <summary>
+    /// PUAE captures an exact state only for a frame run with its capture option on: call this before the
+    /// target frame, then <see cref="CreateSavepoint"/> after it.
+    /// </summary>
+    internal void CaptureExactStateOfNextFrame()
     {
-        var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
-        _amigaWorker = worker;
-        _replay = false;
-        return savepoint;
+        EnsureUsable();
+        if (System == GameSystem.Amiga)
+            _core.SetExactStateCapture(true);
     }
+
+    internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame,
+        NesRecording? recording = null, NesButtons targetInput = NesButtons.None)
+    {
+        if (System != GameSystem.Amiga)
+            return new(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(), ReplayPicture(), beforeFinalFrame?.Input);
+        if (recording?.AmigaSetup is null)
+            throw new InvalidOperationException("An Amiga savepoint needs the recording's Amiga setup.");
+        // The input of the captured frame is not part of PUAE's state. Loading runs one frame with it first.
+        try
+        {
+            byte[] state = CaptureState();
+            // A PUAE build without Arcadary's patch, or a failed capture, gives a state that does not resume exactly.
+            if (state.AsSpan().IndexOf(ExactAmigaStateMark) < 0)
+                throw new InvalidOperationException("PUAE did not capture an exact state. Play from here needs Arcadary's PUAE build.");
+            return new(fileSha1, _coreHash, state, ReplayPicture(), null, targetInput,
+                recording.AmigaSetup, recording.InputOverrides, [CurrentDisk(), .. _extraDisks.Select(disk => disk.Read())]);
+        }
+        finally { _core.SetExactStateCapture(false); }
+    }
+
+    // UAE's END chunk followed by the trailer of the exact capture (tools/patches/puae-exact-savestates.patch).
+    private static ReadOnlySpan<byte> ExactAmigaStateMark => "END \0\0\0\bARCX"u8;
 
     internal NesResumePicture ReplayPicture()
     {
@@ -392,6 +414,8 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
+        if (savepoint.PrimeInput is { } prime)
+            Step(prime);
         fixed (byte* state = savepoint.State)
         {
             if (_core.Unserialize(state, (nuint)savepoint.State.Length) == 0)
@@ -402,7 +426,14 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
-    internal byte[] PictureSha1() => UsesAmigaWorker ? _amigaWorker!.Run(PictureSha1) : SHA1.HashData(_raw);
+    internal byte[] PictureSha1() => SHA1.HashData(_raw);
+
+    /// <summary>Play on from a savepoint loaded into a session opened with the recording's Amiga setup.</summary>
+    internal void ContinueFromSavepoint()
+    {
+        _replay = false;
+        _isolatedDisks = true;
+    }
 
     public void SaveResume()
     {
@@ -509,7 +540,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushDisk()
     {
-        if (_workingDisk is null || !_hasRun || _replay || _amigaWorker is not null)
+        if (_workingDisk is null || !_hasRun || _replay || _isolatedDisks)
             return;
         foreach (var disk in _extraDisks)
             disk.Flush();
@@ -557,9 +588,9 @@ public sealed unsafe class NesSession : IDisposable
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    private int StateSize()
+    private int StateSize(bool savepoint = false)
     {
-        if (!SupportsResumeState)
+        if (!SupportsResumeState && !savepoint)
             return 0;
         nuint size = _core.SerializeSize();
         int limit = System == GameSystem.N64 ? MaxN64StateBytes : MaxSaveBytes;
@@ -627,15 +658,14 @@ public sealed unsafe class NesSession : IDisposable
 
         _width = (int)width;
         _height = (int)height;
-        if (_replay || _amigaWorker is not null)
+        if (_replay)
         {
             int rowBytes = _width * bytesPerPixel;
             if (_raw.Length != rowBytes * _height)
                 _raw = new byte[rowBytes * _height];
             for (int y = 0; y < _height; y++)
                 new ReadOnlySpan<byte>((byte*)data + y * (int)pitch, rowBytes).CopyTo(_raw.AsSpan(y * rowBytes));
-            if (_replay)
-                return;
+            return;
         }
 
         ConvertPicture((byte*)data, pitch);
@@ -700,11 +730,6 @@ public sealed unsafe class NesSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        if (UsesAmigaWorker)
-        {
-            _amigaWorker!.Close(Dispose);
-            return;
-        }
         EnsureUsable();
         try { FlushBattery(); }
         finally

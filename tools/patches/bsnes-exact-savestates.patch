@@ -1,0 +1,260 @@
+--- a/bsnes/processor/wdc65816/instructions-other.cpp
++++ b/bsnes/processor/wdc65816/instructions-other.cpp
+@@ -76,6 +76,9 @@
+   while(r.wai && !synchronizing()) {
+ L   idle();
+   }
++  //Arcadary: still waiting, left only to reach a savestate synchronization point. WAI starts
++  //again afterwards; finishing the instruction here would add a cycle that delays the wake-up.
++  if(r.wai) return;
+   idle();
+ }
+ 
+--- a/bsnes/sfc/coprocessor/armdsp/armdsp.cpp
++++ b/bsnes/sfc/coprocessor/armdsp/armdsp.cpp
+@@ -7,7 +7,7 @@
+ ArmDSP armdsp;
+ 
+ auto ArmDSP::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto ArmDSP::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/epsonrtc/epsonrtc.cpp
++++ b/bsnes/sfc/coprocessor/epsonrtc/epsonrtc.cpp
+@@ -8,7 +8,7 @@
+ EpsonRTC epsonrtc;
+ 
+ auto EpsonRTC::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto EpsonRTC::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/event/event.cpp
++++ b/bsnes/sfc/coprocessor/event/event.cpp
+@@ -6,7 +6,7 @@
+ Event event;
+ 
+ auto Event::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto Event::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/hitachidsp/hitachidsp.cpp
++++ b/bsnes/sfc/coprocessor/hitachidsp/hitachidsp.cpp
+@@ -9,7 +9,7 @@
+ HitachiDSP hitachidsp;
+ 
+ auto HitachiDSP::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto HitachiDSP::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/icd/icd.cpp
++++ b/bsnes/sfc/coprocessor/icd/icd.cpp
+@@ -50,7 +50,7 @@
+ }
+ 
+ auto ICD::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto ICD::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/msu1/msu1.cpp
++++ b/bsnes/sfc/coprocessor/msu1/msu1.cpp
+@@ -7,7 +7,7 @@
+ #include "serialization.cpp"
+ 
+ auto MSU1::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ 
+--- a/bsnes/sfc/coprocessor/necdsp/necdsp.cpp
++++ b/bsnes/sfc/coprocessor/necdsp/necdsp.cpp
+@@ -7,7 +7,7 @@
+ NECDSP necdsp;
+ 
+ auto NECDSP::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto NECDSP::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/sa1/sa1.cpp
++++ b/bsnes/sfc/coprocessor/sa1/sa1.cpp
+@@ -12,7 +12,7 @@
+ SA1 sa1;
+ 
+ auto SA1::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto SA1::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/sharprtc/sharprtc.cpp
++++ b/bsnes/sfc/coprocessor/sharprtc/sharprtc.cpp
+@@ -8,7 +8,7 @@
+ SharpRTC sharprtc;
+ 
+ auto SharpRTC::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto SharpRTC::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/spc7110/spc7110.cpp
++++ b/bsnes/sfc/coprocessor/spc7110/spc7110.cpp
+@@ -17,7 +17,7 @@
+ }
+ 
+ auto SPC7110::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto SPC7110::Enter() -> void {
+--- a/bsnes/sfc/coprocessor/superfx/superfx.cpp
++++ b/bsnes/sfc/coprocessor/superfx/superfx.cpp
+@@ -12,7 +12,7 @@
+ SuperFX superfx;
+ 
+ auto SuperFX::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto SuperFX::Enter() -> void {
+--- a/bsnes/sfc/cpu/cpu.cpp
++++ b/bsnes/sfc/cpu/cpu.cpp
+@@ -10,17 +10,20 @@
+ #include "irq.cpp"
+ #include "serialization.cpp"
+ 
++//Arcadary: wait in a loop, not once. In normal running a waiting thread is only switched back to
++//once the other has caught up, so this changes nothing; but a savestate's runToSave() enters
++//threads directly, and a thread let go while still ahead would read a port too early.
+ auto CPU::synchronizeSMP() -> void {
+-  if(smp.clock < 0) scheduler.resume(smp.thread);
++  while(smp.clock < 0) scheduler.resume(smp.thread);
+ }
+ 
+ auto CPU::synchronizePPU() -> void {
+-  if(ppu.clock < 0) scheduler.resume(ppu.thread);
++  while(ppu.clock < 0) scheduler.resume(ppu.thread);
+ }
+ 
+ auto CPU::synchronizeCoprocessors() -> void {
+   for(auto coprocessor : coprocessors) {
+-    if(coprocessor->clock < 0) scheduler.resume(coprocessor->thread);
++    while(coprocessor->clock < 0) scheduler.resume(coprocessor->thread);
+   }
+ }
+ 
+--- a/bsnes/sfc/ppu/ppu.cpp
++++ b/bsnes/sfc/ppu/ppu.cpp
+@@ -40,7 +40,7 @@
+ }
+ 
+ auto PPU::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto PPU::step() -> void {
+--- a/bsnes/sfc/ppu-fast/ppu.cpp
++++ b/bsnes/sfc/ppu-fast/ppu.cpp
+@@ -62,7 +62,7 @@
+ }
+ 
+ auto PPU::synchronizeCPU() -> void {
+-  if(ppubase.clock >= 0) scheduler.resume(cpu.thread);
++  while(ppubase.clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto PPU::Enter() -> void {
+--- a/bsnes/sfc/slot/bsmemory/bsmemory.cpp
++++ b/bsnes/sfc/slot/bsmemory/bsmemory.cpp
+@@ -13,7 +13,7 @@
+ }
+ 
+ auto BSMemory::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto BSMemory::Enter() -> void {
+--- a/bsnes/sfc/smp/smp.cpp
++++ b/bsnes/sfc/smp/smp.cpp
+@@ -9,7 +9,7 @@
+ #include "serialization.cpp"
+ 
+ auto SMP::synchronizeCPU() -> void {
+-  if(clock >= 0) scheduler.resume(cpu.thread);
++  while(clock >= 0) scheduler.resume(cpu.thread);
+ }
+ 
+ auto SMP::synchronizeDSP() -> void {
+--- a/bsnes/target-libretro/libretro.cpp
++++ b/bsnes/target-libretro/libretro.cpp
+@@ -835,14 +835,30 @@
+ 		run_with_runahead(run_ahead_frames);
+ }
+ 
++// Arcadary: a portable state needs every thread at a synchronization point, and running them
++// there can move the live machine off its course (Dungeon Master: one save in about 60).
++// Take an exact in-process snapshot first (thread stacks included, as run-ahead does) and
++// put it back, so saving never changes the game.
++static serializer serialize_keeping_course()
++{
++	serializer exact = emulator->serialize(false);
++	serializer state = emulator->serialize(true);
++	exact.setMode(serializer::Mode::Load);
++	emulator->unserialize(exact);
++	return state;
++}
++
+ size_t retro_serialize_size()
+ {
+-	return emulator->serialize().size();
++	return serialize_keeping_course().size();
+ }
+ 
+ bool retro_serialize(void *data, size_t size)
+ {
+-	memcpy(data, emulator->serialize().data(), size);
++	serializer state = serialize_keeping_course();
++	if (size < state.size())
++		return false;
++	memcpy(data, state.data(), state.size());
+ 	return true;
+ }
+ 
+@@ -933,6 +949,10 @@
+ 
+ 	emulator->configure("Audio/Frequency", SAMPLERATE);
+ 	emulator->configure("Video/ColorEmulation", false);
++	// Arcadary: a "Fast" savestate may hold a thread that is not at a clean synchronization
++	// point, so a load does not continue as the saved machine does (Dungeon Master's random
++	// rolls). "Strict" runs every thread to a clean point first.
++	emulator->configure("System/Serialization/Method", "Strict");
+ 	program->filterRender = &Filter::None::render;
+ 	program->filterSize = &Filter::None::size;
+ 
+@@ -991,6 +1011,10 @@
+ 
+ 	emulator->configure("Audio/Frequency", SAMPLERATE);
+ 	emulator->configure("Video/ColorEmulation", false);
++	// Arcadary: a "Fast" savestate may hold a thread that is not at a clean synchronization
++	// point, so a load does not continue as the saved machine does (Dungeon Master's random
++	// rolls). "Strict" runs every thread to a clean point first.
++	emulator->configure("System/Serialization/Method", "Strict");
+ 	program->filterRender = &Filter::None::render;
+ 	program->filterSize = &Filter::None::size;
+ 	program->updateVideoPalette();

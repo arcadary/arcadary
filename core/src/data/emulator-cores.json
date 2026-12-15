@@ -42,7 +42,7 @@
       ],
       "display_version": "115",
       "release_sha256": {
-        "linux-x64": "79d92b758734392445ddc3748c50769f88a6052385672a6e7eca40359a64e319"
+        "linux-x64": "06264bcd4a27629a70b1e555116001cf176053f5421207ccf5ad645421a572bb"
       }
     },
     "tia": {
@@ -114,7 +114,7 @@
       "source_prefix": "libretro-uae",
       "targets": ["linux-x64", "macos-arm64"],
       "release_sha256": {
-        "linux-x64": "fb98b2f5a6faf10cfb08323dcbb8da9d9ce03b8ab73174913bcf463c49c7b349"
+        "linux-x64": "e184b226f11ba720a1795cecc4df7f09a2c90dc25ae58254d19fb30030a0d68b"
       }
     },
     "sameboy": {

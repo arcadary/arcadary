@@ -35,6 +35,12 @@ else
 fi
 tar -xzf "$scratch/$source_archive" -C "$scratch"
 work="$scratch/$source_directory"
+# Exact savestates: see the comments in the patch and docs/development.md.
+patch_file="$script_dir/patches/puae-exact-savestates.patch"
+patch -d "$work" -p1 -s < "$patch_file"
+# The core embeds __DATE__ and __TIME__: build at the commit's time so the binary reproduces.
+source_date=$(python3 -c 'import sys, tarfile; print(tarfile.open(sys.argv[1]).next().mtime)' "$scratch/$source_archive")
+version="${commit:0:7}.arc1"
 
 case "$target" in
     macos-arm64)
@@ -42,13 +48,13 @@ case "$target" in
             echo "The macos-arm64 build needs an Apple Silicon Mac." >&2
             exit 1
         fi
-        make -C "$work" -j"$(sysctl -n hw.ncpu)" platform=osx "GIT_VERSION= ${commit:0:7}"
+        SOURCE_DATE_EPOCH=$source_date make -C "$work" -j"$(sysctl -n hw.ncpu)" platform=osx "GIT_VERSION=$version"
         library=puae_libretro.dylib
         ;;
     linux-x64)
         docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
-            --volume "$work:/work" --workdir /work "$image" bash -c \
-            'make -j8 platform=unix "GIT_VERSION= $1"' -- "${commit:0:7}"
+            --env SOURCE_DATE_EPOCH="$source_date" --volume "$work:/work" --workdir /work "$image" bash -c \
+            'make -j8 platform=unix "GIT_VERSION=$1"' -- "$version"
         library=puae_libretro.so
         sha256=$(python3 "$script_dir/core-pins.py" release puae linux-x64)
         printf '%s  %s\n' "$sha256" "$work/$library" | shasum -a 256 -c --status || {
@@ -60,12 +66,12 @@ esac
 
 mkdir -p "$destination"
 install -m 755 "$work/$library" "$destination/$library"
-cp "$scratch/$source_archive" "$work/COPYING" "$destination/"
+cp "$scratch/$source_archive" "$work/COPYING" "$patch_file" "$destination/"
 (
     cd "$destination"
     printf 'source %s commit %s\n' "$repository" "$commit"
     printf 'target %s\n' "$target"
     if [[ $target == linux-x64 ]]; then printf 'image %s\n' "$image"; fi
-    shasum -a 256 "$library" "$source_archive"
+    shasum -a 256 "$library" "$source_archive" "$(basename "$patch_file")"
 ) > "$destination/provenance.txt"
 printf 'Built %s/%s\n' "$destination" "$library"
