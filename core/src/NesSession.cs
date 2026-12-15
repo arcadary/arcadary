@@ -409,6 +409,9 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
+        // VICE initializes autostart on its first frame, which can overwrite the restored tape or disk state.
+        if (!_hasRun && System == GameSystem.C64)
+            Step();
         fixed (byte* state = savepoint.State)
         {
             if (_core.Unserialize(state, (nuint)savepoint.State.Length) == 0)
