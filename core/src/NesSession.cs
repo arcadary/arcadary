@@ -84,9 +84,10 @@ public sealed unsafe class NesSession : IDisposable
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
+    internal bool IsN64RecordingReplay => System == GameSystem.N64 && _replay;
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
-    private AmigaReplayWorker? _amigaWorker;
-    private bool UsesAmigaWorker => _amigaWorker is not null && Environment.CurrentManagedThreadId != _thread;
+    private LiveReplayWorker? _liveReplayWorker;
+    private bool UsesLiveReplayWorker => _liveReplayWorker is not null && Environment.CurrentManagedThreadId != _thread;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
     public bool RightStickKeyboard { get; }
@@ -187,6 +188,8 @@ public sealed unsafe class NesSession : IDisposable
     public N64StickRouting GetStickRouting()
     {
         if (N64Bindings.Sticks is not { } sticks) return default;
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(GetStickRouting);
         EnsureUsable();
         // RETRO_MEMORY_SYSTEM_RAM is read only here and used synchronously between emulated frames.
         const uint systemRam = 2;
@@ -198,8 +201,8 @@ public sealed unsafe class NesSession : IDisposable
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
         N64Axes player1Axes = default, N64Axes player2Axes = default)
     {
-        if (UsesAmigaWorker)
-            return _amigaWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
@@ -235,9 +238,9 @@ public sealed unsafe class NesSession : IDisposable
 
     public void Reset()
     {
-        if (UsesAmigaWorker)
+        if (UsesLiveReplayWorker)
         {
-            _amigaWorker!.Run(() => { Reset(); return true; });
+            _liveReplayWorker!.Run(() => { Reset(); return true; });
             return;
         }
         EnsureUsable();
@@ -326,6 +329,16 @@ public sealed unsafe class NesSession : IDisposable
             picture = null;
             return false;
         }
+        if (UsesLiveReplayWorker)
+        {
+            var result = _liveReplayWorker!.Run(() =>
+            {
+                bool hasResume = HasResume(out bool changed, out var saved, includePicture);
+                return (hasResume, changed, saved);
+            });
+            (batteryChanged, picture) = (result.changed, result.saved);
+            return result.hasResume;
+        }
         EnsureUsable();
         return ReadResume(out batteryChanged, out picture, includePicture) is not null;
     }
@@ -334,6 +347,8 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (!SupportsResumeState)
             return false;
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(TryResume);
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
@@ -361,10 +376,10 @@ public sealed unsafe class NesSession : IDisposable
     internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame)
         => new(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(), ReplayPicture(), beforeFinalFrame?.Input);
 
-    internal NesSavepoint HoldAmigaFrame(string fileSha1, AmigaReplayWorker worker)
+    internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)
     {
         var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
-        _amigaWorker = worker;
+        _liveReplayWorker = worker;
         _replay = false;
         return savepoint;
     }
@@ -397,12 +412,17 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
-    internal byte[] PictureSha1() => UsesAmigaWorker ? _amigaWorker!.Run(PictureSha1) : SHA1.HashData(_raw);
+    internal byte[] PictureSha1() => UsesLiveReplayWorker ? _liveReplayWorker!.Run(PictureSha1) : SHA1.HashData(_raw);
 
     public void SaveResume()
     {
         if (!SupportsResumeState)
             throw new InvalidOperationException($"{System.CoreName()} does not support persistent save states.");
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Run(() => { SaveResume(); return true; });
+            return;
+        }
         EnsureUsable();
         int size = StateSize();
         if (size == 0)
@@ -504,7 +524,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushDisk()
     {
-        if (_workingDisk is null || !_hasRun || _replay || _amigaWorker is not null)
+        if (_workingDisk is null || !_hasRun || _replay || _liveReplayWorker is not null)
             return;
         foreach (var disk in _extraDisks)
             disk.Flush();
@@ -622,7 +642,7 @@ public sealed unsafe class NesSession : IDisposable
 
         _width = (int)width;
         _height = (int)height;
-        if (_replay || _amigaWorker is not null)
+        if (_replay || (System == GameSystem.Amiga && _liveReplayWorker is not null))
         {
             int rowBytes = _width * bytesPerPixel;
             if (_raw.Length != rowBytes * _height)
@@ -695,9 +715,9 @@ public sealed unsafe class NesSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        if (UsesAmigaWorker)
+        if (UsesLiveReplayWorker)
         {
-            _amigaWorker!.Close(Dispose);
+            _liveReplayWorker!.Close(Dispose);
             return;
         }
         EnsureUsable();

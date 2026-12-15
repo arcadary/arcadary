@@ -64,7 +64,7 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
-    private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
+    private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private nint _gameBoyModel, _mesenNoSpriteLimit;
     private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
@@ -137,6 +137,8 @@ internal sealed unsafe class Libretro : IDisposable
             {
                 _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
                 _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
+                if (session.IsN64RecordingReplay)
+                    _n64StickDeadzone = Marshal.StringToCoTaskMemUTF8("15");
                 // Mupen leaves the stick multiplier at zero if the frontend omits this option.
                 _n64StickSensitivity = Marshal.StringToCoTaskMemUTF8("100");
             }
@@ -308,6 +310,7 @@ internal sealed unsafe class Libretro : IDisposable
                     "mesen_nospritelimit" => core._mesenNoSpriteLimit,
                     "mupen64plus-rdp-plugin" or "swanstation_GPU_Renderer" => core._renderer,
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
+                    "mupen64plus-astick-deadzone" => core._n64StickDeadzone,
                     "mupen64plus-astick-sensitivity" => core._n64StickSensitivity,
                     "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
                     "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
@@ -450,6 +453,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_systemPath);
         Marshal.FreeCoTaskMem(_renderer);
         Marshal.FreeCoTaskMem(_n64SignalProcessor);
+        Marshal.FreeCoTaskMem(_n64StickDeadzone);
         Marshal.FreeCoTaskMem(_n64StickSensitivity);
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);

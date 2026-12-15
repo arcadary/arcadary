@@ -59,6 +59,30 @@ public sealed class NesSavepointTests : IDisposable
         Assert.Equal(expected, recording.TargetFrame(seconds, 60.0988));
     }
 
+    [Theory]
+    [InlineData(-1, 4)]
+    [InlineData(0, 4)]
+    [InlineData(0.017, 5)]
+    [InlineData(0.033, 8)]
+    [InlineData(0.050, 9)]
+    [InlineData(1000, 9)]
+    public void EditedVideoTargetsTheShownFrameAcrossCuts(double seconds, int expected)
+    {
+        var recording = Parse(Document("[[0,9,0,0,0,0]]", coreName: "Mupen64Plus-Next",
+            timeline: """{"frames_per_second":60,"segments":[[4,2],[8,2]]}"""));
+        Assert.Equal(expected, recording.TargetFrame(seconds, 59.94));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[[0,1]]")]
+    [InlineData("[[4,0]]")]
+    [InlineData("[[4,4],[7,2]]")]
+    [InlineData("[[4,4],[8,3]]")]
+    public void RejectsMalformedEditedVideoSegments(string segments) =>
+        Assert.Throws<InvalidDataException>(() => Parse(Document("[[0,9,0,0,0,0]]", coreName: "Mupen64Plus-Next",
+            timeline: $$"""{"frames_per_second":60,"segments":{{segments}}}""")));
+
     [Fact]
     public void ARecordingWithoutPrerollStartsAtTheFirstVisibleEmulatedFrame()
     {
@@ -146,11 +170,12 @@ public sealed class NesSavepointTests : IDisposable
         checkpoints.Select(checkpoint => $$"""{"frame":{{checkpoint.Frame}},"picture_sha1":"{{checkpoint.Sha1}}"}""")) + "]";
 
     internal static string Document(string inputs = Inputs, string checkpoints = null, int frames = 9, int videoStart = 3,
-        string version = "0.9.9", string coreName = "Mesen") => $$"""
+        string version = "0.9.9", string coreName = "Mesen", string timeline = null) => $$"""
         {
           "id":"{{Id}}", "video_id":"video-1", "core":{"name":"{{coreName}}","version":"{{version}}"},
           "video_start":{{videoStart}}, "frames":{{frames}}, "inputs":{{inputs}},
           "checkpoints":{{checkpoints ?? Checkpoints((3, Picture(3)), (9, Picture(9)))}}
+          {{(timeline is null ? "" : ",\"video_timeline\":" + timeline)}}
         }
         """;
 

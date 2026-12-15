@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 
 namespace Arcadary.Core;
 
-// PUAE snapshot restoration advances emulation and resets drawing. Keep the replay's core on its original
-// thread through the paused handoff and live play, with one synchronous command at a time.
-internal sealed class AmigaReplayWorker
+// For cores whose snapshot restoration may advance or alter gameplay, hand off the running emulator.
+// It stays on its original thread, with one synchronous command at a time.
+internal sealed class LiveReplayWorker
 {
     private readonly BlockingCollection<Action> _commands = new();
 
