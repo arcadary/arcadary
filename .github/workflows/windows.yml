@@ -38,6 +38,3 @@ jobs:
           name: arcadary-windows-x64
           path: build/arcadary-windows-x64.zip
           if-no-files-found: error
-      - name: Run the core tests on Windows
-        continue-on-error: true
-        run: dotnet test core/tests/Arcadary.Core.Tests.csproj

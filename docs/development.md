@@ -17,7 +17,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | --- | --- |
 | `mise run check` | Validates the emulator lock, checks the shell scripts, and runs the headless core tests. |
 | `mise run test:playthrough` | Runs the launcher on synthetic NES games and cached catalog/chapter fixtures. Set `ARCADARY_DAV1D` to dav1d 1.5.5. CI checks rendered pixels under Xvfb. Pass `-- --headless` to check decoding and texture delivery without pixel readback. |
-| `mise run test` | Runs the headless C# core tests with `dotnet test`. |
+| `mise run test` | Runs the headless C# core tests with `dotnet test`. CI runs them on Linux and on `windows-latest`. |
 | `mise run dav1d -- macos-arm64\|linux-x64` | Fetches the pinned sources and builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
 | `mise run mesen -- macos-arm64\|linux-x64` | Fetches the pinned libretro/Mesen source commit and builds the core and a copy of its source into `build/mesen/<target>/`. |
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |

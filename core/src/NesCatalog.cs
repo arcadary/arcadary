@@ -556,7 +556,8 @@ internal sealed class NesCatalog : IDisposable
     {
         try
         {
-            return new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
+            // Read the entry and close the file so a refresh can replace it, which Windows refuses while it is open.
+            return new StreamReader(new MemoryStream(File.ReadAllBytes(path), writable: false));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
