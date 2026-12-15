@@ -72,9 +72,10 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
             if (root.TryGetProperty("amiga_setup", out var setup))
             {
                 var disks = setup.GetProperty("disk_sha1s");
-                Require(disks.GetArrayLength() is >= 1 and <= 4);
+                Require(disks.GetArrayLength() is >= 1 and <= 20);
                 amigaSetup = new NesAmigaRecordingSetup(setup.GetProperty("kickstart").GetString(),
-                    disks.EnumerateArray().Select(disk => disk.GetString() ?? "").ToArray());
+                    disks.EnumerateArray().Select(disk => disk.GetString() ?? "").ToArray(),
+                    setup.TryGetProperty("drive_count", out var drives) ? drives.GetInt32() : null);
                 Require(amigaSetup.IsValid());
             }
             Require(string.Equals(name, GameSystem.Amiga.CoreName(), StringComparison.OrdinalIgnoreCase) == (amigaSetup is not null));

@@ -15,6 +15,6 @@ On the Playthrough tab, X starts the game at the picture the video is showing. T
 
 ## Amiga
 
-The recording names its Kickstart profile and the checksums of the disks mounted in DF0–DF3 at power-on. Play from here is offered when the exact set is installed. It supports 50 Hz PAL recordings of single disks and sets mounted simultaneously throughout play. The session keeps the standard PUAE input mappings used by the recording.
+The recording names its Kickstart profile, the checksums of the release's disks in slot order, the number of drives mounted from power-on, and its gamepad button actions. The service accepts it only with the release's own settings, so the replay and the session after the handoff use the same Kickstart, drive layout and button actions as live play. Play from here is offered when the exact set is installed. It supports 50 Hz PAL recordings of single disks, sets mounted in up to four drives, and sets with one drive; the recorded inputs never swap disks, but the player can after the handoff. A recording without a drive count mounts every disk in its own drive.
 
 PUAE advances emulation when it restores a snapshot. To preserve the exact chosen frame, Arcadary pauses the replay on its own thread and runs live play on that same session after the player accepts the handoff. Disk writes stay in the session's private copies, which Arcadary removes when the player leaves or cancels. Amiga Play from here sessions have no persistent Save action.

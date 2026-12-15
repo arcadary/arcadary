@@ -259,7 +259,9 @@ On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--cont
 For Amiga, pass `--cores <dir>` with `puae_libretro.so` on Linux x86-64.
 File the recording's exact ADFs together in its game folder and place its
 Kickstart ROM under `Verified/_firmware/Amiga/`, using the canonical firmware
-name above. After verifying the recording from power-on, the runner opens a
+name above. The runner replays with the recording's Kickstart, its
+`buttonActions` and the drive count its `puae_floppy_multidrive` option gives,
+as the launcher replays a published recording. After verifying the recording from power-on, the runner opens a
 fresh PUAE session for each selected chapter boundary and compares the frame
 after continuing to the next chapter.
 

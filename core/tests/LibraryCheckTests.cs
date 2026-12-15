@@ -86,6 +86,26 @@ public sealed class LibraryCheckTests : IDisposable
     }
 
     [Fact]
+    public void TranslatesAmigaDriveCountAndButtonActions()
+    {
+        string boot = new('a', 40);
+        var disks = new JsonArray(Enumerable.Range(1, 4).Select(disk => (JsonNode)new JsonObject { ["sha1"] = new string((char)('0' + disk), 40) }).ToArray());
+        var root = new JsonObject { ["disks"] = disks, ["buttonActions"] = new JsonObject { ["start"] = "f1", ["y"] = "mouse_right" } };
+        JsonObject Options(string multidrive) => new() { ["puae_model"] = "A500PLUS", ["puae_kickstart"] = "kick37175.A500", ["puae_floppy_multidrive"] = multidrive };
+
+        var (setup, actions) = VerifiedLibrary.AmigaSetup(root, Options("enabled"), boot);
+        Assert.Equal("a500plus-2.04", (string?)setup["kickstart"]);
+        Assert.Equal(5, setup["disk_sha1s"]!.AsArray().Count);
+        Assert.Equal(4, (int?)setup["drive_count"]);
+        Assert.Equal("""{"start_action":"f1","y_action":"mouse_right"}""", actions.ToJsonString());
+        Assert.Equal(1, (int?)VerifiedLibrary.AmigaSetup(root, Options("disabled"), boot).Setup["drive_count"]);
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.AmigaSetup(root, null, boot));
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.AmigaSetup(
+            new JsonObject { ["buttonActions"] = new JsonObject { ["y"] = "run_stop" } }, null, boot));
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.AmigaSetup(new JsonObject { ["selectKey"] = "Return" }, null, boot));
+    }
+
+    [Fact]
     public void ReportsMissingAmigaDisksAndFirmwareBeforeReplay()
     {
         string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "Amiga", "S", "Synthetic (2026)")).FullName;
@@ -101,6 +121,7 @@ public sealed class LibraryCheckTests : IDisposable
         recording["system"] = "amiga";
         recording["coreName"] = "PUAE";
         recording["disks"] = new JsonArray(new JsonObject { ["sha1"] = secondSha1 });
+        recording["options"] = new JsonObject { ["puae_floppy_multidrive"] = "enabled" };
         File.WriteAllText(recordingPath, recording.ToJsonString());
 
         var options = new LibraryCheckOptions(_root, _root, System: "amiga");

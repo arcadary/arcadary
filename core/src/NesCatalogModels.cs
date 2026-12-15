@@ -110,12 +110,18 @@ public sealed record NesCatalogFile(string? Sha1, string? Status)
 /// <summary>Published inputs that recreate a playthrough video on this release.</summary>
 public sealed record NesCatalogRecording(string? Id, string? VideoId, NesAmigaRecordingSetup? AmigaSetup = null);
 
-/// <summary>Amiga disks mounted in DF0–DF3 at power-on and the firmware that boots them.</summary>
-public sealed record NesAmigaRecordingSetup(string? Kickstart, IReadOnlyList<string>? DiskSha1s)
+/// <summary>
+/// The release's Amiga disk set in slot order, the drives mounted from power-on and the firmware that boots them.
+/// A recording without a drive count mounts every disk in its own drive.
+/// </summary>
+public sealed record NesAmigaRecordingSetup(string? Kickstart, IReadOnlyList<string>? DiskSha1s, int? DriveCount = null)
 {
+    internal int Drives => DriveCount ?? DiskSha1s?.Count ?? 0;
+
     internal bool IsValid() =>
         Kickstart is AmigaDisk.A500Kickstart13Id or AmigaDisk.A500PlusKickstart204Id or AmigaDisk.A1200Kickstart31Id &&
-        DiskSha1s is { Count: >= 1 and <= 4 } disks && disks.All(NesCore.IsSha1) && disks.Distinct().Count() == disks.Count;
+        DiskSha1s is { Count: >= 1 and <= 20 } disks && disks.All(NesCore.IsSha1) && disks.Distinct().Count() == disks.Count &&
+        (Drives == 1 || Drives == Math.Min(disks.Count, 4));
 }
 
 public sealed record NesCatalogVerification(

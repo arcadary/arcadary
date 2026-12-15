@@ -68,6 +68,32 @@ public sealed class AmigaTests
         Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null)));
     }
 
+    [Fact]
+    public void RecordingsCarryTheReleaseDiskSetDriveCountAndButtonActions()
+    {
+        string[] disks = Enumerable.Range(1, 5).Select(disk => new string((char)('0' + disk), 40)).ToArray();
+        NesRecording Parse(object setup) => NesRecording.Parse(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            id = "recording-1", core = new { name = "PUAE", version = "test" }, frames = 1, video_start = 0,
+            inputs = new[] { new[] { 0, 1 } }, checkpoints = new[] { new { frame = 1, picture_sha1 = disks[0] } },
+            input_overrides = new Dictionary<string, string> { ["y_action"] = "f1" }, amiga_setup = setup,
+        }), "recording-1");
+
+        var recording = Parse(new { kickstart = "a500-1.3", disk_sha1s = disks, drive_count = 4 });
+        Assert.Equal(4, recording.AmigaSetup!.Drives);
+        Assert.Equal("f1", recording.InputOverrides!["y_action"]);
+        Assert.Equal(1, Parse(new { kickstart = "a500-1.3", disk_sha1s = disks, drive_count = 1 }).AmigaSetup!.Drives);
+        Assert.Equal(2, Parse(new { kickstart = "a500-1.3", disk_sha1s = disks[..2] }).AmigaSetup!.Drives);
+        Assert.Throws<InvalidDataException>(() => Parse(new { kickstart = "a500-1.3", disk_sha1s = disks, drive_count = 2 }));
+        Assert.Throws<InvalidDataException>(() => Parse(new { kickstart = "a500-1.3", disk_sha1s = disks }));
+
+        var reference = JsonSerializer.Deserialize<NesAmigaRecordingSetup>(
+            $$"""{"kickstart":"a500-1.3","disk_sha1s":["{{disks[0]}}","{{disks[1]}}"],"drive_count":1}""",
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!;
+        Assert.True(reference.IsValid());
+        Assert.Equal(1, reference.Drives);
+    }
+
     [Theory]
     [InlineData("a500-1.3", "A500", "kick34005.A500", "A500 Kickstart 1.3 (rev 34.005)")]
     [InlineData("a500plus-2.04", "A500PLUS", "kick37175.A500", "A500+ Kickstart 2.04 (rev 37.175)")]
@@ -375,6 +401,79 @@ public sealed class AmigaTests
             Assert.Equal(playerDisk, File.ReadAllBytes(playerSave));
             Assert.Equal(boot, File.ReadAllBytes(Path.Combine(data.FullName, "library", bootHash + ".adf")));
             Assert.False(File.Exists(Path.Combine(data.FullName, "saves", secondHash + ".adf")));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task PlayFromHereUsesTheRecordedButtonActionsAndDriveCountAfterTheHandoff()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
+        string? rom = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(library) && File.Exists(rom), "Requires local PUAE and A500 ROM.");
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-actions-");
+        try
+        {
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.Copy(rom!, Path.Combine(system, "kick34005.A500"));
+            byte[] boot = DiskThatWritesASector(), second = new byte[boot.Length];
+            string bootHash = GameChecksum.Sha1(boot), secondHash = GameChecksum.Sha1(second);
+            var transport = new AmigaRecordingTransport();
+            using var core = new NesCore(data.FullName, transport: transport);
+            core.Import(new MemoryStream(boot), "Boot.adf");
+            core.Import(new MemoryStream(second), "Data.adf");
+            var actions = new Dictionary<string, string> { ["y_action"] = "f1", ["r3_action"] = "mouse_left" };
+            var setup = new NesAmigaRecordingSetup(AmigaDisk.A500Kickstart13Id, [bootHash, secondHash], DriveCount: 1);
+            NesRecordingRun[] inputs = [new(NesButtons.None, 700), new(NesButtons.Y | NesButtons.R3, 100), new(NesButtons.None, 200)];
+
+            string Run(NesSession session, int from, int to)
+            {
+                for (int frame = from; frame < to; frame++)
+                    session.Step(frame is >= 700 and < 800 ? NesButtons.Y | NesButtons.R3 : NesButtons.None);
+                return Convert.ToHexStringLower(session.PictureSha1());
+            }
+            string keyboardShown, handoff, end;
+            using (var unmapped = core.OpenReplay(library!, bootHash, new NesRecording("PUAE", "test", 0, 1000, inputs, [], AmigaSetup: setup)))
+            {
+                Assert.Equal(NesButtons.None, unmapped.MappedButtons);
+                Assert.True(unmapped.RightStickKeyboard);
+                keyboardShown = Run(unmapped, 0, 1000);
+            }
+            using (var continuous = core.OpenReplay(library!, bootHash, new NesRecording("PUAE", "test", 0, 1000, inputs, [], actions, setup)))
+            {
+                Assert.Equal(NesButtons.Y | NesButtons.R3, continuous.MappedButtons);
+                Assert.False(continuous.RightStickKeyboard);
+                Assert.Equal((2, 1), (continuous.AmigaDiskCount, continuous.AmigaDriveCount));
+                handoff = Run(continuous, 0, 800);
+                end = Run(continuous, 800, 1000);
+            }
+            // Releasing R3 opens PUAE's on-screen keyboard by default. Mapped to a mouse click, it leaves the picture alone.
+            Assert.NotEqual(keyboardShown, end);
+
+            transport.Document = JsonSerializer.Serialize(new
+            {
+                id = "recording-1",
+                core = new { name = "PUAE", version = "test" },
+                frames = 1000,
+                video_start = 800,
+                inputs = inputs.Select(run => new[] { (int)run.Buttons, run.Frames }),
+                checkpoints = new[] { new { frame = 800, picture_sha1 = handoff }, new { frame = 1000, picture_sha1 = end } },
+                input_overrides = actions,
+                amiga_setup = new { kickstart = setup.Kickstart, disk_sha1s = setup.DiskSha1s, drive_count = 1 },
+            });
+            var cancellation = TestContext.Current.CancellationToken;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            using var savepoint = await core.CreateSavepointAsync(library!, bootHash, "recording-1", 0, cancellationToken: cancellation,
+                videoFramesPerSecond: 50);
+            using var resumed = core.Start(library!, bootHash, savepoint);
+            Assert.Equal(NesButtons.Y | NesButtons.R3, resumed.MappedButtons);
+            Assert.False(resumed.RightStickKeyboard);
+            Assert.Equal(1, resumed.AmigaDriveCount);
+            Assert.True(resumed.CanChangeDisk);
+            Assert.Equal(end, Run(resumed, 800, 1000));
+            resumed.InsertAmigaDisk(2);
+            resumed.Step();
+            Assert.Equal(2, resumed.DiskInDf0);
         }
         finally { data.Delete(recursive: true); }
     }

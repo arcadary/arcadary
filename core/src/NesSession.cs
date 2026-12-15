@@ -99,6 +99,11 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (!CanChangeDisk || number < 1 || number > AmigaDiskCount || (number > 1 && number <= AmigaDriveCount))
             throw new ArgumentOutOfRangeException(nameof(number));
+        if (UsesAmigaWorker)
+        {
+            _amigaWorker!.Run(() => { InsertAmigaDisk(number); return true; });
+            return;
+        }
         EnsureUsable();
         if (number == DiskInDf0) return;
         _core.ChangeDisk(number);

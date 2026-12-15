@@ -308,7 +308,9 @@ internal static partial class VerifiedLibrary
             throw new InvalidDataException($"It names gameSha1 {named}.");
         var options = root["options"]?.AsObject();
         JsonObject? overrides = c.System == GameSystem.C64 ? C64Overrides(root, options) : null;
-        JsonObject? amiga = c.System == GameSystem.Amiga ? AmigaSetup(root, options, c.Sha1) : null;
+        JsonObject? amiga = null;
+        if (c.System == GameSystem.Amiga)
+            (amiga, overrides) = AmigaSetup(root, options, c.Sha1);
         bool launcherOptions = overrides is not null || amiga is not null || options is null || options.Count == 0 ||
             c.System == GameSystem.GameBoy && options.Count == 1 && (string?)options["sameboy_model"] == "Game Boy";
         if (!launcherOptions)
@@ -359,7 +361,11 @@ internal static partial class VerifiedLibrary
         return (NesRecording.Parse(Encoding.UTF8.GetBytes(document.ToJsonString()), id), [.. titles]);
     }
 
-    private static JsonObject AmigaSetup(JsonObject root, JsonObject? options, string bootSha1)
+    /// <summary>
+    /// The launcher's Amiga setup and button actions for the recording's PUAE options, disk set and button actions. The drive count follows
+    /// puae_floppy_multidrive, as the launcher's live play does: every disk up to four in its own drive, or one drive.
+    /// </summary>
+    internal static (JsonObject Setup, JsonObject Actions) AmigaSetup(JsonObject root, JsonObject? options, string bootSha1)
     {
         var model = (string?)options?["puae_model"];
         var firmware = (string?)options?["puae_kickstart"];
@@ -373,22 +379,34 @@ internal static partial class VerifiedLibrary
         var hashes = new JsonArray(bootSha1);
         foreach (var disk in root["disks"]?.AsArray() ?? [])
             hashes.Add((string?)disk?["sha1"]);
-        if (hashes.Count > 4)
-            throw new NotSupportedException("Amiga recordings support at most four disks mounted from power-on.");
-        if (root["startKey"] is not null)
-            throw new NotSupportedException("The recording uses a separate keyboard Start action.");
+        if (hashes.Count > 20)
+            throw new NotSupportedException("Amiga releases have at most 20 disks.");
+        if (root["startKey"] is not null || root["selectKey"] is not null)
+            throw new NotSupportedException("The recording uses a separate keyboard Start or Select action.");
+        int drives = ((string?)options?["puae_floppy_multidrive"] ?? (hashes.Count == 1 ? "disabled" : null)) switch
+        {
+            "enabled" => Math.Min(hashes.Count, 4),
+            "disabled" => 1,
+            var other => throw new NotSupportedException($"It sets puae_floppy_multidrive={other ?? "nothing"}, which the launcher does not apply."),
+        };
 
-        var defaults = AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(kickstart), hashes.Count)
+        var defaults = AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(kickstart), drives)
             .ToDictionary(option => option.Key, option => option.Value);
         foreach (var (key, value) in options ?? [])
         {
             string? text = (string?)value;
-            if (key == "puae_floppy_multidrive" && hashes.Count == 1 && text == "enabled")
-                continue;
-            if (!defaults.TryGetValue(key, out string? expected) || expected != text)
+            if (key != "puae_floppy_multidrive" && (!defaults.TryGetValue(key, out string? expected) || expected != text))
                 throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");
         }
-        return new JsonObject { ["kickstart"] = kickstart, ["disk_sha1s"] = hashes };
+        var actions = new JsonObject();
+        foreach (var (button, value) in root["buttonActions"]?.AsObject() ?? [])
+        {
+            string? action = (string?)value;
+            if (action is null || !AmigaBindings.IsAction(button, action))
+                throw new NotSupportedException($"Its {button} button action {action} has no launcher setting.");
+            actions[button + "_action"] = action;
+        }
+        return (new JsonObject { ["kickstart"] = kickstart, ["disk_sha1s"] = hashes, ["drive_count"] = drives }, actions);
     }
 
     private static void ImportAmigaFirmware(NesCore core, string library, string kickstart)
