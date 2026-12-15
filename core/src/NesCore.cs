@@ -273,12 +273,12 @@ public sealed partial class NesCore : IDisposable
                 throw new NesSavepointException(NesSavepointFailure.Unavailable);
 
             // Recordings replay from power-on with core defaults, except the C64 settings a recording names.
-            // Interactive sessions get the release's overrides.
+            // N64 also prepares the release's frontend bindings for live input after replay.
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
             NesCatalogRelease? amigaRelease = null;
             NesCatalogLookup? amigaLookup = null;
-            if (!replay && (amigaDisk || inputOverrides is null &&
+            if ((!replay || system == GameSystem.N64) && (amigaDisk || inputOverrides is null &&
                 system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
             {
                 try
@@ -552,7 +552,7 @@ public sealed partial class NesCore : IDisposable
         return savepoint!;
     }
 
-    /// <summary>Open the file for a replay. A recording from another emulator is refused; any build of the same one may replay it.</summary>
+    /// <summary>Open a replay in the recorded emulator. Nintendo 64 also requires the recorded core version.</summary>
     internal NesSession OpenReplay(string coreLibrary, string fileSha1, NesRecording recording)
     {
         var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true,

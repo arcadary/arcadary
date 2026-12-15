@@ -137,6 +137,7 @@ internal sealed unsafe class Libretro : IDisposable
             {
                 _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
                 _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
+                // Keep the recorded deadzone for the lifetime of the core, including live takeover.
                 if (session.IsN64RecordingReplay)
                     _n64StickDeadzone = Marshal.StringToCoTaskMemUTF8("15");
                 // Mupen leaves the stick multiplier at zero if the frontend omits this option.

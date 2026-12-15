@@ -165,7 +165,8 @@ public sealed unsafe class NesSession : IDisposable
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides, c64, amigaProfile);
+        var coreOverrides = IsN64RecordingReplay ? null : inputOverrides;
+        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, coreOverrides, c64, amigaProfile);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
@@ -379,6 +380,12 @@ public sealed unsafe class NesSession : IDisposable
     internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)
     {
         var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
+        if (System == GameSystem.N64 && _lastBattery.Length > 0)
+        {
+            // Keep the replay's RAM in the core. Save and Continue still compare against the player's battery file.
+            _save.Recover();
+            _lastBattery = ReadSave(_save.Battery, _lastBattery.Length) ?? _lastBattery;
+        }
         _liveReplayWorker = worker;
         _replay = false;
         return savepoint;
