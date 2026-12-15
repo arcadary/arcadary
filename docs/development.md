@@ -17,7 +17,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | --- | --- |
 | `mise run check` | Validates the emulator lock, checks the shell scripts, and runs the headless core tests. |
 | `mise run test:playthrough` | Runs the launcher on synthetic NES games and cached catalog/chapter fixtures. Set `ARCADARY_DAV1D` to dav1d 1.5.5. CI checks rendered pixels under Xvfb. Pass `-- --headless` to check decoding and texture delivery without pixel readback. |
-| `mise run test` | Runs the headless C# core tests with `dotnet test`. |
+| `mise run test` | Runs the headless C# core tests with `dotnet test`. CI runs them on Linux and on `windows-latest`. |
 | `mise run dav1d -- macos-arm64\|linux-x64` | Fetches the pinned sources and builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
 | `mise run mesen -- macos-arm64\|linux-x64` | Fetches the pinned libretro/Mesen source commit and builds the core and a copy of its source into `build/mesen/<target>/`. |
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
@@ -29,6 +29,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
 | `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
 | `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
+| `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads the zip as an artifact. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 

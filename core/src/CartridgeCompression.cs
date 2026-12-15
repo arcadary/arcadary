@@ -68,7 +68,8 @@ internal static unsafe class CartridgeCompression
     {
         string[] names = OperatingSystem.IsMacOS()
             ? ["libzstd.1.dylib", "/opt/homebrew/opt/zstd/lib/libzstd.1.dylib", "/usr/local/opt/zstd/lib/libzstd.1.dylib"]
-            : OperatingSystem.IsLinux() ? ["libzstd.so.1"] : [];
+            : OperatingSystem.IsLinux() ? ["libzstd.so.1"]
+            : OperatingSystem.IsWindows() ? ["libzstd.dll"] : [];
         foreach (string name in names)
             if (NativeLibrary.TryLoad(name, out nint library))
                 return library;

@@ -607,6 +607,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         string? path = OS.GetName() switch
         {
             "Linux" => NativeLibraryPath.BesideExecutable("libdav1d.so.7"),
+            "Windows" => NativeLibraryPath.BesideExecutable("libdav1d-7.dll"),
             "macOS" => System.Environment.GetEnvironmentVariable("ARCADARY_DAV1D"),
             _ => null,
         };
