@@ -156,6 +156,13 @@ internal static class LauncherLayout
         var label = Text(mark, 11, FooterColor, bold: true);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;
+        // Center the visible capital letters inside the circle, compensating for the font's baseline and X bearing.
+        if (mark is "A" or "B" or "X" or "Y")
+            label.AddThemeStyleboxOverride("normal", new StyleBoxEmpty
+            {
+                ContentMarginTop = 2,
+                ContentMarginLeft = mark == "X" ? 2 : 0,
+            });
         var badge = Panel(label, Surface(new Color("#dfe5ec"), 0, round ? 11 : 3), round ? 0 : 5, 0);
         badge.CustomMinimumSize = new Vector2(21, 21);
         badge.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
