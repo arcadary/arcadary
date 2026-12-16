@@ -81,6 +81,24 @@ public sealed partial class LanGameImportSession : IDisposable
         return Start(core, steamDeck, Port, networks, pairingOpen, "*");
     }
 
+    public static string StartupError(Exception error, bool windows)
+    {
+        if (error is InvalidOperationException)
+            return "Connect to a local network with IPv4 and try again.";
+        if (error is NetworkInformationException)
+            return "Could not read the network adapters. Check your connection and try again.";
+
+        // HttpListener reports a failed bind with the system's own code: 98 on Linux and 48 on macOS.
+        int code = (error as HttpListenerException)?.NativeErrorCode ?? 0;
+        if (windows ? code is 183 or 32 or 10048 : code is 98 or 48)
+            return $"Port {Port} is in use. Close the other app using it and try again.";
+        if (windows && code == 5)
+            return $"Windows denied port {Port}. Run Enable-Add-Games.cmd from the Arcadary folder once, then retry.";
+        if (!windows && code == 13)
+            return $"Access to port {Port} was denied. Check network permissions.";
+        return $"Could not start Add games on port {Port} (error {code}). See the Launcher log.";
+    }
+
     internal static LanGameImportSession StartLoopback(NesCore core, bool steamDeck, int port, bool pairingOpen = true) =>
         Start(core, steamDeck, port, [], pairingOpen, "127.0.0.1");
 
