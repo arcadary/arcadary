@@ -14,6 +14,5 @@
     <None Update="fixtures/replay-core.c" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fixtures/*.webm" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../src/Arcadary.Core.csproj" />
-    <ProjectReference Include="../../tools/library-check/Arcadary.LibraryCheck.csproj" />
   </ItemGroup>
 </Project>
