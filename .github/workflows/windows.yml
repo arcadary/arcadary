@@ -40,6 +40,11 @@ jobs:
           name: arcadary-windows-x64
           path: build/arcadary-windows-x64.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arcadary-windows-source
+          path: build/arcadary-windows-source.zip
+          if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -56,8 +61,13 @@ jobs:
       - name: Publish the zip as a pre-release
         run: |
           gh run download "$GITHUB_RUN_ID" --name arcadary-windows-x64 --dir artifact
+          gh run download "$GITHUB_RUN_ID" --name arcadary-windows-source --dir artifact
+          source_zip="arcadary-$TAG-windows-source.zip"
+          mv artifact/arcadary-windows-source.zip "$source_zip"
+          sha256sum "$source_zip" > "$source_zip.sha256"
           zip="arcadary-$TAG-windows-x64.zip"
           mv artifact/arcadary-windows-x64.zip "$zip"
           sha256sum "$zip" > "$zip.sha256"
-          gh release create "$TAG" "$zip" "$zip.sha256" --verify-tag --prerelease --generate-notes \
+          gh release create "$TAG" "$zip" "$zip.sha256" "$source_zip" "$source_zip.sha256" --verify-tag --prerelease --generate-notes \
+            --notes "For Windows, extract $zip. Emulator and decoder sources are in $source_zip. Launcher source is available from the release tag." \
             --title "Arcadary $TAG (Windows preview)"

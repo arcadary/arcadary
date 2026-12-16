@@ -214,19 +214,21 @@ cp -R "$root/tools/patches" "$output/source/"
   echo "cores ${built[*]}"
   echo "not built ${skipped[*]:-none}"
   echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
-  echo "Every core and dav1d were built from the source archives in source/ by source/package-windows.sh, with bsnes and PUAE patched by source/patches/."
+  echo "Every core and dav1d were built from the source archives in the matching Windows source ZIP by source/package-windows.sh, with bsnes and PUAE patched by source/patches/."
   echo "The licences of the MinGW-w64 DLLs (libzstd and the GCC and winpthreads runtimes) follow the core notices."
   for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }
   done
   cat "$mingw_notices"
 } > "$output/THIRD_PARTY_NOTICES.txt"
+mv "$output/source" "$work/source"
 (cd "$output" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
 
 mkdir -p "$root/build"
 archive="$root/build/arcadary-windows-x64.zip"
-rm -f "$archive"
-(cd "$work" && python3 -m zipfile -c "$archive" Arcadary)
+sources="$root/build/arcadary-windows-source.zip"
+rm -f "$archive" "$sources"
+(cd "$work" && python3 -m zipfile -c "$sources" source && python3 -m zipfile -c "$archive" Arcadary)
 echo "package-windows: wrote $archive with cores: ${built[*]}; not built: ${skipped[*]:-none}"
 [[ -z ${GITHUB_ACTIONS:-} ]] || echo "::notice title=Windows cores::built ${built[*]}; not built ${skipped[*]:-none}"
 # A release must not lose a core silently: on GitHub Actions every core has to build.
