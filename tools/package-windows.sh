@@ -153,6 +153,26 @@ godot=$(find "$work/godot" -name '*_console.exe' | head -1)
 mkdir "$work/templates"
 unzip -q -j "$templates" 'templates/windows_release_x86_64.exe' -d "$work/templates"
 
+# Collect the licence files of every MSYS2 package that a shipped DLL comes from.
+mingw_notices="$work/mingw-notices.txt"
+: > "$mingw_notices"
+declare -A mingw_dlls=()
+for library in "$output"/*.dll; do
+  name=${library##*/}
+  [[ -f /mingw64/bin/$name ]] && cmp -s "$library" "/mingw64/bin/$name" || continue
+  package=$(pacman -Qqo "/mingw64/bin/$name") || die "no MSYS2 package owns $name"
+  mingw_dlls[$package]+=" $name"
+done
+for package in $(printf '%s\n' "${!mingw_dlls[@]}" | sort); do
+  licences=$(pacman -Qlq "$package" | grep -E '/share/licenses/.+[^/]$' || true)
+  [[ -n $licences ]] || die "MSYS2 package $package ships no licence file"
+  printf '\n\n%s (%s)\n' "$package" "${mingw_dlls[$package]# }" >> "$mingw_notices"
+  while read -r licence; do
+    printf '\n%s\n\n' "${licence##*/}" >> "$mingw_notices"
+    cat "$licence" >> "$mingw_notices"
+  done <<< "$licences"
+done
+
 stage="$work/stage"
 mkdir "$stage"
 rsync -a --exclude=.godot --exclude=bin --exclude=obj "$root/client" "$root/core" "$root/LICENSE" "$stage/"
@@ -192,10 +212,11 @@ cp "$dav1d_source" "$output/source/"
   echo "not built ${skipped[*]:-none}"
   echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
   echo "Every core and dav1d were built from the source archives in source/ by source/package-windows.sh."
-  echo "MinGW-w64 runtime DLLs, if present, are under the GCC Runtime Library Exception; libzstd.dll is BSD-3-Clause."
+  echo "The licences of the MinGW-w64 DLLs (libzstd and the GCC and winpthreads runtimes) follow the core notices."
   for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }
   done
+  cat "$mingw_notices"
 } > "$output/THIRD_PARTY_NOTICES.txt"
 (cd "$output" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
 
