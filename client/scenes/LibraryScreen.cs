@@ -575,7 +575,8 @@ public partial class LibraryScreen : Control
         {
             _address.Text = "Unavailable";
             _code.Text = "—";
-            _connection.Text = "Could not start Add games. Check your local network and try again.";
+            _connection.Text = LanGameImportSession.StartupError(exception, OperatingSystem.IsWindows());
+            GD.PushWarning($"Add games startup failed. {_connection.Text} {exception}");
             _end.Disabled = true;
         }
     }

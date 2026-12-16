@@ -20,6 +20,18 @@ namespace Arcadary.Core.Tests;
 public sealed class LanGameImportSessionTests
 {
     [Fact]
+    public void StartupErrorsIdentifyTheRecoveryAction()
+    {
+        static string Windows(Exception error) => LanGameImportSession.StartupError(error, true);
+        Assert.Contains("Enable-Add-Games.cmd", Windows(new HttpListenerException(5)));
+        Assert.Contains("in use", Windows(new HttpListenerException(183)));
+        Assert.Contains("in use", Windows(new SocketException((int)SocketError.AddressAlreadyInUse)));
+        Assert.Contains("IPv4", Windows(new InvalidOperationException()));
+        Assert.Contains("1234", Windows(new HttpListenerException(1234)));
+        Assert.DoesNotContain(".cmd", LanGameImportSession.StartupError(new HttpListenerException(5), false));
+    }
+
+    [Fact]
     public async Task AddGamesAutoStartIsOptInAndPersistsAlongsideCatalogConsent()
     {
         var data = Directory.CreateTempSubdirectory("arcadary-add-games-");
