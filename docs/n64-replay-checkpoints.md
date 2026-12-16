@@ -2,6 +2,10 @@
 
 A checkpoint lets Play from Here resume the input log partway through a recording. The input cursor counts emulator steps from power-on. The video timeline maps displayed time to that cursor, including around edits.
 
+## Render threads
+
+Angrylion gives each render thread its own dither seed and starts one thread per processor by default. The picture hashes then depend on the device: a recording made on 24 processors fails its first check on 12. Every N64 replay therefore sets `mupen64plus-angrylion-multithread` to 24, the count the published recordings were made with, and keeps it after the player takes over. Record new N64 playthroughs with 24 threads. To reproduce another device's default, set `ANGRYLION_NUM_THREADS` in the environment. It has no effect on replays.
+
 ## Exact restore
 
 The opt-in Mupen64Plus-Next build captures the standard native state alongside replay save RAM and Angrylion's video history, including its dither seeds. Capture runs as part of a regular emulator step with the recorded input held. The caller counts that step once, even if the native core cannot capture on that step. Keep that input with the checkpoint and hold it while restoring in a fresh replay session.
