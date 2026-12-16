@@ -196,6 +196,8 @@ public sealed class N64Tests
             }
 
             Assert.NotNull(checkpoint);
+            // The second header field is the render thread count. The picture depends on it, so it must not follow the device.
+            Assert.Equal(24u, BitConverter.ToUInt32(checkpoint.State, 4));
             NesRecordingRun[] warmup = [new(NesButtons.None, warmupFrames)];
             using (var mismatch = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true))
             {

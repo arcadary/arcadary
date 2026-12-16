@@ -66,7 +66,7 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
-    private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
+    private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _n64RenderThreads, _ps1MemoryCard, _ps1SecondCard;
     private nint _gameBoyModel, _mesenNoSpriteLimit;
     private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
@@ -77,6 +77,10 @@ internal sealed unsafe class Libretro : IDisposable
     private string? _cartridgeDirectory;
     private uint? _zapperDevice;
     private (uint Port, uint Device)? _expansionDisconnect;
+
+    // Angrylion seeds its dither noise per render thread and uses one thread per processor by default, so the
+    // picture depends on the device. Published recordings were made with 24 threads: every replay needs the same.
+    private const string N64RecordingRenderThreads = "24";
 
     internal Libretro(NesSession session, string path, string gamePath, byte[]? image, string saveDirectory,
         string cartridgeCache, IReadOnlyDictionary<string, string>? inputOverrides, C64LaunchSettings c64Settings,
@@ -149,9 +153,12 @@ internal sealed unsafe class Libretro : IDisposable
             {
                 _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
                 _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
-                // Keep the recorded deadzone for the lifetime of the core, including live takeover.
+                // Keep the recorded settings for the lifetime of the core, including live takeover.
                 if (session.IsN64RecordingReplay)
+                {
                     _n64StickDeadzone = Marshal.StringToCoTaskMemUTF8("15");
+                    _n64RenderThreads = Marshal.StringToCoTaskMemUTF8(N64RecordingRenderThreads);
+                }
                 // Mupen leaves the stick multiplier at zero if the frontend omits this option.
                 _n64StickSensitivity = Marshal.StringToCoTaskMemUTF8("100");
             }
@@ -351,6 +358,7 @@ internal sealed unsafe class Libretro : IDisposable
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
                     "mupen64plus-astick-deadzone" => core._n64StickDeadzone,
                     "mupen64plus-astick-sensitivity" => core._n64StickSensitivity,
+                    "mupen64plus-angrylion-multithread" => core._n64RenderThreads,
                     "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
                     "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
                     "sameboy_model" => core._gameBoyModel,
@@ -497,6 +505,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_n64SignalProcessor);
         Marshal.FreeCoTaskMem(_n64StickDeadzone);
         Marshal.FreeCoTaskMem(_n64StickSensitivity);
+        Marshal.FreeCoTaskMem(_n64RenderThreads);
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         Marshal.FreeCoTaskMem(_gameBoyModel);
