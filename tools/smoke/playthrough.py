@@ -49,6 +49,8 @@ def seed(data):
     # A full list exposes accidental focus scrolling on first entry.
     for index in range(2, 18):
         chapters.append({"start": index, "title": f"Chapter {index + 1}", "url": chapters[-1]["url"]})
+    chapters[-2]["start"] = 3976.283
+    chapters[-1]["start"] = 4058.433
     chapters[-1]["url"] = f"{MEDIA}/unavailable.webm"
 
     def owned_release(pattern, title, game_id, region, status="verified"):
@@ -103,7 +105,7 @@ def seed(data):
             releases.extend({"system": "nes", "region": f"Region {i}"} for i in range(1, 16))
             releases.append({"system": "snes", "region": "Japan", "recordings": releases[0]["recordings"]})
         video = {"id": f"fixture-{video_system}", "system": video_system, "kind": "playthrough",
-                 "position": 1, "duration": len(chapters), "chapters": chapters}
+                 "position": 1, "duration": 4110, "chapters": chapters}
         story = {}
         if pattern == 3:
             video["is_sample"] = True
@@ -225,6 +227,8 @@ def main():
                         str(executable.parent / "mesen_libretro.so")], check=True)
 
         subprocess.run(["dotnet", "build", str(project / "Arcadary.Client.csproj"), "--nologo"], check=True)
+        if sys.platform == "darwin":
+            (executable.parent / "mesen_libretro.dylib").symlink_to("mesen_libretro.so")
         # These fixtures exercise installation detection without starting the cores.
         for system in ("tia", "swanstation"):
             (stage / f"{system}-fixture.so").touch()

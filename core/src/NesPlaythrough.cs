@@ -54,10 +54,11 @@ public sealed class NesPlaythrough
     public string? VideoId { get; }
     public string? Title { get; }
     public bool IsSample { get; }
+    public int? Duration { get; }
     public IReadOnlyList<NesPlaythroughChapter> Chapters { get; }
 
     private NesPlaythrough(NesCatalogVideo video, IReadOnlyList<NesPlaythroughChapter> chapters) =>
-        (VideoId, Title, IsSample, Chapters) = (video.Id, video.Title, video.IsSample, chapters);
+        (VideoId, Title, IsSample, Duration, Chapters) = (video.Id, video.Title, video.IsSample, video.Duration, chapters);
 
     public static int WindSpeed(float deflection)
     {
