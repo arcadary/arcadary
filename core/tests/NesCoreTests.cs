@@ -228,6 +228,70 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal(new byte[] { 0, 0, 100, 255 }, session.Step().Rgba.ToArray());
     }
 
+    [Fact]
+    public async Task Nintendo64TakeoverKeepsReleaseControlsAndUsesThePlayersBatteryAsBaseline()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        string library = await BuildControllerCoreAsync(n64: true);
+        byte[] cartridge = N64Tests.Cartridge();
+        string sha1 = GameChecksum.Sha1(cartridge);
+        string recording = "";
+        using var core = new NesCore(_data, transport: new InputOverrideTransport(route => route switch
+        {
+            "/v1/games/game-1.json" => $$"""
+                {"id":"game-1","releases":[{"system":"n64","region":"USA",
+                  "input_overrides":{"pad_rt":"z","pad_swap_x":"always"},"files":[{"sha1":"{{sha1}}"}]}]}
+                """,
+            _ when route == $"/v1/files/{sha1}.json" => $$"""{"system":"n64","sha1":"{{sha1}}","game_id":"game-1"}""",
+            _ when route == $"/v1/recordings/{NesSavepointTests.Id}.json" => recording,
+            _ => null,
+        }));
+        var game = core.Import(new MemoryStream(cartridge), "Synthetic.z64");
+        await core.SetCatalogConsentAsync(true, cancellation);
+        Assert.NotNull(await core.LookupAsync(game, cancellation));
+
+        var playerSave = new ResumeSave(Path.Combine(_data, "saves", game.FileSha1));
+        using (var player = core.Start(library, game.FileSha1))
+        {
+            player.Step();
+            player.SaveResume();
+        }
+        Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(playerSave.Battery));
+        byte[] resume = File.ReadAllBytes(playerSave.State);
+
+        // A replay of 256 frames wraps the stand-in's battery byte back to its power-on value.
+        const int frames = 256;
+        using (var replay = core.Open(library, game.FileSha1, ownSaveDirectory: true, replay: true))
+        {
+            for (int i = 0; i < frames; i++)
+                replay.Step();
+            string picture = Convert.ToHexStringLower(replay.PictureSha1());
+            recording = NesSavepointTests.Document("[[0,256,0,0,0,0]]", NesSavepointTests.Checkpoints((frames, picture)),
+                frames: frames, videoStart: 0, version: replay.CoreVersion, coreName: replay.CoreName);
+        }
+
+        Task<NesSavepoint> Prepare() => core.CreateSavepointAsync(library, game.FileSha1, NesSavepointTests.Id, 10,
+            cancellationToken: cancellation);
+        using (var point = await Prepare())
+        using (var player = core.Start(library, game.FileSha1, point))
+        {
+            Assert.Equal(NesButtons.L2, player.N64Bindings.RightTrigger.Input);
+            Assert.NotNull(player.N64Bindings.Sticks);
+            Assert.True(player.HasResume(out bool batteryChanged));
+            Assert.False(batteryChanged);
+        }
+        Assert.Equal(resume, File.ReadAllBytes(playerSave.State));
+        Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(playerSave.Battery));
+
+        using (var point = await Prepare())
+        using (var player = core.Start(library, game.FileSha1, point))
+            player.SaveResume();
+
+        Assert.Equal(new byte[] { 0 }, File.ReadAllBytes(playerSave.Battery));
+        using var reopened = core.Start(library, game.FileSha1);
+        Assert.True(reopened.HasResume());
+    }
+
     private Task<string> BuildControllerCoreAsync(bool n64 = false) =>
         BuildCoreAsync(Path.Combine(_data, "controller-core.so"), "controller-core.c", n64);
 

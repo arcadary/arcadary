@@ -232,6 +232,15 @@ public sealed partial class NesCore : IDisposable
         if (savepoint.FileSha1 != fileSha1)
             throw new ArgumentException("The savepoint belongs to a different game file.", nameof(savepoint));
 
+        if (savepoint.KeepsLiveSession)
+        {
+            using var file = File.OpenRead(coreLibrary);
+            if (!savepoint.CoreHash.AsSpan().SequenceEqual(SHA256.HashData(file)))
+                throw new InvalidOperationException("The savepoint was created with a different emulator core.");
+            lock (_libraryLock)
+                return savepoint.TakeLiveSession(_playing?.Session);
+        }
+
         // An Amiga savepoint plays on with the recording's Kickstart, disks, drives and button actions.
         var session = savepoint.AmigaSetup is { } amiga
             ? Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true, inputOverrides: savepoint.AmigaActions, amigaSetup: amiga,
@@ -274,13 +283,13 @@ public sealed partial class NesCore : IDisposable
                 throw new NesSavepointException(NesSavepointFailure.Unavailable);
 
             // Recordings replay from power-on with core defaults, except the C64 settings and Amiga button actions a
-            // recording names. Interactive sessions get the release's overrides.
+            // recording names. N64 prepares the release's frontend bindings for live input after replay.
             var recordedAmigaActions = replay && amigaDisk ? inputOverrides : null;
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
             NesCatalogRelease? amigaRelease = null;
             NesCatalogLookup? amigaLookup = null;
-            if (!replay && (amigaDisk || inputOverrides is null &&
+            if ((!replay || system == GameSystem.N64) && (amigaDisk || inputOverrides is null &&
                 system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
             {
                 try
@@ -470,6 +479,16 @@ public sealed partial class NesCore : IDisposable
 
         try
         {
+            if (string.Equals(recording.CoreName, GameSystem.N64.CoreName(), StringComparison.OrdinalIgnoreCase))
+            {
+                if (recording.Timeline is { } timeline &&
+                    (videoFramesPerSecond is not { } videoRate || !double.IsFinite(videoRate) ||
+                     Math.Abs(timeline.FramesPerSecond - videoRate) >= 0.01))
+                    throw new NesSavepointException(NesSavepointFailure.Unavailable);
+                return await CreateLiveSavepointAsync(coreLibrary, fileSha1, recording,
+                    session => recording.TargetFrame(videoSeconds, session.FramesPerSecond), progress, cancellationToken)
+                    .ConfigureAwait(false);
+            }
             // A session belongs to the thread that creates it, so the replay opens, runs and closes on one thread.
             return await Task.Factory.StartNew(
                 () => Replay(coreLibrary, fileSha1, recording, videoSeconds, videoFramesPerSecond, progress, cancellationToken),
@@ -484,6 +503,31 @@ public sealed partial class NesCore : IDisposable
         {
             throw new NesSavepointException(NesSavepointFailure.Failed, error);
         }
+    }
+
+    private Task<NesSavepoint> CreateLiveSavepointAsync(string coreLibrary, string fileSha1, NesRecording recording,
+        Func<NesSession, int> targetFrame, IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
+    {
+        var worker = new LiveReplayWorker();
+        return worker.Prepare(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var session = OpenReplay(coreLibrary, fileSha1, recording);
+            try
+            {
+                int target = targetFrame(session);
+                var clock = Stopwatch.StartNew();
+                recording.ReplayInputs(target, run => session.Step(run.Buttons, player1Axes: run.Axes), session.PictureSha1,
+                    frame => progress?.Report(NesSavepointProgress.At(frame, target, clock.Elapsed)), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                return session.HoldLiveFrame(fileSha1, worker);
+            }
+            catch
+            {
+                session.Dispose();
+                throw;
+            }
+        });
     }
 
     private NesSavepoint Replay(string coreLibrary, string fileSha1, NesRecording recording, double videoSeconds,
@@ -502,12 +546,13 @@ public sealed partial class NesCore : IDisposable
         return savepoint!;
     }
 
-    /// <summary>Open the file for a replay. A recording from another emulator is refused; any build of the same one may replay it.</summary>
+    /// <summary>Open a replay in the recorded emulator. Nintendo 64 also requires the recorded core version.</summary>
     internal NesSession OpenReplay(string coreLibrary, string fileSha1, NesRecording recording)
     {
         var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true,
             inputOverrides: recording.InputOverrides, amigaSetup: recording.AmigaSetup);
-        if (!string.Equals(recording.CoreName, session.CoreName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(recording.CoreName, session.CoreName, StringComparison.OrdinalIgnoreCase) ||
+            (session.System == GameSystem.N64 && recording.CoreVersion != session.CoreVersion))
         {
             session.Dispose();
             throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
@@ -521,7 +566,7 @@ public sealed partial class NesCore : IDisposable
     {
         int frame = 0, next = 0;
         (byte[] State, NesButtons Input)? beforeFinalFrame = null;
-        void Step(NesButtons buttons)
+        void Step(NesRecordingRun run)
         {
             if (frame + 1 == targets[next])
             {
@@ -529,19 +574,19 @@ public sealed partial class NesCore : IDisposable
                 // restores it before the first live input, while the verified target picture is shown.
                 // Its state may already read the controller for that final frame.
                 if (session.System == GameSystem.Snes)
-                    beforeFinalFrame = (session.CaptureState(nextInput: buttons), buttons);
+                    beforeFinalFrame = (session.CaptureState(nextInput: run.Buttons), run.Buttons);
                 // PUAE captures its exact state during the target frame.
                 session.CaptureExactStateOfNextFrame();
             }
-            session.Step(buttons);
+            session.Step(run.Buttons, player1Axes: run.Axes);
             if (++frame == targets[next])
             {
-                created(session.CreateSavepoint(fileSha1, beforeFinalFrame, recording, buttons));
+                created(session.CreateSavepoint(fileSha1, beforeFinalFrame, recording, run.Buttons));
                 beforeFinalFrame = null;
                 next++;
             }
         }
-        recording.Replay(targets[^1], Step, session.PictureSha1, report, cancellationToken);
+        recording.ReplayInputs(targets[^1], Step, session.PictureSha1, report, cancellationToken);
     }
 
     private (byte[]? Image, NesIdentity Identity) ReadInstalledGame(string path, string fileSha1)

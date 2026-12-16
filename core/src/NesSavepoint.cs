@@ -1,13 +1,22 @@
 namespace Arcadary.Core;
 
 /// <summary>A game position held in memory. Start the same file with the same emulator core to play from it.</summary>
-public sealed class NesSavepoint
+public sealed class NesSavepoint : IDisposable
 {
+    private NesSession? _liveSession;
+
     internal NesSavepoint(string fileSha1, byte[] coreHash, byte[] state, NesResumePicture picture, NesButtons? finalInput,
         NesButtons? primeInput = null, NesAmigaRecordingSetup? amigaSetup = null, IReadOnlyDictionary<string, string>? amigaActions = null,
         IReadOnlyList<byte[]>? amigaDisks = null) =>
         (FileSha1, CoreHash, State, Picture, FinalInput, PrimeInput, AmigaSetup, AmigaActions, AmigaDisks) =
         (fileSha1, coreHash, state, picture, finalInput, primeInput, amigaSetup, amigaActions, amigaDisks);
+
+    internal NesSavepoint(string fileSha1, byte[] coreHash, NesResumePicture picture, NesSession liveSession)
+        : this(fileSha1, coreHash, [], picture, null)
+    {
+        _liveSession = liveSession;
+        KeepsLiveSession = true;
+    }
 
     /// <summary>The frame the game shows at this position, before it runs on.</summary>
     public NesResumePicture Picture { get; }
@@ -24,6 +33,18 @@ public sealed class NesSavepoint
     internal IReadOnlyDictionary<string, string>? AmigaActions { get; }
     /// <summary>Amiga: the disks in slot order as the replay had written them. The state does not hold disk contents.</summary>
     internal IReadOnlyList<byte[]>? AmigaDisks { get; }
+
+    internal bool KeepsLiveSession { get; }
+
+    internal NesSession TakeLiveSession(NesSession? playing)
+    {
+        if (playing is null || Interlocked.CompareExchange(ref _liveSession, null, playing) != playing)
+            throw new InvalidOperationException("The prepared game session is no longer available.");
+        return playing;
+    }
+
+    /// <summary>Discard a prepared game session if playback has not claimed it.</summary>
+    public void Dispose() => Interlocked.Exchange(ref _liveSession, null)?.Dispose();
 }
 
 /// <summary>Replayed frames out of the target. SecondsLeft stays null until the replay speed has been measured.</summary>

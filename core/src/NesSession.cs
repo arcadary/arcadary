@@ -84,7 +84,10 @@ public sealed unsafe class NesSession : IDisposable
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
+    internal bool IsN64RecordingReplay => System == GameSystem.N64 && _replay;
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
+    private LiveReplayWorker? _liveReplayWorker;
+    private bool UsesLiveReplayWorker => _liveReplayWorker is not null && Environment.CurrentManagedThreadId != _thread;
     // An Amiga savepoint session plays on the recording's disks: its writes stay in the session's private copies.
     private bool _isolatedDisks;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
@@ -164,7 +167,8 @@ public sealed unsafe class NesSession : IDisposable
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides, c64, amigaProfile);
+        var coreOverrides = IsN64RecordingReplay ? null : inputOverrides;
+        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, coreOverrides, c64, amigaProfile);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
@@ -187,6 +191,8 @@ public sealed unsafe class NesSession : IDisposable
     public N64StickRouting GetStickRouting()
     {
         if (N64Bindings.Sticks is not { } sticks) return default;
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(GetStickRouting);
         EnsureUsable();
         // RETRO_MEMORY_SYSTEM_RAM is read only here and used synchronously between emulated frames.
         const uint systemRam = 2;
@@ -198,6 +204,8 @@ public sealed unsafe class NesSession : IDisposable
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
         N64Axes player1Axes = default, N64Axes player2Axes = default)
     {
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
@@ -233,6 +241,11 @@ public sealed unsafe class NesSession : IDisposable
 
     public void Reset()
     {
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Run(() => { Reset(); return true; });
+            return;
+        }
         EnsureUsable();
         FlushBattery();
         _core.Reset();
@@ -319,6 +332,16 @@ public sealed unsafe class NesSession : IDisposable
             picture = null;
             return false;
         }
+        if (UsesLiveReplayWorker)
+        {
+            var result = _liveReplayWorker!.Run(() =>
+            {
+                bool hasResume = HasResume(out bool changed, out var saved, includePicture);
+                return (hasResume, changed, saved);
+            });
+            (batteryChanged, picture) = (result.changed, result.saved);
+            return result.hasResume;
+        }
         EnsureUsable();
         return ReadResume(out batteryChanged, out picture, includePicture) is not null;
     }
@@ -327,6 +350,8 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (!SupportsResumeState)
             return false;
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(TryResume);
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
@@ -360,6 +385,20 @@ public sealed unsafe class NesSession : IDisposable
         }
         finally { _player1 = held; }
         return state;
+    }
+
+    internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)
+    {
+        var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
+        if (System == GameSystem.N64 && _lastBattery.Length > 0)
+        {
+            // Keep the replay's RAM in the core. Save and Continue still compare against the player's battery file.
+            _save.Recover();
+            _lastBattery = ReadSave(_save.Battery, _lastBattery.Length) ?? _lastBattery;
+        }
+        _liveReplayWorker = worker;
+        _replay = false;
+        return savepoint;
     }
 
     /// <summary>
@@ -414,6 +453,9 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
+        // VICE initializes autostart on its first frame, which can overwrite the restored tape or disk state.
+        if (!_hasRun && System == GameSystem.C64)
+            Step();
         if (savepoint.PrimeInput is { } prime)
             Step(prime);
         fixed (byte* state = savepoint.State)
@@ -426,7 +468,8 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
-    internal byte[] PictureSha1() => SHA1.HashData(_raw);
+    internal byte[] PictureSha1() => UsesLiveReplayWorker ? _liveReplayWorker!.Run(PictureSha1) : SHA1.HashData(_raw);
+
 
     /// <summary>Play on from a savepoint loaded into a session opened with the recording's Amiga setup.</summary>
     internal void ContinueFromSavepoint()
@@ -439,6 +482,11 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (!SupportsResumeState)
             throw new InvalidOperationException($"{System.CoreName()} does not support persistent save states.");
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Run(() => { SaveResume(); return true; });
+            return;
+        }
         EnsureUsable();
         int size = StateSize();
         if (size == 0)
@@ -730,6 +778,11 @@ public sealed unsafe class NesSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Close(Dispose);
+            return;
+        }
         EnsureUsable();
         try { FlushBattery(); }
         finally

@@ -57,6 +57,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         CustomMinimumSize = new Vector2(0, 8),
         MouseFilter = MouseFilterEnum.Ignore,
     };
+    private readonly Label _savepointSystem = Text("", 18, QuietColor);
     private readonly Label _savepointStatus = Paragraph("", 18);
     private readonly Label _savepointNote = Paragraph(
         "Arcadary plays the game in the background with the button presses from the video to create your savepoint.",
@@ -300,7 +301,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         column.AddChild(title);
         column.AddChild(Spacer(6));
-        column.AddChild(Text("NES", 18, QuietColor));
+        column.AddChild(_savepointSystem);
         column.AddChild(Spacer(26));
         column.AddChild(Paragraph("Creating your savepoint", 18, InkColor));
         // Spacing follows the reference savepoint screen: the bar and fine print sit apart, a failure message close.
@@ -455,6 +456,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         var work = _savepointWork = new CancellationTokenSource();
         _savepointBar.Value = 0;
         _savepointBar.Show();
+        _savepointSystem.Text = game.System.Label();
         _savepointStatus.Text = "Getting ready…";
         _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
         _savepointNote.Show();
@@ -469,7 +471,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 if (_savepointWork == work)
                     ShowSavepointProgress(value);
             });
-            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
+            using var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
                 progress, work.Token, _shownFramesPerSecond);
             if (_savepointWork == work)
             {

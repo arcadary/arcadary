@@ -309,6 +309,44 @@ public sealed class C64Tests
     }
 
     [Fact]
+    public async Task PlayingFromATapeRecordingRestoresTheProgramAndAcceptsLiveInput()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_VICE to the private VICE x64sc build.");
+        using var root = new Scratch();
+        string document = string.Empty;
+        using var core = new NesCore(root.Path, transport: new NesSavepointTests.Transport(_ => NesSavepointTests.Json(document)));
+        var cancellation = TestContext.Current.CancellationToken;
+        await core.SetCatalogConsentAsync(true, cancellation);
+        // Poll GET and turn the border red when the live player types A.
+        byte[] image = Tape(BasicProgram(
+            [0xa1, .. "A$:"u8, 0x8b, .. "A$"u8, 0xb2, .. "\"A\""u8, 0xa7, 0x97, .. "53280,2"u8],
+            [0x89, .. "10"u8]));
+        var game = core.Import(new MemoryStream(image), "Keyboard.t64");
+        const int frame = 1020;
+        double videoSeconds;
+        byte[] picture;
+        using (var recorded = core.Open(library!, game.FileSha1, ownSaveDirectory: true, replay: true))
+        {
+            Run(recorded, frame);
+            videoSeconds = (frame - 1) / recorded.FramesPerSecond;
+            picture = recorded.ReplayPicture().Rgba.ToArray();
+            document = NesSavepointTests.Document($"[[0,{frame}]]",
+                NesSavepointTests.Checkpoints((frame, Convert.ToHexStringLower(recorded.PictureSha1()))),
+                frames: frame, videoStart: 1, version: recorded.CoreVersion, coreName: recorded.CoreName);
+        }
+        using var savepoint = await core.CreateSavepointAsync(library!, game.FileSha1, NesSavepointTests.Id,
+            videoSeconds, cancellationToken: cancellation);
+        Assert.Equal(picture, savepoint.Picture.Rgba.ToArray());
+        using var live = core.Start(library!, game.FileSha1, savepoint);
+        live.SetC64Key((uint)'a', true);
+        Run(live, 6);
+        live.SetC64Key((uint)'a', false);
+        byte[] red = Run(live, 20).Rgba.Span[..3].ToArray();
+        Assert.True(red[0] > red[1] && red[0] > red[2], $"Typing A should produce red, got {Convert.ToHexString(red)}.");
+    }
+
+    [Fact]
     public void SendsSpaceForReleaseSelectAndKeepsExistingResume()
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_VICE");
