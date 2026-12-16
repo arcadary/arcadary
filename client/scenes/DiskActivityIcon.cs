@@ -42,8 +42,9 @@ internal sealed partial class DiskActivityIcon : TextureRect
 
     internal void Advance(bool active, double delta)
     {
+        // Only time the drive runs counts towards the delay, so a short read never shows the icon late.
         _idle = active ? 0 : _idle + delta;
-        _busy = _idle < Linger ? _busy + delta : 0;
+        _busy = active ? _busy + delta : _idle < Linger ? _busy : 0;
         bool shown = _busy >= Delay;
         _flicker -= delta;
         if (!shown)
