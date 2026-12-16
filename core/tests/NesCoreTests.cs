@@ -292,10 +292,25 @@ public sealed class NesCoreTests : IDisposable
         Assert.True(reopened.HasResume());
     }
 
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 5)]
+    public async Task C64ReplaysTurnOffTapeAndDriveWobble(bool replay, byte settings)
+    {
+        string library = await BuildCoreAsync(Path.Combine(_data, "vice.so"), "controller-core.c", define: "TEST_VICE");
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(C64Tests.Tape()), "Synthetic.t64");
+        using var session = core.Open(library, game.FileSha1, ownSaveDirectory: replay, replay: replay);
+
+        // The stand-in reports in the blue channel how many wobble settings were turned off.
+        var frame = session.Step();
+        Assert.Equal(new byte[] { 0, 0, settings, 255 }, replay ? session.ReplayPicture().Rgba.ToArray() : frame.Rgba.ToArray());
+    }
+
     private Task<string> BuildControllerCoreAsync(bool n64 = false) =>
         BuildCoreAsync(Path.Combine(_data, "controller-core.so"), "controller-core.c", n64);
 
-    internal static async Task<string> BuildCoreAsync(string library, string source, bool n64 = false)
+    internal static async Task<string> BuildCoreAsync(string library, string source, bool n64 = false, string? define = null)
     {
         var cancellation = TestContext.Current.CancellationToken;
         var compile = new ProcessStartInfo("cc") { RedirectStandardError = true };
@@ -303,6 +318,8 @@ public sealed class NesCoreTests : IDisposable
         compile.ArgumentList.Add("-fPIC");
         if (n64)
             compile.ArgumentList.Add("-DTEST_N64");
+        if (define is not null)
+            compile.ArgumentList.Add("-D" + define);
         compile.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "fixtures", source));
         compile.ArgumentList.Add("-o");
         compile.ArgumentList.Add(library);
@@ -695,7 +712,7 @@ public sealed class NesCoreTests : IDisposable
         async Task<NesSavepointFailure> FailureAsync(string id) => (await Assert.ThrowsAsync<NesSavepointException>(
             () => core.CreateSavepointAsync(mesen, file, id, 3600, cancellationToken: cancellation))).Failure;
         Assert.Equal(NesSavepointFailure.CoreMismatch, await FailureAsync("other-core"));
-        Assert.Equal(NesSavepointFailure.GameMismatch, await FailureAsync("other-game"));
+        Assert.Equal(NesSavepointFailure.ReplayMismatch, await FailureAsync("other-game"));
 
         var progress = new LastReport();
         var savepoint = await core.CreateSavepointAsync(mesen, file, recordingId, 3600, progress, cancellation);

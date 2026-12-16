@@ -573,7 +573,7 @@ public sealed class C64Tests
         return image;
     }
 
-    private static byte[] Tape(byte[]? program = null)
+    internal static byte[] Tape(byte[]? program = null)
     {
         program ??= Basic();
         var image = new byte[96 + program.Length];

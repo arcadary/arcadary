@@ -253,9 +253,13 @@ internal sealed unsafe class Libretro : IDisposable
     }
 
     // VICE fills RAM and delays autostart at random on every power-on, so the same inputs would play
-    // differently each time. The playthrough tools pin the same resources and seed (systems.py "c64").
+    // differently each time. Its tape and drive wobble use floating point that rounds differently in
+    // each platform's build, which changes loading times. The playthrough tools must pin the same
+    // resources and seed (systems.py "c64").
     private static readonly string[] ViceRandomResources =
-        ["RAMInitRandomChance", "RAMInitRepeatRandom", "RAMInitStartRandom", "AutostartDelayRandom"];
+        ["RAMInitRandomChance", "RAMInitRepeatRandom", "RAMInitStartRandom", "AutostartDelayRandom",
+         "DatasetteTapeWobbleAmplitude", "Drive8WobbleAmplitude", "Drive9WobbleAmplitude",
+         "Drive10WobbleAmplitude", "Drive11WobbleAmplitude"];
 
     private void PinViceRandomness()
     {

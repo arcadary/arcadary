@@ -61,7 +61,7 @@ public readonly record struct NesSavepointProgress(int Frame, int TargetFrame, d
         frame > 0 && elapsed >= Measurement ? (target - frame) * elapsed.TotalSeconds / frame : null);
 }
 
-public enum NesSavepointFailure { Unavailable, CoreMismatch, GameMismatch, Failed, MissingAmigaDisks, AmigaFirmware }
+public enum NesSavepointFailure { Unavailable, CoreMismatch, GameMismatch, ReplayMismatch, Failed, MissingAmigaDisks, AmigaFirmware }
 
 /// <summary>A savepoint could not be created. The message can be shown to the player.</summary>
 public sealed class NesSavepointException : Exception
@@ -71,6 +71,9 @@ public sealed class NesSavepointException : Exception
         NesSavepointFailure.Unavailable => "The recording for this playthrough isn't available right now.",
         NesSavepointFailure.CoreMismatch => "The recording was made with a different emulator, so the savepoint couldn't be created.",
         NesSavepointFailure.GameMismatch => "This copy of the game doesn't match the recording, so the savepoint couldn't be created.",
+        NesSavepointFailure.ReplayMismatch when inner is NesRecordingMismatch mismatch =>
+            $"The replay stopped matching the video at check {mismatch.Checkpoint + 1} of {mismatch.Checkpoints}, so you can't play from here.",
+        NesSavepointFailure.ReplayMismatch => "The replay stopped matching the video, so you can't play from here.",
         NesSavepointFailure.MissingAmigaDisks => "Add the exact Amiga disks used by this recording before playing.",
         NesSavepointFailure.AmigaFirmware when inner is AmigaFirmwareException => inner.Message,
         _ => "The savepoint couldn't be created.",

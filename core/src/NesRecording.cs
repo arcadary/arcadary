@@ -170,7 +170,8 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
                 {
                     byte[] actual = pictureSha1();
                     if (!actual.AsSpan().SequenceEqual(Checkpoints[checkpoint].PictureSha1))
-                        throw new NesSavepointException(NesSavepointFailure.GameMismatch, new NesRecordingMismatch(checkpoint, actual));
+                        throw new NesSavepointException(NesSavepointFailure.ReplayMismatch,
+                            new NesRecordingMismatch(checkpoint, Checkpoints.Length, frame, Checkpoints[checkpoint].PictureSha1, actual));
                     checkpoint++;
                 }
                 if (frame % ReportInterval == 0)
@@ -182,8 +183,11 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
 }
 
 /// <summary>The first checkpoint whose picture differs from the recording, with the SHA-1 the core produced.</summary>
-internal sealed class NesRecordingMismatch(int checkpoint, byte[] actual) : Exception("The picture differs from the recording.")
+internal sealed class NesRecordingMismatch(int checkpoint, int checkpoints, int frame, byte[] expected, byte[] actual) : Exception(
+    $"The picture differs from the recording at checkpoint {checkpoint + 1} of {checkpoints}, frame {frame}: " +
+    $"expected {Convert.ToHexStringLower(expected)}, got {Convert.ToHexStringLower(actual)}.")
 {
     internal int Checkpoint { get; } = checkpoint;
+    internal int Checkpoints { get; } = checkpoints;
     internal byte[] Actual { get; } = actual;
 }

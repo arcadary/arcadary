@@ -34,7 +34,9 @@ public sealed class NesSavepointTests : IDisposable
 
         pressed.Clear();
         var mismatch = Assert.Throws<NesSavepointException>(() => recording.Replay(9, pressed.Add, picture, reported.Add, Cancellation));
-        Assert.Equal(NesSavepointFailure.GameMismatch, mismatch.Failure);
+        Assert.Equal(NesSavepointFailure.ReplayMismatch, mismatch.Failure);
+        Assert.Contains("check 2 of 2", mismatch.Message);
+        Assert.Contains($"frame 9: expected {Picture(0)}, got {Picture(9)}", mismatch.InnerException!.Message);
         Assert.Equal(9, pressed.Count);
 
         pressed.Clear();
