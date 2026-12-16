@@ -7,7 +7,11 @@ if [[ ${1:-} == --device || ${1:-} == --private-c64 ]]; then
   shift
 fi
 
-target=${1:-deck@steammachine}
+target=${1:-${ARCADARY_DEPLOY_TARGET:-}}
+if [[ -z $target ]]; then
+  echo 'No deploy target. Set ARCADARY_DEPLOY_TARGET=user@host or run: mise run deploy -- user@host' >&2
+  exit 2
+fi
 if [[ $# -gt 1 || ! $target =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
   echo 'Usage: mise run deploy [-- user@host]' >&2
   exit 2
