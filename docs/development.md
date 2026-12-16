@@ -27,7 +27,6 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
-| `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
 | `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
 | `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. On GitHub Actions the job fails unless every core built. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads the zip as an artifact. Pushing a `v*` tag also publishes the zip and its SHA-256 as a GitHub pre-release. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
@@ -265,25 +264,3 @@ pad the launcher can reverse physical right Y and exchange the horizontal or ver
 before it adds native keyboard input. Catalog rules can read a masked byte in N64 system RAM
 to follow a game's own active controls. The launcher neither stores a player layout preference
 nor writes emulated memory to select a control mode. Native-input replays bypass physical routing.
-
-## Verified library check
-
-`mise run test:library -- --library <path>` checks every filed release under `<path>/Verified` (or `<path>` itself) without an LLM. The library is sorted by game: each `Verified/<0-9|A-Z>/<Game>/<System>/` folder holds one system's release files and `_playthroughs/`, and the system comes from that folder's name; `_`-prefixed folders such as `_systems` and `<Game>/_assets` are skipped. It reads the library and never writes to it. Imported copies, saves and savepoints stay in a temporary app data folder that is deleted afterwards. It uses the cores of `build/arcadary-linux-x64.tar.gz` (run `mise run package` first) or `--cores <dir>`. Add `--container` to run it in the pinned Steam Runtime sniper SDK image with the network off. The image must already be present, because the check never pulls it. Narrow a run with `--system`, `--game`, `--release <sha1>`, `--route` and `--chapter`.
-
-On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--container`. For Commodore 64 on Linux, pass `--cores <dir>` with the approved private `vice_x64sc_libretro.so` alongside any other cores you plan to check. The standard Linux package excludes VICE. Use `--system` to select a system supported by the installed cores when checking a library that also contains C64 recordings. Commodore 64 runs identity and replay only.
-
-For Amiga, pass `--cores <dir>` with `puae_libretro.so` on Linux x86-64.
-File the recording's exact ADFs together in its game's `Amiga` folder and place its
-Kickstart ROM under `Verified/_systems/Amiga/firmware/`, using the canonical firmware
-name above. The runner replays with the recording's Kickstart, its
-`buttonActions` and the drive count its `puae_floppy_multidrive` option gives,
-as the launcher replays a published recording. Its Play from here check uses
-savepoints as for the other systems.
-
-For each release and recording it reports one of pass, fail, missing evidence or not applicable:
-
-- **identity**: the launcher accepts the file, including a ZIP with one cartridge. Its SHA-1, by the launcher's rules for the system, matches the `(sha6)` tag and the `_playthroughs/<sha1>` folder. An SNES folder may use the SHA-1 without a copier header.
-- **replay**: the launcher converts `public/recording.json` into the published recording format and replays it from power-on. It compares the picture SHA-1 at every chapter end. A fail names the first chapter, frame and both hashes.
-- **play-from-here**: savepoints are created at each chapter end after `videoStart` in the same way as Play from here. Each one resumes in a new session and must show the same picture as continuous playback at the next chapter end.
-
-The run writes `library-check.md` and `library-check.json` to `build/library-check/<time>/` or `--output`. It exits nonzero on any fail or missing evidence. Each fail includes a command that reruns only that case. NES, SNES, Game Boy, Atari 2600 and Atari 7800 use the replay that Play from here uses. Commodore 64 uses the same libretro host with the recording's joystick port, video standard, drive emulation setting and start key. Other system folders are listed as not checked. Controller mapping, launcher UI behavior, video publication, header aliases and `compatibility.json` are not covered yet.

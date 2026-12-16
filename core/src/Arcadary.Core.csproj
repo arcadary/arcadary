@@ -14,7 +14,6 @@
     <EmbeddedResource Include="data/ranked-catalog-systems.json" LogicalName="Arcadary.RankedCatalogSystems.json" />
     <EmbeddedResource Include="LanPage/*" LogicalName="LanPage.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Arcadary.Core.Tests" />
-    <InternalsVisibleTo Include="Arcadary.LibraryCheck" />
     <EmbeddedResource Include="licences/*.txt" LogicalName="Arcadary.Licences.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="Arcadary.Licences.LICENSE" />
     <EmbeddedResource Include="../../docs/licenses/*.txt" LogicalName="Arcadary.Licences.%(Filename)%(Extension)" />
