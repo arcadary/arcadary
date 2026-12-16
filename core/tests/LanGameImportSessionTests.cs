@@ -25,10 +25,27 @@ public sealed class LanGameImportSessionTests
         static string Windows(Exception error) => LanGameImportSession.StartupError(error, true);
         Assert.Contains("Enable-Add-Games.cmd", Windows(new HttpListenerException(5)));
         Assert.Contains("in use", Windows(new HttpListenerException(183)));
-        Assert.Contains("in use", Windows(new SocketException((int)SocketError.AddressAlreadyInUse)));
         Assert.Contains("IPv4", Windows(new InvalidOperationException()));
         Assert.Contains("1234", Windows(new HttpListenerException(1234)));
         Assert.DoesNotContain(".cmd", LanGameImportSession.StartupError(new HttpListenerException(5), false));
+        Assert.Contains("in use", LanGameImportSession.StartupError(new HttpListenerException(98), false));
+        Assert.Contains("denied", LanGameImportSession.StartupError(new HttpListenerException(13), false));
+    }
+
+    [Fact]
+    public void StartingOnAPortInUseExplainsTheConflict()
+    {
+        var data = Directory.CreateTempSubdirectory("arcadary-port-in-use-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            using var other = new TcpListener(IPAddress.Loopback, 0);
+            other.Start();
+            var error = Assert.ThrowsAny<Exception>(() =>
+                LanGameImportSession.StartLoopback(core, false, ((IPEndPoint)other.LocalEndpoint).Port));
+            Assert.Contains("in use", LanGameImportSession.StartupError(error, OperatingSystem.IsWindows()));
+        }
+        finally { data.Delete(recursive: true); }
     }
 
     [Fact]
