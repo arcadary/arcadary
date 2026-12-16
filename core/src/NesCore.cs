@@ -241,8 +241,17 @@ public sealed partial class NesCore : IDisposable
                 return savepoint.TakeLiveSession(_playing?.Session);
         }
 
-        var session = Open(coreLibrary, fileSha1, ownSaveDirectory: true);
-        try { session.Load(savepoint); }
+        // An Amiga savepoint plays on with the recording's Kickstart, disks, drives and button actions.
+        var session = savepoint.AmigaSetup is { } amiga
+            ? Open(coreLibrary, fileSha1, ownSaveDirectory: true, replay: true, inputOverrides: savepoint.AmigaActions, amigaSetup: amiga,
+                amigaDisks: savepoint.AmigaDisks)
+            : Open(coreLibrary, fileSha1, ownSaveDirectory: true);
+        try
+        {
+            session.Load(savepoint);
+            if (savepoint.AmigaSetup is not null)
+                session.ContinueFromSavepoint();
+        }
         catch
         {
             session.Dispose();
@@ -252,7 +261,8 @@ public sealed partial class NesCore : IDisposable
     }
 
     internal NesSession Open(string coreLibrary, string fileSha1, bool ownSaveDirectory = false, bool replay = false,
-        IReadOnlyDictionary<string, string>? inputOverrides = null, NesAmigaRecordingSetup? amigaSetup = null)
+        IReadOnlyDictionary<string, string>? inputOverrides = null, NesAmigaRecordingSetup? amigaSetup = null,
+        IReadOnlyList<byte[]>? amigaDisks = null)
     {
         lock (_libraryLock)
         {
@@ -272,8 +282,9 @@ public sealed partial class NesCore : IDisposable
             if (amigaDisk && ownSaveDirectory && amigaSetup is null)
                 throw new NesSavepointException(NesSavepointFailure.Unavailable);
 
-            // Recordings replay from power-on with core defaults, except the C64 settings a recording names.
-            // N64 also prepares the release's frontend bindings for live input after replay.
+            // Recordings replay from power-on with core defaults, except the C64 settings and Amiga button actions a
+            // recording names. N64 prepares the release's frontend bindings for live input after replay.
+            var recordedAmigaActions = replay && amigaDisk ? inputOverrides : null;
             if (replay && system != GameSystem.C64)
                 inputOverrides = null;
             NesCatalogRelease? amigaRelease = null;
@@ -315,11 +326,13 @@ public sealed partial class NesCore : IDisposable
                 }
             }
             var diskSha1s = amigaSetup?.DiskSha1s ?? disks?.Slots.Select(slot => slot.Preferred!.FileSha1).ToArray();
+            if (amigaDisks is not null && (amigaSetup is null || amigaDisks.Count != diskSha1s!.Count))
+                throw new InvalidOperationException("The savepoint's Amiga disks do not match its disk set.");
             // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
             var amigaProfile = amigaDisk
-                ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, amigaRelease?.InputOverrides)
+                ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, recordedAmigaActions ?? amigaRelease?.InputOverrides)
                 : null;
             string? scratch = ownSaveDirectory || c64Disk || amigaDisk
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
@@ -365,7 +378,8 @@ public sealed partial class NesCore : IDisposable
                             AtomicFile.Write(disk.Battery, image, overwrite: false);
                     }
                     diskWorkingCopy = Path.Combine(scratch!, fileSha1 + diskExtension);
-                    image ??= game.Image!;
+                    // A savepoint session starts from the disks as the replay left them.
+                    image ??= amigaDisks?[0] ?? game.Image!;
                     File.WriteAllBytes(diskWorkingCopy, image);
                 }
                 var extras = new List<AmigaWorkingDisk>();
@@ -382,7 +396,7 @@ public sealed partial class NesCore : IDisposable
                         var installed = ReadInstalledGame(source, hash);
                         if (installed.Identity.System != GameSystem.Amiga)
                             throw new EmulatorLoadException("Expected an Amiga disk.");
-                        extras.Add(new AmigaWorkingDisk(scratch!, hash, SavePrefix(hash), installed.Image!, isolated: replay));
+                        extras.Add(new AmigaWorkingDisk(scratch!, hash, SavePrefix(hash), amigaDisks?[i] ?? installed.Image!, isolated: replay));
                     }
                     launchPath = Path.Combine(scratch!, "disks.m3u");
                     File.WriteAllLines(launchPath, diskSha1s.Select((hash, i) => $"{hash}.adf|Disk {i + 1}"));
@@ -390,7 +404,7 @@ public sealed partial class NesCore : IDisposable
                 session = new NesSession(coreLibrary, launchPath, game.Image, savePrefix, saveDirectory,
                     cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy,
                     replayC64Recording: replay && system == GameSystem.C64, amigaProfile: amigaProfile,
-                    extraDisks: extras, driveCount: amigaSetup?.DiskSha1s?.Count ?? disks?.DriveCount ?? 1);
+                    extraDisks: extras, driveCount: amigaSetup?.Drives ?? disks?.DriveCount ?? 1);
             }
             catch
             {
@@ -465,14 +479,6 @@ public sealed partial class NesCore : IDisposable
 
         try
         {
-            if (recording.AmigaSetup is not null)
-            {
-                if (!GameSystem.Amiga.CanReplayAtVideoRate(videoFramesPerSecond))
-                    throw new NesSavepointException(NesSavepointFailure.Unavailable);
-                return await CreateAmigaSavepointAsync(coreLibrary, fileSha1, recording,
-                    session => recording.TargetFrame(videoSeconds, session.FramesPerSecond), progress, cancellationToken)
-                    .ConfigureAwait(false);
-            }
             if (string.Equals(recording.CoreName, GameSystem.N64.CoreName(), StringComparison.OrdinalIgnoreCase))
             {
                 if (recording.Timeline is { } timeline &&
@@ -497,18 +503,6 @@ public sealed partial class NesCore : IDisposable
         {
             throw new NesSavepointException(NesSavepointFailure.Failed, error);
         }
-    }
-
-    internal Task<NesSavepoint> CreateAmigaSavepointAsync(string coreLibrary, string fileSha1, NesRecording recording,
-        int targetFrame, CancellationToken cancellationToken) =>
-        CreateAmigaSavepointAsync(coreLibrary, fileSha1, recording, _ => targetFrame, null, cancellationToken);
-
-    private Task<NesSavepoint> CreateAmigaSavepointAsync(string coreLibrary, string fileSha1, NesRecording recording,
-        Func<NesSession, int> targetFrame, IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
-    {
-        if (recording.AmigaSetup is null)
-            throw new ArgumentException("The recording must name its Amiga setup.", nameof(recording));
-        return CreateLiveSavepointAsync(coreLibrary, fileSha1, recording, targetFrame, progress, cancellationToken);
     }
 
     private Task<NesSavepoint> CreateLiveSavepointAsync(string coreLibrary, string fileSha1, NesRecording recording,
@@ -574,14 +568,20 @@ public sealed partial class NesCore : IDisposable
         (byte[] State, NesButtons Input)? beforeFinalFrame = null;
         void Step(NesRecordingRun run)
         {
-            // bsnes omits transient renderer state. Replaying the final input after loading
-            // restores it before the first live input, while the verified target picture is shown.
-            if (session.System == GameSystem.Snes && frame + 1 == targets[next])
-                beforeFinalFrame = (session.CaptureState(), run.Buttons);
+            if (frame + 1 == targets[next])
+            {
+                // bsnes omits transient renderer state. Replaying the final input after loading
+                // restores it before the first live input, while the verified target picture is shown.
+                // Its state may already read the controller for that final frame.
+                if (session.System == GameSystem.Snes)
+                    beforeFinalFrame = (session.CaptureState(nextInput: run.Buttons), run.Buttons);
+                // PUAE captures its exact state during the target frame.
+                session.CaptureExactStateOfNextFrame();
+            }
             session.Step(run.Buttons, player1Axes: run.Axes);
             if (++frame == targets[next])
             {
-                created(session.CreateSavepoint(fileSha1, beforeFinalFrame));
+                created(session.CreateSavepoint(fileSha1, beforeFinalFrame, recording, run.Buttons));
                 beforeFinalFrame = null;
                 next++;
             }

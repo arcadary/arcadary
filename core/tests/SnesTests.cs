@@ -1,6 +1,8 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -182,6 +184,72 @@ public sealed class SnesTests
                 Assert.Equal(expected, SHA256.HashData(resumed.Step().Rgba.Span));
         }
         finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void SavepointsResumeExactlyWhileTheSoundProcessorTalksToTheCpu()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_BSNES");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_BSNES to the pinned native bsnes build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-snes-savepoints-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            string file = core.Import(new MemoryStream(SoundProcessorCartridge()), "Ports.sfc").FileSha1;
+            // Whether a state catches a thread waiting at a port depends on the frame: try many.
+            int[] targets = [.. Enumerable.Range(3, 48)];
+            const int after = 10, frames = 50 + after;
+            var continuous = new byte[frames + 1][];
+            using (var session = core.Start(library!, file))
+                for (int frame = 1; frame <= frames; frame++)
+                    continuous[frame] = SHA256.HashData(session.Step().Rgba.Span);
+
+            var savepoints = new List<NesSavepoint>();
+            using (var replay = core.Open(library!, file, ownSaveDirectory: true, replay: true))
+            {
+                var recording = new NesRecording(replay.CoreName, replay.CoreVersion, 0, frames, [new(NesButtons.None, frames)], []);
+                NesCore.ReplayToSavepoints(replay, file, recording, targets, savepoints.Add, _ => { }, TestContext.Current.CancellationToken);
+            }
+            // Each savepoint plays on as continuous play does: a state that let the sound processor read its port
+            // before the CPU wrote it would change the poll counts shown in the backdrop.
+            foreach (var (target, savepoint) in targets.Zip(savepoints))
+            {
+                using var resumed = core.Start(library!, file, savepoint);
+                for (int frame = target + 1; frame <= target + after; frame++)
+                    Assert.True(continuous[frame].AsSpan().SequenceEqual(SHA256.HashData(resumed.Step().Rgba.Span)),
+                        $"The savepoint at frame {target} differs from continuous play at frame {frame}.");
+            }
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    /// <summary>
+    /// The CPU feeds the SPC700's IPL loader one byte at a time and adds up how long it polls for each echo.
+    /// The NMI handler shows the running sum as the backdrop colour.
+    /// </summary>
+    private static byte[] SoundProcessorCartridge()
+    {
+        byte[] code = Convert.FromHexString(
+            "78D8A2FF9A6400" +                         // SEI, CLD, stack, clear the sum
+            "A90F8D0021A9808D0042" +                   // Screen on, NMI on.
+            "AD4021C9AAD0F9AD4121C9BBD0F2" +           // Wait for the IPL loader's $AA $BB.
+            "A9008D4221A9028D4321A9018D4121A9CC8D4021" + // Transfer to $0200 and start.
+            "AD4021C9CCD0F9A200" +                     // Wait for the echo; index 0.
+            "8E41218E4021A000" +                       // Send byte X with index X.
+            "C8EC4021D0FA" +                           // Count polls until the loader echoes it.
+            "981865008500E880E9" +                     // Add the count to the sum; next byte.
+            "48A5009C21218D22219C2221AD10426840");     // NMI: backdrop colour = sum.
+        var rom = new byte[32 * 1024];
+        code.CopyTo(rom, 0);
+        "ARCADARY APU TEST    "u8.CopyTo(rom.AsSpan(0x7FC0));
+        rom[0x7FD5] = 0x20;
+        rom[0x7FD7] = 5;
+        rom[0x7FDC] = 0xFF;
+        rom[0x7FDD] = 0xFF;
+        rom[0x7FFA] = 0x53; // Emulation-mode NMI at $8053.
+        rom[0x7FFB] = 0x80;
+        rom[0x7FFD] = 0x80;
+        return rom;
     }
 
     internal static byte[] Cartridge()

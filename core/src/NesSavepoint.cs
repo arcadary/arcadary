@@ -5,8 +5,11 @@ public sealed class NesSavepoint : IDisposable
 {
     private NesSession? _liveSession;
 
-    internal NesSavepoint(string fileSha1, byte[] coreHash, byte[] state, NesResumePicture picture, NesButtons? finalInput) =>
-        (FileSha1, CoreHash, State, Picture, FinalInput) = (fileSha1, coreHash, state, picture, finalInput);
+    internal NesSavepoint(string fileSha1, byte[] coreHash, byte[] state, NesResumePicture picture, NesButtons? finalInput,
+        NesButtons? primeInput = null, NesAmigaRecordingSetup? amigaSetup = null, IReadOnlyDictionary<string, string>? amigaActions = null,
+        IReadOnlyList<byte[]>? amigaDisks = null) =>
+        (FileSha1, CoreHash, State, Picture, FinalInput, PrimeInput, AmigaSetup, AmigaActions, AmigaDisks) =
+        (fileSha1, coreHash, state, picture, finalInput, primeInput, amigaSetup, amigaActions, amigaDisks);
 
     internal NesSavepoint(string fileSha1, byte[] coreHash, NesResumePicture picture, NesSession liveSession)
         : this(fileSha1, coreHash, [], picture, null)
@@ -21,7 +24,16 @@ public sealed class NesSavepoint : IDisposable
     internal string FileSha1 { get; }
     internal byte[] CoreHash { get; }
     internal byte[] State { get; }
+    /// <summary>bsnes: the state is one frame early; loading runs the final frame with this input.</summary>
     internal NesButtons? FinalInput { get; }
+    /// <summary>PUAE: the input of the captured frame, which loading runs before restoring the state.</summary>
+    internal NesButtons? PrimeInput { get; }
+    /// <summary>Amiga: the recording's Kickstart, disks and drives, and its button actions, for the play session.</summary>
+    internal NesAmigaRecordingSetup? AmigaSetup { get; }
+    internal IReadOnlyDictionary<string, string>? AmigaActions { get; }
+    /// <summary>Amiga: the disks in slot order as the replay had written them. The state does not hold disk contents.</summary>
+    internal IReadOnlyList<byte[]>? AmigaDisks { get; }
+
     internal bool KeepsLiveSession { get; }
 
     internal NesSession TakeLiveSession(NesSession? playing)

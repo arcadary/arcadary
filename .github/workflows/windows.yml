@@ -1,0 +1,40 @@
+name: Windows preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/windows.yml
+      - tools/package-windows.sh
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      MISE_DISABLE_TOOLS: github:godotengine/godot
+      MSYS2_PATH_TYPE: inherit
+      MSYSTEM: MINGW64
+      CHERE_INVOKING: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - name: Install the MinGW-w64 toolchain
+        run: >-
+          C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed
+          git make rsync unzip python bison flex
+          mingw-w64-x86_64-gcc mingw-w64-x86_64-meson mingw-w64-x86_64-ninja mingw-w64-x86_64-nasm mingw-w64-x86_64-zstd mingw-w64-x86_64-libpng mingw-w64-x86_64-pkgconf"
+      - name: Build the Windows preview zip
+        run: C:\msys64\usr\bin\bash.exe -lc "bash tools/package-windows.sh"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arcadary-windows-x64
+          path: build/arcadary-windows-x64.zip
+          if-no-files-found: error

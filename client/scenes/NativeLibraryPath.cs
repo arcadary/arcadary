@@ -5,7 +5,7 @@ namespace Arcadary.Client;
 
 internal static class NativeLibraryPath
 {
-    internal static string Mesen => BesideExecutable("mesen_libretro.so");
+    internal static string Mesen => BesideExecutable("mesen_libretro" + LibraryExtension);
 
     internal static string ForSystem(GameSystem system) => system switch
     {
@@ -22,7 +22,14 @@ internal static class NativeLibraryPath
 
     private static string CoreLibrary(string variable, string name) =>
         System.Environment.GetEnvironmentVariable(variable) ??
-        BesideExecutable(name + (OS.GetName() == "macOS" ? ".dylib" : ".so"));
+        BesideExecutable(name + LibraryExtension);
+
+    private static string LibraryExtension => OS.GetName() switch
+    {
+        "macOS" => ".dylib",
+        "Windows" => ".dll",
+        _ => ".so",
+    };
 
     internal static string BesideExecutable(string filename) =>
         Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, filename);

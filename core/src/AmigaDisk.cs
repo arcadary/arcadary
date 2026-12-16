@@ -52,6 +52,10 @@ internal static class AmigaDisk
         ("puae_floppy_write_redirect", "disabled"),
         ("puae_use_whdload", "disabled"),
         ("puae_use_boot_hd", "disabled"),
+        // Exact savestates need the cycle-exact CPU, PUAE's default only on x86-64. The capture runs only
+        // for a frame that a savepoint saves.
+        ("puae_cpu_compatibility", "exact"),
+        ("puae_savestate_capture", "disabled"),
         .. profile.Bindings.Options.Select(option => (option.Key, option.Value)),
     ];
 
@@ -130,6 +134,9 @@ internal sealed class AmigaWorkingDisk
         AmigaDisk.Validate(_last.Length);
         File.WriteAllBytes(_path, _last);
     }
+
+    /// <summary>The disk as the session has written it so far.</summary>
+    internal byte[] Read() => NesCore.ReadWritableDisk(_path) ?? throw new IOException("Amiga working disk is missing.");
 
     internal void Flush()
     {
