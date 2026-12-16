@@ -85,6 +85,7 @@ public sealed unsafe class NesSession : IDisposable
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
     internal bool IsN64RecordingReplay => System == GameSystem.N64 && _replay;
+    internal bool SupportsN64ReplayCheckpoints => IsN64RecordingReplay && _core.HasN64ReplayCheckpoints;
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
     private LiveReplayWorker? _liveReplayWorker;
     private bool UsesLiveReplayWorker => _liveReplayWorker is not null && Environment.CurrentManagedThreadId != _thread;
@@ -206,6 +207,12 @@ public sealed unsafe class NesSession : IDisposable
     {
         if (UsesLiveReplayWorker)
             return _liveReplayWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
+        return StepCore(player1, player2, zapper, player1Axes, player2Axes, null, out _);
+    }
+
+    private NesFrame StepCore(NesButtons player1, NesButtons player2, ZapperInput zapper,
+        N64Axes player1Axes, N64Axes player2Axes, byte[]? checkpoint, out bool captured)
+    {
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
@@ -221,7 +228,11 @@ public sealed unsafe class NesSession : IDisposable
             UpdateC64Tap(_c64StartKey, (player1 & NesButtons.Start) != 0, ref _c64StartFrames, ref _c64StartHeld);
             UpdateC64Tap(_c64SelectKey, (player1 & NesButtons.Select) != 0, ref _c64SelectFrames, ref _c64SelectHeld);
         }
-        _core.Run();
+        captured = false;
+        if (checkpoint is null)
+            _core.Run();
+        else
+            captured = _core.RunWithN64Checkpoint(checkpoint);
         if (System == GameSystem.C64 && !IsC64Replay)
         {
             FinishC64Tap(_c64StartKey, ref _c64StartFrames);
@@ -385,6 +396,47 @@ public sealed unsafe class NesSession : IDisposable
         }
         finally { _player1 = held; }
         return state;
+    }
+
+    /// <summary>Step once with the recorded input and capture the native state needed to reproduce this step.</summary>
+    internal N64ReplayCheckpoint? StepAndCaptureN64ReplayCheckpoint(NesButtons buttons, N64Axes axes)
+    {
+        EnsureUsable();
+        if (!IsN64RecordingReplay)
+            throw new InvalidOperationException("Checkpoint capture requires a Nintendo 64 replay.");
+        nuint size = _hasRun ? _core.N64CheckpointSize() : 0;
+        byte[]? state = size is > 0 and <= MaxN64StateBytes ? new byte[(int)size] : null;
+        StepCore(buttons, default, default, axes, default, state, out bool captured);
+        return captured ? new N64ReplayCheckpoint(_coreHash, state!, buttons, axes) : null;
+    }
+
+    /// <summary>Restore into a fresh isolated replay and verify its first usable picture after warmup.</summary>
+    internal void RestoreN64ReplayCheckpoint(N64ReplayCheckpoint checkpoint, ReadOnlySpan<NesRecordingRun> warmup,
+        ReadOnlySpan<byte> expectedPictureSha1)
+    {
+        EnsureUsable();
+        if (!SupportsN64ReplayCheckpoints || _hasRun)
+            throw new InvalidOperationException("Checkpoint restore requires a fresh Nintendo 64 replay with checkpoint support.");
+        if (!checkpoint.CoreHash.AsSpan().SequenceEqual(_coreHash))
+            throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
+        if (warmup.IsEmpty || expectedPictureSha1.Length != SHA1.HashSizeInBytes)
+            throw new ArgumentException("A verified checkpoint needs recorded warmup inputs and an exact picture hash.");
+        foreach (var run in warmup)
+            if (run.Frames < 1)
+                throw new ArgumentException("Each warmup run must advance the replay.", nameof(warmup));
+
+        Step();
+        _player1 = checkpoint.Buttons;
+        _player1Axes = checkpoint.Axes;
+        if ((nuint)checkpoint.State.Length != _core.N64CheckpointSize() ||
+            !_core.RestoreN64Checkpoint(checkpoint.State) || _badFrame)
+            throw new NesSavepointException(NesSavepointFailure.GameMismatch);
+
+        foreach (var run in warmup)
+            for (int step = 0; step < run.Frames; step++)
+                Step(run.Buttons, player1Axes: run.Axes);
+        if (!PictureSha1().AsSpan().SequenceEqual(expectedPictureSha1))
+            throw new NesSavepointException(NesSavepointFailure.GameMismatch);
     }
 
     internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)

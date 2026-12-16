@@ -56,6 +56,8 @@ internal sealed unsafe class Libretro : IDisposable
     private readonly delegate* unmanaged[Cdecl]<void> _unloadGame, _deinit;
     internal readonly delegate* unmanaged[Cdecl]<nuint> SerializeSize;
     internal readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> Serialize, Unserialize;
+    private readonly delegate* unmanaged[Cdecl]<nuint> _n64CheckpointSize;
+    private readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> _runWithN64Checkpoint, _restoreN64Checkpoint;
     internal readonly delegate* unmanaged[Cdecl]<uint, void*> MemoryData;
     internal readonly delegate* unmanaged[Cdecl]<uint, nuint> MemorySize;
     private readonly NesSession _session;
@@ -97,6 +99,15 @@ internal sealed unsafe class Libretro : IDisposable
             SerializeSize = (delegate* unmanaged[Cdecl]<nuint>)Export("retro_serialize_size");
             Serialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Export("retro_serialize");
             Unserialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Export("retro_unserialize");
+            if (system == GameSystem.N64 &&
+                NativeLibrary.TryGetExport(_library, "retro_arcadary_checkpoint_size", out nint checkpointSize) &&
+                NativeLibrary.TryGetExport(_library, "retro_arcadary_run_with_checkpoint", out nint runWithCheckpoint) &&
+                NativeLibrary.TryGetExport(_library, "retro_arcadary_restore_checkpoint", out nint restoreCheckpoint))
+            {
+                _n64CheckpointSize = (delegate* unmanaged[Cdecl]<nuint>)checkpointSize;
+                _runWithN64Checkpoint = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)runWithCheckpoint;
+                _restoreN64Checkpoint = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)restoreCheckpoint;
+            }
             MemoryData = (delegate* unmanaged[Cdecl]<uint, void*>)Export("retro_get_memory_data");
             MemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Export("retro_get_memory_size");
 
@@ -225,6 +236,21 @@ internal sealed unsafe class Libretro : IDisposable
     }
 
     private nint Export(string name) => NativeLibrary.GetExport(_library, name);
+
+    internal bool HasN64ReplayCheckpoints => _n64CheckpointSize != null;
+    internal nuint N64CheckpointSize() => _n64CheckpointSize == null ? 0 : _n64CheckpointSize();
+
+    internal bool RunWithN64Checkpoint(Span<byte> state)
+    {
+        fixed (byte* bytes = state)
+            return _runWithN64Checkpoint(bytes, (nuint)state.Length) != 0;
+    }
+
+    internal bool RestoreN64Checkpoint(ReadOnlySpan<byte> state)
+    {
+        fixed (byte* bytes = state)
+            return _restoreN64Checkpoint(bytes, (nuint)state.Length) != 0;
+    }
 
     // VICE fills RAM and delays autostart at random on every power-on, so the same inputs would play
     // differently each time. The playthrough tools pin the same resources and seed (systems.py "c64").

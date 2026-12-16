@@ -167,6 +167,69 @@ public sealed class N64Tests
         finally { data.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task VerifiedNintendo64CheckpointReplaysTheExactSuffixAndTakesOver()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_MUPEN64PLUS_CHECKPOINTS");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_MUPEN64PLUS_CHECKPOINTS to the checkpoint-enabled build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-n64-checkpoint-");
+        try
+        {
+            using var core = new NesCore(data.FullName);
+            var identity = core.Import(new MemoryStream(Cartridge()), "Synthetic.z64");
+            const int captureFrame = 30, warmupFrames = 8, target = 52;
+            N64ReplayCheckpoint? checkpoint = null;
+            byte[][] pictures = new byte[target + 2][];
+            byte[] followingPicture;
+            using (var reference = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true))
+            {
+                Assert.True(reference.SupportsN64ReplayCheckpoints);
+                for (int frame = 1; frame <= target + 1; frame++)
+                {
+                    if (frame == captureFrame)
+                        checkpoint = reference.StepAndCaptureN64ReplayCheckpoint(NesButtons.None, default);
+                    else
+                        reference.Step();
+                    pictures[frame] = reference.PictureSha1();
+                }
+                followingPicture = reference.ReplayPicture().Rgba.ToArray();
+            }
+
+            Assert.NotNull(checkpoint);
+            NesRecordingRun[] warmup = [new(NesButtons.None, warmupFrames)];
+            using (var mismatch = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true))
+            {
+                var error = Assert.Throws<NesSavepointException>(
+                    () => mismatch.RestoreN64ReplayCheckpoint(checkpoint, warmup, new byte[20]));
+                Assert.Equal(NesSavepointFailure.GameMismatch, error.Failure);
+            }
+
+            var worker = new LiveReplayWorker();
+            using var prepared = await worker.Prepare(() =>
+            {
+                var replay = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true);
+                try
+                {
+                    replay.RestoreN64ReplayCheckpoint(checkpoint, warmup, pictures[captureFrame + warmupFrames]);
+                    for (int frame = captureFrame + warmupFrames + 1; frame <= target; frame++)
+                    {
+                        replay.Step();
+                        Assert.Equal(pictures[frame], replay.PictureSha1());
+                    }
+                    return replay.HoldLiveFrame(identity.FileSha1, worker);
+                }
+                catch
+                {
+                    replay.Dispose();
+                    throw;
+                }
+            });
+            using var live = core.Start(library!, identity.FileSha1, prepared);
+            Assert.Equal(followingPicture, live.Step().Rgba.ToArray());
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
     private static bool ReachesColor(NesSession session, int brightChannel, int frames)
     {
         for (int i = 0; i < frames; i++)
