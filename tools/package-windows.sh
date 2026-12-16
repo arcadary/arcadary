@@ -229,3 +229,5 @@ rm -f "$archive"
 (cd "$work" && python3 -m zipfile -c "$archive" Arcadary)
 echo "package-windows: wrote $archive with cores: ${built[*]}; not built: ${skipped[*]:-none}"
 [[ -z ${GITHUB_ACTIONS:-} ]] || echo "::notice title=Windows cores::built ${built[*]}; not built ${skipped[*]:-none}"
+# A release must not lose a core silently: on GitHub Actions every core has to build.
+[[ -z ${GITHUB_ACTIONS:-} || ${#skipped[@]} -eq 0 ]] || die "cores not built on GitHub Actions: ${skipped[*]}"
