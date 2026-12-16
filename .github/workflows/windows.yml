@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/windows.yml
       - tools/package-windows.sh
+      - tools/patches/**
 
 permissions:
   contents: read
