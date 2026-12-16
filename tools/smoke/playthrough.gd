@@ -392,6 +392,12 @@ func run() -> void:
 			and frame.global_position.y < chapter_viewport.global_position.y,
 			"4:3 video and a separately scrollable chapter list open side by side"):
 		return
+	var long_chapter := button_named(launcher, "Chapter 17")
+	var last := button_named(launcher, "Chapter 18")
+	if not check(label_shown(long_chapter, "1:06:16") and label_shown(long_chapter, "1:22")
+			and label_shown(last, "1:07:38") and label_shown(last, "0:52"),
+			"hour timestamps and chapter lengths include the final chapter"):
+		return
 	var second := button_named(launcher, "Second chapter")
 	if not check(is_instance_valid(second), "the Playthrough tab lists the fixture chapters"):
 		return
