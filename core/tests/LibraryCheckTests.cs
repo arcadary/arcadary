@@ -25,11 +25,11 @@ public sealed class LibraryCheckTests : IDisposable
         string mesen = await NesCoreTests.BuildCoreAsync(Path.Combine(cores, VerifiedLibrary.CoreFile(GameSystem.Nes)), "replay-core.c");
         byte[] cartridge = NesCoreTests.Cartridge();
         string sha1 = GameChecksum.Sha1(cartridge);
-        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "NES", "S", "Synthetic (2026)")).FullName;
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "S", "Synthetic", "NES")).FullName;
         using (var zip = ZipFile.Open(Path.Combine(game, $"Synthetic (USA) ({sha1[..6]}).nes.zip"), ZipArchiveMode.Create))
         using (var entry = zip.CreateEntry("Synthetic (USA).nes").Open())
             entry.Write(cartridge);
-        Directory.CreateDirectory(Path.Combine(_root, "Verified", "N64", "S", "Super Mario 64 (1996)"));
+        Directory.CreateDirectory(Path.Combine(_root, "Verified", "S", "Super Mario 64", "N64"));
         string[] pictures = Seal(mesen, cartridge);
         WriteRecording(game, sha1, pictures);
         string[] Files() => Directory.GetFiles(game, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
@@ -54,7 +54,7 @@ public sealed class LibraryCheckTests : IDisposable
         Assert.Equal(Outcome.Fail, replay.Outcome);
         Assert.StartsWith("Chapter 2 (Title screen) ends on frame 9 with picture SHA-1 ", replay.Detail);
         Assert.EndsWith($", expected {pictures[1]}.", replay.Detail);
-        Assert.Equal($"mise run test:library -- --library '{_root}' --system 'NES' --game 'Synthetic (2026)' --release {sha1} --route 'main'",
+        Assert.Equal($"mise run test:library -- --library '{_root}' --system 'NES' --game 'Synthetic' --release {sha1} --route 'main'",
             replay.Rerun);
         Assert.False(failed.Green);
         Assert.Equal(Outcome.Fail, Assert.Single(failed.Results, result => result.Check == VerifiedLibrary.PlayFromHere).Outcome);
@@ -108,7 +108,7 @@ public sealed class LibraryCheckTests : IDisposable
     [Fact]
     public void ReportsMissingAmigaDisksAndFirmwareBeforeReplay()
     {
-        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "Amiga", "S", "Synthetic (2026)")).FullName;
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "S", "Synthetic", "Amiga")).FullName;
         var boot = new byte[901_120];
         string bootSha1 = GameChecksum.Sha1(boot);
         File.WriteAllBytes(Path.Combine(game, $"Synthetic Disk 1 ({bootSha1[..6]}).adf"), boot);
@@ -139,7 +139,7 @@ public sealed class LibraryCheckTests : IDisposable
     public void FailsIdentityWhenAFiledRecordingHasNoMatchingRelease()
     {
         const string sha1 = "0d38ea51ac34a21caf2103650cb5cc07ea979bf3";
-        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "NES", "S", "Synthetic (2026)")).FullName;
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "S", "Synthetic", "NES")).FullName;
         WriteRecording(game, sha1, Enumerable.Repeat(new string('0', 40), Chapters.Length).ToArray());
 
         var report = VerifiedLibrary.Run(new LibraryCheckOptions(_root, _root, Release: sha1));

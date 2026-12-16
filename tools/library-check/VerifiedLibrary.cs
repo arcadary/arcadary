@@ -44,19 +44,24 @@ internal static partial class VerifiedLibrary
         try
         {
             using var core = new NesCore(data.FullName);
-            foreach (string systemFolder in Folders(verified))
+            // Verified is sorted by game: Verified/<0-9|A-Z>/<Game>/<System>/ holds one system's release files.
+            foreach (string gameFolder in Folders(verified).SelectMany(letter => Folders(letter)))
             {
-                string systemName = Path.GetFileName(systemFolder);
-                if (options.System is { } wanted && !SameSystem(wanted, systemName))
+                string game = Path.GetFileName(gameFolder);
+                if (options.Game is not null && !game.Contains(options.Game, StringComparison.OrdinalIgnoreCase))
                     continue;
-                if (SystemFor(systemName) is not { } system)
+                foreach (string systemFolder in Folders(gameFolder))
                 {
-                    skipped.Add(systemName);
-                    continue;
+                    string systemName = Path.GetFileName(systemFolder);
+                    if (options.System is { } wanted && !SameSystem(wanted, systemName))
+                        continue;
+                    if (SystemFor(systemName) is not { } system)
+                    {
+                        skipped.Add(systemName);
+                        continue;
+                    }
+                    results.AddRange(CheckGame(core, options, systemName, system, game, systemFolder, cores));
                 }
-                foreach (string gameFolder in Folders(systemFolder).SelectMany(letter => Folders(letter)))
-                    if (options.Game is null || Path.GetFileName(gameFolder).Contains(options.Game, StringComparison.OrdinalIgnoreCase))
-                        results.AddRange(CheckGame(core, options, systemName, system, gameFolder, cores));
             }
         }
         finally { data.Delete(recursive: true); }
@@ -103,9 +108,8 @@ internal static partial class VerifiedLibrary
     private static partial Regex ReleaseTag();
 
     private static List<CheckResult> CheckGame(NesCore core, LibraryCheckOptions options, string systemName, GameSystem system,
-        string gameFolder, IDictionary<string, string> cores)
+        string game, string gameFolder, IDictionary<string, string> cores)
     {
-        string game = Path.GetFileName(gameFolder);
         var results = new List<CheckResult>();
         var releases = new List<(string File, NesIdentity Identity)>();
         foreach (string file in Directory.EnumerateFiles(gameFolder).Order(StringComparer.Ordinal))
@@ -409,9 +413,9 @@ internal static partial class VerifiedLibrary
     {
         string verified = Directory.Exists(Path.Combine(library, "Verified")) ? Path.Combine(library, "Verified") : library;
         string name = AmigaDisk.ProfileFor(kickstart).RomFileName;
-        string path = Path.Combine(verified, "_firmware", "Amiga", name);
+        string path = Path.Combine(verified, "_systems", "Amiga", "firmware", name);
         if (!File.Exists(path))
-            throw new MissingEvidenceException($"Place the recording's Kickstart ROM at _firmware/Amiga/{name} under Verified.");
+            throw new MissingEvidenceException($"Place the recording's Kickstart ROM at _systems/Amiga/firmware/{name} under Verified.");
         using var stream = File.OpenRead(path);
         if (!AmigaFirmware.IsRomSize(stream.Length))
             throw new InvalidDataException($"The Amiga Kickstart ROM {name} has an invalid size.");
