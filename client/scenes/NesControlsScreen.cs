@@ -32,6 +32,7 @@ internal sealed partial class NesControlsScreen : Control
     private XDocument? _art;
     private GameSystem _system;
     private bool _usesZapper;
+    private bool _rightStickKeyboard = true;
     private SnesPadBindings _snesBindings = new();
 
     private N64PadBindings _n64Bindings = N64PadBindings.Standard;
@@ -88,17 +89,24 @@ internal sealed partial class NesControlsScreen : Control
     }
 
     internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl?>? entries, bool usesZapper,
-        SnesPadBindings snesBindings, N64PadBindings n64Bindings)
+        SnesPadBindings snesBindings, N64PadBindings n64Bindings, bool diskSwaps = false, bool rightStickKeyboard = true)
     {
         _system = system;
         _snesBindings = snesBindings;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
+        _rightStickKeyboard = rightStickKeyboard;
         _mapping.Clear();
         foreach (var (button, mapping) in NesCatalogControl.ActiveMappings(entries))
         {
             if (SupportsButton(system, button))
                 _mapping.Add(button, mapping);
+        }
+        if (system == GameSystem.Amiga && diskSwaps)
+        {
+            _mapping["swap"] = new("swap", "Swap disks", "Left shoulder for previous, right shoulder for next.");
+            if (rightStickKeyboard)
+                _mapping.TryAdd("r3", new("r3", "Keyboard", "Press the right stick to open the Amiga keyboard."));
         }
         // This accessory is explicitly enabled on the matched cartridge release.
         if (usesZapper && _mapping.Count > 0)
@@ -156,6 +164,8 @@ internal sealed partial class NesControlsScreen : Control
         bool keyboard = pad == Pad.Keyboard;
         bool dualSense = pad == Pad.DualSense;
         bool generic = pad == Pad.Generic;
+        if (_system == GameSystem.Amiga)
+            AddRow(_left, "swap", keyboard ? "Pause menu" : dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
         if (_system != GameSystem.N64 && (!keyboard || _system != GameSystem.C64))
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
@@ -248,7 +258,8 @@ internal sealed partial class NesControlsScreen : Control
         {
             if (!keyboard)
                 AddRow(_right, "b", dualSense ? "×" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
+            if (keyboard || _rightStickKeyboard)
+                AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
         }
         else
         {

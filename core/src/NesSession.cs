@@ -59,13 +59,13 @@ public sealed unsafe class NesSession : IDisposable
     private readonly Action<NesSession, bool> _onClosed;
     private readonly byte[] _coreHash;
     // A replay skips picture conversion, sound and save files. It keeps the core's own pixels for checkpoints.
-    private readonly bool _replay;
+    private bool _replay;
     private readonly string? _workingDisk;
     private readonly uint _c64StartKey, _c64SelectKey;
     private readonly HashSet<uint> _c64KeysDown = [];
     private byte[]? _lastDisk;
     private int _c64StartFrames, _c64SelectFrames;
-    private bool _c64StartHeld;
+    private bool _c64StartHeld, _c64SelectHeld;
     // Frames a tapped start key stays down: the playthrough tools' TAP, so recordings replay exactly.
     private const int C64KeyTapFrames = 5;
     private byte[] _lastBattery;
@@ -84,18 +84,26 @@ public sealed unsafe class NesSession : IDisposable
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
     public bool UsesZapper { get; }
+    internal bool IsN64RecordingReplay => System == GameSystem.N64 && _replay;
+    internal bool SupportsN64ReplayCheckpoints => IsN64RecordingReplay && _core.HasN64ReplayCheckpoints;
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
+    private LiveReplayWorker? _liveReplayWorker;
+    private bool UsesLiveReplayWorker => _liveReplayWorker is not null && Environment.CurrentManagedThreadId != _thread;
+    // An Amiga savepoint session plays on the recording's disks: its writes stay in the session's private copies.
+    private bool _isolatedDisks;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
+    public bool RightStickKeyboard { get; }
+    public NesButtons MappedButtons { get; }
     public int AmigaDriveCount { get; }
     public int DiskInDf0 { get; private set; } = 1;
     public bool CanChangeDisk => AmigaDiskCount > AmigaDriveCount;
 
     public void InsertAmigaDisk(int number)
     {
-        EnsureUsable();
         if (!CanChangeDisk || number < 1 || number > AmigaDiskCount || (number > 1 && number <= AmigaDriveCount))
             throw new ArgumentOutOfRangeException(nameof(number));
+        EnsureUsable();
         if (number == DiskInDf0) return;
         _core.ChangeDisk(number);
         DiskInDf0 = number;
@@ -108,6 +116,7 @@ public sealed unsafe class NesSession : IDisposable
     internal int PixelFormat { get; set; }
     internal string CoreName => _core.Name;
     internal bool IsC64Replay { get; }
+    internal bool IsAmigaRecordingReplay { get; }
     internal string CoreVersion => _core.Version;
 
     public static bool UsesZapperWith(GameSystem system, IReadOnlyDictionary<string, string>? inputOverrides) =>
@@ -123,20 +132,24 @@ public sealed unsafe class NesSession : IDisposable
         _extraDisks = extraDisks ?? [];
         AmigaDriveCount = driveCount;
         IsC64Replay = replayC64Recording;
+        IsAmigaRecordingReplay = replay && system == GameSystem.Amiga;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
+        RightStickKeyboard = system == GameSystem.C64 ? c64.Bindings.RightStickKeyboard
+            : amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD";
+        MappedButtons = system == GameSystem.C64 ? c64.Bindings.Enabled : amigaProfile?.Bindings.Enabled ?? NesButtons.None;
         _workingDisk = workingDisk;
         _c64StartKey = c64.StartKey;
-        _c64SelectKey = IsC64Replay ? 0 : c64.SelectKey;
+        _c64SelectKey = c64.SelectKey;
         _lastDisk = workingDisk is null ? null : NesCore.ReadWritableDisk(workingDisk);
         library = Path.GetFullPath(library);
         try
         {
             using var file = File.OpenRead(library);
             _coreHash = SHA256.HashData(file);
-            // Keep the existing snapshot identity when only the live Select binding changes.
+            // Keep the existing snapshot identity when only the Select key or button actions change.
             if (system == GameSystem.C64)
             {
                 string key = $"{c64.Model};{c64.JoystickPort};{c64.StartKey}";
@@ -155,7 +168,8 @@ public sealed unsafe class NesSession : IDisposable
         _onClosed = onClosed;
         _replay = _holdBattery = replay;
         Directory.CreateDirectory(saveDirectory);
-        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, inputOverrides, c64, amigaProfile);
+        var coreOverrides = IsN64RecordingReplay ? null : inputOverrides;
+        _core = new Libretro(this, library, gamePath, image, saveDirectory, cartridgeCache, coreOverrides, c64, amigaProfile);
         try
         {
             if (FramesPerSecond == 0 || ShutdownRequested)
@@ -178,6 +192,8 @@ public sealed unsafe class NesSession : IDisposable
     public N64StickRouting GetStickRouting()
     {
         if (N64Bindings.Sticks is not { } sticks) return default;
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(GetStickRouting);
         EnsureUsable();
         // RETRO_MEMORY_SYSTEM_RAM is read only here and used synchronously between emulated frames.
         const uint systemRam = 2;
@@ -189,6 +205,14 @@ public sealed unsafe class NesSession : IDisposable
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
         N64Axes player1Axes = default, N64Axes player2Axes = default)
     {
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
+        return StepCore(player1, player2, zapper, player1Axes, player2Axes, null, out _);
+    }
+
+    private NesFrame StepCore(NesButtons player1, NesButtons player2, ZapperInput zapper,
+        N64Axes player1Axes, N64Axes player2Axes, byte[]? checkpoint, out bool captured)
+    {
         EnsureUsable();
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
@@ -199,11 +223,16 @@ public sealed unsafe class NesSession : IDisposable
         _player2Axes = player2Axes;
         _samples = 0;
         _badFrame = false;
-        if (System == GameSystem.C64 && _c64StartKey != 0)
-            UpdateC64Start((player1 & NesButtons.Start) != 0);
-        if (HasC64SelectKey && (player1 & NesButtons.Select) != 0)
-            PressC64Tap(_c64SelectKey, ref _c64SelectFrames);
-        _core.Run();
+        if (System == GameSystem.C64)
+        {
+            UpdateC64Tap(_c64StartKey, (player1 & NesButtons.Start) != 0, ref _c64StartFrames, ref _c64StartHeld);
+            UpdateC64Tap(_c64SelectKey, (player1 & NesButtons.Select) != 0, ref _c64SelectFrames, ref _c64SelectHeld);
+        }
+        captured = false;
+        if (checkpoint is null)
+            _core.Run();
+        else
+            captured = _core.RunWithN64Checkpoint(checkpoint);
         if (System == GameSystem.C64 && !IsC64Replay)
         {
             FinishC64Tap(_c64StartKey, ref _c64StartFrames);
@@ -223,30 +252,37 @@ public sealed unsafe class NesSession : IDisposable
 
     public void Reset()
     {
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Run(() => { Reset(); return true; });
+            return;
+        }
         EnsureUsable();
         FlushBattery();
         _core.Reset();
     }
 
-    private void UpdateC64Start(bool held)
+    private void UpdateC64Tap(uint key, bool held, ref int remaining, ref bool wasHeld)
     {
+        if (key == 0)
+            return;
         if (IsC64Replay)
         {
             // The recording taps on release and releases the key before the sixth frame.
-            if (_c64StartFrames > 0)
+            if (remaining > 0)
             {
-                if (--_c64StartFrames == 0)
-                    _core.Key(_c64StartKey, false);
+                if (--remaining == 0)
+                    _core.Key(key, false);
             }
-            else if (_c64StartHeld && !held)
+            else if (wasHeld && !held)
             {
-                _c64StartFrames = C64KeyTapFrames;
-                _core.Key(_c64StartKey, true);
+                remaining = C64KeyTapFrames;
+                _core.Key(key, true);
             }
-            _c64StartHeld = held;
+            wasHeld = held;
         }
         else if (held)
-            PressC64Tap(_c64StartKey, ref _c64StartFrames);
+            PressC64Tap(key, ref remaining);
     }
 
     private void PressC64Tap(uint key, ref int remaining)
@@ -268,9 +304,9 @@ public sealed unsafe class NesSession : IDisposable
 
     public void SetC64Key(uint key, bool pressed)
     {
-        EnsureUsable();
         if (System != GameSystem.C64 || key == 0)
             return;
+        EnsureUsable();
         bool changed = pressed ? _c64KeysDown.Add(key) : _c64KeysDown.Remove(key);
         if (changed && !C64KeyTapped(key))
             _core.Key(key, pressed);
@@ -278,6 +314,8 @@ public sealed unsafe class NesSession : IDisposable
 
     public void ReleaseC64Keys()
     {
+        if (System != GameSystem.C64)
+            return;
         EnsureUsable();
         if (_c64StartFrames > 0)
             _c64KeysDown.Add(_c64StartKey);
@@ -292,19 +330,39 @@ public sealed unsafe class NesSession : IDisposable
     public bool HasResume() => HasResume(out _);
 
     public bool HasResume(out bool batteryChanged)
-    {
-        EnsureUsable();
-        return ReadResume(out batteryChanged, out _, includePicture: false) is not null;
-    }
+        => HasResume(out batteryChanged, out _, includePicture: false);
 
     public bool HasResume(out bool batteryChanged, out NesResumePicture? picture)
+        => HasResume(out batteryChanged, out picture, includePicture: true);
+
+    private bool HasResume(out bool batteryChanged, out NesResumePicture? picture, bool includePicture)
     {
+        if (!SupportsResumeState)
+        {
+            batteryChanged = false;
+            picture = null;
+            return false;
+        }
+        if (UsesLiveReplayWorker)
+        {
+            var result = _liveReplayWorker!.Run(() =>
+            {
+                bool hasResume = HasResume(out bool changed, out var saved, includePicture);
+                return (hasResume, changed, saved);
+            });
+            (batteryChanged, picture) = (result.changed, result.saved);
+            return result.hasResume;
+        }
         EnsureUsable();
-        return ReadResume(out batteryChanged, out picture, includePicture: true) is not null;
+        return ReadResume(out batteryChanged, out picture, includePicture) is not null;
     }
 
     public bool TryResume()
     {
+        if (!SupportsResumeState)
+            return false;
+        if (UsesLiveReplayWorker)
+            return _liveReplayWorker!.Run(TryResume);
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
@@ -316,20 +374,120 @@ public sealed unsafe class NesSession : IDisposable
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
     }
 
-    internal byte[] CaptureState()
+    /// <summary>
+    /// The core's state for a savepoint. bsnes may read the controller while it brings its processors to a common
+    /// point for the state, at the start of the next frame: <paramref name="nextInput"/> is what that frame reads.
+    /// </summary>
+    internal byte[] CaptureState(NesButtons? nextInput = null)
     {
         EnsureUsable();
-        int size = StateSize();
+        int size = StateSize(savepoint: true);
         byte[] state = new byte[size];
-        fixed (byte* bytes = state)
+        var held = _player1;
+        if (nextInput is { } next)
+            _player1 = next;
+        try
         {
-            if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
-                throw new InvalidOperationException($"{System.CoreName()} did not provide a state for the savepoint.");
+            fixed (byte* bytes = state)
+            {
+                if (size == 0 || _core.Serialize(bytes, (nuint)size) == 0)
+                    throw new InvalidOperationException($"{System.CoreName()} did not provide a state for the savepoint.");
+            }
         }
+        finally { _player1 = held; }
         return state;
     }
 
-    internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame)
+    /// <summary>Step once with the recorded input and capture the native state needed to reproduce this step.</summary>
+    internal N64ReplayCheckpoint? StepAndCaptureN64ReplayCheckpoint(NesButtons buttons, N64Axes axes)
+    {
+        EnsureUsable();
+        if (!IsN64RecordingReplay)
+            throw new InvalidOperationException("Checkpoint capture requires a Nintendo 64 replay.");
+        nuint size = _hasRun ? _core.N64CheckpointSize() : 0;
+        byte[]? state = size is > 0 and <= MaxN64StateBytes ? new byte[(int)size] : null;
+        StepCore(buttons, default, default, axes, default, state, out bool captured);
+        return captured ? new N64ReplayCheckpoint(_coreHash, state!, buttons, axes) : null;
+    }
+
+    /// <summary>Restore into a fresh isolated replay and verify its first usable picture after warmup.</summary>
+    internal void RestoreN64ReplayCheckpoint(N64ReplayCheckpoint checkpoint, ReadOnlySpan<NesRecordingRun> warmup,
+        ReadOnlySpan<byte> expectedPictureSha1)
+    {
+        EnsureUsable();
+        if (!SupportsN64ReplayCheckpoints || _hasRun)
+            throw new InvalidOperationException("Checkpoint restore requires a fresh Nintendo 64 replay with checkpoint support.");
+        if (!checkpoint.CoreHash.AsSpan().SequenceEqual(_coreHash))
+            throw new NesSavepointException(NesSavepointFailure.CoreMismatch);
+        if (warmup.IsEmpty || expectedPictureSha1.Length != SHA1.HashSizeInBytes)
+            throw new ArgumentException("A verified checkpoint needs recorded warmup inputs and an exact picture hash.");
+        foreach (var run in warmup)
+            if (run.Frames < 1)
+                throw new ArgumentException("Each warmup run must advance the replay.", nameof(warmup));
+
+        Step();
+        _player1 = checkpoint.Buttons;
+        _player1Axes = checkpoint.Axes;
+        if ((nuint)checkpoint.State.Length != _core.N64CheckpointSize() ||
+            !_core.RestoreN64Checkpoint(checkpoint.State) || _badFrame)
+            throw new NesSavepointException(NesSavepointFailure.GameMismatch);
+
+        foreach (var run in warmup)
+            for (int step = 0; step < run.Frames; step++)
+                Step(run.Buttons, player1Axes: run.Axes);
+        if (!PictureSha1().AsSpan().SequenceEqual(expectedPictureSha1))
+            throw new NesSavepointException(NesSavepointFailure.GameMismatch);
+    }
+
+    internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)
+    {
+        var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
+        if (System == GameSystem.N64 && _lastBattery.Length > 0)
+        {
+            // Keep the replay's RAM in the core. Save and Continue still compare against the player's battery file.
+            _save.Recover();
+            _lastBattery = ReadSave(_save.Battery, _lastBattery.Length) ?? _lastBattery;
+        }
+        _liveReplayWorker = worker;
+        _replay = false;
+        return savepoint;
+    }
+
+    /// <summary>
+    /// PUAE captures an exact state only for a frame run with its capture option on: call this before the
+    /// target frame, then <see cref="CreateSavepoint"/> after it.
+    /// </summary>
+    internal void CaptureExactStateOfNextFrame()
+    {
+        EnsureUsable();
+        if (System == GameSystem.Amiga)
+            _core.SetExactStateCapture(true);
+    }
+
+    internal NesSavepoint CreateSavepoint(string fileSha1, (byte[] State, NesButtons Input)? beforeFinalFrame,
+        NesRecording? recording = null, NesButtons targetInput = NesButtons.None)
+    {
+        if (System != GameSystem.Amiga)
+            return new(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(), ReplayPicture(), beforeFinalFrame?.Input);
+        if (recording?.AmigaSetup is null)
+            throw new InvalidOperationException("An Amiga savepoint needs the recording's Amiga setup.");
+        // The input of the captured frame is not part of PUAE's state. Loading runs one frame with it first.
+        try
+        {
+            byte[] state = CaptureState();
+            // A PUAE build without Arcadary's patch, or a failed capture, gives a state that does not resume exactly.
+            if (state.AsSpan().IndexOf(ExactAmigaStateMark) < 0)
+                throw new InvalidOperationException("PUAE did not capture an exact state. Play from here needs Arcadary's PUAE build.");
+            return new(fileSha1, _coreHash, state, ReplayPicture(), null, targetInput,
+                recording.AmigaSetup, recording.InputOverrides, [CurrentDisk(), .. _extraDisks.Select(disk => disk.Read())]);
+        }
+        finally { _core.SetExactStateCapture(false); }
+    }
+
+    // UAE's END chunk followed by the trailer of the exact capture (tools/patches/puae-exact-savestates.patch).
+    private static ReadOnlySpan<byte> ExactAmigaStateMark => "END \0\0\0\bARCX"u8;
+
+    internal NesResumePicture ReplayPicture()
     {
         EnsureUsable();
         if (_raw.Length == 0)
@@ -337,8 +495,7 @@ public sealed unsafe class NesSession : IDisposable
         // A replay keeps only the core's pixels. Convert the last one so the player sees where the savepoint stands.
         fixed (byte* raw = _raw)
             ConvertPicture(raw, (nuint)(_raw.Length / _height));
-        return new NesSavepoint(fileSha1, _coreHash, beforeFinalFrame?.State ?? CaptureState(),
-            new NesResumePicture(_rgba.ToArray(), _width, _height), beforeFinalFrame?.Input);
+        return new NesResumePicture(_rgba.ToArray(), _width, _height);
     }
 
     internal void Load(NesSavepoint savepoint)
@@ -348,6 +505,11 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
+        // VICE initializes autostart on its first frame, which can overwrite the restored tape or disk state.
+        if (!_hasRun && System == GameSystem.C64)
+            Step();
+        if (savepoint.PrimeInput is { } prime)
+            Step(prime);
         fixed (byte* state = savepoint.State)
         {
             if (_core.Unserialize(state, (nuint)savepoint.State.Length) == 0)
@@ -358,10 +520,25 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     /// <summary>SHA-1 of the last picture a replay received, in the core's pixel format with tightly packed rows.</summary>
-    internal byte[] PictureSha1() => SHA1.HashData(_raw);
+    internal byte[] PictureSha1() => UsesLiveReplayWorker ? _liveReplayWorker!.Run(PictureSha1) : SHA1.HashData(_raw);
+
+
+    /// <summary>Play on from a savepoint loaded into a session opened with the recording's Amiga setup.</summary>
+    internal void ContinueFromSavepoint()
+    {
+        _replay = false;
+        _isolatedDisks = true;
+    }
 
     public void SaveResume()
     {
+        if (!SupportsResumeState)
+            throw new InvalidOperationException($"{System.CoreName()} does not support persistent save states.");
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Run(() => { SaveResume(); return true; });
+            return;
+        }
         EnsureUsable();
         int size = StateSize();
         if (size == 0)
@@ -463,7 +640,7 @@ public sealed unsafe class NesSession : IDisposable
 
     private void FlushDisk()
     {
-        if (_workingDisk is null || !_hasRun || _replay)
+        if (_workingDisk is null || !_hasRun || _replay || _isolatedDisks)
             return;
         foreach (var disk in _extraDisks)
             disk.Flush();
@@ -511,9 +688,9 @@ public sealed unsafe class NesSession : IDisposable
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    private int StateSize()
+    private int StateSize(bool savepoint = false)
     {
-        if (!SupportsResumeState)
+        if (!SupportsResumeState && !savepoint)
             return 0;
         nuint size = _core.SerializeSize();
         int limit = System == GameSystem.N64 ? MaxN64StateBytes : MaxSaveBytes;
@@ -653,6 +830,11 @@ public sealed unsafe class NesSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        if (UsesLiveReplayWorker)
+        {
+            _liveReplayWorker!.Close(Dispose);
+            return;
+        }
         EnsureUsable();
         try { FlushBattery(); }
         finally

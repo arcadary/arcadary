@@ -526,7 +526,7 @@ public sealed class NesCatalogTests : IDisposable
         }
         finally { release.SetResult(); }
 
-        Assert.Equal(protectedVideo, await request);
+        Assert.Equal(Path.GetFullPath(protectedVideo), Path.GetFullPath(await request));
         Assert.Equal(11, core.ClearCachedVideos());
         Assert.Equal(0, core.ClearCachedVideos());
         Assert.Equal(0, core.ClearCachedPictures());

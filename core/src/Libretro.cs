@@ -56,6 +56,8 @@ internal sealed unsafe class Libretro : IDisposable
     private readonly delegate* unmanaged[Cdecl]<void> _unloadGame, _deinit;
     internal readonly delegate* unmanaged[Cdecl]<nuint> SerializeSize;
     internal readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> Serialize, Unserialize;
+    private readonly delegate* unmanaged[Cdecl]<nuint> _n64CheckpointSize;
+    private readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> _runWithN64Checkpoint, _restoreN64Checkpoint;
     internal readonly delegate* unmanaged[Cdecl]<uint, void*> MemoryData;
     internal readonly delegate* unmanaged[Cdecl]<uint, nuint> MemorySize;
     private readonly NesSession _session;
@@ -64,12 +66,13 @@ internal sealed unsafe class Libretro : IDisposable
     private static Libretro? s_active;
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
-    private nint _renderer, _n64SignalProcessor, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
+    private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private nint _gameBoyModel, _mesenNoSpriteLimit;
     private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
     private delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void> _keyboard;
     private bool _savingC64;
+    private bool _optionsChanged;
     private GCHandle _gameData;
     private string? _cartridgeDirectory;
     private uint? _zapperDevice;
@@ -96,6 +99,15 @@ internal sealed unsafe class Libretro : IDisposable
             SerializeSize = (delegate* unmanaged[Cdecl]<nuint>)Export("retro_serialize_size");
             Serialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Export("retro_serialize");
             Unserialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Export("retro_unserialize");
+            if (system == GameSystem.N64 &&
+                NativeLibrary.TryGetExport(_library, "retro_arcadary_checkpoint_size", out nint checkpointSize) &&
+                NativeLibrary.TryGetExport(_library, "retro_arcadary_run_with_checkpoint", out nint runWithCheckpoint) &&
+                NativeLibrary.TryGetExport(_library, "retro_arcadary_restore_checkpoint", out nint restoreCheckpoint))
+            {
+                _n64CheckpointSize = (delegate* unmanaged[Cdecl]<nuint>)checkpointSize;
+                _runWithN64Checkpoint = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)runWithCheckpoint;
+                _restoreN64Checkpoint = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)restoreCheckpoint;
+            }
             MemoryData = (delegate* unmanaged[Cdecl]<uint, void*>)Export("retro_get_memory_data");
             MemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Export("retro_get_memory_size");
 
@@ -137,6 +149,9 @@ internal sealed unsafe class Libretro : IDisposable
             {
                 _renderer = Marshal.StringToCoTaskMemUTF8("angrylion");
                 _n64SignalProcessor = Marshal.StringToCoTaskMemUTF8("cxd4");
+                // Keep the recorded deadzone for the lifetime of the core, including live takeover.
+                if (session.IsN64RecordingReplay)
+                    _n64StickDeadzone = Marshal.StringToCoTaskMemUTF8("15");
                 // Mupen leaves the stick multiplier at zero if the frontend omits this option.
                 _n64StickSensitivity = Marshal.StringToCoTaskMemUTF8("100");
             }
@@ -222,6 +237,21 @@ internal sealed unsafe class Libretro : IDisposable
 
     private nint Export(string name) => NativeLibrary.GetExport(_library, name);
 
+    internal bool HasN64ReplayCheckpoints => _n64CheckpointSize != null;
+    internal nuint N64CheckpointSize() => _n64CheckpointSize == null ? 0 : _n64CheckpointSize();
+
+    internal bool RunWithN64Checkpoint(Span<byte> state)
+    {
+        fixed (byte* bytes = state)
+            return _runWithN64Checkpoint(bytes, (nuint)state.Length) != 0;
+    }
+
+    internal bool RestoreN64Checkpoint(ReadOnlySpan<byte> state)
+    {
+        fixed (byte* bytes = state)
+            return _restoreN64Checkpoint(bytes, (nuint)state.Length) != 0;
+    }
+
     // VICE fills RAM and delays autostart at random on every power-on, so the same inputs would play
     // differently each time. The playthrough tools pin the same resources and seed (systems.py "c64").
     private static readonly string[] ViceRandomResources =
@@ -247,6 +277,17 @@ internal sealed unsafe class Libretro : IDisposable
     {
         if (_keyboard != null)
             _keyboard(pressed ? (byte)1 : (byte)0, key, key is >= 32 and <= 126 ? key : 0, 0);
+    }
+
+    /// <summary>PUAE captures an exact savestate on frames run with puae_savestate_capture on. It reads the option at its next frame.</summary>
+    internal void SetExactStateCapture(bool enabled)
+    {
+        const string key = "puae_savestate_capture";
+        if (!_amigaOptions.TryGetValue(key, out nint old))
+            throw new InvalidOperationException("The Amiga launch options lack the savestate capture option.");
+        _amigaOptions[key] = Marshal.StringToCoTaskMemUTF8(enabled ? "enabled" : "disabled");
+        Marshal.FreeCoTaskMem(old);
+        _optionsChanged = true;
     }
 
     internal bool SerializeC64(void* state, nuint size)
@@ -288,7 +329,11 @@ internal sealed unsafe class Libretro : IDisposable
                 core._keyboard = *(delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void>*)data;
                 return 1;
             case 16 when core._session.System == GameSystem.C64:
-                core.ReadViceDefaults((Variable*)data);
+                ReadOptionDefaults((Variable*)data, core._viceOptions);
+                return 1;
+            case 16 when core._session.IsAmigaRecordingReplay:
+                // The recording frontend answers PUAE's unpinned options with their declared defaults.
+                ReadOptionDefaults((Variable*)data, core._amigaOptions);
                 return 1;
             case 15 when core._session.System is GameSystem.C64 or GameSystem.Amiga:
                 var options = core._session.System == GameSystem.Amiga ? core._amigaOptions : core._viceOptions;
@@ -304,6 +349,7 @@ internal sealed unsafe class Libretro : IDisposable
                     "mesen_nospritelimit" => core._mesenNoSpriteLimit,
                     "mupen64plus-rdp-plugin" or "swanstation_GPU_Renderer" => core._renderer,
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
+                    "mupen64plus-astick-deadzone" => core._n64StickDeadzone,
                     "mupen64plus-astick-sensitivity" => core._n64StickSensitivity,
                     "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
                     "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
@@ -311,7 +357,10 @@ internal sealed unsafe class Libretro : IDisposable
                     _ => 0,
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
-            case 17: *(byte*)data = 0; return 1; // Options never changed
+            case 17: // Options changed
+                *(byte*)data = core._optionsChanged ? (byte)1 : (byte)0;
+                core._optionsChanged = false;
+                return 1;
             case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
@@ -340,11 +389,11 @@ internal sealed unsafe class Libretro : IDisposable
         }
     }
 
-    private void ReadViceDefaults(Variable* variables)
+    private static void ReadOptionDefaults(Variable* variables, Dictionary<string, nint> options)
     {
         for (int i = 0; i < 4096 && variables[i].Key != 0; i++)
         {
-            if (Marshal.PtrToStringUTF8(variables[i].Key) is not { } key || _viceOptions.ContainsKey(key) ||
+            if (Marshal.PtrToStringUTF8(variables[i].Key) is not { } key || options.ContainsKey(key) ||
                 Marshal.PtrToStringUTF8(variables[i].Value) is not { } description)
                 continue;
             int start = description.IndexOf("; ", StringComparison.Ordinal);
@@ -352,7 +401,7 @@ internal sealed unsafe class Libretro : IDisposable
                 continue;
             int end = description.IndexOf('|', start + 2);
             string value = end < 0 ? description[(start + 2)..] : description[(start + 2)..end];
-            _viceOptions.Add(key, Marshal.StringToCoTaskMemUTF8(value));
+            options.Add(key, Marshal.StringToCoTaskMemUTF8(value));
         }
     }
 
@@ -446,6 +495,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_systemPath);
         Marshal.FreeCoTaskMem(_renderer);
         Marshal.FreeCoTaskMem(_n64SignalProcessor);
+        Marshal.FreeCoTaskMem(_n64StickDeadzone);
         Marshal.FreeCoTaskMem(_n64StickSensitivity);
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);

@@ -1,0 +1,793 @@
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -1121,6 +1121,20 @@
+ #endif
+       },
+       {
++         "puae_savestate_capture",
++         "System > Exact Savestate Capture",
++         "Exact Savestate Capture",
++         "Capture the machine where a restore resumes, so a savestate saved after this frame loads back exactly. Slows emulation: enable it only for the frame to save. Needs 'Cycle-exact (Full)'.",
++         NULL,
++         "system",
++         {
++            { "disabled", NULL },
++            { "enabled", NULL },
++            { NULL, NULL },
++         },
++         "disabled"
++      },
++      {
+          "puae_immediate_blits",
+          "System > Immediate/Waiting Blits",
+          "Immediate/Waiting Blits",
+@@ -3393,6 +3407,12 @@
+ 
+ static void update_variables(void)
+ {
++   {
++      extern bool libretro_exact_savestates;
++      struct retro_variable capture = { "puae_savestate_capture", NULL };
++      libretro_exact_savestates = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &capture) && capture.value
++            && !strcmp(capture.value, "enabled");
++   }
+    struct retro_variable var = {0};
+ 
+    uae_model_config[0] = '\0';
+@@ -8583,6 +8603,7 @@
+    return true;
+ }
+ 
++static bool vsync_capture_valid;
+ void retro_run(void)
+ {
+    static uint8_t old_frame = 0;
+@@ -8606,6 +8627,9 @@
+       restart_pending = m68k_go(1, 0);
+    }
+ 
++   /* A capture belongs to the frame it was taken in */
++   vsync_capture_valid = false;
++
+    /* Resume emulation for 1 frame (may_quit, resume) */
+    libretro_runloop_active = true;
+    restart_pending = m68k_go(1, 1);
+@@ -8826,16 +8850,166 @@
+    return false;
+ }
+ 
++/* Arcadary: exact savestates (core option puae_savestate_capture).
++ * UAE restores a state at the vertical sync check in hsync_handler() (savestate_check) and then
++ * resets the chipset to line 0, but retro_serialize() used to save where retro_run() returns, a
++ * few lines later (unlockscr). A load therefore ran those lines twice: a second vertical blank
++ * interrupt, CIA TOD tick and copper restart, and then a whole extra frame (initial_frame).
++ * With the option on, the machine is captured at the point where a restore lands, with the CPU
++ * tracer on because the cycle-exact CPU is usually in the middle of an instruction there (as
++ * WinUAE's input recorder does). retro_serialize() returns the capture of the frame that
++ * retro_run() just finished; retro_unserialize() restores it and emulates to the end of that
++ * frame, as before. The capture changes nothing in the running machine.
++ * A trailer after UAE's END chunk ("ARCX", version 5) carries what UAE's state leaves out: the
++ * uaerand() xorshift state, the CIA E-clock phase, TOD and pipeline flags, floppy drive
++ * fractions and timers, the hsync/vsync counters, the CPU's unrefreshed SR and the queue of
++ * short-delay chipset events. A state without the trailer loads as before.
++ * The input of the captured frame is not part of the state: the frontend runs one frame with
++ * that input before retro_unserialize(). */
++bool libretro_exact_savestates = false;  /* core option puae_savestate_capture */
++static bool restore_extra_pending_was = false;
++static uae_u8 *vsync_capture = NULL;
++static size_t vsync_capture_size = 0;
++static bool restore_extra_pending = false;
++bool libretro_force_frame_end = false;
++static uae_u32 restore_extra_rand = 0;
++extern uae_u32 uaerand_getstate(void);
++extern void uaerand_setstate(uae_u32 v);
++extern void cia_savestate_snapshot(bool restore);
++#ifndef EVENTS2_HIDDEN_SIZE
++#define EVENTS2_HIDDEN_SIZE (12 * 22 + 19)  /* events.h: ev2_max * 22 + 19 */
++extern void events2_get(uae_u8 *p);
++extern void events2_set_restore(bool pending, const uae_u8 *p);
++#endif
++#define ARCX_SIZE (140 + EVENTS2_HIDDEN_SIZE)
++extern uae_u16 cpu_get_live_sr(void);
++extern void cpu_set_live_sr(uae_u16 v);
++extern void cpu_set_restore_sr(bool pending, uae_u16 v);
++extern void disk_get_hidden(uae_u8 *p);
++extern void disk_set_restore_hidden(bool pending, const uae_u8 *p);
++extern void disk_apply_restore_hidden(void);
++extern uae_u32 hsync_counter, vsync_counter;
++static uae_u32 restore_extra_hsync, restore_extra_vsync;
++extern void cia_get_hidden(uae_u8 *p);
++extern void cia_set_restore_hidden(bool pending, const uae_u8 *p);
++extern uae_u32 cia_get_phase(void);
++extern void cia_set_restore_phase(bool pending, uae_u32 phase);
++
++static void put_be32(uae_u8 *p, uae_u32 v)
++{
++   p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;
++}
++
++static uae_u32 get_be32(const uae_u8 *p)
++{
++   return ((uae_u32)p[0] << 24) | ((uae_u32)p[1] << 16) | ((uae_u32)p[2] << 8) | p[3];
++}
++
++void libretro_vsync_capture(void)
++{
++   struct zfile *f;
++   uae_u32 rnd;
++   uae_u8 trailer[ARCX_SIZE];
++
++   if (!libretro_exact_savestates || savestate_state)
++      return;
++   uae_s64 len, end;
++   uae_u32 phase = cia_get_phase();
++   uae_u8 hidden[24], dhidden[84];
++   cia_get_hidden(hidden);
++   disk_get_hidden(dhidden);
++   uae_u16 live_sr = cpu_get_live_sr();
++   uae_u8 ev2[EVENTS2_HIDDEN_SIZE];
++   events2_get(ev2);
++   rnd = uaerand_getstate();
++   cia_savestate_snapshot(false);
++   f = save_state("libretro", (uae_u64)save_state_file_size);
++   cia_savestate_snapshot(true);
++   cpu_set_live_sr(live_sr);
++   if (!f)
++      return;
++   len = zfile_size(f);
++   if (!vsync_capture || vsync_capture_size < (size_t)len + ARCX_SIZE)
++   {
++      free(vsync_capture);
++      vsync_capture = malloc((size_t)len + ARCX_SIZE);
++   }
++   if (!vsync_capture || zfile_fread(vsync_capture, 1, len, f) != len)
++   {
++      zfile_fclose(f);
++      free(vsync_capture);
++      vsync_capture = NULL;
++      vsync_capture_size = 0;
++      return;
++   }
++   zfile_fclose(f);
++   /* The state ends with the END chunk; the rest of the preallocated buffer is zero. */
++   for (end = len; end > 0 && !vsync_capture[end - 1]; end--);
++   if (end < 8 || memcmp(vsync_capture + end - 8, "END \0\0\0\x08", 8))
++   {
++      free(vsync_capture);
++      vsync_capture = NULL;
++      vsync_capture_size = 0;
++      return;
++   }
++   memcpy(trailer, "ARCX", 4);
++   put_be32(trailer + 4, 5);   /* version */
++   put_be32(trailer + 8, 1);   /* flags: taken at the vertical sync check */
++   put_be32(trailer + 12, rnd);
++   put_be32(trailer + 16, phase);
++   memcpy(trailer + 20, hidden, 24);
++   memcpy(trailer + 44, dhidden, 84);
++   put_be32(trailer + 128, hsync_counter);
++   put_be32(trailer + 132, vsync_counter);
++   put_be32(trailer + 136, live_sr);
++   memcpy(trailer + 140, ev2, EVENTS2_HIDDEN_SIZE);
++   memset(vsync_capture + end, 0, (size_t)(len - end) + ARCX_SIZE);
++   memcpy(vsync_capture + end, trailer, ARCX_SIZE);
++   vsync_capture_size = (size_t)end + ARCX_SIZE;
++   vsync_capture_valid = true;
++}
++
++void libretro_restore_final(void)
++{
++   if (restore_extra_pending)
++   {
++      uaerand_setstate(restore_extra_rand);
++      restore_extra_pending = false;
++      disk_apply_restore_hidden();
++      /* m68k_go() starts both counters at 0 on a restore */
++      hsync_counter += restore_extra_hsync;
++      vsync_counter += restore_extra_vsync;
++      libretro_force_frame_end = true;
++   }
++}
++
+ size_t retro_serialize_size(void)
+ {
+-   return save_state_file_size;
++   return save_state_file_size + ARCX_SIZE;
+ }
+ 
++extern void disk_flush_files(void);
+ bool retro_serialize(void *data_, size_t size)
+ {
+-   struct zfile *state_file = save_state("libretro", (uae_u64)save_state_file_size);
++   struct zfile *state_file;
+    bool success = false;
+ 
++   /* The state does not hold the disks: let the frontend copy them as written so far */
++   disk_flush_files();
++
++   if (vsync_capture && vsync_capture_valid)
++   {
++      if (size < vsync_capture_size)
++         return false;
++      memcpy(data_, vsync_capture, vsync_capture_size);
++      memset((uae_u8 *)data_ + vsync_capture_size, 0, size - vsync_capture_size);
++      return true;
++   }
++
++   cia_savestate_snapshot(false);
++   state_file = save_state("libretro", (uae_u64)save_state_file_size);
++   cia_savestate_snapshot(true);
++
+    if (state_file)
+    {
+       uae_s64 state_file_size = zfile_size(state_file);
+@@ -8881,6 +9055,39 @@
+          retro_deserialize_file = NULL;
+       }
+ 
++      /* Arcadary trailer: right after UAE's END chunk */
++      {
++         static const uae_u8 end_arcx[] = { 'E', 'N', 'D', ' ', 0, 0, 0, 8, 'A', 'R', 'C', 'X' };
++         const uae_u8 *p = (const uae_u8 *)data_;
++         size_t i;
++         restore_extra_pending = false;
++         cia_set_restore_phase(false, 0);
++         cia_set_restore_hidden(false, NULL);
++         disk_set_restore_hidden(false, NULL);
++         cpu_set_restore_sr(false, 0);
++         events2_set_restore(false, NULL);
++         for (i = 0; i + sizeof(end_arcx) + ARCX_SIZE - 4 <= size; i++)
++         {
++            if (p[i] == 'E' && !memcmp(p + i, end_arcx, sizeof(end_arcx)))
++            {
++               const uae_u8 *t = p + i + 8;
++               if (get_be32(t + 4) == 5)
++               {
++                  restore_extra_rand    = get_be32(t + 12);
++                  restore_extra_pending = true;
++                  cia_set_restore_phase(true, get_be32(t + 16));
++                  cia_set_restore_hidden(true, t + 20);
++                  disk_set_restore_hidden(true, t + 44);
++                  restore_extra_hsync = get_be32(t + 128);
++                  restore_extra_vsync = get_be32(t + 132);
++                  cpu_set_restore_sr(true, (uae_u16)get_be32(t + 136));
++                  events2_set_restore(true, t + 140);
++               }
++               break;
++            }
++         }
++      }
++      restore_extra_pending_was = restore_extra_pending;
+       retro_deserialize_file = zfile_fopen_empty(NULL, "libretro", size);
+ 
+       if (retro_deserialize_file)
+@@ -8927,6 +9134,20 @@
+              * completed successfully... */
+             request_reset_drawing = true;
+             success               = true;
++            /* The loaded state is the current one until the next frame */
++            free(vsync_capture);
++            vsync_capture      = NULL;
++            vsync_capture_size = 0;
++            if (restore_extra_pending_was && size <= save_state_file_size + ARCX_SIZE)
++            {
++               vsync_capture = malloc(save_state_file_size + ARCX_SIZE);
++               if (vsync_capture)
++               {
++                  memcpy(vsync_capture, data_, size);
++                  vsync_capture_size = size;
++                  vsync_capture_valid = true;
++               }
++            }
+          }
+          else
+          {
+--- a/sources/src/cia.c
++++ b/sources/src/cia.c
+@@ -154,6 +154,93 @@
+ 
+ static struct CIA cia[2];
+ 
++#ifdef __LIBRETRO__
++/* Arcadary: save_cia_prepare() brings the CIA timers up to date at the moment of the save and
++ * drops the part of an E-clock that has passed (CIA_calctimers sets oldcycles = now). A save
++ * taken between two CIA accesses therefore shifts every later CIA timer. Keep the live machine
++ * as it was: snapshot this state before a save and put it back afterwards. */
++static struct CIA cia_snapshot_data[2];
++static struct ev cia_snapshot_event;
++static evt_t cia_snapshot_nextevent;
++/* The part of an E-clock (in cycles) that has passed since the CIA timers were last brought up
++ * to date. A restore starts counting from the restore cycle; give the remainder back, or every
++ * CIA timer fires that much later than in the machine that was saved. */
++static bool cia_restore_phase_pending;
++static uae_u32 cia_restore_phase;
++uae_u32 cia_get_phase(void)
++{
++	evt_t ccount = get_cycles() - eventtab[ev_cia].oldcycles;
++	if (ccount < 0 || ccount > MAXINT)
++		return 0;
++	return (uae_u32)(ccount % DIV10);
++}
++void cia_set_restore_phase(bool pending, uae_u32 phase)
++{
++	cia_restore_phase_pending = pending;
++	cia_restore_phase = phase;
++}
++/* CIA state that UAE's savestate leaves out: a TOD increment due later on this line, and the
++ * one-cycle interrupt and timer overflow pipelines. 12 bytes per CIA. */
++#define CIA_HIDDEN_SIZE 24
++static bool cia_restore_hidden_pending;
++static uae_u8 cia_restore_hidden[CIA_HIDDEN_SIZE];
++static void put32(uae_u8 *p, uae_u32 v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
++static uae_u32 get32(const uae_u8 *p) { return ((uae_u32)p[0] << 24) | ((uae_u32)p[1] << 16) | ((uae_u32)p[2] << 8) | p[3]; }
++void cia_get_hidden(uae_u8 *p)
++{
++	for (int i = 0; i < 2; i++, p += 12) {
++		put32(p, (uae_u32)cia[i].tod_event_state);
++		put32(p + 4, (uae_u32)cia[i].tod_offset);
++		p[8] = cia[i].icr_change ? 1 : 0;
++		p[9] = cia[i].t[0].preovfl;
++		p[10] = cia[i].t[1].preovfl;
++		p[11] = 0;
++	}
++}
++void cia_set_restore_hidden(bool pending, const uae_u8 *p)
++{
++	cia_restore_hidden_pending = pending;
++	if (pending)
++		memcpy(cia_restore_hidden, p, CIA_HIDDEN_SIZE);
++}
++static void cia_apply_restore_hidden(void)
++{
++	const uae_u8 *p = cia_restore_hidden;
++	if (!cia_restore_hidden_pending)
++		return;
++	cia_restore_hidden_pending = false;
++	for (int i = 0; i < 2; i++, p += 12) {
++		cia[i].tod_event_state = (int)get32(p);
++		cia[i].tod_offset = (int)get32(p + 4);
++		cia[i].icr_change = p[8] != 0;
++		cia[i].t[0].preovfl = p[9];
++		cia[i].t[1].preovfl = p[10];
++	}
++}
++static void cia_apply_restore_phase(void)
++{
++	if (!cia_restore_phase_pending)
++		return;
++	cia_restore_phase_pending = false;
++	eventtab[ev_cia].oldcycles -= cia_restore_phase;
++	if (eventtab[ev_cia].active)
++		eventtab[ev_cia].evtime -= cia_restore_phase;
++	events_schedule();
++}
++void cia_savestate_snapshot(bool restore)
++{
++	if (!restore) {
++		memcpy(cia_snapshot_data, cia, sizeof cia);
++		cia_snapshot_event = eventtab[ev_cia];
++		cia_snapshot_nextevent = nextevent;
++	} else {
++		memcpy(cia, cia_snapshot_data, sizeof cia);
++		eventtab[ev_cia] = cia_snapshot_event;
++		nextevent = cia_snapshot_nextevent;
++	}
++}
++#endif
++
+ static bool oldovl;
+ static int led;
+ static int led_old_brightness;
+@@ -2939,6 +3026,10 @@
+ 	CIA_update();
+ 	CIA_calctimers();
+ 	compute_passed_time();
++#ifdef __LIBRETRO__
++	cia_apply_restore_phase();
++	cia_apply_restore_hidden();
++#endif
+ 	//dumpcia ();
+ 	DISK_select_set(cia[1].prb);
+ }
+@@ -2979,7 +3070,7 @@
+ 	l = restore_u8();					/* TOD latched value */
+ 	l |= restore_u8() << 8;
+ 	l |= restore_u8() << 16;
+-	c->tol = w;
++	c->tol = l;
+ 	l = restore_u8();					/* alarm */
+ 	l |= restore_u8() << 8;
+ 	l |= restore_u8() << 16;
+--- a/sources/src/custom.c
++++ b/sources/src/custom.c
+@@ -14692,6 +14692,12 @@
+ 			uae_reset(0, 0);
+ 			return;
+ 		}
++#ifdef __LIBRETRO__
++		{
++			extern void libretro_vsync_capture(void);
++			libretro_vsync_capture();
++		}
++#endif
+ 		eventtab[ev_hsynch].evtime = get_cycles() + hsyncstartpos_start_cycles * CYCLE_UNIT;
+ 		eventtab[ev_hsynch].active = 1;
+ 		events_schedule();
+@@ -14702,6 +14708,20 @@
+ 		inputdevice_read_msg(true);
+ 		vsync_display_render();
+ 		vsync_display_rendered = false;
++#ifdef __LIBRETRO__
++		{
++			/* The first frame after a restore is not drawn (initial_frame), so unlockscr()
++			 * does not end it: end retro_run() at the same line anyway. */
++			extern bool libretro_frame_end, libretro_force_frame_end;
++			if (libretro_force_frame_end) {
++				libretro_force_frame_end = false;
++				if (!libretro_frame_end) {
++					libretro_frame_end = true;
++					set_special(1);
++				}
++			}
++		}
++#endif
+ 		lof_display = lof_store;
+ 		hstrobe_conflict = false;
+ 		minfirstline_linear = minfirstline;
+@@ -15878,7 +15898,11 @@
+ 	RW;						/* 008 DSKDATR (dummy register) */
+ 	JOYSET(0, RW);			/* 00A JOY0DAT */
+ 	JOYSET(1, RW);			/* 00C JOY1DAT */
++#ifdef __LIBRETRO__
++	clxdat = RW & 0x7fff;	/* 00E CLXDAT, saved with bit 15 set */
++#else
+ 	clxdat = RW;			/* 00E CLXDAT */
++#endif
+ 	RW;						/* 010 ADKCONR */
+ 	RW;						/* 012 POT0DAT* */
+ 	RW;						/* 014 POT1DAT* */
+@@ -15900,7 +15924,12 @@
+ #else
+ 	RW;						/* 032 SERPER* */
+ #endif
++#ifdef __LIBRETRO__
++	/* POTGO() keeps the data bits of input pins from the old value: restore them as saved */
++	{ uae_u16 potgo_saved = RW; potgo_value = 0; POTGO(potgo_saved); potgo_value = potgo_saved; } /* 034 POTGO */
++#else
+ 	potgo_value = 0; POTGO(RW); /* 034 POTGO */
++#endif
+ 	RW;						/* 036 JOYTEST* */
+ 	RW;						/* 038 STREQU */
+ 	RW;						/* 03A STRVHBL */
+--- a/sources/src/disk.c
++++ b/sources/src/disk.c
+@@ -5908,6 +5908,10 @@
+ {
+ 	dskpt = pdskpt;
+ 	dsklen = pdsklength;
++#ifdef __LIBRETRO__
++	/* DSKLEN_2() always keeps dsklen2 equal to dsklen; the next write compares with it */
++	dsklen2 = pdsklength;
++#endif
+ 	dskbytr_val = pdskbytr;
+ }
+ 
+@@ -6046,6 +6050,67 @@
+ 	return src;
+ }
+ 
++#ifdef __LIBRETRO__
++/* Arcadary: drive state the savestate leaves out. floppybitcounter (the part of a bit cell
++ * already passed) is saved only while the motor runs, so a state taken with the motor off
++ * starts the next read a few bits off. 4 drives x 20 bytes + 4. */
++#define DISK_HIDDEN_SIZE 84
++static void dput32(uae_u8 *p, uae_u32 v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
++static uae_u32 dget32(const uae_u8 *p) { return ((uae_u32)p[0] << 24) | ((uae_u32)p[1] << 16) | ((uae_u32)p[2] << 8) | p[3]; }
++static bool disk_restore_hidden_pending;
++static uae_u8 disk_restore_hidden[DISK_HIDDEN_SIZE];
++void disk_get_hidden(uae_u8 *p)
++{
++	for (int i = 0; i < 4; i++, p += 20) {
++		drive *drv = &floppy[i];
++		evt_t age = get_cycles() - drv->steplimitcycle;
++		if (age < 0 || age > 0x7fffffff)
++			age = 0x7fffffff;
++		dput32(p, (uae_u32)drv->floppybitcounter);
++		dput32(p + 4, (uae_u32)drv->lastdataacesstrack);
++		dput32(p + 8, (uae_u32)drv->selected_delay);
++		dput32(p + 12, (uae_u32)age);
++		p[16] = drv->track_access_done ? 1 : 0;
++		p[17] = p[18] = p[19] = 0;
++	}
++	dput32(p, dskbytr_val_prev);
++}
++void disk_set_restore_hidden(bool pending, const uae_u8 *p)
++{
++	disk_restore_hidden_pending = pending;
++	if (pending)
++		memcpy(disk_restore_hidden, p, DISK_HIDDEN_SIZE);
++}
++void disk_apply_restore_hidden(void)
++{
++	const uae_u8 *p = disk_restore_hidden;
++	if (!disk_restore_hidden_pending)
++		return;
++	disk_restore_hidden_pending = false;
++	for (int i = 0; i < 4; i++, p += 20) {
++		drive *drv = &floppy[i];
++		drv->floppybitcounter = (int)dget32(p);
++		drv->lastdataacesstrack = (int)dget32(p + 4);
++		drv->selected_delay = (int)dget32(p + 8);
++		drv->steplimitcycle = get_cycles() - (evt_t)dget32(p + 12);
++		drv->track_access_done = p[16] != 0;
++	}
++	dskbytr_val_prev = (uae_u16)dget32(p);
++}
++#endif
++
++#ifdef __LIBRETRO__
++/* Arcadary: a frontend copies the disk images with a savestate, which does not hold them */
++void disk_flush_files(void)
++{
++	extern void zfile_flush_file(struct zfile *z);
++	for (int i = 0; i < MAX_FLOPPY_DRIVES; i++) {
++		zfile_flush_file(floppy[i].diskfile);
++		zfile_flush_file(floppy[i].writediskfile);
++	}
++}
++#endif
++
+ uae_u8 *restore_disk2 (int num,uae_u8 *src)
+ {
+ 	drive *drv = &floppy[num];
+@@ -6148,11 +6213,17 @@
+ 	for (int i = 0; i < 3; i++) {
+ 		fifo[i] = restore_u16 ();
+ 		fifo_inuse[i] = restore_u8 ();
++#ifndef __LIBRETRO__
++		/* Arcadary: keep the flags as saved, as the running machine keeps them with DMA off */
+ 		if (dskdmaen == 0)
+ 			fifo_inuse[i] = false;
++#endif
+ 	}
+ 	fifo_filled = fifo_inuse[0] || fifo_inuse[1] || fifo_inuse[2];
+ 	dsklength = restore_u16 ();
++#ifdef __LIBRETRO__
++	dsklength2 = dsklength;
++#endif
+ 	return src;
+ }
+ 
+--- a/sources/src/events.c
++++ b/sources/src/events.c
+@@ -383,14 +383,14 @@
+ 	event2_newevent_xx(-1, t, data, func);
+ }
+ 
++static int event2_next = ev2_misc;
+ void event2_newevent_xx(int no, evt_t t, uae_u32 data, evfunc2 func)
+ {
+ 	evt_t et;
+-	static int next = ev2_misc;
+ 
+ 	et = t + get_cycles();
+ 	if (no < 0) {
+-		no = next;
++		no = event2_next;
+ 		for (;;) {
+ 			if (!eventtab2[no].active) {
+ 				break;
+@@ -400,7 +400,7 @@
+ 			no++;
+ 			if (no == ev2_max)
+ 				no = ev2_misc;
+-			if (no == next) {
++			if (no == event2_next) {
+ 				write_log (_T("out of event2's!\n"));
+ 				// execute most recent event immediately
+ 				evt_t mintime = EVT_MAX;
+@@ -422,7 +422,7 @@
+ 				continue;
+ 			}
+ 		}
+-		next = no;
++		event2_next = no;
+ 	}
+ 	struct ev2 *e = &eventtab2[no];
+ 	// if previous event has same expiry time, make sure it gets executed first.
+@@ -437,6 +437,61 @@
+ 	last_event2 = e;
+ 	MISC_handler();
+ }
++
++#ifdef __LIBRETRO__
++/* Arcadary: UAE's savestate keeps only some kinds of short-delay chipset events (CHPD), and the
++ * restore path queues its own. Keep the whole queue as it was at the capture point. Handlers are
++ * stored relative to MISC_handler: a state only ever loads into the same core build. */
++#define EV2_ENTRY 22
++static void eput64(uae_u8 *p, uae_u64 v) { for (int i = 0; i < 8; i++) p[i] = (uae_u8)(v >> (56 - 8 * i)); }
++static uae_u64 eget64(const uae_u8 *p) { uae_u64 v = 0; for (int i = 0; i < 8; i++) v = (v << 8) | p[i]; return v; }
++static bool events2_restore_pending;
++static uae_u8 events2_restore_data[EVENTS2_HIDDEN_SIZE];
++void events2_get(uae_u8 *p)
++{
++	for (int i = 0; i < ev2_max; i++, p += EV2_ENTRY) {
++		struct ev2 *e = &eventtab2[i];
++		p[0] = e->active ? 1 : 0;
++		eput64(p + 1, (uae_u64)e->evtime);
++		p[9] = e->data >> 24; p[10] = e->data >> 16; p[11] = e->data >> 8; p[12] = e->data;
++		eput64(p + 13, e->handler ? (uae_u64)((intptr_t)e->handler - (intptr_t)MISC_handler) : 0);
++		p[21] = e->next ? (uae_u8)(e->next - eventtab2) : 0xff;
++	}
++	p[0] = (uae_u8)event2_next;
++	p[1] = (last_event2 && last_event2 != &dummy_event) ? (uae_u8)(last_event2 - eventtab2) : 0xff;
++	p[2] = eventtab[ev_misc].active ? 1 : 0;
++	eput64(p + 3, (uae_u64)eventtab[ev_misc].evtime);
++	eput64(p + 11, (uae_u64)eventtab[ev_misc].oldcycles);
++}
++void events2_set_restore(bool pending, const uae_u8 *p)
++{
++	events2_restore_pending = pending;
++	if (pending)
++		memcpy(events2_restore_data, p, EVENTS2_HIDDEN_SIZE);
++}
++void events2_apply_restore(void)
++{
++	const uae_u8 *p = events2_restore_data;
++	if (!events2_restore_pending)
++		return;
++	events2_restore_pending = false;
++	for (int i = 0; i < ev2_max; i++, p += EV2_ENTRY) {
++		struct ev2 *e = &eventtab2[i];
++		uae_u64 h = eget64(p + 13);
++		e->active = p[0] != 0;
++		e->evtime = (evt_t)eget64(p + 1);
++		e->data = ((uae_u32)p[9] << 24) | ((uae_u32)p[10] << 16) | ((uae_u32)p[11] << 8) | p[12];
++		e->handler = h ? (evfunc2)((intptr_t)MISC_handler + (intptr_t)h) : NULL;
++		e->next = p[21] != 0xff ? &eventtab2[p[21]] : NULL;
++	}
++	event2_next = p[0];
++	last_event2 = p[1] != 0xff ? &eventtab2[p[1]] : &dummy_event;
++	eventtab[ev_misc].active = p[2] != 0;
++	eventtab[ev_misc].evtime = (evt_t)eget64(p + 3);
++	eventtab[ev_misc].oldcycles = (evt_t)eget64(p + 11);
++	events_schedule();
++}
++#endif
+ 
+ void event2_newevent_x_replace_exists(evt_t t, uae_u32 data, evfunc2 func)
+ {
+--- a/sources/src/include/events.h
++++ b/sources/src/include/events.h
+@@ -82,6 +82,12 @@
+ 
+ extern struct ev eventtab[ev_max];
+ extern struct ev2 eventtab2[ev2_max];
++#ifdef __LIBRETRO__
++#define EVENTS2_HIDDEN_SIZE (ev2_max * 22 + 19)
++void events2_get(uae_u8 *p);
++void events2_set_restore(bool pending, const uae_u8 *p);
++void events2_apply_restore(void);
++#endif
+ 
+ extern int maxhpos;
+ 
+--- a/sources/src/main.c
++++ b/sources/src/main.c
+@@ -119,6 +119,10 @@
+ 	return r;
+ }
+ 
++#ifdef __LIBRETRO__
++uae_u32 uaerand_getstate(void) { return xorshiftstate; }
++void uaerand_setstate(uae_u32 v) { xorshiftstate = v; }
++#endif
+ uae_u32 uaerandgetseed(void)
+ {
+ 	if (!randseed) {
+--- a/sources/src/newcpu.c
++++ b/sources/src/newcpu.c
+@@ -5100,7 +5100,16 @@
+ 					set_cpu_tracer (false);
+ 					goto cont;
+ 				}
++#ifdef __LIBRETRO__
++				/* Arcadary: keep tracing, so a state captured in the middle of an instruction
++				 * (libretro_vsync_capture) carries the instruction for an exact replay */
++				{
++					extern bool libretro_exact_savestates;
++					set_cpu_tracer (libretro_exact_savestates);
++				}
++#else
+ 				set_cpu_tracer (false);
++#endif
+ 				first = false;
+ 			}
+ 
+@@ -6764,7 +6773,14 @@
+ 			debug_init_trainer(changed_prefs.trainerfile);
+ #endif
+ #endif
++#ifdef __LIBRETRO__
++		{
++			extern bool libretro_exact_savestates;
++			set_cpu_tracer (libretro_exact_savestates);
++		}
++#else
+ 		set_cpu_tracer (false);
++#endif
+ 
+ #ifdef DEBUGGER
+ 		if (debugging)
+@@ -7318,6 +7334,16 @@
+ 	regs.irc = get_word (m68k_getpc () + 2);
+ }
+ 
++#ifdef __LIBRETRO__
++/* MakeSR() in save_cpu() refreshes regs.sr from the flags; the CPU core reads regs.sr in places
++ * without refreshing it first, so a refresh by a save changes later behaviour. The capture keeps
++ * the live value and the state carries it, so a load gets the same value back. */
++static bool cpu_restore_sr_pending;
++static uae_u16 cpu_restore_sr;
++uae_u16 cpu_get_live_sr(void) { return regs.sr; }
++void cpu_set_live_sr(uae_u16 v) { regs.sr = v; }
++void cpu_set_restore_sr(bool pending, uae_u16 v) { cpu_restore_sr_pending = pending; cpu_restore_sr = v; }
++#endif
+ void restore_cpu_finish (void)
+ {
+ 	if (!currprefs.fpu_model)
+@@ -7329,6 +7355,13 @@
+ 	set_cycles (start_cycles);
+ 	events_schedule ();
+ 	//activate_debugger ();
++#ifdef __LIBRETRO__
++	/* Arcadary: give back the live machine's regs.sr (see libretro_vsync_capture) */
++	if (cpu_restore_sr_pending) {
++		cpu_restore_sr_pending = false;
++		regs.sr = cpu_restore_sr;
++	}
++#endif
+ }
+ 
+ uae_u8 *save_cpu_trace(size_t *len, uae_u8 *dstptr)
+--- a/sources/src/savestate.c
++++ b/sources/src/savestate.c
+@@ -897,6 +897,10 @@
+ 
+ void savestate_restore_final(void)
+ {
++#ifdef __LIBRETRO__
++	extern void libretro_restore_final(void);
++	libretro_restore_final();
++#endif
+ 	restore_akiko_final();
+ 	restore_cdtv_final();
+ }
+@@ -941,6 +945,9 @@
+ 	savestate_state = 0;
+ 	init_hz_normal();
+ 	audio_activate();
++#ifdef __LIBRETRO__
++	events2_apply_restore();
++#endif
+ 	return true;
+ }
+ 
+--- a/sources/src/zfile.c
++++ b/sources/src/zfile.c
+@@ -2333,6 +2333,15 @@
+ 	return fread (b, l1, l2, z->f);
+ }
+ 
++#ifdef __LIBRETRO__
++/* Arcadary: push buffered writes of a plain file to disk, so others can read them */
++void zfile_flush_file(struct zfile *z)
++{
++	if (z && z->f)
++		fflush(z->f);
++}
++#endif
++
+ size_t zfile_fwrite(const void *b, size_t l1, size_t l2, struct zfile *z)
+ {
+ 	if (z->archiveparent)

@@ -6,6 +6,7 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
     public IReadOnlyList<NesLibraryGame> OwnedFiles { get; init; } = LocalGame is null ? [] : [LocalGame];
     public AmigaDiskSet? AmigaDisks { get; init; }
     internal string? CopyLabel { get; init; }
+    internal IReadOnlySet<string>? InstalledAmigaRecordingDisks { get; init; }
 
     public string Label => string.Join(" · ", new[] { Catalog?.Region, Catalog?.Revision, Catalog?.Label, CopyLabel }
         .Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } label ? label : "Local copy";
@@ -35,22 +36,35 @@ public sealed record NesReleaseDetails(NesCatalogRelease? Catalog, NesLibraryGam
             if (video?.System is null || video.System != Catalog?.System)
                 continue;
             source |= video.Id is { Length: > 0 } id && Catalog.RecordedVideoIds?.Contains(id) == true;
-            if (!replay && RecordingFor(video.Id, video.IsSample) is not null)
+            if (!replay && RecordingFor(video.Id, video.IsSample).Id is not null)
                 replay = NesPlaythrough.FromVideo(video) is not null;
         }
         return (source, replay);
     }
 
-    internal string? RecordingFor(string? videoId, bool isSample)
+    internal (NesLibraryGame? Game, string? Id) RecordingFor(string? videoId, bool isSample)
     {
         if (isSample || string.IsNullOrEmpty(videoId))
-            return null;
+            return default;
         // A 7800 header sets the mapper and timing. A payload-only match cannot establish replay compatibility.
         if (LocalGame?.System == GameSystem.Atari7800 && Catalog?.Files?.Any(file =>
             string.Equals(file?.Sha1, LocalGame.FileSha1, StringComparison.OrdinalIgnoreCase)) != true)
-            return null;
-        return Catalog?.Recordings?.FirstOrDefault(recording =>
-            recording is { Id.Length: > 0 } && recording.VideoId == videoId)?.Id;
+            return default;
+        var match = Catalog?.Recordings?.FirstOrDefault(recording =>
+            recording is { Id.Length: > 0 } && recording.VideoId == videoId);
+        if (match is null)
+            return default;
+        if (Catalog?.System != GameSystem.Amiga.Key())
+            return (LocalGame, match.Id);
+
+        if (match.AmigaSetup is not { } setup || !setup.IsValid())
+            return default;
+        var disks = setup.DiskSha1s!;
+        var boot = OwnedFiles.FirstOrDefault(game => game.System == GameSystem.Amiga && game.FileSha1 == disks[0]);
+        if (boot is null || disks.Skip(1).Any(hash => InstalledAmigaRecordingDisks?.Contains(hash) != true &&
+            !OwnedFiles.Any(game => game.System == GameSystem.Amiga && game.FileSha1 == hash)))
+            return default;
+        return (boot, match.Id);
     }
 
     public string SystemLabel => LocalGame?.System.Label() ?? GameSystems.LabelForKey(Catalog?.System);
@@ -97,10 +111,12 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
     {
         var releases = (catalog.Releases ?? []).Where(release => release is not null).ToArray();
         var checksumsBySystem = Enum.GetValues<GameSystem>().ToDictionary(system => system, system => ReleaseChecksums(releases, system));
-        var identified = copies.Where(copy => copy.Identity is not null).ToArray();
-        var byChecksum = identified.ToLookup(
+        var installed = copies.Where(copy => copy.Identity is not null).ToArray();
+        var byChecksum = installed.ToLookup(
             copy => (copy.Game.System.Key(), ReleaseChecksum(copy.Identity!, checksumsBySystem[copy.Game.System]).ToLowerInvariant()),
             copy => copy.Game);
+        var installedAmigaDisks = installed.Where(copy => copy.Game.System == GameSystem.Amiga)
+            .Select(copy => copy.Game.FileSha1).ToHashSet(StringComparer.Ordinal);
         var rows = new List<NesReleaseDetails>();
         NesReleaseDetails? openedRow = null, savedRow = null;
         foreach (var release in releases)
@@ -143,7 +159,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
                 continue;
             }
             var amigaDisks = AmigaDiskSet.Resolve(release, owned.Select(copy => copy.Game), preferredAmigaDisks,
-                identified.Select(copy => copy.Game), releases);
+                installed.Select(copy => copy.Game), releases);
             var preferredDisk = amigaDisks?.BootDisk ?? amigaDisks?.Slots
                 .Select(slot => slot.OwnedFiles.FirstOrDefault()).FirstOrDefault(file => file is not null);
             if (preferredDisk is not null)
@@ -154,6 +170,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
             {
                 AmigaDisks = amigaDisks,
                 OwnedFiles = owned.Select(copy => copy.Game).DistinctBy(copy => copy.FileSha1).ToArray(),
+                InstalledAmigaRecordingDisks = release.System == GameSystem.Amiga.Key() ? installedAmigaDisks : null,
             };
             rows.Add(row);
             if (owned.Any(copy => copy.Game.FileSha1 == opened.FileSha1))

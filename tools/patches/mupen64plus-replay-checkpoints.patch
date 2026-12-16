@@ -1,0 +1,411 @@
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 4a9f129..2a7c806 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -81,6 +81,10 @@ void angrylion_set_overscan(unsigned value);
+ void angrylion_set_synclevel(unsigned value);
+ void angrylion_set_vi_dedither(unsigned value);
+ void angrylion_set_vi(unsigned value);
++size_t angrylion_checkpoint_size(void);
++unsigned angrylion_checkpoint_workers(void);
++void angrylion_checkpoint_save(uint8_t *data);
++void angrylion_checkpoint_load(const uint8_t *data);
+ 
+ struct rgba
+ {
+@@ -154,6 +158,45 @@ static char rdp_plugin_last[32] = {0};
+ bool retro_savestate_complete = false;
+ int  retro_savestate_result = 0;
+ 
++#ifdef HAVE_THR_AL
++/* Private to this build. The standard libretro save format remains compatible. */
++enum { ARCADARY_CHECKPOINT_VERSION = 1 };
++struct arcadary_checkpoint_header
++{
++   uint32_t version, workers, width, height, pitch, reserved;
++};
++
++static uint8_t *arcadary_checkpoint_capture;
++static const uint8_t *arcadary_checkpoint_restore;
++
++static void arcadary_checkpoint_completed(m64p_core_param param)
++{
++   const size_t battery_offset = sizeof(struct arcadary_checkpoint_header) + retro_serialize_size();
++   const size_t video_offset = battery_offset + sizeof(saved_memory);
++   if (param == M64CORE_STATE_SAVECOMPLETE && arcadary_checkpoint_capture)
++   {
++      struct arcadary_checkpoint_header header = {
++         ARCADARY_CHECKPOINT_VERSION, angrylion_checkpoint_workers(),
++         retro_screen_width, retro_screen_height, screen_pitch, 0
++      };
++      memcpy(arcadary_checkpoint_capture, &header, sizeof(header));
++      memcpy(arcadary_checkpoint_capture + battery_offset, &saved_memory, sizeof(saved_memory));
++      angrylion_checkpoint_save(arcadary_checkpoint_capture + video_offset);
++   }
++   if (param == M64CORE_STATE_LOADCOMPLETE && arcadary_checkpoint_restore)
++   {
++      struct arcadary_checkpoint_header header;
++      memcpy(&header, arcadary_checkpoint_restore, sizeof(header));
++      retro_screen_width = header.width;
++      retro_screen_height = header.height;
++      screen_pitch = header.pitch;
++      memcpy(&saved_memory, arcadary_checkpoint_restore + battery_offset, sizeof(saved_memory));
++      angrylion_checkpoint_load(arcadary_checkpoint_restore + video_offset);
++   }
++}
++#endif
++
++
+ // 64DD globals
+ char* retro_dd_path_img = NULL;
+ char* retro_dd_path_rom = NULL;
+@@ -399,6 +442,10 @@ static void n64StateCallback(void *Context, m64p_core_param param_type, int new_
+     {
+         retro_savestate_complete = true;
+         retro_savestate_result = new_value;
++#ifdef HAVE_THR_AL
++        if (new_value && (arcadary_checkpoint_capture || arcadary_checkpoint_restore))
++            arcadary_checkpoint_completed(param_type);
++#endif
+     }
+ }
+ 
+@@ -2201,6 +2248,64 @@ bool retro_unserialize(const void *data, size_t size)
+    return true;
+ }
+ 
++#ifdef HAVE_THR_AL
++RETRO_API size_t retro_arcadary_checkpoint_size(void)
++{
++   if (initializing || current_rdp_type != RDP_PLUGIN_ANGRYLION)
++      return 0;
++   return sizeof(struct arcadary_checkpoint_header) + retro_serialize_size() +
++      sizeof(saved_memory) + angrylion_checkpoint_size();
++}
++
++/* Run exactly one usual frontend frame, asking the core to capture at a safe
++ * interrupt before the next video yield. Restore runs with that same input. */
++RETRO_API bool retro_arcadary_run_with_checkpoint(void *data, size_t size)
++{
++   if (!data || size == 0 || size != retro_arcadary_checkpoint_size())
++   {
++      retro_run();
++      return false;
++   }
++
++   memset(data, 0, size);
++   arcadary_checkpoint_capture = (uint8_t*)data;
++   retro_savestate_complete = false;
++   retro_savestate_result = 0;
++   savestates_set_job(savestates_job_save, savestates_type_m64p,
++      (const char*)arcadary_checkpoint_capture + sizeof(struct arcadary_checkpoint_header));
++
++   retro_run();
++
++   arcadary_checkpoint_capture = NULL;
++   if (!retro_savestate_complete)
++      savestates_set_job(savestates_job_nothing, savestates_type_unknown, NULL);
++   return retro_savestate_complete && retro_savestate_result;
++}
++
++RETRO_API bool retro_arcadary_restore_checkpoint(const void *data, size_t size)
++{
++   struct arcadary_checkpoint_header header;
++   if (!data || size == 0 || size != retro_arcadary_checkpoint_size())
++      return false;
++   memcpy(&header, data, sizeof(header));
++   if (header.version != ARCADARY_CHECKPOINT_VERSION || header.workers != angrylion_checkpoint_workers() ||
++       !header.width || header.width > PRESCALE_WIDTH || !header.height || header.height > PRESCALE_HEIGHT ||
++       header.pitch < header.width * sizeof(struct rgba) || header.pitch > PRESCALE_WIDTH * sizeof(struct rgba))
++      return false;
++
++   arcadary_checkpoint_restore = (const uint8_t*)data;
++   libretro_swap_buffer = false;
++   retro_unserialize(arcadary_checkpoint_restore + sizeof(header), retro_serialize_size());
++   arcadary_checkpoint_restore = NULL;
++   if (!retro_savestate_result)
++      return false;
++
++   /* Unserialize yields before retro_run would send this picture to the frontend. */
++   video_cb(prescale, retro_screen_width, retro_screen_height, screen_pitch);
++   return true;
++}
++#endif
++
+ //Needed to be able to detach controllers for Lylat Wars multiplayer
+ //Only sets if controller struct is initialised as addon paks do.
+ void retro_set_controller_port_device(unsigned in_port, unsigned device) {
+diff --git a/mupen64plus-video-angrylion/n64video.c b/mupen64plus-video-angrylion/n64video.c
+index f136e51..8ead2ff 100644
+--- a/mupen64plus-video-angrylion/n64video.c
++++ b/mupen64plus-video-angrylion/n64video.c
+@@ -116,6 +116,31 @@ static STRICTINLINE uint32_t irand(uint32_t* state)
+ #include "n64video/rdp.c"
+ #include "n64video/vi.c"
+ 
++#ifdef __LIBRETRO__
++size_t angrylion_checkpoint_size(void)
++{
++    return sizeof(vi_history) + sizeof(prescale);
++}
++
++unsigned angrylion_checkpoint_workers(void)
++{
++    return config.parallel ? parallel_num_workers() : 1;
++}
++
++void angrylion_checkpoint_save(uint8_t *data)
++{
++    memcpy(data, &vi_history, sizeof(vi_history));
++    memcpy(data + sizeof(vi_history), prescale, sizeof(prescale));
++}
++
++void angrylion_checkpoint_load(const uint8_t *data)
++{
++    memcpy(&vi_history, data, sizeof(vi_history));
++    memcpy(prescale, data + sizeof(vi_history), sizeof(prescale));
++}
++#endif
++
++
+ static uint32_t rdp_cmd_buf[CMD_BUFFER_SIZE][CMD_MAX_INTS];
+ static uint32_t rdp_cmd_buf_pos;
+ 
+diff --git a/mupen64plus-video-angrylion/n64video/vi.c b/mupen64plus-video-angrylion/n64video/vi.c
+index 44f10c7..eb136c6 100644
+--- a/mupen64plus-video-angrylion/n64video/vi.c
++++ b/mupen64plus-video-angrylion/n64video/vi.c
+@@ -55,13 +55,20 @@ typedef void(*vi_fetch_filter_func)(struct rgba*, uint32_t, uint32_t, struct vi_
+ #include "vi/restore.c"
+ #include "vi/fetch.c"
+ 
+-// states
+-static uint32_t prevvicurrent;
+-static int32_t emucontrolsvicurrent;
+-static bool prevserrate;
+-static bool lowerfield;
+-static int32_t oldvstart;
+-static bool prevwasblank;
++// Make sure each thread gets its own cache line.
++#define VI_CACHE_LINE_SIZE 64
++static struct {
++    uint32_t prevvicurrent;
++    int32_t emucontrolsvicurrent;
++    bool prevserrate;
++    bool lowerfield;
++    int32_t oldvstart;
++    bool prevwasblank;
++    uint32_t tvfadeoutstate[PRESCALE_HEIGHT];
++    uint32_t rseed[PARALLEL_MAX_WORKERS * (VI_CACHE_LINE_SIZE / 4)];
++    uint32_t zb_address;
++} vi_history;
++
+ static int32_t vactivelines;
+ static bool ispal;
+ static int32_t minhpass;
+@@ -73,12 +80,7 @@ static uint32_t y_start;
+ static int32_t v_sync;
+ static int32_t vi_width_low;
+ static uint32_t frame_buffer;
+-static uint32_t tvfadeoutstate[PRESCALE_HEIGHT];
+ 
+-// Make sure each thread gets its own cache line.
+-#define VI_CACHE_LINE_SIZE 64
+-static uint32_t rseed[PARALLEL_MAX_WORKERS * (VI_CACHE_LINE_SIZE / 4)];
+-static uint32_t zb_address;
+ 
+ // prescale buffer
+ struct rgba prescale[PRESCALE_WIDTH * PRESCALE_HEIGHT];
+@@ -103,14 +105,14 @@ static void vi_init(void)
+ 
+     memset(prescale, 0, sizeof(prescale));
+ 
+-    prevvicurrent = 0;
+-    emucontrolsvicurrent = -1;
+-    prevserrate = false;
+-    oldvstart = 1337;
+-    prevwasblank = false;
+-    zb_address = 0;
++    vi_history.prevvicurrent = 0;
++    vi_history.emucontrolsvicurrent = -1;
++    vi_history.prevserrate = false;
++    vi_history.oldvstart = 1337;
++    vi_history.prevwasblank = false;
++    vi_history.zb_address = 0;
+ 
+-    memset(rseed, 3, sizeof(rseed));
++    memset(vi_history.rseed, 3, sizeof(vi_history.rseed));
+ }
+ 
+ static void vi_process_full_parallel(uint32_t worker_id)
+@@ -283,7 +285,7 @@ static void vi_process_full_parallel(uint32_t worker_id)
+             if (x >= minhpass && x < maxhpass) {
+                 *pixel = color;
+                 // Make sure each thread owns its own cache line. Stride the seed.
+-                gamma_filters(pixel, ctrl.gamma_enable, ctrl.gamma_dither_enable, &rseed[worker_id * (VI_CACHE_LINE_SIZE / 4)]);
++                gamma_filters(pixel, ctrl.gamma_enable, ctrl.gamma_dither_enable, &vi_history.rseed[worker_id * (VI_CACHE_LINE_SIZE / 4)]);
+             } else {
+                 pixel->r = pixel->g = pixel->b = 0;
+             }
+@@ -315,43 +317,43 @@ static bool vi_process_full(void)
+     bool validinterlace = !isblank && ctrl.serrate;
+ 
+     if (validinterlace) {
+-        if (prevserrate && emucontrolsvicurrent < 0) {
+-            emucontrolsvicurrent = v_current_line != prevvicurrent;
++        if (vi_history.prevserrate && vi_history.emucontrolsvicurrent < 0) {
++            vi_history.emucontrolsvicurrent = v_current_line != vi_history.prevvicurrent;
+         }
+ 
+-        if (emucontrolsvicurrent == 1) {
+-            lowerfield = v_current_line ^ 1;
+-        } else if (!emucontrolsvicurrent) {
+-            if (v_start == oldvstart) {
+-                lowerfield ^= true;
++        if (vi_history.emucontrolsvicurrent == 1) {
++            vi_history.lowerfield = v_current_line ^ 1;
++        } else if (!vi_history.emucontrolsvicurrent) {
++            if (v_start == vi_history.oldvstart) {
++                vi_history.lowerfield ^= true;
+             } else {
+-                lowerfield = v_start < oldvstart;
++                vi_history.lowerfield = v_start < vi_history.oldvstart;
+             }
+         }
+ 
+-        prevvicurrent = v_current_line;
+-        oldvstart = v_start;
++        vi_history.prevvicurrent = v_current_line;
++        vi_history.oldvstart = v_start;
+     }
+ 
+-    prevserrate = validinterlace;
++    vi_history.prevserrate = validinterlace;
+ 
+     bool validh = hres > 0 && h_start < PRESCALE_WIDTH;
+     int32_t h_end = hres + h_start; // note: the result appears to be different to VI_H_END
+     int32_t hrightblank = PRESCALE_WIDTH - h_end;
+ 
+-    if (isblank && prevwasblank) {
++    if (isblank && vi_history.prevwasblank) {
+         return false;
+     }
+ 
+-    prevwasblank = isblank;
++    vi_history.prevwasblank = isblank;
+ 
+     linecount = PRESCALE_WIDTH << ctrl.serrate;
+-    prescale_ptr = v_start * linecount + h_start + (lowerfield ? PRESCALE_WIDTH : 0);
++    prescale_ptr = v_start * linecount + h_start + (vi_history.lowerfield ? PRESCALE_WIDTH : 0);
+ 
+     int32_t i;
+     if (isblank) {
+         // blank signal, clear entire screen buffer
+-        memset(tvfadeoutstate, 0, PRESCALE_HEIGHT * sizeof(uint32_t));
++        memset(vi_history.tvfadeoutstate, 0, PRESCALE_HEIGHT * sizeof(uint32_t));
+         memset(prescale, 0, sizeof(prescale));
+     } else {
+         // clear left border
+@@ -370,10 +372,10 @@ static bool vi_process_full(void)
+         }
+ 
+         // clear top border
+-        for (i = 0; i < ((v_start << ctrl.serrate) + lowerfield); i++) {
+-            if (tvfadeoutstate[i]) {
+-                tvfadeoutstate[i]--;
+-                if (!tvfadeoutstate[i]) {
++        for (i = 0; i < ((v_start << ctrl.serrate) + vi_history.lowerfield); i++) {
++            if (vi_history.tvfadeoutstate[i]) {
++                vi_history.tvfadeoutstate[i]--;
++                if (!vi_history.tvfadeoutstate[i]) {
+                     if (validh) {
+                         memset(&prescale[i * PRESCALE_WIDTH + h_start], 0, hres * sizeof(uint32_t));
+                     } else {
+@@ -386,10 +388,10 @@ static bool vi_process_full(void)
+         if (!ctrl.serrate) {
+             for(j = 0; j < vres; j++) {
+                 if (validh) {
+-                    tvfadeoutstate[i] = 2;
+-                } else if (tvfadeoutstate[i]) {
+-                    tvfadeoutstate[i]--;
+-                    if (!tvfadeoutstate[i]) {
++                    vi_history.tvfadeoutstate[i] = 2;
++                } else if (vi_history.tvfadeoutstate[i]) {
++                    vi_history.tvfadeoutstate[i]--;
++                    if (!vi_history.tvfadeoutstate[i]) {
+                         memset(&prescale[i * PRESCALE_WIDTH], 0, PRESCALE_WIDTH * sizeof(uint32_t));
+                     }
+                 }
+@@ -399,17 +401,17 @@ static bool vi_process_full(void)
+         } else {
+             for(j = 0; j < vres; j++) {
+                 if (validh) {
+-                    tvfadeoutstate[i] = 2;
+-                } else if (tvfadeoutstate[i]) {
+-                    tvfadeoutstate[i]--;
+-                    if (!tvfadeoutstate[i]) {
++                    vi_history.tvfadeoutstate[i] = 2;
++                } else if (vi_history.tvfadeoutstate[i]) {
++                    vi_history.tvfadeoutstate[i]--;
++                    if (!vi_history.tvfadeoutstate[i]) {
+                         memset(&prescale[i * PRESCALE_WIDTH], 0, PRESCALE_WIDTH * sizeof(uint32_t));
+                     }
+                 }
+ 
+-                if (tvfadeoutstate[i + 1]) {
+-                    tvfadeoutstate[i + 1]--;
+-                    if (!tvfadeoutstate[i + 1]) {
++                if (vi_history.tvfadeoutstate[i + 1]) {
++                    vi_history.tvfadeoutstate[i + 1]--;
++                    if (!vi_history.tvfadeoutstate[i + 1]) {
+                         if (validh) {
+                             memset(&prescale[(i + 1) * PRESCALE_WIDTH + h_start], 0, hres * sizeof(uint32_t));
+                         } else {
+@@ -424,10 +426,10 @@ static bool vi_process_full(void)
+ 
+         // clear bottom border
+         for (; i < vactivelines; i++) {
+-            if (tvfadeoutstate[i]) {
+-                tvfadeoutstate[i]--;
++            if (vi_history.tvfadeoutstate[i]) {
++                vi_history.tvfadeoutstate[i]--;
+             }
+-            if (!tvfadeoutstate[i]) {
++            if (!vi_history.tvfadeoutstate[i]) {
+                 if (validh) {
+                     memset(&prescale[i * PRESCALE_WIDTH + h_start], 0, hres * sizeof(uint32_t));
+                 } else {
+@@ -459,7 +461,7 @@ static bool vi_process_full(void)
+         fb.height = vres << ctrl.serrate;
+         fb.height_out = (vres << 1) * V_SYNC_NTSC / v_sync;
+         int32_t x = h_start + minhpass;
+-        int32_t y = (v_start + (emucontrolsvicurrent ? lowerfield : 0)) << ctrl.serrate;
++        int32_t y = (v_start + (vi_history.emucontrolsvicurrent ? vi_history.lowerfield : 0)) << ctrl.serrate;
+         fb.pixels += x + y * fb.pitch;
+     } else {
+         // use entire prescale buffer
+@@ -530,12 +532,12 @@ static void vi_process_fast_parallel(uint32_t worker_id)
+                             return;
+                     }
+ 
+-                    gamma_filters(pixel, ctrl.gamma_enable, false, &rseed[worker_id * (VI_CACHE_LINE_SIZE / 4)]);
++                    gamma_filters(pixel, ctrl.gamma_enable, false, &vi_history.rseed[worker_id * (VI_CACHE_LINE_SIZE / 4)]);
+                     break;
+ 
+                 case VI_MODE_DEPTH: {
+-                    if (zb_address) {
+-                        pixel->r = pixel->g = pixel->b = rdram_read_idx16((zb_address >> 1) + line + x) >> 8;
++                    if (vi_history.zb_address) {
++                        pixel->r = pixel->g = pixel->b = rdram_read_idx16((vi_history.zb_address >> 1) + line + x) >> 8;
+                     }
+                     break;
+                 }
+@@ -613,7 +615,7 @@ static bool vi_process_fast(void)
+ 
+ void vi_set_zbuffer_address(uint32_t address)
+ {
+-    zb_address = address;
++    vi_history.zb_address = address;
+ }
+ 
+ void n64video_update_screen(void)

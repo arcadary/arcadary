@@ -863,20 +863,22 @@ public partial class LibraryScreen : Control
     {
         _gamePage.ShowError(null);
         string stage = "recording the launch attempt";
+        NesSession? pendingSession = null;
         try
         {
             // Play from here records the request before it starts preparing the savepoint.
             if (savepoint is null)
                 _core.RecordLaunchAttempt(game, catalogTitle);
             stage = "opening the emulator session";
-            var session = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
+            pendingSession = _core.Start(NativeLibraryPath.ForSystem(game.System), game.FileSha1, savepoint);
             stage = "opening playback";
             // Savepoint preparation can finish while the pairing dialog owns focus.
             if (_pairingPrompt.Visible)
                 _pairingPrompt.Close();
             _gamePage.SuspendForPlayback();
             string title = string.IsNullOrWhiteSpace(catalogTitle) ? game.Title : catalogTitle;
-            _playback.Open(session, title, game.FileSha1, controls, savepoint?.Picture);
+            _playback.Open(pendingSession, title, game.FileSha1, controls, savepoint?.Picture);
+            pendingSession = null;
         }
         catch (LibraryFileMissingException error)
         {
@@ -898,6 +900,14 @@ public partial class LibraryScreen : Control
                 _gamePage.ShowError(message);
             else
                 _playback.Close(message);
+        }
+        finally
+        {
+            try { pendingSession?.Dispose(); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                LogLaunchFailure(game, savepoint, "closing the failed emulator session", error);
+            }
         }
     }
 

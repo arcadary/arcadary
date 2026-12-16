@@ -195,6 +195,29 @@ public sealed class NesPlaythroughTests
     }
 
     [Fact]
+    public void AmigaHandoffSelectsTheExactBootDiskAndRequiresTheRecordedSet()
+    {
+        var boot = new NesLibraryGame(new string('a', 40), "Recorded boot") { Extension = ".adf" };
+        var disk2 = new NesLibraryGame(new string('b', 40), "Recorded disk 2") { Extension = ".adf" };
+        var preferred = new NesLibraryGame(new string('c', 40), "Alternate boot") { Extension = ".adf" };
+        var video = Video("amiga", 0, new NesCatalogChapter(0, "Opening", Media + "start.webm")) with { Id = "v1" };
+        var game = new NesGamePage(null, null, null, null, null, null, null, null, null, null, null, null, [video]);
+        var reference = new NesCatalogRecording("r1", "v1", new("a500-1.3", [boot.FileSha1, disk2.FileSha1]));
+        var catalog = new NesCatalogRelease("amiga", null, null, null, null, null, null, null, [reference]);
+        var release = new NesReleaseDetails(catalog, preferred, true, null, null) { OwnedFiles = [preferred, boot, disk2] };
+        NesPlaythroughSystem Entry(NesReleaseDetails row) => Assert.Single(
+            new NesGameDetails(game, null, [row], row, NesCatalogState.Found).GetPlaythroughs().Systems);
+
+        Assert.Equal(boot, Entry(release).RecordingGame);
+        Assert.Equal("r1", Entry(release).RecordingId);
+        Assert.Null(Entry(release with { OwnedFiles = [preferred, boot] }).RecordingId);
+        var shared = release with { OwnedFiles = [preferred, boot], InstalledAmigaRecordingDisks = new[] { disk2.FileSha1 }.ToHashSet() };
+        Assert.Equal(boot, Entry(shared).RecordingGame);
+        Assert.Null(Entry(shared with { OwnedFiles = [preferred] }).RecordingId);
+        Assert.Null(Entry(release with { Catalog = catalog with { Recordings = [reference with { AmigaSetup = null }] } }).RecordingId);
+    }
+
+    [Fact]
     public void FootageAndReplayUseIndependentSameSystemEvidenceForInstalledAndCatalogReleases()
     {
         var video = Video("snes", 0, new NesCatalogChapter(0, "Opening", Media + "start.webm")) with { Id = "v1" };

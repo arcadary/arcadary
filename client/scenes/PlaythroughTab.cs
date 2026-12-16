@@ -57,6 +57,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         CustomMinimumSize = new Vector2(0, 8),
         MouseFilter = MouseFilterEnum.Ignore,
     };
+    private readonly Label _savepointSystem = Text("", 18, QuietColor);
     private readonly Label _savepointStatus = Paragraph("", 18);
     private readonly Label _savepointNote = Paragraph(
         "Arcadary plays the game in the background with the button presses from the video to create your savepoint.",
@@ -193,15 +194,19 @@ internal sealed partial class PlaythroughTab : MarginContainer
         PresentationChanged?.Invoke();
     }
 
+    private static string Timestamp(long seconds) => seconds >= 3600
+        ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}"
+        : $"{seconds / 60}:{seconds % 60:00}";
+
     private void BuildChapters()
     {
-        _chapterCount.Text = $"({CurrentSystem.Video.Chapters.Count})";
+        var video = CurrentSystem.Video;
+        _chapterCount.Text = $"({video.Chapters.Count})";
         var normal = Surface(new Color("#1c1c25"), 0, 5);
         var highlight = Surface(new Color("#392e27"), 0, 5);
-        foreach (var chapter in CurrentSystem.Video.Chapters)
+        foreach (var chapter in video.Chapters)
         {
             int index = _chapters.Count;
-            long seconds = (long)chapter.Start;
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {index + 1}" : chapter.Title;
             var row = Row(11);
             var marker = Text($"{index + 1:00}", 14, LauncherHeader.Muted);
@@ -211,18 +216,29 @@ internal sealed partial class PlaythroughTab : MarginContainer
             name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             name.MaxLinesVisible = 2;
             name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            var start = Text($"{seconds / 60}:{seconds % 60:00}", 14, LauncherHeader.Muted);
-            foreach (var label in new[] { marker, name, start })
+            var times = Stack(0);
+            times.Alignment = BoxContainer.AlignmentMode.Center;
+            var start = Text(Timestamp((long)chapter.Start), 14, LauncherHeader.Muted);
+            start.HorizontalAlignment = HorizontalAlignment.Right;
+            times.AddChild(start);
+            double? end = index + 1 < video.Chapters.Count ? video.Chapters[index + 1].Start : video.Duration;
+            string description = $"Chapter {index + 1}, {start.Text}";
+            if (end - chapter.Start is > 0 and var length)
             {
-                label.VerticalAlignment = VerticalAlignment.Center;
-                label.SizeFlagsVertical = SizeFlags.Fill;
-                row.AddChild(label);
+                var duration = Text(Timestamp(Math.Max(1, (long)Math.Round(length))), 12, new Color("#9393a4"));
+                duration.HorizontalAlignment = HorizontalAlignment.Right;
+                times.AddChild(duration);
+                description += $", duration {duration.Text}";
             }
+            marker.VerticalAlignment = name.VerticalAlignment = VerticalAlignment.Center;
+            row.AddChild(marker);
+            row.AddChild(name);
+            row.AddChild(times);
             var button = ListButton(row, 50, () => PlayChapter(index), sideInset: 11);
             name.MinimumSizeChanged += () =>
                 button.CustomMinimumSize = new Vector2(0, Math.Max(50, name.GetCombinedMinimumSize().Y + 16));
             button.AccessibilityName = title;
-            button.AccessibilityDescription = $"Chapter {index + 1}, {start.Text}";
+            button.AccessibilityDescription = description;
             foreach (string state in new[] { "normal", "hover", "pressed" })
                 button.AddThemeStyleboxOverride(state, normal);
             button.AddThemeStyleboxOverride("focus", highlight);
@@ -300,7 +316,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         column.AddChild(title);
         column.AddChild(Spacer(6));
-        column.AddChild(Text("NES", 18, QuietColor));
+        column.AddChild(_savepointSystem);
         column.AddChild(Spacer(26));
         column.AddChild(Paragraph("Creating your savepoint", 18, InkColor));
         // Spacing follows the reference savepoint screen: the bar and fine print sit apart, a failure message close.
@@ -455,6 +471,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         var work = _savepointWork = new CancellationTokenSource();
         _savepointBar.Value = 0;
         _savepointBar.Show();
+        _savepointSystem.Text = game.System.Label();
         _savepointStatus.Text = "Getting ready…";
         _savepointStatus.AddThemeColorOverride("font_color", QuietColor);
         _savepointNote.Show();
@@ -469,7 +486,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
                 if (_savepointWork == work)
                     ShowSavepointProgress(value);
             });
-            var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
+            using var savepoint = await _core.CreateSavepointAsync(NativeLibraryPath.ForSystem(game.System), game.FileSha1, recording, seconds,
                 progress, work.Token, _shownFramesPerSecond);
             if (_savepointWork == work)
             {
@@ -607,6 +624,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         string? path = OS.GetName() switch
         {
             "Linux" => NativeLibraryPath.BesideExecutable("libdav1d.so.7"),
+            "Windows" => NativeLibraryPath.BesideExecutable("libdav1d-7.dll"),
             "macOS" => System.Environment.GetEnvironmentVariable("ARCADARY_DAV1D"),
             _ => null,
         };
@@ -650,7 +668,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
             long seconds = (long)(_displayedTime ?? state.Position);
             var chapter = player.Chapters[state.ChapterIndex];
             string title = string.IsNullOrWhiteSpace(chapter.Title) ? $"Chapter {state.ChapterIndex + 1}" : chapter.Title;
-            _scanLabel.Text = $"{title}  ·  {seconds / 60}:{seconds % 60:00}  ·  {Math.Abs(_scan)}× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
+            _scanLabel.Text = $"{title}  ·  {Timestamp(seconds)}  ·  {Math.Abs(_scan)}× {(_scan > 0 ? "▶▶" : "◀◀")}  ·  muted";
         }
         else if (state.IsPlaying)
             PlayAudio(player);

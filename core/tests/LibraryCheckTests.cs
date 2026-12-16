@@ -79,6 +79,60 @@ public sealed class LibraryCheckTests : IDisposable
             VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_true_emulation"] = "enabled" }).ToJsonString());
         Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(root, new JsonObject { ["vice_drive_sound_emulation"] = "20" }));
         Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(new JsonObject { ["startKey"] = "RUNSTOP" }, null));
+        var mapped = new JsonObject { ["selectKey"] = "Return", ["buttonActions"] = new JsonObject { ["y"] = "run_stop", ["l2"] = "fire" } };
+        Assert.Equal("""{"select_key":"return","y_action":"run_stop","l2_action":"fire"}""", VerifiedLibrary.C64Overrides(mapped, null).ToJsonString());
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.C64Overrides(
+            new JsonObject { ["buttonActions"] = new JsonObject { ["y"] = "mouse_left" } }, null));
+    }
+
+    [Fact]
+    public void TranslatesAmigaDriveCountAndButtonActions()
+    {
+        string boot = new('a', 40);
+        var disks = new JsonArray(Enumerable.Range(1, 4).Select(disk => (JsonNode)new JsonObject { ["sha1"] = new string((char)('0' + disk), 40) }).ToArray());
+        var root = new JsonObject { ["disks"] = disks, ["buttonActions"] = new JsonObject { ["start"] = "f1", ["y"] = "mouse_right" } };
+        JsonObject Options(string multidrive) => new() { ["puae_model"] = "A500PLUS", ["puae_kickstart"] = "kick37175.A500", ["puae_floppy_multidrive"] = multidrive };
+
+        var (setup, actions) = VerifiedLibrary.AmigaSetup(root, Options("enabled"), boot);
+        Assert.Equal("a500plus-2.04", (string?)setup["kickstart"]);
+        Assert.Equal(5, setup["disk_sha1s"]!.AsArray().Count);
+        Assert.Equal(4, (int?)setup["drive_count"]);
+        Assert.Equal("""{"start_action":"f1","y_action":"mouse_right"}""", actions.ToJsonString());
+        Assert.Equal(1, (int?)VerifiedLibrary.AmigaSetup(root, Options("disabled"), boot).Setup["drive_count"]);
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.AmigaSetup(root, null, boot));
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.AmigaSetup(
+            new JsonObject { ["buttonActions"] = new JsonObject { ["y"] = "run_stop" } }, null, boot));
+        Assert.Throws<NotSupportedException>(() => VerifiedLibrary.AmigaSetup(new JsonObject { ["selectKey"] = "Return" }, null, boot));
+    }
+
+    [Fact]
+    public void ReportsMissingAmigaDisksAndFirmwareBeforeReplay()
+    {
+        string game = Directory.CreateDirectory(Path.Combine(_root, "Verified", "Amiga", "S", "Synthetic (2026)")).FullName;
+        var boot = new byte[901_120];
+        string bootSha1 = GameChecksum.Sha1(boot);
+        File.WriteAllBytes(Path.Combine(game, $"Synthetic Disk 1 ({bootSha1[..6]}).adf"), boot);
+        var second = new byte[boot.Length];
+        second[0] = 1;
+        string secondSha1 = GameChecksum.Sha1(second);
+        WriteRecording(game, bootSha1, Enumerable.Repeat(new string('0', 40), Chapters.Length).ToArray());
+        string recordingPath = Path.Combine(game, "_playthroughs", bootSha1, "public", "recording.json");
+        var recording = JsonNode.Parse(File.ReadAllText(recordingPath))!.AsObject();
+        recording["system"] = "amiga";
+        recording["coreName"] = "PUAE";
+        recording["disks"] = new JsonArray(new JsonObject { ["sha1"] = secondSha1 });
+        recording["options"] = new JsonObject { ["puae_floppy_multidrive"] = "enabled" };
+        File.WriteAllText(recordingPath, recording.ToJsonString());
+
+        var options = new LibraryCheckOptions(_root, _root, System: "amiga");
+        var missingDisk = Assert.Single(VerifiedLibrary.Run(options).Results, result => result.Check == VerifiedLibrary.Replay);
+        Assert.Equal(Outcome.MissingEvidence, missingDisk.Outcome);
+        Assert.Contains(secondSha1, missingDisk.Detail);
+
+        File.WriteAllBytes(Path.Combine(game, $"Synthetic Disk 2 ({secondSha1[..6]}).adf"), second);
+        var missingFirmware = Assert.Single(VerifiedLibrary.Run(options).Results, result => result.Check == VerifiedLibrary.Replay);
+        Assert.Equal(Outcome.MissingEvidence, missingFirmware.Outcome);
+        Assert.Contains("kick34005.A500", missingFirmware.Detail);
     }
 
     [Fact]

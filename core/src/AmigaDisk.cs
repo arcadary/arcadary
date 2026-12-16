@@ -8,7 +8,10 @@ public sealed class AmigaFirmwareException : EmulatorLoadException
 internal static class AmigaDisk
 {
     internal const int Bytes = 80 * 2 * 11 * 512;
-    internal sealed record LaunchProfile(string Model, string VideoStandard, string RomFileName, string Requirement, string StartMapping = "---");
+    internal sealed record LaunchProfile(string Model, string VideoStandard, string RomFileName, string Requirement)
+    {
+        internal AmigaBindings Bindings { get; init; } = new(null);
+    }
 
     // Catalog release `kickstart` values, kept identical to the service's Release::KICKSTARTS.
     internal const string A500Kickstart13Id = "a500-1.3";
@@ -23,7 +26,7 @@ internal static class AmigaDisk
     private static readonly LaunchProfile A1200Kickstart31 =
         new("A1200OG", "PAL", "kick40068.A1200", "A1200 Kickstart 3.1 (rev 40.068)");
 
-    internal static LaunchProfile ProfileFor(string? kickstart, string? startAction = null) => (kickstart switch
+    internal static LaunchProfile ProfileFor(string? kickstart, IReadOnlyDictionary<string, string>? overrides = null) => (kickstart switch
     {
         null or A500Kickstart13Id => A500Kickstart13,
         A500PlusKickstart204Id => A500PlusKickstart204,
@@ -31,12 +34,7 @@ internal static class AmigaDisk
         _ => throw new AmigaFirmwareException("This release requires a different Amiga Kickstart profile. Update the launcher to play it."),
     }) with
     {
-        StartMapping = startAction switch
-        {
-            "mouse_left" => "MOUSE_LEFT_BUTTON",
-            "space" => "RETROK_SPACE",
-            _ => "---",
-        },
+        Bindings = new(overrides)
     };
 
     internal static (string Key, string Value)[] CoreOptions(LaunchProfile profile, int drives = 1) =>
@@ -54,9 +52,11 @@ internal static class AmigaDisk
         ("puae_floppy_write_redirect", "disabled"),
         ("puae_use_whdload", "disabled"),
         ("puae_use_boot_hd", "disabled"),
-        ("puae_mapper_r3", "TOGGLE_VKBD"),
-        ("puae_mapper_start", profile.StartMapping),
-        ("puae_mapper_select", "---"),
+        // Exact savestates need the cycle-exact CPU, PUAE's default only on x86-64. The capture runs only
+        // for a frame that a savepoint saves.
+        ("puae_cpu_compatibility", "exact"),
+        ("puae_savestate_capture", "disabled"),
+        .. profile.Bindings.Options.Select(option => (option.Key, option.Value)),
     ];
 
     internal static void Validate(long length)
@@ -123,16 +123,20 @@ internal sealed class AmigaWorkingDisk
     private readonly ResumeSave _save;
     private byte[] _last;
 
-    internal AmigaWorkingDisk(string scratch, string hash, string prefix, byte[] original)
+    internal AmigaWorkingDisk(string scratch, string hash, string prefix, byte[] original, bool isolated = false)
     {
         Hash = hash;
         _path = Path.Combine(scratch, hash + ".adf");
         _save = new ResumeSave(prefix, ".adf");
-        _save.Recover();
-        _last = NesCore.ReadWritableDisk(_save.Battery) ?? original;
+        if (!isolated)
+            _save.Recover();
+        _last = isolated ? original : NesCore.ReadWritableDisk(_save.Battery) ?? original;
         AmigaDisk.Validate(_last.Length);
         File.WriteAllBytes(_path, _last);
     }
+
+    /// <summary>The disk as the session has written it so far.</summary>
+    internal byte[] Read() => NesCore.ReadWritableDisk(_path) ?? throw new IOException("Amiga working disk is missing.");
 
     internal void Flush()
     {

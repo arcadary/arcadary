@@ -17,7 +17,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | --- | --- |
 | `mise run check` | Validates the emulator lock, checks the shell scripts, and runs the headless core tests. |
 | `mise run test:playthrough` | Runs the launcher on synthetic NES games and cached catalog/chapter fixtures. Set `ARCADARY_DAV1D` to dav1d 1.5.5. CI checks rendered pixels under Xvfb. Pass `-- --headless` to check decoding and texture delivery without pixel readback. |
-| `mise run test` | Runs the headless C# core tests with `dotnet test`. |
+| `mise run test` | Runs the headless C# core tests with `dotnet test`. CI runs them on Linux and on `windows-latest`. |
 | `mise run dav1d -- macos-arm64\|linux-x64` | Fetches the pinned sources and builds the 8-bit dav1d shared library into `build/dav1d/<target>/`. |
 | `mise run mesen -- macos-arm64\|linux-x64` | Fetches the pinned libretro/Mesen source commit and builds the core and a copy of its source into `build/mesen/<target>/`. |
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
@@ -29,6 +29,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
 | `mise run test:library -- --library <path>` | Replays the recordings of a Verified library with the launcher's libretro host and the packaged cores. Linux x86-64 or macOS arm64. See [Verified library check](#verified-library-check). |
 | `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
+| `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. On GitHub Actions the job fails unless every core built. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads the zip as an artifact. Pushing a `v*` tag also publishes the zip and its SHA-256 as a GitHub pre-release. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -59,6 +60,21 @@ automatically. Set `ARCADARY_PUAE` to select a core explicitly. The private
 device package includes the Linux build and its corresponding source. Packaging
 builds the pinned source when it is missing, using the locally installed SDK.
 Public packaging is outside this preview.
+
+The build applies `tools/patches/puae-exact-savestates.patch`, so a savestate
+loads back exactly as continuous play goes on, and builds at the commit's time
+(`SOURCE_DATE_EPOCH`), so the Linux binary reproduces its pinned checksum. The
+patch adds the core option `puae_savestate_capture`: with it on, PUAE captures
+the machine where a restore resumes, in the frame it runs, and
+`retro_serialize` returns that capture. It slows emulation, so the launcher
+turns it on only for the frame a savepoint saves and pins the cycle-exact CPU
+(`puae_cpu_compatibility=exact`) it needs. The input of the captured frame is
+not part of the state: run one frame with it before `retro_unserialize`. Disk
+contents are not part of it either: `retro_serialize` flushes the drives' disk
+files, so the frontend can copy them with the state. States without the patch's
+trailer still load as before; Play from here refuses to create one. Set `ARCADARY_TEST_PUAE` and
+`ARCADARY_TEST_KICKSTART13` to run the real-core tests, which need Linux
+x86-64.
 
 Upload unencrypted Kickstart ROMs through the paired Add Games page as raw files
 (`.rom`, `.bin`, or a model-specific filename), a GZip containing one ROM,
@@ -157,7 +173,7 @@ ARCADARY_TEST_DAV1D="$PWD/build/dav1d/macos-arm64/libdav1d.dylib" mise run test
 
 `tools/mesen.sh` fetches the single Mesen commit from the emulator lock with git, checks the commit ID and keeps its source archive in the Arcadary cache. Linux builds run in the same sniper image as dav1d with networking disabled, link the C++ runtime statically and must not need more than GLIBC 2.31. Apple Silicon uses system clang. The output is `build/mesen/<target>/mesen_libretro.so` or `.dylib`, the source archive and `provenance.txt`. Run the native Mesen tests against a local build with `ARCADARY_TEST_MESEN="$PWD/build/mesen/macos-arm64/mesen_libretro.dylib" mise run test`.
 
-The bsnes build uses the same Linux SDK and GLIBC limit. On Apple Silicon, build with `mise run bsnes -- macos-arm64` before `mise run run`. Set `ARCADARY_BSNES` to select another local core and `ARCADARY_TEST_BSNES` to run the synthetic SNES gameplay tests against it. The launcher keeps the original cartridge bytes and uses the ROM SHA-1 without any 512-byte copier header for catalog matching.
+The bsnes build uses the same Linux SDK and GLIBC limit. It applies `tools/patches/bsnes-exact-savestates.patch` on both targets: a state is taken with every processor at a clean point without moving the running game, so loading it continues exactly as continuous play does. bsnes may read the controller while it saves: present the next frame's input during `retro_serialize`. On Apple Silicon, build with `mise run bsnes -- macos-arm64` before `mise run run`. Set `ARCADARY_BSNES` to select another local core and `ARCADARY_TEST_BSNES` to run the synthetic SNES gameplay tests against it. The launcher keeps the original cartridge bytes and uses the ROM SHA-1 without any 512-byte copier header for catalog matching.
 
 Game Boy and Game Boy Color use the SameBoy libretro core in DMG and CGB mode respectively. Add Games accepts `.gb` and `.gbc` cartridges and single-cartridge ZIPs. Dual-mode cartridges follow their extension. Color-only cartridges use CGB mode even if named `.gb`. The library groups both systems under Game Boy and the catalog identifies them as `gb` and `gbc`.
 
@@ -247,6 +263,8 @@ See [Pull request review](review-workflow.md) for the interactive handoff and la
 
 For private C64 development, set `ARCADARY_VICE` to the local VICE x64sc 3.10 1aee376 library and run `mise run run`. The launcher accepts standard 8 KB and 16 KB CRT and Zaxxon cartridges, 35-track D64 disks, G64 and version 1 NIB disks, T64 containers with a bootable first program, and C64 Datasette TAP images. It uses a private working copy for disk writes and emulates the 1541 drive when a disk is played, unless the release's `true_drive_emulation` setting is `disabled`, for a disk whose loader only runs without it. Replay disks are always write-protected. The library checker enables 1541 emulation only when the recording specifies `vice_drive_true_emulation` as `enabled`. The current catalog setting does not override the recording. Press the right stick for the C64 keyboard, and hold Start for the launcher menu. Set `ARCADARY_TEST_VICE` to exercise the core in headless tests.
 
+A C64 release's `start_key` and `select_key` tap Space, Return or F1 to F8 when Start or Select is tapped; a replay taps the key when the recorded button is released, as the playthrough tools do. A release's `<button>_action` settings (`a`, `b`, `x`, `y` by face label, `start`, `select`, the d-pad, `l`, `r`, `l2`, `r2`, `l3`, `r3`) set the matching `vice_mapper_*` core option in live play, and a recording's stored actions set them in its replay. `C64Bindings` names each C64 key by the host key that VICE's default positional keymap (`retrodep/arch_keymap.c`, x64sc section) places on it: for example `run_stop` is Escape, `commodore` Left Ctrl, `ctrl` Tab, `restore` Page Up, `pound` Insert, `up_arrow` Delete, `left_arrow` backquote, `@` and `*` the bracket keys, `+` and `-` the minus and equals keys, `:` `;` `=` the semicolon, quote and backslash keys. Only configured buttons are forwarded beyond the default fire, d-pad and right stick. Start keeps its tap-only role, holding Start still opens the launcher menu, and the right-stick keyboard hint disappears when `r3_action` reassigns it. The library checker reads a recording's `selectKey` and `buttonActions` as these settings.
+
 Arcadary keeps the original NIB bytes for identification. On first play, VICE converts the NIB to a private G64 disk. Arcadary uses that disk for writes and resume states under the original NIB checksum.
 
 Arcadary checks the working disk for changes every five seconds and saves the bytes VICE has written. When it cannot save during shutdown, it retains the working image under `cache/sessions` for recovery.
@@ -263,6 +281,14 @@ nor writes emulated memory to select a control mode. Native-input replays bypass
 `mise run test:library -- --library <path>` checks every filed release under `<path>/Verified` (or `<path>` itself) without an LLM. It reads the library and never writes to it. Imported copies, saves and savepoints stay in a temporary app data folder that is deleted afterwards. It uses the cores of `build/arcadary-linux-x64.tar.gz` (run `mise run package` first) or `--cores <dir>`. Add `--container` to run it in the pinned Steam Runtime sniper SDK image with the network off. The image must already be present, because the check never pulls it. Narrow a run with `--system`, `--game`, `--release <sha1>`, `--route` and `--chapter`.
 
 On macOS arm64, pass `--cores <dir>` with local libretro dylibs and omit `--container`. For Commodore 64 on Linux, pass `--cores <dir>` with the approved private `vice_x64sc_libretro.so` alongside any other cores you plan to check. The standard Linux package excludes VICE. Use `--system` to select a system supported by the installed cores when checking a library that also contains C64 recordings. Commodore 64 runs identity and replay only.
+
+For Amiga, pass `--cores <dir>` with `puae_libretro.so` on Linux x86-64.
+File the recording's exact ADFs together in its game folder and place its
+Kickstart ROM under `Verified/_firmware/Amiga/`, using the canonical firmware
+name above. The runner replays with the recording's Kickstart, its
+`buttonActions` and the drive count its `puae_floppy_multidrive` option gives,
+as the launcher replays a published recording. Its Play from here check uses
+savepoints as for the other systems.
 
 For each release and recording it reports one of pass, fail, missing evidence or not applicable:
 

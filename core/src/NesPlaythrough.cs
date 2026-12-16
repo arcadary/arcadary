@@ -32,7 +32,7 @@ public sealed record NesPlaythroughs(IReadOnlyList<NesPlaythroughSystem> Systems
             for (int index = 0; index < playable.Length; index++)
             {
                 var video = playable[index];
-                var recording = owned.Select(release => (Game: release.LocalGame, Id: release.RecordingFor(video.VideoId, video.IsSample)))
+                var recording = owned.Select(release => release.RecordingFor(video.VideoId, video.IsSample))
                     .FirstOrDefault(match => match.Id is not null);
                 string label = GameSystems.LabelForKey(key);
                 if (playable.Length > 1)
@@ -54,10 +54,11 @@ public sealed class NesPlaythrough
     public string? VideoId { get; }
     public string? Title { get; }
     public bool IsSample { get; }
+    public int? Duration { get; }
     public IReadOnlyList<NesPlaythroughChapter> Chapters { get; }
 
     private NesPlaythrough(NesCatalogVideo video, IReadOnlyList<NesPlaythroughChapter> chapters) =>
-        (VideoId, Title, IsSample, Chapters) = (video.Id, video.Title, video.IsSample, chapters);
+        (VideoId, Title, IsSample, Duration, Chapters) = (video.Id, video.Title, video.IsSample, video.Duration, chapters);
 
     public static int WindSpeed(float deflection)
     {

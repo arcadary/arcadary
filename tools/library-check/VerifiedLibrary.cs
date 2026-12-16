@@ -25,7 +25,7 @@ internal static partial class VerifiedLibrary
 
     // The systems whose recordings the library check can replay.
     private static readonly GameSystem[] Replayable =
-        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.C64];
+        [GameSystem.Nes, GameSystem.Snes, GameSystem.GameBoy, GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.C64, GameSystem.Amiga];
 
     private sealed record Case(LibraryCheckOptions Options, string SystemName, GameSystem System, string Game, string Sha1,
         string Route, string Folder, string? Release, NesIdentity? Identity);
@@ -91,6 +91,7 @@ internal static partial class VerifiedLibrary
         GameSystem.Atari2600 => "tia",
         GameSystem.Atari7800 => "prosystem",
         GameSystem.C64 => "vice_x64sc",
+        GameSystem.Amiga => "puae",
         _ => "mesen",
     } + (OperatingSystem.IsMacOS() ? "_libretro.dylib" : "_libretro.so");
 
@@ -123,6 +124,7 @@ internal static partial class VerifiedLibrary
         string playthroughs = Path.Combine(gameFolder, "_playthroughs");
         if (!Directory.Exists(playthroughs))
             return results;
+        var localFiles = releases.Select(candidate => candidate.Identity.FileSha1).ToHashSet(StringComparer.Ordinal);
         foreach (string folder in Directory.EnumerateDirectories(playthroughs).Order(StringComparer.Ordinal))
         {
             string sha1 = Path.GetFileName(folder);
@@ -136,7 +138,7 @@ internal static partial class VerifiedLibrary
                     .Select(routeFolder => (Path.GetFileName(routeFolder), routeFolder)));
             foreach (var route in routes.Where(candidate => options.Route is null || options.Route == candidate.Name))
                 results.AddRange(CheckRecording(core, new Case(options, systemName, system, game, sha1, route.Name, route.Folder,
-                    release.File, release.Identity), cores));
+                    release.File, release.Identity), cores, localFiles));
         }
         return results;
     }
@@ -167,7 +169,7 @@ internal static partial class VerifiedLibrary
         return (identity, Result(identity.FileSha1, Outcome.Pass, $"SHA-1 {string.Join(" or ", Sha1s(identity))}."));
     }
 
-    private static CheckResult[] CheckRecording(NesCore core, Case c, IDictionary<string, string> cores)
+    private static CheckResult[] CheckRecording(NesCore core, Case c, IDictionary<string, string> cores, IReadOnlySet<string> localFiles)
     {
         CheckResult Result(string check, Outcome outcome, string detail, int? chapter = null) =>
             new(c.SystemName, c.Game, c.Sha1, c.Route, c.Release, check, outcome, detail,
@@ -194,6 +196,18 @@ internal static partial class VerifiedLibrary
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or InvalidOperationException or FormatException or OverflowException)
         {
             return Both(Outcome.Fail, $"The recording is malformed: {error.Message}");
+        }
+
+        if (recording.AmigaSetup is { Kickstart: { } kickstart, DiskSha1s: { } disks })
+        {
+            if (disks.FirstOrDefault(sha1 => !localFiles.Contains(sha1)) is { } missingDisk)
+                return Both(Outcome.MissingEvidence, $"The recording's Amiga disk {missingDisk} is missing from this game folder.");
+            try { ImportAmigaFirmware(core, c.Options.Library, kickstart); }
+            catch (MissingEvidenceException missing) { return Both(Outcome.MissingEvidence, missing.Message); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return Both(Outcome.Fail, $"Stage firmware: {error.Message}");
+            }
         }
 
         string corePath = Path.Combine(c.Options.Cores, CoreFile(c.System));
@@ -254,7 +268,8 @@ internal static partial class VerifiedLibrary
         {
             int from = marks[index].Frame, to = marks[index + 1].Frame;
             string resumed = $"Resumed at the end of chapter {index + 1} ({titles[index]}, frame {from})";
-            byte[] expected = SHA1.HashData(savepoints[to].Picture.Rgba.Span), actual;
+            byte[] expected = SHA1.HashData(savepoints[to].Picture.Rgba.Span);
+            byte[] actual;
             try
             {
                 using var session = core.Start(corePath, fileSha1, savepoints[from]);
@@ -289,7 +304,10 @@ internal static partial class VerifiedLibrary
             throw new InvalidDataException($"It names gameSha1 {named}.");
         var options = root["options"]?.AsObject();
         JsonObject? overrides = c.System == GameSystem.C64 ? C64Overrides(root, options) : null;
-        bool launcherOptions = overrides is not null || options is null || options.Count == 0 ||
+        JsonObject? amiga = null;
+        if (c.System == GameSystem.Amiga)
+            (amiga, overrides) = AmigaSetup(root, options, c.Sha1);
+        bool launcherOptions = overrides is not null || amiga is not null || options is null || options.Count == 0 ||
             c.System == GameSystem.GameBoy && options.Count == 1 && (string?)options["sameboy_model"] == "Game Boy";
         if (!launcherOptions)
             throw new NotSupportedException($"It sets core options {options!.ToJsonString()}, which the launcher does not apply.");
@@ -334,11 +352,78 @@ internal static partial class VerifiedLibrary
         };
         if (overrides is not null)
             document["input_overrides"] = overrides;
+        if (amiga is not null)
+            document["amiga_setup"] = amiga;
         return (NesRecording.Parse(Encoding.UTF8.GetBytes(document.ToJsonString()), id), [.. titles]);
     }
 
     /// <summary>
-    /// The launcher's C64 input overrides for the recording's VICE options and start key. The playthrough tools default to
+    /// The launcher's Amiga setup and button actions for the recording's PUAE options, disk set and button actions. The drive count follows
+    /// puae_floppy_multidrive, as the launcher's live play does: every disk up to four in its own drive, or one drive.
+    /// </summary>
+    internal static (JsonObject Setup, JsonObject Actions) AmigaSetup(JsonObject root, JsonObject? options, string bootSha1)
+    {
+        var model = (string?)options?["puae_model"];
+        var firmware = (string?)options?["puae_kickstart"];
+        string kickstart = (model, firmware) switch
+        {
+            (null, null) or ("A500", "kick34005.A500") => AmigaDisk.A500Kickstart13Id,
+            ("A500PLUS", "kick37175.A500") => AmigaDisk.A500PlusKickstart204Id,
+            ("A1200OG", "kick40068.A1200") => AmigaDisk.A1200Kickstart31Id,
+            _ => throw new NotSupportedException("The recording uses an unsupported Amiga model and Kickstart pair."),
+        };
+        var hashes = new JsonArray(bootSha1);
+        foreach (var disk in root["disks"]?.AsArray() ?? [])
+            hashes.Add((string?)disk?["sha1"]);
+        if (hashes.Count > 20)
+            throw new NotSupportedException("Amiga releases have at most 20 disks.");
+        if (root["startKey"] is not null || root["selectKey"] is not null)
+            throw new NotSupportedException("The recording uses a separate keyboard Start or Select action.");
+        int drives = ((string?)options?["puae_floppy_multidrive"] ?? (hashes.Count == 1 ? "disabled" : null)) switch
+        {
+            "enabled" => Math.Min(hashes.Count, 4),
+            "disabled" => 1,
+            var other => throw new NotSupportedException($"It sets puae_floppy_multidrive={other ?? "nothing"}, which the launcher does not apply."),
+        };
+
+        var defaults = AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(kickstart), drives)
+            .ToDictionary(option => option.Key, option => option.Value);
+        foreach (var (key, value) in options ?? [])
+        {
+            string? text = (string?)value;
+            if (key != "puae_floppy_multidrive" && (!defaults.TryGetValue(key, out string? expected) || expected != text))
+                throw new NotSupportedException($"It sets the core option {key}={text}, which the launcher does not apply.");
+        }
+        var actions = new JsonObject();
+        foreach (var (button, value) in root["buttonActions"]?.AsObject() ?? [])
+        {
+            string? action = (string?)value;
+            if (action is null || !AmigaBindings.IsAction(button, action))
+                throw new NotSupportedException($"Its {button} button action {action} has no launcher setting.");
+            actions[button + "_action"] = action;
+        }
+        return (new JsonObject { ["kickstart"] = kickstart, ["disk_sha1s"] = hashes, ["drive_count"] = drives }, actions);
+    }
+
+    private static void ImportAmigaFirmware(NesCore core, string library, string kickstart)
+    {
+        string verified = Directory.Exists(Path.Combine(library, "Verified")) ? Path.Combine(library, "Verified") : library;
+        string name = AmigaDisk.ProfileFor(kickstart).RomFileName;
+        string path = Path.Combine(verified, "_firmware", "Amiga", name);
+        if (!File.Exists(path))
+            throw new MissingEvidenceException($"Place the recording's Kickstart ROM at _firmware/Amiga/{name} under Verified.");
+        using var stream = File.OpenRead(path);
+        if (!AmigaFirmware.IsRomSize(stream.Length))
+            throw new InvalidDataException($"The Amiga Kickstart ROM {name} has an invalid size.");
+        byte[] image = new byte[stream.Length];
+        stream.ReadExactly(image);
+        if (AmigaFirmware.Identify(image) is not { } rom || rom.FileName != name)
+            throw new InvalidDataException($"The Amiga Kickstart ROM {name} does not match the recording's profile.");
+        core.ImportAmigaFirmware([new AmigaFirmware.Upload(rom, image)]);
+    }
+
+    /// <summary>
+    /// The launcher's C64 input overrides for the recording's VICE options, Start and Select keys and button actions. The playthrough tools default to
     /// joystick port 2 and a PAL C64, as the launcher does.
     /// </summary>
     internal static JsonObject C64Overrides(JsonObject root, JsonObject? options)
@@ -361,12 +446,20 @@ internal static partial class VerifiedLibrary
                     break;
             }
         }
-        if ((string?)root["startKey"] is { } startKey)
-            overrides["start_key"] = startKey.ToLowerInvariant() switch
-            {
-                "space" or "return" or "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" => startKey.ToLowerInvariant(),
-                _ => throw new NotSupportedException($"Its start key {startKey} has no launcher setting."),
-            };
+        foreach (var (field, setting) in new[] { ("startKey", "start_key"), ("selectKey", "select_key") })
+            if ((string?)root[field] is { } key)
+                overrides[setting] = key.ToLowerInvariant() switch
+                {
+                    "space" or "return" or "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" => key.ToLowerInvariant(),
+                    _ => throw new NotSupportedException($"Its {field} {key} has no launcher setting."),
+                };
+        foreach (var (button, value) in root["buttonActions"]?.AsObject() ?? [])
+        {
+            string? action = (string?)value;
+            if (action is null || !C64Bindings.IsAction(button, action))
+                throw new NotSupportedException($"Its {button} button action {action} has no launcher setting.");
+            overrides[button + "_action"] = action;
+        }
         return overrides;
     }
 

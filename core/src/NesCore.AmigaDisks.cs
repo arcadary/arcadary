@@ -22,7 +22,7 @@ public sealed partial class NesCore
         }
     }
 
-    internal IReadOnlyList<AmigaWorkingDisk> PrepareAmigaSecondaryDisks(AmigaDiskSet disks, string bootHash, string scratch)
+    internal List<AmigaWorkingDisk> PrepareAmigaSecondaryDisks(AmigaDiskSet disks, string bootHash, string scratch)
     {
         var extras = new List<AmigaWorkingDisk>();
         foreach (var slot in disks.Slots.Skip(1))
