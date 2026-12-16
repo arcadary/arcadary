@@ -63,6 +63,7 @@ mesen=$(source_archive mesen)
 build_core mesen mesen_libretro.dll "$mesen/Libretro" || die "could not build Mesen"
 
 bsnes=$(source_archive bsnes)
+patch -d "$bsnes" -p1 -s < "$root/tools/patches/bsnes-exact-savestates.patch"
 sed -i 's/Size = 4_KiB \* sizeof(void\*)/Size = 64_KiB * sizeof(void*)/' "$bsnes/bsnes/sfc/sfc.hpp"
 build_core bsnes bsnes_libretro.dll "$bsnes" || true
 
@@ -111,6 +112,7 @@ if build_core vice vice_x64sc_libretro.dll "$vice" EMUTYPE=x64sc DEBUG=0; then
 fi
 
 puae=$(source_archive puae)
+patch -d "$puae" -p1 -s < "$root/tools/patches/puae-exact-savestates.patch"
 build_core puae puae_libretro.dll "$puae" || true
 
 mupen=$(source_archive mupen64plus)
@@ -205,13 +207,14 @@ done
 cp "$root/LICENSE" "$output/LICENSE.txt"
 cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{package-windows.sh,core-pins.py,fetch.sh,downloads.tsv,sameboy.sh} "$output/source/"
 cp "$dav1d_source" "$output/source/"
+cp -R "$root/tools/patches" "$output/source/"
 {
   echo "Arcadary Windows preview, built from $(git -C "$root" rev-parse HEAD)"
   echo "compiler $(g++ --version | sed -n 1p)"
   echo "cores ${built[*]}"
   echo "not built ${skipped[*]:-none}"
   echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
-  echo "Every core and dav1d were built from the source archives in source/ by source/package-windows.sh."
+  echo "Every core and dav1d were built from the source archives in source/ by source/package-windows.sh, with bsnes and PUAE patched by source/patches/."
   echo "The licences of the MinGW-w64 DLLs (libzstd and the GCC and winpthreads runtimes) follow the core notices."
   for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }
@@ -225,3 +228,6 @@ archive="$root/build/arcadary-windows-x64.zip"
 rm -f "$archive"
 (cd "$work" && python3 -m zipfile -c "$archive" Arcadary)
 echo "package-windows: wrote $archive with cores: ${built[*]}; not built: ${skipped[*]:-none}"
+[[ -z ${GITHUB_ACTIONS:-} ]] || echo "::notice title=Windows cores::built ${built[*]}; not built ${skipped[*]:-none}"
+# A release must not lose a core silently: on GitHub Actions every core has to build.
+[[ -z ${GITHUB_ACTIONS:-} || ${#skipped[@]} -eq 0 ]] || die "cores not built on GitHub Actions: ${skipped[*]}"
