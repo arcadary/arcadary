@@ -307,6 +307,23 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal(new byte[] { 0, 0, settings, 255 }, replay ? session.ReplayPicture().Rgba.ToArray() : frame.Rgba.ToArray());
     }
 
+    [Fact]
+    public async Task TheDriveLightFollowsTheEmulatedDrive()
+    {
+        string library = await BuildCoreAsync(Path.Combine(_data, "vice.so"), "controller-core.c", define: "TEST_VICE");
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(C64Tests.Tape()), "Synthetic.t64");
+        using var session = core.Start(library, game.FileSha1);
+
+        var lit = new List<bool>();
+        for (int frame = 0; frame < 3; frame++)
+        {
+            session.Step();
+            lit.Add(session.DiskActive);
+        }
+        Assert.Equal([false, true, false], lit);
+    }
+
     private Task<string> BuildControllerCoreAsync(bool n64 = false) =>
         BuildCoreAsync(Path.Combine(_data, "controller-core.so"), "controller-core.c", n64);
 

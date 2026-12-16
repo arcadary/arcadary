@@ -389,6 +389,9 @@ internal sealed unsafe class Libretro : IDisposable
                 return 1;
             case 37: core._session.SetAspect(((Geometry*)data)->Aspect); return 1;
             case 52: *(uint*)data = 0; return 1; // Legacy options
+            case 46 | 0x10000 when core._session.System is GameSystem.C64 or GameSystem.Amiga: // Drive lights
+                *(delegate* unmanaged[Cdecl]<int, int, void>*)data = &SetLed;
+                return 1;
             case 72 | 0x10000 when core._session.System == GameSystem.C64:
                 // VICE refuses a runahead snapshot while autostart is still running.
                 *(int*)data = core._savingC64 ? 2 : 0;
@@ -476,6 +479,14 @@ internal sealed unsafe class Libretro : IDisposable
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void DiscardLog(int level, nint format) { }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void SetLed(int led, int state)
+    {
+        // PUAE and VICE both use light 1 for any floppy drive.
+        if (led == 1)
+            s_active!._session.DiskActive = state != 0;
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static short InputState(uint port, uint device, uint index, uint id)

@@ -28,6 +28,9 @@ static const struct controller_info named_ports[] = {
 static bool (*environment)(unsigned, void *);
 static void (*video)(const void *, unsigned, unsigned, size_t);
 static bool loaded, named;
+#ifdef TEST_VICE
+static void (*set_led)(int, int);
+#endif
 static unsigned calls;
 static uint32_t setup_pixel;
 static uint8_t battery;
@@ -46,6 +49,9 @@ void retro_get_system_info(struct system_info *info)
 void retro_set_environment(bool (*callback)(unsigned, void *))
 {
     environment = callback;
+#ifdef TEST_VICE
+    environment(46 | 0x10000, &set_led);
+#endif
     environment(35, (void *)pinned_ports);
 }
 void retro_init(void) {}
@@ -107,6 +113,9 @@ void lib_rand_seed(uint64_t seed) {}
 void retro_run(void)
 {
 #ifdef TEST_VICE
+    // Light the power lamp on every frame and the drive lamp on the second.
+    set_led(0, 1);
+    set_led(1, battery == 1);
     // Report how many tape and drive wobble settings the launcher turned off.
     setup_pixel = steady;
 #endif
