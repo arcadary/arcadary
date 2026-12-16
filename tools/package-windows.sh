@@ -228,3 +228,4 @@ archive="$root/build/arcadary-windows-x64.zip"
 rm -f "$archive"
 (cd "$work" && python3 -m zipfile -c "$archive" Arcadary)
 echo "package-windows: wrote $archive with cores: ${built[*]}; not built: ${skipped[*]:-none}"
+[[ -z ${GITHUB_ACTIONS:-} ]] || echo "::notice title=Windows cores::built ${built[*]}; not built ${skipped[*]:-none}"
