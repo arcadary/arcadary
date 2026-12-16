@@ -72,6 +72,19 @@ public sealed partial class NesCore
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
     }
 
+    /// <summary>List a kept shared disk as an installed file again.</summary>
+    private bool RestoreRetainedAmigaDisk(NesIdentity identity)
+    {
+        if (identity.System != GameSystem.Amiga)
+            return false;
+        string marker = RetainedAmigaDiskPath(identity.FileSha1);
+        RejectLink(marker);
+        if (!File.Exists(marker))
+            return false;
+        File.Delete(marker);
+        return true;
+    }
+
     private string RetainedAmigaDiskPath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + RetainedAmigaDiskSuffix);
     private const string RetainedAmigaDiskSuffix = ".shared-amiga";
 

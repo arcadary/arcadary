@@ -109,8 +109,9 @@ one-based `disk_number`. Disk 1 boots the game. A release can list compatible
 secondary disks in `shared_disks`. Each entry names a `sha1` and the matching
 `disk_number` on another Amiga release of the same game. An installed copy
 belonging to this release takes priority. If that slot is empty, the launcher
-can use a listed shared disk. Each release keeps its own writes. The original
-disk images stay unchanged.
+can use a listed shared disk. Writes to a shared disk are kept for each boot disk
+copy, so choosing another copy of disk 1 starts with a fresh shared disk. The
+original disk images stay unchanged.
 
 On Releases, press D-pad Right on an installed row to open **Manage release**.
 Choose **Manage disks** for a multi-disk set to see missing disks and select

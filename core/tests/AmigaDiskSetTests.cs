@@ -196,6 +196,57 @@ public sealed class AmigaDiskSetTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ReaddingAKeptSharedDiskInAnotherFormatRestoresIt(bool browser, bool storedAsZip)
+    {
+        byte[] sourceBoot = Disk(20), borrowerBoot = Disk(21), common = Disk(22);
+        byte[] zipped = LanGameImportSessionTests.CartridgeZip(("Shared.adf", common));
+        string source = GameChecksum.Sha1(sourceBoot), borrower = GameChecksum.Sha1(borrowerBoot);
+        string shared = GameChecksum.Sha1(common);
+        var catalog = new Catalog(shared, $$"""
+            {"id":"disk-game","title":"Disk Game","releases":[
+                {"system":"amiga","region":"Europe","disk_count":2,"files":[
+                    {"sha1":"{{source}}","disk_number":1},
+                    {"sha1":"{{shared}}","disk_number":2}
+                ]},
+                {"system":"amiga","region":"USA","disk_count":2,"files":[
+                    {"sha1":"{{borrower}}","disk_number":1}
+                ],"shared_disks":[{"sha1":"{{shared}}","disk_number":2}]}
+            ]}
+            """);
+        using var core = new NesCore(_data.FullName, transport: catalog);
+        var (first, firstName) = storedAsZip ? (zipped, "Shared.zip") : (common, "Shared.adf");
+        var (second, secondName) = storedAsZip ? (common, "Shared.adf") : (zipped, "Shared.zip");
+        var identity = core.Import(new MemoryStream(first), firstName);
+        core.Import(new MemoryStream(sourceBoot), "Europe.adf");
+        core.Import(new MemoryStream(borrowerBoot), "USA.adf");
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.NotNull(await core.LookupAsync(identity, Cancellation));
+        var game = Assert.Single(core.ListLibraryGames(false));
+        Assert.True(core.RemoveInstalledRelease(game, Release(game, "Europe")));
+        Assert.Empty(Release(Assert.Single(core.ListLibraryGames(false)), "Europe").OwnedFiles);
+
+        if (browser)
+        {
+            var restored = await core.ImportForBrowserAsync(second, secondName, Cancellation);
+            Assert.Equal(GameImportStatus.Added, restored.Status);
+            Assert.Equal(shared, restored.FileSha1);
+            Assert.Equal(GameImportStatus.AlreadyInLibrary,
+                (await core.ImportForBrowserAsync(second, secondName, Cancellation)).Status);
+        }
+        else
+            core.Import(new MemoryStream(second), secondName);
+
+        game = Assert.Single(core.ListLibraryGames(false));
+        Assert.Equal(shared, Assert.Single(Release(game, "Europe").OwnedFiles).FileSha1);
+        Assert.True(core.RemoveInstalledRelease(game, Release(game, "USA")));
+        Assert.Equal(shared, Assert.Single(Assert.Single(core.ListLibraryGames(false)).Default.OwnedFiles).FileSha1);
+    }
+
+    [Theory]
     [InlineData(1, 1, "amiga")]
     [InlineData(2, 1, "amiga")]
     [InlineData(2, 3, "amiga")]

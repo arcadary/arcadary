@@ -159,8 +159,11 @@ public sealed partial class NesCore
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
                 RejectLink(storedPath);
-                return new GameImportResult(ReadTitle(storedPath) ?? Path.GetFileNameWithoutExtension(fileName),
-                    GameImportStatus.AlreadyInLibrary, GameSystems.ForExtension(stored).Label());
+                string storedTitle = ReadTitle(storedPath) ?? Path.GetFileNameWithoutExtension(fileName);
+                string storedSystem = GameSystems.ForExtension(stored).Label();
+                return RestoreRetainedAmigaDisk(identity)
+                    ? new GameImportResult(storedTitle, GameImportStatus.Added, storedSystem, identity.FileSha1)
+                    : new GameImportResult(storedTitle, GameImportStatus.AlreadyInLibrary, storedSystem);
             }
             string path = GamePath(identity.FileSha1, extension);
             RejectLink(path);

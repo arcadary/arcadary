@@ -91,7 +91,9 @@ public sealed partial class NesCore : IDisposable
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
                 RejectLink(storedPath);
-                return ReadInstalledGame(storedPath, identity.FileSha1).Identity;
+                var installed = ReadInstalledGame(storedPath, identity.FileSha1).Identity;
+                RestoreRetainedAmigaDisk(identity);
+                return installed;
             }
             RejectLink(GamePath(identity.FileSha1, extension));
             StoreCartridge(upload.StoredBytes, identity, extension, upload.FileName);
