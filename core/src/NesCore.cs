@@ -14,6 +14,7 @@ public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffse
     public AllTimeRank? AllTimeRank { get; internal init; }
     public string? CachedCoverPath { get; internal init; }
     public string Extension { get; internal init; } = ".nes";
+    internal bool IsRetainedAmigaDisk { get; init; }
     public GameSystem System => GameSystems.ForExtension(Extension);
     public C64MediaType? C64MediaType => C64Media.TypeFor(GameSystems.WithoutArchiveExtension(Extension));
 }
@@ -90,7 +91,9 @@ public sealed partial class NesCore : IDisposable
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
                 RejectLink(storedPath);
-                return ReadInstalledGame(storedPath, identity.FileSha1).Identity;
+                var installed = ReadInstalledGame(storedPath, identity.FileSha1).Identity;
+                RestoreRetainedAmigaDisk(identity);
+                return installed;
             }
             RejectLink(GamePath(identity.FileSha1, extension));
             StoreCartridge(upload.StoredBytes, identity, extension, upload.FileName);
@@ -101,7 +104,12 @@ public sealed partial class NesCore : IDisposable
     private void StoreCartridge(ReadOnlySpan<byte> image, NesIdentity identity, string extension, string? fileName)
     {
         string path = GamePath(identity.FileSha1, extension);
+        string? sharedMarker = identity.System == GameSystem.Amiga ? RetainedAmigaDiskPath(identity.FileSha1) : null;
+        if (sharedMarker is not null)
+            RejectLink(sharedMarker);
         AtomicFile.Write(path, image, overwrite: false);
+        if (sharedMarker is not null)
+            File.Delete(sharedMarker);
         StoreGameTitle(path, fileName);
         CacheCatalogSha1(identity, overwrite: false);
     }
@@ -151,7 +159,12 @@ public sealed partial class NesCore : IDisposable
 
         return Directory.EnumerateFiles(LibraryDirectory)
             .Select(path => LibraryFileInfo(path) is { } game
-                ? new NesLibraryGame(game.Sha1, ReadTitle(path) ?? game.Sha1, LastPlayed(game.Sha1)) { Extension = game.Extension }
+                ? new NesLibraryGame(game.Sha1, ReadTitle(path) ?? game.Sha1, LastPlayed(game.Sha1))
+                {
+                    Extension = game.Extension,
+                    IsRetainedAmigaDisk = GameSystems.ForExtension(game.Extension) == GameSystem.Amiga &&
+                        File.Exists(RetainedAmigaDiskPath(game.Sha1)),
+                }
                 : null)
             .OfType<NesLibraryGame>()
             .GroupBy(game => game.FileSha1, StringComparer.Ordinal)
@@ -382,21 +395,25 @@ public sealed partial class NesCore : IDisposable
                     image ??= amigaDisks?[0] ?? game.Image!;
                     File.WriteAllBytes(diskWorkingCopy, image);
                 }
-                var extras = new List<AmigaWorkingDisk>();
+                var extras = disks is null ? [] : PrepareAmigaSecondaryDisks(disks, fileSha1, scratch!);
                 string launchPath = diskWorkingCopy ?? path;
                 if (diskSha1s is { Count: > 1 })
                 {
-                    for (int i = 1; i < diskSha1s.Count; i++)
+                    // Recorded sessions use their exact disk list, independent of current library choices.
+                    if (amigaSetup is not null)
                     {
-                        string hash = diskSha1s[i];
-                        string source = GamePath(hash);
-                        RejectLink(source);
-                        if (amigaSetup is not null && !File.Exists(source))
-                            throw new NesSavepointException(NesSavepointFailure.MissingAmigaDisks);
-                        var installed = ReadInstalledGame(source, hash);
-                        if (installed.Identity.System != GameSystem.Amiga)
-                            throw new EmulatorLoadException("Expected an Amiga disk.");
-                        extras.Add(new AmigaWorkingDisk(scratch!, hash, SavePrefix(hash), amigaDisks?[i] ?? installed.Image!, isolated: replay));
+                        for (int i = 1; i < diskSha1s.Count; i++)
+                        {
+                            string hash = diskSha1s[i];
+                            string source = GamePath(hash);
+                            RejectLink(source);
+                            if (!File.Exists(source))
+                                throw new NesSavepointException(NesSavepointFailure.MissingAmigaDisks);
+                            var installed = ReadInstalledGame(source, hash);
+                            if (installed.Identity.System != GameSystem.Amiga)
+                                throw new EmulatorLoadException("Expected an Amiga disk.");
+                            extras.Add(new AmigaWorkingDisk(scratch!, hash, SavePrefix(hash), amigaDisks?[i] ?? installed.Image!, isolated: replay));
+                        }
                     }
                     launchPath = Path.Combine(scratch!, "disks.m3u");
                     File.WriteAllLines(launchPath, diskSha1s.Select((hash, i) => $"{hash}.adf|Disk {i + 1}"));

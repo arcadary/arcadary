@@ -13,7 +13,7 @@ internal sealed partial class GamePageScreen
     private bool _installedOnly;
     private Label _filterHint = null!;
     private Control _defaultKey = null!, _footageKey = null!, _replayKey = null!;
-    private Control _filterAction = null!, _defaultHint = null!, _playHint = null!, _diskHint = null!;
+    private Control _filterAction = null!, _defaultHint = null!, _playHint = null!, _manageReleaseHint = null!;
 
     private static readonly Texture2D DefaultIcon = LoadIcon("""
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 17 17">
@@ -52,9 +52,9 @@ internal sealed partial class GamePageScreen
     {
         var focus = GetViewport().GuiGetFocusOwner();
         var (button, release) = _releaseRows.FirstOrDefault(row => row.Button == focus);
-        if (release?.AmigaDisks is not null && IsShortcut(input, JoyButton.DpadRight, Key.Right))
+        if (release?.LocalGame is not null && IsShortcut(input, JoyButton.DpadRight, Key.Right))
         {
-            OpenDiskManager(button, release);
+            OpenManageRelease(button, release);
             return true;
         }
 
@@ -168,7 +168,7 @@ internal sealed partial class GamePageScreen
             _replayKey.Show();
         }
 
-        if (disks is not null)
+        if (installed)
             symbols.AddChild(new Control { CustomMinimumSize = new Vector2(30, 0) });
 
         string year = release.Catalog?.Year?.ToString() ?? "—";
@@ -230,8 +230,10 @@ internal sealed partial class GamePageScreen
         string? reason = release.DeviceResult?.Reason?.Trim();
         if (!string.IsNullOrEmpty(reason))
             detail.Add(reason);
-        detail.Add(disks is not null ? $"{installedText} installed. Press right to manage disks."
+        detail.Add(disks is not null ? $"{installedText} installed."
             : installed ? (release.VerifiedCopy ? "Verified copy." : "Unverified copy.") : "Not installed.");
+        if (installed)
+            detail.Add("Press right to manage release.");
         if (footage)
             detail.Add("Recorded on this release.");
         if (replay)
@@ -268,7 +270,7 @@ internal sealed partial class GamePageScreen
         {
             Tint(Colors.White);
             _playHint.Visible = canPlay;
-            _diskHint.Visible = disks is not null;
+            _manageReleaseHint.Visible = installed;
             _defaultHint.Visible = CanSetDefaultRelease(release);
             _ = RevealReleaseAsync(button);
         };
@@ -288,8 +290,8 @@ internal sealed partial class GamePageScreen
         padding.MouseBehaviorRecursive = MouseBehaviorRecursiveEnum.Disabled;
         padding.AddChild(body);
         row.AddChild(padding);
-        if (disks is not null)
-            row.AddChild(DiskManagerChevron(button, release));
+        if (installed)
+            row.AddChild(ManageReleaseChevron(button, release));
         return row;
     }
 
@@ -380,9 +382,9 @@ internal sealed partial class GamePageScreen
         footer.AddChild(_filterAction);
         _defaultHint = Hint("Y", Text("Set as default", 15));
         footer.AddChild(_defaultHint);
-        _diskHint = Hint("→", Text("Manage disks", 15));
-        _diskHint.Hide();
-        footer.AddChild(_diskHint);
+        _manageReleaseHint = Hint("→", Text("Manage release", 15));
+        _manageReleaseHint.Hide();
+        footer.AddChild(_manageReleaseHint);
         footer.AddChild(Hint("B", Text("Back", 15)));
         _playHint = Hint("A", Text("Play", 15));
         footer.AddChild(_playHint);

@@ -28,7 +28,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
 | `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
 | `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
-| `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. On GitHub Actions the job fails unless every core built. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads the zip as an artifact. Pushing a `v*` tag also publishes the zip and its SHA-256 as a GitHub pre-release. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
+| `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. On GitHub Actions the job fails unless every core built. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads separate runtime and dependency source (`arcadary-windows-source.zip`) artifacts. Pushing a `v*` tag also publishes both ZIPs with their SHA-256 checksums as a GitHub pre-release. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
 | `mise run deploy` | Installs the private device archive on `deck@steammachine`. Use `mise run deploy -- user@host` to choose a different SSH target. |
 
@@ -104,9 +104,20 @@ The boot tests read `ARCADARY_TEST_PUAE`, `ARCADARY_TEST_KICKSTART13`,
 `ARCADARY_TEST_KICKSTART204_A500PLUS` and `ARCADARY_TEST_KICKSTART31_A1200`. Firmware and its inventory stay on the device.
 
 For a cataloged multi-disk release, `disk_count` is 2–20 and every file has a
-one-based `disk_number`. Add one copy per slot. Press right on the Releases row
-to check missing disks or choose between installed copies. Disk 1 boots the game.
-Each copy keeps its own writable image. The originals stay unchanged.
+one-based `disk_number`. Disk 1 boots the game. A release can list compatible
+secondary disks in `shared_disks`. Each entry names a `sha1` and the matching
+`disk_number` on another Amiga release of the same game. An installed copy
+belonging to this release takes priority. If that slot is empty, the launcher
+can use a listed shared disk. Writes to a shared disk are kept for each boot disk
+copy, so choosing another copy of disk 1 starts with a fresh shared disk. The
+original disk images stay unchanged.
+
+On Releases, press D-pad Right on an installed row to open **Manage release**.
+Choose **Manage disks** for a multi-disk set to see missing disks and select
+copies. **Remove release** asks for confirmation, then removes only that
+release's installed files. It keeps saved progress and media needed by other
+installed releases. The separate **Remove from library** command on Game Info
+removes the whole game and its progress.
 
 For games tested with additional drives, set `amiga_drive_count` to the smaller
 of the disk count and four. PUAE automatically mounts those disks starting at

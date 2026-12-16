@@ -185,6 +185,36 @@ def seed_c64_controls(data):
         })
 
 
+def seed_manage_release(data):
+    library = data / "library"
+    docs = data / "cache" / "documents"
+    saves = data / "saves"
+    for directory in (library, docs, saves):
+        directory.mkdir(parents=True)
+    (data / "settings.json").write_text('{"CatalogConsent":true}', encoding="utf-8")
+    game_id = "manage-release-fixture"
+    files = []
+    for pattern, title, slot in ((1, "A European boot", 1), (2, "B American boot", 1), (3, "Shared data", 2)):
+        # An Amiga-sized image is enough to identify a disk that will never be booted.
+        image = bytes([pattern]) + bytes(880 * 1024 - 1)
+        checksum = hashlib.sha1(image).hexdigest()
+        disk = library / f"{checksum}.adf"
+        disk.write_bytes(image)
+        disk.with_suffix(".adf.title").write_text(title, encoding="utf-8")
+        (saves / f"{checksum}.adf").write_bytes(image)
+        write_document(docs, f"files/{checksum}", {"sha1": checksum, "system": "amiga", "game_id": game_id})
+        files.append({"sha1": checksum, "disk_number": slot, "status": "verified"})
+    europe, usa, shared = files
+    write_document(docs, f"games/{game_id}", {
+        "id": game_id, "title": "Manage Release Fixture",
+        "releases": [
+            {"system": "amiga", "region": "Europe", "disk_count": 2, "files": [europe, shared]},
+            {"system": "amiga", "region": "USA", "disk_count": 2, "files": [usa], "shared_disks": [shared]},
+        ],
+    })
+    return sorted(saves.glob("*.adf"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--headless", action="store_true", help="Skip only framebuffer readback")
@@ -268,6 +298,13 @@ def main():
         seed_c64_controls(controls_data)
         subprocess.run([*command, "--", f"--data={controls_data}", "--smoke-c64-controls"],
                        env=env, check=True, timeout=15)
+
+        manage_data = stage / "manage-data"
+        saved_disks = seed_manage_release(manage_data)
+        subprocess.run([*command, "--", f"--data={manage_data}", "--smoke-manage-release"],
+                       env=env, check=True, timeout=15)
+        assert all(saved.is_file() for saved in saved_disks), "Release removal deleted a saved disk"
+        assert not list((manage_data / "library").glob("*.adf")), "Unused disks remained after final removal"
 
 
 if __name__ == "__main__":
