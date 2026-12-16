@@ -213,12 +213,23 @@ cp -R "$root/tools/patches" "$output/source/"
   echo "compiler $(g++ --version | sed -n 1p)"
   echo "cores ${built[*]}"
   echo "not built ${skipped[*]:-none}"
-  echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices are in their source archives. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
+  echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices follow below. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
   echo "Every core and dav1d were built from the source archives in the matching Windows source ZIP by source/package-windows.sh, with bsnes and PUAE patched by source/patches/."
   echo "The licences of the MinGW-w64 DLLs (libzstd and the GCC and winpthreads runtimes) follow the core notices."
   for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }
   done
+  for required in "$vice/COPYING" "$vice/vice/COPYING" "$puae/COPYING" "$mupen/LICENSE" \
+      "$mupen/mupen64plus-core/LICENSES" "$mupen/mupen64plus-rsp-hle/LICENSES" \
+      "$mupen/GLideN64/LICENSE" "$swanstation/LICENSE" "$swanstation/dep/openbios/LICENSE.txt"; do
+    [[ -s $required ]] || die "missing Windows licence notice: $required"
+  done
+  find "$vice" "$puae" "$mupen" "$swanstation" -type f \
+    \( -iname 'copying*' -o -iname 'licen[cs]e*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 |
+    sort -z | while IFS= read -r -d '' notice; do
+      printf '\n\n%s\n' "${notice#"$work/src/"}"
+      cat "$notice"
+    done
   cat "$mingw_notices"
 } > "$output/THIRD_PARTY_NOTICES.txt"
 mv "$output/source" "$work/source"
