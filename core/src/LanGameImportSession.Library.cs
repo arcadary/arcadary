@@ -132,7 +132,7 @@ public sealed partial class LanGameImportSession
     {
         var local = game.Default.LocalGame!;
         var owned = NesCore.OwnedFiles(game).ToArray();
-        return new LibraryEntry(local.FileSha1, owned.Select(file => file.FileSha1).ToArray(),
+        return new LibraryEntry(local.FileSha1, NesCore.InstalledMedia(game).Select(file => file.FileSha1).ToArray(),
             game.Title, game.System.LibraryGroup().Label(), owned.Select(file => file.System.LibraryGroup().Label()).Distinct().ToArray(),
             game.AllTimeRank?.Rank, game.Catalog?.Year ?? game.Default.Catalog?.Year,
             game.ShowVerifiedChip, NesCore.IsFavorite(game, favorites), game.OwnedReleaseCount, owned.Sum(_core.LibraryFileSize),

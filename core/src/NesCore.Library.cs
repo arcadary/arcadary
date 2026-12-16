@@ -159,12 +159,16 @@ public sealed partial class NesCore
             {
                 string storedPath = GamePath(identity.FileSha1, stored);
                 RejectLink(storedPath);
-                return new GameImportResult(ReadTitle(storedPath) ?? Path.GetFileNameWithoutExtension(fileName),
-                    GameImportStatus.AlreadyInLibrary, GameSystems.ForExtension(stored).Label());
+                string storedTitle = ReadTitle(storedPath) ?? Path.GetFileNameWithoutExtension(fileName);
+                string storedSystem = GameSystems.ForExtension(stored).Label();
+                return RestoreRetainedAmigaDisk(identity)
+                    ? new GameImportResult(storedTitle, GameImportStatus.Added, storedSystem, identity.FileSha1)
+                    : new GameImportResult(storedTitle, GameImportStatus.AlreadyInLibrary, storedSystem);
             }
             string path = GamePath(identity.FileSha1, extension);
             RejectLink(path);
-            bool alreadyStored = File.Exists(path);
+            bool alreadyStored = File.Exists(path) &&
+                !(identity.System == GameSystem.Amiga && File.Exists(RetainedAmigaDiskPath(identity.FileSha1)));
             if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)
             {
                 var installed = ReadLibrary();
@@ -223,7 +227,7 @@ public sealed partial class NesCore
         {
             var files = ReadLibrary();
             if (CatalogConsent is not true)
-                return files.Select(game => NesGameDetails.Local(game)).ToArray();
+                return files.Where(file => !file.IsRetainedAmigaDisk).Select(game => NesGameDetails.Local(game)).ToArray();
 
             var copies = files.Select(game =>
             {
@@ -241,11 +245,13 @@ public sealed partial class NesCore
                 var catalog = group.Select(copy => copy.Catalog).FirstOrDefault(page => page is not null);
                 var details = ResolveOwnedGame(opened.File, opened.Match!, catalog,
                     copies.Where(copy => !claimed.Contains(copy.File.FileSha1)), steamDeck);
-                foreach (var file in OwnedFiles(details))
+                if (details is null)
+                    continue;
+                foreach (var file in InstalledMedia(details))
                     claimed.Add(file.FileSha1);
                 games.Add(details);
             }
-            games.AddRange(copies.Where(copy => !claimed.Contains(copy.File.FileSha1))
+            games.AddRange(copies.Where(copy => !copy.File.IsRetainedAmigaDisk && !claimed.Contains(copy.File.FileSha1))
                 .Select(copy => NesGameDetails.Local(copy.File, match: copy.Match)));
             return games;
         }
@@ -259,27 +265,30 @@ public sealed partial class NesCore
     private static string? CatalogGameId(NesCatalogMatch? match) =>
         string.IsNullOrWhiteSpace(match?.GameId) ? null : match.GameId;
 
-    private NesGameDetails ResolveOwnedGame(NesLibraryGame opened, NesCatalogMatch match, NesGamePage? catalog,
+    private NesGameDetails? ResolveOwnedGame(NesLibraryGame opened, NesCatalogMatch match, NesGamePage? catalog,
         IEnumerable<LibraryCopy> copies, bool steamDeck)
     {
         string gameId = match.GameId!;
         string? savedDefault = ReadDefaultRelease(gameId);
         var candidates = copies.Where(copy => copy.GameId is null || copy.GameId == gameId).ToArray();
-        var fallback = candidates.FirstOrDefault(copy => copy.GameId == gameId);
+        var fallback = candidates.FirstOrDefault(copy => copy.GameId == gameId && !copy.File.IsRetainedAmigaDisk);
         if (fallback is not null && fallback.File.FileSha1 != opened.FileSha1)
         {
             opened = fallback.File;
             match = fallback.Match!;
         }
         var details = catalog is null
-            ? NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
+            ? opened.IsRetainedAmigaDisk ? null : NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
             : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
                 savedDefault, steamDeck, match.Status == "verified" &&
                     (opened.System != GameSystem.Atari7800 || opened.FileSha1 == match.Sha1),
                 catalog.Releases?.Any(AmigaDiskSet.HasDiskLayout) is true ? ReadPreferredAmigaDisks(gameId) : new HashSet<string>());
+        if (details is null)
+            return null;
         var listed = OwnedFiles(details).Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
         // File matches can survive a missing or older game page. Keep their exact copies accessible.
-        var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !listed.Contains(copy.File.FileSha1))
+        var extra = candidates.Where(copy => copy.Match?.GameId == gameId && !copy.File.IsRetainedAmigaDisk &&
+            !listed.Contains(copy.File.FileSha1))
             .Select(copy => NesGameDetails.Local(copy.File, match: copy.Match).Default).ToArray();
         var preferred = extra.FirstOrDefault(release => release.LocalGame?.FileSha1 == savedDefault) ?? details.Default;
         return details with
@@ -293,6 +302,13 @@ public sealed partial class NesCore
 
     public static IEnumerable<NesLibraryGame> OwnedFiles(NesGameDetails game) =>
         game.Releases.SelectMany(release => release.OwnedFiles).DistinctBy(file => file.FileSha1);
+
+    public static IEnumerable<NesLibraryGame> InstalledMedia(NesGameDetails game) =>
+        OwnedFiles(game).Concat(game.Releases.Where(release => release.LocalGame is not null)
+            .SelectMany(CompatibleAmigaMedia).Where(file => file.IsRetainedAmigaDisk)).DistinctBy(file => file.FileSha1);
+
+    private static IEnumerable<NesLibraryGame> CompatibleAmigaMedia(NesReleaseDetails release) =>
+        release.AmigaDisks?.Slots.SelectMany(slot => slot.SharedFiles) ?? [];
 
     public bool IsFavorite(NesGameDetails game) => IsFavorite(game, ReadSettings().FavoriteGames);
 
@@ -356,6 +372,50 @@ public sealed partial class NesCore
         }
     }
 
+    /// <summary>Remove one release's installed files while keeping its progress and any media used by other releases.</summary>
+    public bool RemoveInstalledRelease(NesGameDetails game, NesReleaseDetails release)
+    {
+        lock (_libraryLock)
+        lock (_settingsLock)
+        {
+            var owned = release.OwnedFiles.Select(file => ValidateSha1(file.FileSha1)).ToHashSet(StringComparer.Ordinal);
+            if (owned.Count == 0 || !game.Releases.Contains(release))
+                return false;
+
+            CheckRemovalPaths();
+            var current = ListLibraryGames(steamDeck: false).FirstOrDefault(candidate =>
+                (game.GameId is null || candidate.GameId == game.GameId) &&
+                OwnedFiles(candidate).Any(file => owned.Contains(file.FileSha1)));
+            if (current?.Releases.FirstOrDefault(candidate => owned.SetEquals(candidate.OwnedFiles.Select(file => file.FileSha1)))
+                is not { } target)
+                return false;
+
+            var otherReleases = current.Releases.Where(candidate => candidate != target && candidate.LocalGame is not null).ToArray();
+            var otherOwned = otherReleases.SelectMany(candidate => candidate.OwnedFiles)
+                .Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
+            var otherShared = otherReleases.SelectMany(CompatibleAmigaMedia)
+                .Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
+            var kept = owned.Where(hash => otherShared.Contains(hash) && !otherOwned.Contains(hash)).ToArray();
+            var removed = owned.Concat(CompatibleAmigaMedia(target).Where(file => file.IsRetainedAmigaDisk)
+                    .Select(file => file.FileSha1))
+                .Where(hash => !otherOwned.Contains(hash) && !otherShared.Contains(hash)).ToHashSet(StringComparer.Ordinal);
+            CheckPlayingMedia(removed);
+            var paths = removed.SelectMany(LibraryMediaPaths).Distinct().ToArray();
+            foreach (string path in paths)
+                RejectLink(path);
+
+            ReadFavorites([current]);
+            StageRemoval([], paths, kept);
+            return true;
+        }
+    }
+
+    private void CheckPlayingMedia(HashSet<string> files)
+    {
+        if (_playing is { } playing && (files.Contains(playing.File) || files.Any(playing.Session.UsesExtraDisk)))
+            throw new GameRunningException();
+    }
+
     /// <summary>Delete an imported copy and the progress stored for that exact file.</summary>
     public bool RemoveLibraryFile(string fileSha1) => RemoveLibraryFiles([fileSha1]);
 
@@ -365,8 +425,7 @@ public sealed partial class NesCore
         lock (_libraryLock)
         {
             var files = fileSha1s.Select(ValidateSha1).ToHashSet(StringComparer.Ordinal);
-            if (_playing is { } playing && (files.Contains(playing.File) || files.Any(playing.Session.UsesExtraDisk)))
-                throw new GameRunningException();
+            CheckPlayingMedia(files);
 
             CheckRemovalPaths();
             if (!files.Any(file => File.Exists(GamePath(file))))
@@ -407,13 +466,15 @@ public sealed partial class NesCore
         // The core names mapper-specific saves after the cartridge basename.
         string corePath = CoreSaveDirectory(GameSystems.ForExtension(LibraryFileInfo(game)?.Extension ?? ".nes"));
         var coreSaves = Directory.Exists(corePath) ? Directory.EnumerateFiles(corePath, sha1 + ".*") : [];
+        var sharedDiskSaves = Directory.Exists(SaveDirectory) ? Directory.EnumerateFiles(SaveDirectory, sha1 + ".*.adf") : [];
         // The resume picture is stored inside the state file.
-        var alternatives = GameSystems.LibraryFileExtensions.Select(extension => GamePath(sha1, extension))
-            .Where(path => path != game)
-            .SelectMany(path => new[] { path + ".title", path });
-        return [.. coreSaves, d64.Backup, d64.Battery, g64.Backup, g64.Battery, adf.Backup, adf.Battery, progress.Backup, progress.Staged, progress.Battery, progress.State,
-            PlayHistoryPath(sha1), game + ".title", CatalogSha1Path(sha1), .. alternatives, game];
+        return [.. coreSaves, .. sharedDiskSaves, d64.Backup, d64.Battery, g64.Backup, g64.Battery, adf.Backup, adf.Battery,
+            progress.Backup, progress.Staged, progress.Battery, progress.State, PlayHistoryPath(sha1), .. LibraryMediaPaths(sha1)];
     }
+
+    private IEnumerable<string> LibraryMediaPaths(string sha1) => GameSystems.LibraryFileExtensions
+        .Select(extension => GamePath(sha1, extension)).SelectMany(path => new[] { path + ".title", path })
+        .Append(CatalogSha1Path(sha1)).Append(RetainedAmigaDiskPath(sha1));
 
     internal static void RejectLink(string path)
     {

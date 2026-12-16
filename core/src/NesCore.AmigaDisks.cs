@@ -11,11 +11,33 @@ public sealed partial class NesCore
         lock (_settingsLock)
         {
             if (CatalogConsent is not true || identity.System != GameSystem.Amiga ||
-                cached is not { IsExactFile: true, Game.Id: { } gameId } || cached.File.Sha1 != identity.FileSha1 ||
+                cached is not { IsExactFile: true, Game: { Id: { } gameId } page } || cached.File.Sha1 != identity.FileSha1 ||
                 cached.MatchedRelease is not { } release || !AmigaDiskSet.HasDiskLayout(release))
                 return null;
-            return AmigaDiskSet.Resolve(release, ReadLibrary(), ReadPreferredAmigaDisks(gameId));
+            var media = ReadLibrary().Where(file => file.System == GameSystem.Amiga).ToArray();
+            var canonical = (release.Files ?? []).Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var owned = media.Where(file => canonical.Contains(file.FileSha1)).ToArray();
+            return AmigaDiskSet.Resolve(release, owned.All(file => file.IsRetainedAmigaDisk) ? [] : owned,
+                ReadPreferredAmigaDisks(gameId), media, page.Releases);
         }
+    }
+
+    internal List<AmigaWorkingDisk> PrepareAmigaSecondaryDisks(AmigaDiskSet disks, string bootHash, string scratch)
+    {
+        var extras = new List<AmigaWorkingDisk>();
+        foreach (var slot in disks.Slots.Skip(1))
+        {
+            string hash = slot.Preferred!.FileSha1;
+            string source = GamePath(hash);
+            RejectLink(source);
+            var installed = ReadInstalledGame(source, hash);
+            if (installed.Identity.System != GameSystem.Amiga)
+                throw new EmulatorLoadException("Expected an Amiga disk.");
+            // Preserve existing saves for the disk's catalog owner. Borrowers load and write their own copy.
+            string prefix = slot.UsesSharedDisk ? SavePrefix(bootHash) + "." + hash : SavePrefix(hash);
+            extras.Add(new AmigaWorkingDisk(scratch, hash, prefix, installed.Image!));
+        }
+        return extras;
     }
 
     /// <summary>Remember the selected owned copy for its cataloged Amiga disk slot.</summary>
@@ -49,6 +71,22 @@ public sealed partial class NesCore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
     }
+
+    /// <summary>List a kept shared disk as an installed file again.</summary>
+    private bool RestoreRetainedAmigaDisk(NesIdentity identity)
+    {
+        if (identity.System != GameSystem.Amiga)
+            return false;
+        string marker = RetainedAmigaDiskPath(identity.FileSha1);
+        RejectLink(marker);
+        if (!File.Exists(marker))
+            return false;
+        File.Delete(marker);
+        return true;
+    }
+
+    private string RetainedAmigaDiskPath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + RetainedAmigaDiskSuffix);
+    private const string RetainedAmigaDiskSuffix = ".shared-amiga";
 
     private string CheckedAmigaDiskPreferencesPath(string gameId)
     {

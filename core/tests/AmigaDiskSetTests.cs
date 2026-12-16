@@ -92,6 +92,205 @@ public sealed class AmigaDiskSetTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RemovingAnAmigaReleaseKeepsItsProgressAndTheDiskBorrowedByAnotherRelease(bool verified)
+    {
+        byte[] sourceBoot = Disk(10), borrowerBoot = Disk(11), common = Disk(12), borrowerSecondary = Disk(13);
+        string source = GameChecksum.Sha1(sourceBoot), borrower = GameChecksum.Sha1(borrowerBoot);
+        string shared = GameChecksum.Sha1(common), own = GameChecksum.Sha1(borrowerSecondary);
+        string status = verified ? "verified" : "known";
+        var catalog = new Catalog(shared, $$"""
+            {"id":"disk-game","title":"Disk Game","releases":[
+                {"system":"amiga","region":"Europe","disk_count":2,"files":[
+                    {"sha1":"{{source}}","disk_number":1,"status":"verified"},
+                    {"sha1":"{{shared}}","disk_number":2,"status":"{{status}}"}
+                ]},
+                {"system":"amiga","region":"USA","disk_count":2,"files":[
+                    {"sha1":"{{borrower}}","disk_number":1,"status":"verified"},
+                    {"sha1":"{{own}}","disk_number":2,"status":"verified"}
+                ],"shared_disks":[{"sha1":"{{shared}}","disk_number":2}]}
+            ]}
+            """);
+        string progress = _data.CreateSubdirectory("saves").FullName;
+        string library = Path.Combine(_data.FullName, "library");
+        using (var core = new NesCore(_data.FullName, transport: catalog))
+        {
+            var sharedIdentity = core.Import(new MemoryStream(common), "Shared.adf");
+            core.Import(new MemoryStream(borrowerBoot), "USA.adf");
+            await core.SetCatalogConsentAsync(true, Cancellation);
+            Assert.NotNull(await core.LookupAsync(sharedIdentity, Cancellation));
+            var game = Assert.Single(core.ListLibraryGames(false));
+            var owner = Release(game, "Europe");
+            var usa = Release(game, "USA");
+            Assert.Equal(new[] { 1 }, owner.AmigaDisks?.MissingDiskNumbers);
+            Assert.Equal(shared, Assert.Single(owner.OwnedFiles).FileSha1);
+            Assert.Equal(borrower, Assert.Single(usa.OwnedFiles).FileSha1);
+            Assert.Equal(verified, usa.VerifiedCopy);
+            Assert.True(usa.AmigaDisks?.Slots[1].UsesSharedDisk);
+            Assert.Equal(shared, usa.AmigaDisks?.Slots[1].Preferred?.FileSha1);
+
+            core.Import(new MemoryStream(sourceBoot), "Europe.adf");
+            core.Import(new MemoryStream(borrowerSecondary), "USA disk 2.adf");
+            game = Assert.Single(core.ListLibraryGames(false));
+            Assert.Equal(own, Release(game, "USA").AmigaDisks?.Slots[1].Preferred?.FileSha1);
+            Assert.True(Release(game, "USA").VerifiedCopy);
+            Assert.True(core.RemoveLibraryFile(own));
+
+            core.SetDefaultRelease("disk-game", source);
+            core.RecordPlay(source);
+            core.SetFavorite(game, true);
+            await File.WriteAllBytesAsync(Path.Combine(progress, source + ".state"), [31], Cancellation);
+            await File.WriteAllBytesAsync(Path.Combine(progress, shared + ".adf"), Disk(41), Cancellation);
+            game = Assert.Single(core.ListLibraryGames(false));
+            owner = Release(game, "Europe");
+            usa = Release(game, "USA");
+            string ownerScratch = _data.CreateSubdirectory("owner-scratch").FullName;
+            string borrowerScratch = _data.CreateSubdirectory("borrower-scratch").FullName;
+            var ownedWorking = Assert.Single(core.PrepareAmigaSecondaryDisks(owner.AmigaDisks!, source, ownerScratch));
+            var borrowedWorking = Assert.Single(core.PrepareAmigaSecondaryDisks(usa.AmigaDisks!, borrower, borrowerScratch));
+            Assert.Equal(Disk(41), await File.ReadAllBytesAsync(Path.Combine(ownerScratch, shared + ".adf"), Cancellation));
+            Assert.Equal(common, await File.ReadAllBytesAsync(Path.Combine(borrowerScratch, shared + ".adf"), Cancellation));
+            await File.WriteAllBytesAsync(Path.Combine(borrowerScratch, shared + ".adf"), Disk(51), Cancellation);
+            borrowedWorking.Flush();
+            ownedWorking.Flush();
+
+            Assert.True(core.RemoveInstalledRelease(game, owner));
+            Assert.False(core.RemoveInstalledRelease(game, owner));
+            Assert.False(File.Exists(Path.Combine(library, source + ".adf")));
+            Assert.Equal(common, await File.ReadAllBytesAsync(Path.Combine(library, shared + ".adf"), Cancellation));
+            Assert.True(File.Exists(Path.Combine(_data.FullName, "played", source)));
+            Assert.Equal(new byte[] { 31 }, await File.ReadAllBytesAsync(Path.Combine(progress, source + ".state"), Cancellation));
+        }
+
+        using var offline = new NesCore(_data.FullName, transport: new Catalog(shared, ""));
+        var remaining = Assert.Single(offline.ListLibraryGames(false));
+        Assert.Equal(1, remaining.OwnedReleaseCount);
+        Assert.Empty(Release(remaining, "Europe").OwnedFiles);
+        Assert.Null(Release(remaining, "Europe").LocalGame);
+        Assert.Equal(borrower, remaining.Default.LocalGame?.FileSha1);
+        Assert.True(offline.IsFavorite(remaining));
+        var boot = new NesIdentity(borrower, borrower) { System = GameSystem.Amiga };
+        var launch = Assert.IsType<AmigaDiskSet>(offline.GetCachedAmigaDiskSet(boot, offline.GetCachedGame(boot)));
+        Assert.Empty(launch.MissingDiskNumbers);
+        Assert.True(launch.Slots[1].UsesSharedDisk);
+        string reopenedScratch = _data.CreateSubdirectory("reopened-scratch").FullName;
+        offline.PrepareAmigaSecondaryDisks(launch, borrower, reopenedScratch);
+        Assert.Equal(Disk(51), await File.ReadAllBytesAsync(Path.Combine(reopenedScratch, shared + ".adf"), Cancellation));
+
+        Assert.Equal(new[] { borrower, shared }, NesCore.InstalledMedia(remaining).Select(file => file.FileSha1));
+        var restored = await offline.ImportForBrowserAsync(common, "Shared.adf", Cancellation);
+        Assert.Equal(GameImportStatus.Added, restored.Status);
+        Assert.Equal(shared, restored.FileSha1);
+        Assert.Equal(GameImportStatus.AlreadyInLibrary,
+            (await offline.ImportForBrowserAsync(common, "Shared.adf", Cancellation)).Status);
+        var reinstalled = Assert.Single(offline.ListLibraryGames(false));
+        Assert.True(offline.RemoveInstalledRelease(reinstalled, Release(reinstalled, "Europe")));
+        remaining = Assert.Single(offline.ListLibraryGames(false));
+        Assert.True(offline.RemoveInstalledRelease(remaining, remaining.Default));
+        Assert.Empty(offline.ListLibraryGames(false));
+        Assert.False(File.Exists(Path.Combine(library, shared + ".adf")));
+        Assert.Equal(Disk(41), await File.ReadAllBytesAsync(Path.Combine(progress, shared + ".adf"), Cancellation));
+        Assert.Equal(Disk(51), await File.ReadAllBytesAsync(Path.Combine(progress, borrower + "." + shared + ".adf"), Cancellation));
+        Assert.Equal(2, catalog.Requests);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ReaddingAKeptSharedDiskInAnotherFormatRestoresIt(bool browser, bool storedAsZip)
+    {
+        byte[] sourceBoot = Disk(20), borrowerBoot = Disk(21), common = Disk(22);
+        byte[] zipped = LanGameImportSessionTests.CartridgeZip(("Shared.adf", common));
+        string source = GameChecksum.Sha1(sourceBoot), borrower = GameChecksum.Sha1(borrowerBoot);
+        string shared = GameChecksum.Sha1(common);
+        var catalog = new Catalog(shared, $$"""
+            {"id":"disk-game","title":"Disk Game","releases":[
+                {"system":"amiga","region":"Europe","disk_count":2,"files":[
+                    {"sha1":"{{source}}","disk_number":1},
+                    {"sha1":"{{shared}}","disk_number":2}
+                ]},
+                {"system":"amiga","region":"USA","disk_count":2,"files":[
+                    {"sha1":"{{borrower}}","disk_number":1}
+                ],"shared_disks":[{"sha1":"{{shared}}","disk_number":2}]}
+            ]}
+            """);
+        using var core = new NesCore(_data.FullName, transport: catalog);
+        var (first, firstName) = storedAsZip ? (zipped, "Shared.zip") : (common, "Shared.adf");
+        var (second, secondName) = storedAsZip ? (common, "Shared.adf") : (zipped, "Shared.zip");
+        var identity = core.Import(new MemoryStream(first), firstName);
+        core.Import(new MemoryStream(sourceBoot), "Europe.adf");
+        core.Import(new MemoryStream(borrowerBoot), "USA.adf");
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        Assert.NotNull(await core.LookupAsync(identity, Cancellation));
+        var game = Assert.Single(core.ListLibraryGames(false));
+        Assert.True(core.RemoveInstalledRelease(game, Release(game, "Europe")));
+        Assert.Empty(Release(Assert.Single(core.ListLibraryGames(false)), "Europe").OwnedFiles);
+
+        if (browser)
+        {
+            var restored = await core.ImportForBrowserAsync(second, secondName, Cancellation);
+            Assert.Equal(GameImportStatus.Added, restored.Status);
+            Assert.Equal(shared, restored.FileSha1);
+            Assert.Equal(GameImportStatus.AlreadyInLibrary,
+                (await core.ImportForBrowserAsync(second, secondName, Cancellation)).Status);
+        }
+        else
+            core.Import(new MemoryStream(second), secondName);
+
+        game = Assert.Single(core.ListLibraryGames(false));
+        Assert.Equal(shared, Assert.Single(Release(game, "Europe").OwnedFiles).FileSha1);
+        Assert.True(core.RemoveInstalledRelease(game, Release(game, "USA")));
+        Assert.Equal(shared, Assert.Single(Assert.Single(core.ListLibraryGames(false)).Default.OwnedFiles).FileSha1);
+    }
+
+    [Theory]
+    [InlineData(1, 1, "amiga")]
+    [InlineData(2, 1, "amiga")]
+    [InlineData(2, 3, "amiga")]
+    [InlineData(2, 2, "c64")]
+    public void SharingRequiresTheSameCatalogedSecondarySlotOnAnotherAmigaRelease(int destination, int source, string system)
+    {
+        const string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        var release = ReadRelease($$"""
+            {"system":"amiga","disk_count":3,"shared_disks":[{"sha1":"{{hash}}","disk_number":{{destination}}}]}
+            """);
+        var owner = ReadRelease($$"""
+            {"system":"{{system}}","disk_count":3,"files":[{"sha1":"{{hash}}","disk_number":{{source}}}]}
+            """);
+        var sameName = new NesLibraryGame(hash, $"Disk {destination}") { Extension = ".adf" };
+        var result = Assert.IsType<AmigaDiskSet>(AmigaDiskSet.Resolve(release, [], new HashSet<string>(), [sameName], [release, owner]));
+        Assert.Equal(new[] { 1, 2, 3 }, result.MissingDiskNumbers);
+    }
+
+    [Fact]
+    public void RestartRollsBackNewSharedMarkersForAnInterruptedRemoval()
+    {
+        var data = _data.CreateSubdirectory("interrupted");
+        byte[] bootDisk = Disk(60), dataDisk = Disk(61);
+        string boot = GameChecksum.Sha1(bootDisk), shared = GameChecksum.Sha1(dataDisk);
+        string marker = shared + ".shared-amiga";
+        var library = data.CreateSubdirectory("library");
+        var transaction = data.CreateSubdirectory(".arcadary-removing");
+        var stagedLibrary = transaction.CreateSubdirectory("library");
+        File.WriteAllBytes(Path.Combine(library.FullName, shared + ".adf"), dataDisk);
+        File.WriteAllBytes(Path.Combine(library.FullName, marker), []);
+        File.WriteAllBytes(Path.Combine(transaction.FullName, marker), []);
+        File.WriteAllBytes(Path.Combine(stagedLibrary.FullName, boot + ".adf"), bootDisk);
+
+        using var core = new NesCore(data.FullName);
+        Assert.False(Directory.Exists(transaction.FullName));
+        Assert.False(File.Exists(Path.Combine(library.FullName, marker)));
+        Assert.Equal(2, core.ListLibraryGames(false).Count);
+        Assert.Equal(bootDisk, File.ReadAllBytes(Path.Combine(library.FullName, boot + ".adf")));
+    }
+
+    private static NesReleaseDetails Release(NesGameDetails game, string region) =>
+        Assert.Single(game.Releases, row => row.Catalog?.Region == region);
+
+    [Theory]
     [InlineData("null")]
     [InlineData("0")]
     [InlineData("21")]
