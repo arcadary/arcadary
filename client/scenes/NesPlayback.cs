@@ -877,6 +877,15 @@ public sealed partial class NesPlayback : Control
                     keyboard && Input.IsPhysicalKeyPressed(Key.T))
                     buttons |= NesButtons.R2;
             }
+            else if (system == GameSystem.Arcade)
+            {
+                if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.B, Key.X)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.A)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.Y, Key.S)) buttons |= NesButtons.X;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
+                if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.R;
+            }
             else if (system == GameSystem.Snes)
             {
                 var map = game.SnesBindings;

@@ -68,6 +68,7 @@ internal sealed unsafe class Libretro : IDisposable
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _ps1MemoryCard, _ps1SecondCard;
     private nint _gameBoyModel, _mesenNoSpriteLimit;
+    private readonly Dictionary<string, nint> _mameOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
     private delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void> _keyboard;
@@ -120,8 +121,10 @@ internal sealed unsafe class Libretro : IDisposable
             if (Name != libraryName)
                 throw EmulatorLoadException.For(system, $"Expected the {coreName} libretro core.");
             Version = Marshal.PtrToStringUTF8(info.Version) ?? string.Empty;
+            if (system == GameSystem.Arcade && (info.NeedFullPath == 0 || info.BlockExtract == 0))
+                throw EmulatorLoadException.For(system, "This MAME core does not accept intact ZIP files by path.");
 
-            string mediaPath = GameSystems.WithoutArchiveExtension(gamePath);
+            string mediaPath = system == GameSystem.Arcade ? gamePath : GameSystems.WithoutArchiveExtension(gamePath);
             bool tape = system == GameSystem.C64 && Path.GetExtension(mediaPath) == ".tap";
             if (info.NeedFullPath != 0 && (mediaPath != gamePath || tape))
             {
@@ -142,6 +145,14 @@ internal sealed unsafe class Libretro : IDisposable
             {
                 string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
                 _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
+            }
+            if (system == GameSystem.Arcade)
+            {
+                _mameOptions.Add("mame_rotation_mode", Marshal.StringToCoTaskMemUTF8("internal"));
+                _mameOptions.Add("mame_media_type", Marshal.StringToCoTaskMemUTF8("rom"));
+                _mameOptions.Add("mame_joystick_deadzone", Marshal.StringToCoTaskMemUTF8("0.15"));
+                _mameOptions.Add("mame_joystick_saturation", Marshal.StringToCoTaskMemUTF8("0.85"));
+                _mameOptions.Add("mame_joystick_threshold", Marshal.StringToCoTaskMemUTF8("0.3"));
             }
             if (system == GameSystem.Nes && inputOverrides?.GetValueOrDefault("remove_sprite_limit") == "enabled")
                 _mesenNoSpriteLimit = Marshal.StringToCoTaskMemUTF8("enabled");
@@ -335,8 +346,13 @@ internal sealed unsafe class Libretro : IDisposable
                 // The recording frontend answers PUAE's unpinned options with their declared defaults.
                 ReadOptionDefaults((Variable*)data, core._amigaOptions);
                 return 1;
-            case 15 when core._session.System is GameSystem.C64 or GameSystem.Amiga:
-                var options = core._session.System == GameSystem.Amiga ? core._amigaOptions : core._viceOptions;
+            case 15 when core._session.System is GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
+                var options = core._session.System switch
+                {
+                    GameSystem.Amiga => core._amigaOptions,
+                    GameSystem.Arcade => core._mameOptions,
+                    _ => core._viceOptions,
+                };
                 var configured = (Variable*)data;
                 configured->Value = Marshal.PtrToStringUTF8(configured->Key) is { } key
                     ? options.GetValueOrDefault(key) : 0;
@@ -361,7 +377,7 @@ internal sealed unsafe class Libretro : IDisposable
                 *(byte*)data = core._optionsChanged ? (byte)1 : (byte)0;
                 core._optionsChanged = false;
                 return 1;
-            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga:
+            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -501,6 +517,8 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         Marshal.FreeCoTaskMem(_gameBoyModel);
         Marshal.FreeCoTaskMem(_mesenNoSpriteLimit);
+        foreach (nint value in _mameOptions.Values)
+            Marshal.FreeCoTaskMem(value);
         foreach (nint value in _amigaOptions.Values)
             Marshal.FreeCoTaskMem(value);
         foreach (nint value in _viceOptions.Values)

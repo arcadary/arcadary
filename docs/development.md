@@ -48,6 +48,33 @@ Choose **Compress existing games** or press Y in Disk usage to run a one-time pa
 
 Gameplay speed depends on the game and device because the Nintendo 64 preview uses software rendering. The GPL-2.0 core and the GPL-3.0 launcher need a licensing review before public distribution together.
 
+### Arcade with MAME
+
+Build MAME 0.289's arcade subtarget with
+`mise run mame -- linux-x64 <source-archive>` or
+`mise run mame -- macos-arm64 <source-archive>`. The script checks the archive
+against `emulator-cores.json`. Linux uses the pinned Steam Runtime SDK and
+its GCC 14 toolchain. `mise run run` discovers the local build. An installed
+launcher can load the same core through `ARCADARY_MAME` or an
+`arcade_libretro.so` next to the executable. The regular preview packages do
+not bundle this opt-in core. The source pin points to the corresponding
+MAME sources and licence. Retain them and the build instructions if distributing
+an Arcade build.
+
+In the paired Add Games page, choose **Add Arcade ZIPs**. Use one self-contained
+set per ZIP. The parent of a merged ZIP works when all its required ROMs are in
+that ZIP. The launcher imports the archive intact and indexes it by its full
+SHA-1. It uses the service's exact-release shortname when catalog lookup is
+enabled and falls back to a ZIP named for the MAME set for offline import.
+The shortname persists with the local copy. Select inserts a coin, and a tap
+of Start starts the game. Holding Start opens the launcher menu.
+
+Split sets needing other ZIPs, separate BIOS files, CHDs and specialized
+cabinet inputs are outside this preview. MAME's session data is temporary.
+Resume and Play from Here are unavailable for Arcade in this preview.
+
+### Amiga with PUAE
+
 For the Amiga preview, build the pinned PUAE commit with
 `mise run puae -- macos-arm64 /path/to/libretro-uae` or
 `mise run puae -- linux-x64 /path/to/libretro-uae`. Use a local checkout at

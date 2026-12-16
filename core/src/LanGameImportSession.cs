@@ -295,7 +295,8 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        bool firmware = AmigaFirmware.IsExplicitExtension(extension);
+        bool arcade = request.QueryString["system"] == "arcade";
+        bool firmware = !arcade && AmigaFirmware.IsExplicitExtension(extension);
         long length = request.ContentLength64;
         if (firmware && (extension == ".gz" ? length <= 0 || length > 2 * AmigaFirmware.MaximumRomBytes
             : !AmigaFirmware.IsRomSize(length)))
@@ -305,10 +306,11 @@ public sealed partial class LanGameImportSession : IDisposable
                 cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (!firmware && (!GameSystems.GameFileExtensions.Contains(extension) ||
-            request.ContentLength64 <= 0 || request.ContentLength64 > NesCore.UploadLimitFor(extension)))
+        if (!firmware && (arcade ? extension != ".zip" || length <= 0 || length > NesCore.MaxArcadeZipBytes :
+            !GameSystems.GameFileExtensions.Contains(extension) || length <= 0 || length > NesCore.UploadLimitFor(extension)))
         {
-            string detail = extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
+            string detail = arcade ? "Choose a MAME game ZIP within the upload limit." :
+                extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
                 "Not a supported game file";
             result = new GameImportResult(fileName, GameImportStatus.NotSupported, detail);
         }
@@ -337,7 +339,7 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
-                    if (firmware || extension is ".bin" or ".zip")
+                    if (!arcade && (firmware || extension is ".bin" or ".zip"))
                     {
                         var uploads = AmigaFirmware.ReadUpload(image, extension);
                         if (uploads.Count != 0)
@@ -351,7 +353,9 @@ public sealed partial class LanGameImportSession : IDisposable
                             return;
                         }
                     }
-                    result = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
+                    result = arcade
+                        ? await _core.ImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false)
+                        : await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (AmigaFirmwareUploadException error)
@@ -383,9 +387,9 @@ public sealed partial class LanGameImportSession : IDisposable
                 await ReplyAsync(context.Response, 409, new { error = refusal.Message }, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException) when (disc && !cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when ((disc || arcade) && !cancellationToken.IsCancellationRequested)
             {
-                await ReplyAsync(context.Response, 408, new { error = "The disc upload timed out." }, cancellationToken)
+                await ReplyAsync(context.Response, 408, new { error = arcade ? "The Arcade ZIP upload timed out." : "The disc upload timed out." }, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }

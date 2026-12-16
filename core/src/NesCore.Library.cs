@@ -172,7 +172,7 @@ public sealed partial class NesCore
             if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)
             {
                 var installed = ReadLibrary();
-                if (FindInstalledEquivalent(installed, _catalog.GetCached(identity)) is { } equivalent)
+                if (FindInstalledEquivalent(installed, identity.System, _catalog.GetCached(identity)) is { } equivalent)
                     return new GameImportResult(equivalent.Title, GameImportStatus.AlreadyInLibrary, "NES");
                 if (checkOnline && installed.Length > 0)
                     return null;
@@ -203,16 +203,16 @@ public sealed partial class NesCore
         };
     }
 
-    private NesLibraryGame? FindInstalledEquivalent(IEnumerable<NesLibraryGame> installed, NesCatalogLookup? lookup)
+    private NesLibraryGame? FindInstalledEquivalent(IEnumerable<NesLibraryGame> installed, GameSystem system, NesCatalogLookup? lookup)
     {
         if (lookup?.MatchedRelease?.Files is not { } files || lookup.Game?.Releases is not { } releases)
             return null;
 
         var equivalentChecksums = files.Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var knownChecksums = NesGameDetails.ReleaseChecksums(releases, GameSystem.Nes);
+        var knownChecksums = NesGameDetails.ReleaseChecksums(releases, system);
         foreach (var game in installed)
         {
-            if (game.System == GameSystem.Nes && ReadIdentity(game.FileSha1) is { } identity &&
+            if (game.System == system && ReadIdentity(game.FileSha1) is { } identity &&
                 equivalentChecksums.Contains(NesGameDetails.ReleaseChecksum(identity, knownChecksums)))
                 return game;
         }
