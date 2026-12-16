@@ -1,0 +1,146 @@
+namespace Arcadary.Core;
+
+/// <summary>The first gamepad's buttons by position. A is the bottom face button.</summary>
+public enum PadButton { A, B, X, Y, Start, Select, Up, Down, Left, Right, L, R, L2, R2, L3, R3 }
+
+/// <summary>An input of the emulated system, with the name its control guidance uses.</summary>
+public readonly record struct PadInput(string Label, NesButtons Buttons, int CStickX = 0, int CStickY = 0);
+
+/// <summary>
+/// What each gamepad button sends. Every button can send every input of the system: a release assigns them with
+/// &lt;button&gt;_action, and the others keep the system's layout. Amiga and Commodore 64 assignments are core options,
+/// so here those systems only switch buttons off.
+/// </summary>
+public sealed class GamepadBindings
+{
+    private static readonly Dictionary<string, PadInput> Directions = new()
+    {
+        ["up"] = new("dpad", NesButtons.Up), ["down"] = new("dpad", NesButtons.Down),
+        ["left"] = new("dpad", NesButtons.Left), ["right"] = new("dpad", NesButtons.Right),
+    };
+    private static readonly Dictionary<string, PadInput> Nintendo = With(Directions, new()
+    {
+        ["a"] = new("a", NesButtons.A), ["b"] = new("b", NesButtons.B),
+        ["select"] = new("select", NesButtons.Select), ["start"] = new("start", NesButtons.Start),
+    });
+    private static readonly Dictionary<string, PadInput> Snes = With(Nintendo, new()
+    {
+        ["x"] = new("x", NesButtons.X), ["y"] = new("y", NesButtons.Y), ["l"] = new("l", NesButtons.L), ["r"] = new("r", NesButtons.R),
+    });
+    // Mupen reads N64 A, B and Z through RetroPad B, Y and L2, and the C buttons through the right stick.
+    private static readonly Dictionary<string, PadInput> N64 = With(Directions, new()
+    {
+        ["a"] = new("a", NesButtons.B), ["b"] = new("b", NesButtons.Y), ["z"] = new("z", NesButtons.L2),
+        ["l"] = new("l", NesButtons.L), ["r"] = new("r", NesButtons.R), ["start"] = new("start", NesButtons.Start),
+        ["c_up"] = new("c-buttons", NesButtons.None, 0, -1), ["c_down"] = new("c-buttons", NesButtons.None, 0, 1),
+        ["c_left"] = new("c-buttons", NesButtons.None, -1), ["c_right"] = new("c-buttons", NesButtons.None, 1),
+    });
+    private static readonly Dictionary<string, PadInput> PlayStation = With(Directions, new()
+    {
+        ["cross"] = new("b", NesButtons.B), ["circle"] = new("a", NesButtons.A),
+        ["square"] = new("y", NesButtons.Y), ["triangle"] = new("x", NesButtons.X),
+        ["l1"] = new("l", NesButtons.L), ["r1"] = new("r", NesButtons.R), ["l2"] = new("l2", NesButtons.L2), ["r2"] = new("r2", NesButtons.R2),
+        ["l3"] = new("l3", NesButtons.L3), ["r3"] = new("r3", NesButtons.R3),
+        ["select"] = new("select", NesButtons.Select), ["start"] = new("start", NesButtons.Start),
+    });
+    private static readonly Dictionary<string, PadInput> Atari2600 = With(Directions, new()
+    {
+        ["fire"] = new("b", NesButtons.B), ["select"] = new("select", NesButtons.Select), ["reset"] = new("start", NesButtons.Start),
+    });
+    private static readonly Dictionary<string, PadInput> Atari7800 = With(Directions, new()
+    {
+        ["fire_1"] = new("b", NesButtons.B), ["fire_2"] = new("a", NesButtons.A), ["select"] = new("select", NesButtons.Select),
+        ["pause"] = new("start", NesButtons.Start), ["reset"] = new("x", NesButtons.AtariReset),
+    });
+
+    private readonly Dictionary<PadButton, PadInput> _assigned = [];
+    private readonly Dictionary<PadButton, string> _labels;
+
+    public GamepadBindings(GameSystem system, IReadOnlyDictionary<string, string>? overrides = null)
+    {
+        _labels = DefaultLabels(system, overrides);
+        var inputs = Inputs(system);
+        foreach (var button in Enum.GetValues<PadButton>())
+        {
+            if (overrides?.GetValueOrDefault(Setting(button)) is not { } action)
+                continue;
+            if (action == "none")
+                _assigned[button] = new("", NesButtons.None);
+            else if (inputs.TryGetValue(action, out var input))
+                _assigned[button] = input;
+        }
+    }
+
+    public static string Setting(PadButton button) => button.ToString().ToLowerInvariant() + "_action";
+
+    /// <summary>The inputs a button can send. Empty for a system whose core maps the buttons itself.</summary>
+    public static IReadOnlyDictionary<string, PadInput> Inputs(GameSystem system) => system switch
+    {
+        GameSystem.Nes or GameSystem.GameBoy or GameSystem.GameBoyColor => Nintendo,
+        GameSystem.Snes => Snes,
+        GameSystem.N64 => N64,
+        GameSystem.PlayStation => PlayStation,
+        GameSystem.Atari2600 => Atari2600,
+        GameSystem.Atari7800 => Atari7800,
+        _ => new Dictionary<string, PadInput>(),
+    };
+
+    /// <summary>Whether the release replaces what this button normally sends.</summary>
+    public bool Replaces(PadButton button) => _assigned.ContainsKey(button);
+
+    public PadInput Assigned(PadButton button) => _assigned.GetValueOrDefault(button);
+
+    /// <summary>The name of the control guidance that describes this button, or empty when it sends nothing.</summary>
+    public string Label(PadButton button) =>
+        _assigned.TryGetValue(button, out var input) ? input.Label : _labels.GetValueOrDefault(button, "");
+
+    private static Dictionary<PadButton, string> DefaultLabels(GameSystem system, IReadOnlyDictionary<string, string>? overrides)
+    {
+        var labels = new Dictionary<PadButton, string>
+        {
+            [PadButton.Start] = "start", [PadButton.Select] = "select",
+            [PadButton.Up] = "dpad", [PadButton.Down] = "dpad", [PadButton.Left] = "dpad", [PadButton.Right] = "dpad",
+        };
+        void Set(string a, string b, string x, string y, string l = "", string r = "", string l2 = "", string r2 = "", string l3 = "", string r3 = "")
+        {
+            (labels[PadButton.A], labels[PadButton.B], labels[PadButton.X], labels[PadButton.Y]) = (a, b, x, y);
+            (labels[PadButton.L], labels[PadButton.R], labels[PadButton.L2], labels[PadButton.R2]) = (l, r, l2, r2);
+            (labels[PadButton.L3], labels[PadButton.R3]) = (l3, r3);
+        }
+        switch (system)
+        {
+            case GameSystem.Snes:
+                var snes = new SnesPadBindings(overrides);
+                Set(snes.South.Key, snes.East.Key, snes.West.Key, snes.North.Key, snes.LeftBumper.Key, snes.RightBumper.Key,
+                    snes.LeftTrigger.Key, snes.RightTrigger.Key);
+                break;
+            case GameSystem.N64:
+                var n64 = new N64PadBindings(overrides);
+                Set(n64.South.Key, n64.East.Key, n64.West.Key, n64.North.Key, n64.LeftBumper.Key, n64.RightBumper.Key,
+                    n64.LeftTrigger.Key, n64.RightTrigger.Key);
+                labels[PadButton.Select] = "";
+                break;
+            case GameSystem.PlayStation:
+                Set("b", "a", "y", "x", "l", "r", "l2", "r2", "l3", "r3");
+                break;
+            case GameSystem.Atari2600:
+                Set("b", "", "", "");
+                break;
+            case GameSystem.Amiga or GameSystem.C64:
+                // The launcher forwards these buttons by name, and the guidance uses the RetroPad's names.
+                Set("b", "a", "x", "y", "l", "r", "l2", "r2", "l3", system == GameSystem.C64 ? "c64-keyboard" : "r3");
+                break;
+            default:
+                Set("a", "b", "b", "");
+                break;
+        }
+        return labels;
+    }
+
+    private static Dictionary<string, PadInput> With(Dictionary<string, PadInput> shared, Dictionary<string, PadInput> own)
+    {
+        foreach (var (name, input) in shared)
+            own.Add(name, input);
+        return own;
+    }
+}

@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using Xunit;
+
+namespace Arcadary.Core.Tests;
+
+public sealed class GamepadBindingsTests
+{
+    public static TheoryData<GameSystem> Consoles =>
+        [GameSystem.Nes, GameSystem.Snes, GameSystem.N64, GameSystem.PlayStation, GameSystem.GameBoy, GameSystem.GameBoyColor,
+         GameSystem.Atari2600, GameSystem.Atari7800];
+
+    [Theory]
+    [MemberData(nameof(Consoles))]
+    public void AnyButtonSendsAnyInputOfTheConsole(GameSystem system)
+    {
+        var inputs = GamepadBindings.Inputs(system);
+        Assert.NotEmpty(inputs);
+        foreach (var button in Enum.GetValues<PadButton>())
+        {
+            Assert.False(new GamepadBindings(system).Replaces(button));
+            foreach (var (name, input) in inputs)
+            {
+                var pad = new GamepadBindings(system, new Dictionary<string, string> { [GamepadBindings.Setting(button)] = name });
+                Assert.True(pad.Replaces(button));
+                Assert.Equal(input, pad.Assigned(button));
+                Assert.Equal(input.Label, pad.Label(button));
+                Assert.True(input.Buttons != NesButtons.None || input.CStickX != 0 || input.CStickY != 0, name);
+            }
+        }
+    }
+
+    [Fact]
+    public void AYButtonWorksOnTheNesAndNoneSwitchesAButtonOff()
+    {
+        var pad = new GamepadBindings(GameSystem.Nes, new Dictionary<string, string>
+        {
+            ["y_action"] = "a", ["x_action"] = "none", ["l2_action"] = "start", ["b_action"] = "z",
+        });
+        Assert.Equal(NesButtons.A, pad.Assigned(PadButton.Y).Buttons);
+        Assert.Equal(("a", "", "start"), (pad.Label(PadButton.Y), pad.Label(PadButton.X), pad.Label(PadButton.L2)));
+        Assert.True(pad.Replaces(PadButton.X));
+        // An input the console does not have leaves the usual layout in place.
+        Assert.False(pad.Replaces(PadButton.B));
+        Assert.Equal("b", pad.Label(PadButton.B));
+    }
+
+    [Fact]
+    public void AnAssignmentTakesPrecedenceOverTheControllerProfile()
+    {
+        var overrides = new Dictionary<string, string> { ["pad_lt"] = "l", ["pad_south"] = "a", ["a_action"] = "r" };
+        var pad = new GamepadBindings(GameSystem.Snes, overrides);
+        Assert.Equal(("r", "l", "y"), (pad.Label(PadButton.A), pad.Label(PadButton.L2), pad.Label(PadButton.X)));
+        Assert.Equal(NesButtons.R, pad.Assigned(PadButton.A).Buttons);
+    }
+
+    [Fact]
+    public void ComputersKeepTheirCoreMappingAndOnlySwitchButtonsOff()
+    {
+        var pad = new GamepadBindings(GameSystem.Amiga, new Dictionary<string, string> { ["y_action"] = "mouse_left", ["x_action"] = "none" });
+        Assert.False(pad.Replaces(PadButton.Y));
+        Assert.Equal(("y", ""), (pad.Label(PadButton.Y), pad.Label(PadButton.X)));
+        Assert.Equal(NesButtons.None, pad.Assigned(PadButton.X).Buttons);
+    }
+}

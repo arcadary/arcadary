@@ -83,6 +83,7 @@ public sealed unsafe class NesSession : IDisposable
     public GameSystem System { get; }
     public N64PadBindings N64Bindings { get; }
     public SnesPadBindings SnesBindings { get; }
+    public GamepadBindings Gamepad { get; }
     public bool UsesZapper { get; }
     internal bool IsN64RecordingReplay => System == GameSystem.N64 && _replay;
     internal bool SupportsN64ReplayCheckpoints => IsN64RecordingReplay && _core.HasN64ReplayCheckpoints;
@@ -135,6 +136,7 @@ public sealed unsafe class NesSession : IDisposable
         IsAmigaRecordingReplay = replay && system == GameSystem.Amiga;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
+        Gamepad = new(system, inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
         RightStickKeyboard = system == GameSystem.C64 ? c64.Bindings.RightStickKeyboard

@@ -12,6 +12,8 @@ internal sealed class AmigaBindings
     internal NesButtons Enabled { get; private set; }
     internal Dictionary<string, string> Options { get; } = new()
     {
+        // PUAE declares Space for X, but only applies a default that the frontend sends back.
+        ["puae_mapper_x"] = "RETROK_SPACE",
         ["puae_mapper_r3"] = "TOGGLE_VKBD",
         ["puae_mapper_start"] = "---",
         ["puae_mapper_select"] = "---"

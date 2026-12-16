@@ -302,8 +302,7 @@ public sealed partial class NesCore : IDisposable
                 inputOverrides = null;
             NesCatalogRelease? amigaRelease = null;
             NesCatalogLookup? amigaLookup = null;
-            if ((!replay || system == GameSystem.N64) && (amigaDisk || inputOverrides is null &&
-                system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
+            if ((!replay || system == GameSystem.N64) && (amigaDisk || inputOverrides is null))
             {
                 try
                 {
