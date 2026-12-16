@@ -436,7 +436,7 @@ public sealed unsafe class NesSession : IDisposable
             for (int step = 0; step < run.Frames; step++)
                 Step(run.Buttons, player1Axes: run.Axes);
         if (!PictureSha1().AsSpan().SequenceEqual(expectedPictureSha1))
-            throw new NesSavepointException(NesSavepointFailure.GameMismatch);
+            throw new NesSavepointException(NesSavepointFailure.ReplayMismatch);
     }
 
     internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)

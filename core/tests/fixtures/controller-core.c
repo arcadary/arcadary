@@ -37,6 +37,8 @@ void retro_get_system_info(struct system_info *info)
 {
 #ifdef TEST_N64
     *info = (struct system_info){"Mupen64Plus-Next", "stand-in", "z64", false, false};
+#elif defined(TEST_VICE)
+    *info = (struct system_info){"VICE x64sc", "stand-in", "t64", false, false};
 #else
     *info = (struct system_info){"Mesen", "stand-in", "nes", false, false};
 #endif
@@ -61,7 +63,7 @@ bool retro_load_game(const struct game_info *game)
     if (named)
         environment(35, (void *)named_ports);
     battery = calls = setup_pixel = 0;
-#ifndef TEST_N64
+#if !defined(TEST_N64) && !defined(TEST_VICE)
     // Report the sprite option in bit 1 of blue. Flag unexpected values or raw catalog options.
     struct { const char *key, *value; } option = {"mesen_nospritelimit", NULL};
     if (environment(15, &option))
@@ -93,8 +95,21 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
         setup_pixel |= 0x800000;
     ++calls;
 }
+#ifdef TEST_VICE
+static uint32_t steady;
+int resources_set_int(const char *name, int value)
+{
+    steady += value == 0 && strstr(name, "WobbleAmplitude") != NULL;
+    return 0;
+}
+void lib_rand_seed(uint64_t seed) {}
+#endif
 void retro_run(void)
 {
+#ifdef TEST_VICE
+    // Report how many tape and drive wobble settings the launcher turned off.
+    setup_pixel = steady;
+#endif
 #ifdef TEST_N64
     struct { const char *key, *value; } option = {"mupen64plus-astick-sensitivity", NULL};
     setup_pixel = environment(15, &option) && option.value ? (uint32_t)atoi(option.value) : 0;

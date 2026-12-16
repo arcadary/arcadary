@@ -201,7 +201,7 @@ public sealed class N64Tests
             {
                 var error = Assert.Throws<NesSavepointException>(
                     () => mismatch.RestoreN64ReplayCheckpoint(checkpoint, warmup, new byte[20]));
-                Assert.Equal(NesSavepointFailure.GameMismatch, error.Failure);
+                Assert.Equal(NesSavepointFailure.ReplayMismatch, error.Failure);
             }
 
             var worker = new LiveReplayWorker();
