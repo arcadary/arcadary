@@ -1302,6 +1302,9 @@ func check_c64_controls(launcher: Node) -> bool:
 	if not check(start != null and select != null and not label_shown(guide, "Fire") and not label_shown(guide, "Joystick"),
 			"the C64 gamepad guide shows published Start and Select actions without generic rows"):
 		return false
+	if not check(button_named(guide, "West · Launch Force") != null and button_named(guide, "North · Skip trainer") != null,
+			"the C64 gamepad guide shows the buttons a release maps"):
+		return false
 	await tap(JOY_BUTTON_B)
 	await tap(JOY_BUTTON_B)
 	var unguided := button_named(launcher, "C64 without a guide")

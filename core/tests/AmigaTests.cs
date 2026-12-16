@@ -67,6 +67,7 @@ public sealed class AmigaTests
         Assert.DoesNotContain("puae_mapper_reset", map.Keys);
         Assert.Equal(NesButtons.Start | NesButtons.Select | NesButtons.A | NesButtons.B | NesButtons.L2, profile.Bindings.Enabled);
         Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null)));
+        Assert.Contains(("puae_mapper_x", "RETROK_SPACE"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null)));
     }
 
     [Fact]

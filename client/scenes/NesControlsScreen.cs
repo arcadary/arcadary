@@ -120,8 +120,8 @@ internal sealed partial class NesControlsScreen : Control
     private static bool SupportsButton(GameSystem system, string button) => system switch
     {
         GameSystem.Atari2600 => button is "b" or "dpad" or "select" or "start",
-        GameSystem.Amiga => button is "b" or "dpad" or "x" or "r3",
-        GameSystem.C64 => button is "b" or "dpad" or "select" or "start" or "c64-keyboard",
+        GameSystem.Amiga => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or "l" or "r" or "r3",
+        GameSystem.C64 => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or "l" or "r" or "c64-keyboard",
         GameSystem.N64 => button is "a" or "b" or "dpad" or "start" or "stick" or "c-buttons" or "l" or "r" or "z",
         GameSystem.PlayStation => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or
             "l" or "r" or "l2" or "r2" or "l3" or "r3" or "left-stick" or "right-stick",
@@ -166,7 +166,7 @@ internal sealed partial class NesControlsScreen : Control
         bool generic = pad == Pad.Generic;
         if (_system == GameSystem.Amiga)
             AddRow(_left, "swap", keyboard ? "Pause menu" : dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
-        if (_system != GameSystem.N64 && (!keyboard || _system != GameSystem.C64))
+        if (_system != GameSystem.N64 && (!keyboard || _system is not (GameSystem.C64 or GameSystem.Amiga)))
             AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
                 dualSense ? "create" : "view");
         if (_system == GameSystem.C64)
@@ -252,12 +252,18 @@ internal sealed partial class NesControlsScreen : Control
                 dualSense ? "cross" : "a");
             AddRow(_right, "x", keyboard ? "Space" : dualSense ? "□" : generic ? "West" : "X",
                 dualSense ? "square" : "x");
+            if (!keyboard)
+                AddMappedRows(dualSense, generic);
             AddRow(_right, "r3", keyboard ? "Shift" : "Right stick press", "r3");
         }
         else if (_system == GameSystem.C64)
         {
             if (!keyboard)
+            {
                 AddRow(_right, "b", dualSense ? "×" : "A", dualSense ? "cross" : "a");
+                AddRow(_right, "x", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+                AddMappedRows(dualSense, generic);
+            }
             if (keyboard || _rightStickKeyboard)
                 AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
         }
@@ -278,6 +284,18 @@ internal sealed partial class NesControlsScreen : Control
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
         var first = _right.GetChildren().OfType<Button>().FirstOrDefault() ?? _left.GetChildren().OfType<Button>().FirstOrDefault();
         first?.GrabFocus();
+    }
+
+    /// <summary>The buttons an Amiga or Commodore 64 release can map besides fire and X.</summary>
+    private void AddMappedRows(bool dualSense, bool generic)
+    {
+        AddRow(_right, "a", dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
+        AddRow(_right, "y", dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
+        // The shoulders swap disks on a multi-disk Amiga release.
+        if (_mapping.ContainsKey("swap"))
+            return;
+        AddRow(_left, "l", dualSense ? "L1" : "LB", "l1");
+        AddRow(_left, "r", dualSense ? "R1" : "RB", "r1");
     }
 
     private void AddShoulderRows(string bumper, string trigger, string bumperName, string triggerName, string side)
