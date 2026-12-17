@@ -738,6 +738,44 @@ public sealed class LanGameImportSessionTests
     }
 
     [Fact]
+    public async Task AWrongArcadeShortnameIsCorrectedByTheFilenameOrTheCatalog()
+    {
+        byte[] zip = CartridgeZip(("a.bin", [1, 2]));
+        string sha1 = GameChecksum.Sha1(zip);
+        var catalog = new Catalog
+        {
+            Game = new NesGamePage("example", "Example Arcade Game", null, null, null, null, null, null, null, null,
+                [CatalogRelease("World", sha1) with { System = "arcade", MameShortname = "example" }], null, null),
+        };
+        using var browser = new Browser(transport: catalog);
+        var core = browser.Core;
+        string SavedName() => Assert.Single(core.ListGames()).Title;
+        async Task<GameImportStatus> AddAsync(string name)
+        {
+            using var content = new MemoryStream();
+            content.Write(zip);
+            return (await core.ImportArcadeForBrowserAsync(content, name, Cancellation)).Status;
+        }
+
+        Assert.Equal(GameImportStatus.Added, await AddAsync("wrong.zip"));
+        Assert.Equal(GameImportStatus.AlreadyInLibrary, await AddAsync("renamed.zip"));
+        Assert.Equal("renamed", SavedName());
+        Assert.Equal(GameImportStatus.AlreadyInLibrary, await AddAsync("Not a set name.zip"));
+        Assert.Equal("renamed", SavedName());
+
+        await core.SetCatalogConsentAsync(true, Cancellation);
+        var identity = new NesIdentity(sha1, sha1) { System = GameSystem.Arcade };
+        Assert.NotNull(await core.LookupAsync(identity, Cancellation));
+        string staged = core.StageArcadeZip(Path.Combine(browser.Data, "library", sha1 + ".arcade.zip"), identity,
+            Path.Combine(browser.Data, "cache", "staged"));
+        Assert.Equal("example.zip", Path.GetFileName(staged));
+        await core.SetCatalogConsentAsync(false, Cancellation);
+        Assert.Equal("example", SavedName());
+        Assert.Equal(GameImportStatus.AlreadyInLibrary, await AddAsync("wrong.zip"));
+        Assert.Equal("example", SavedName());
+    }
+
+    [Fact]
     public async Task ArcadeImportsRejectUnsafeArchiveEntriesWithoutInstallingFiles()
     {
         using var browser = new Browser();

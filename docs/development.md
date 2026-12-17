@@ -66,8 +66,9 @@ set per ZIP. The parent of a merged ZIP works when all its required ROMs are in
 that ZIP. The launcher imports the archive intact and indexes it by its full
 SHA-1. It uses the service's exact-release shortname when catalog lookup is
 enabled and falls back to a ZIP named for the MAME set for offline import.
-The shortname persists with the local copy. Select inserts a coin, and a tap
-of Start starts the game. Holding Start opens the launcher menu.
+The shortname persists with the local copy. To correct a wrong one, add the same
+ZIP again under the right name. A catalog shortname always wins. Select inserts a
+coin, and a tap of Start starts the game. Holding Start opens the launcher menu.
 
 Split sets needing other ZIPs, separate BIOS files, CHDs and specialized
 cabinet inputs are outside this preview. MAME's session data is temporary.

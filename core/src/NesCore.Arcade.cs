@@ -34,8 +34,12 @@ public sealed partial class NesCore
             RejectLink(path + ".title");
             bool installed = File.Exists(path);
             var catalog = CachedArcadeRelease(identity);
-            string? shortname = ValidMameShortname(catalog?.MatchedRelease?.MameShortname) ??
-                ValidMameShortname(ReadTitle(path)) ?? ValidMameShortname(Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant());
+            string? saved = ValidMameShortname(ReadTitle(path));
+            // A new filename corrects a saved name, unless the catalog supplied it before lookup was turned off.
+            string? confirmed = saved is not null && saved == ExactArcadeRelease(_catalog.GetCached, identity)?.MatchedRelease?.MameShortname
+                ? saved : null;
+            string? shortname = ValidMameShortname(catalog?.MatchedRelease?.MameShortname) ?? confirmed ??
+                ValidMameShortname(Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant()) ?? saved;
             if (shortname is null)
                 throw new InvalidDataException("Use the MAME set shortname as the ZIP filename, or enable catalog lookup for a known copy.");
             if (!installed && catalog is not null &&
@@ -43,6 +47,7 @@ public sealed partial class NesCore
                 return new GameImportResult(equivalent.Title, GameImportStatus.AlreadyInLibrary, GameSystem.Arcade.Label());
 
             StoreCartridge(image.Span, identity, GameSystems.ArcadeZipExtension, shortname + ".zip");
+            SaveArcadeShortname(path, shortname);
             return new GameImportResult(shortname, installed ? GameImportStatus.AlreadyInLibrary : GameImportStatus.Added,
                 GameSystem.Arcade.Label(), installed ? null : sha1);
         }
@@ -105,11 +110,19 @@ public sealed partial class NesCore
     private static string? ValidMameShortname(string? name) => name is { Length: >= 1 and <= 16 } &&
         name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_') ? name : null;
 
-    private NesCatalogLookup? CachedArcadeRelease(NesIdentity identity)
+    private static void SaveArcadeShortname(string path, string shortname)
+    {
+        if (ReadTitle(path) != shortname)
+            AtomicFile.Write(path + ".title", Encoding.UTF8.GetBytes(shortname));
+    }
+
+    private NesCatalogLookup? CachedArcadeRelease(NesIdentity identity) => ExactArcadeRelease(GetCachedGame, identity);
+
+    private static NesCatalogLookup? ExactArcadeRelease(Func<NesIdentity, NesCatalogLookup?> read, NesIdentity identity)
     {
         try
         {
-            return GetCachedGame(identity) is { IsExactFile: true, MatchedRelease.System: "arcade" } exact ? exact : null;
+            return read(identity) is { IsExactFile: true, MatchedRelease.System: "arcade" } exact ? exact : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -117,12 +130,14 @@ public sealed partial class NesCore
         }
     }
 
-    private string StageArcadeZip(string path, NesIdentity identity, string scratch)
+    internal string StageArcadeZip(string path, NesIdentity identity, string scratch)
     {
         RejectLink(path + ".title");
         string shortname = ValidMameShortname(CachedArcadeRelease(identity)?.MatchedRelease?.MameShortname) ??
             ValidMameShortname(ReadTitle(path)) ??
             throw EmulatorLoadException.For(GameSystem.Arcade, "The Arcade game is missing its MAME set shortname.");
+        // Keep a catalog name for launches after lookup is turned off.
+        SaveArcadeShortname(path, shortname);
         // MAME 0.289 builds a semicolon-separated search path in a fixed 512-byte argument.
         string searchPath = $"{scratch};{scratch}/mame/bios;{scratch}/mame/roms";
         if (scratch.AsSpan().ContainsAny(';', '"') || Encoding.UTF8.GetByteCount(searchPath) >= 512)

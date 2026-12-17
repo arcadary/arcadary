@@ -236,7 +236,7 @@ public sealed partial class NesPlayback : Control
                     _triggerFrames = ConsoleTapFrames;
                 else
                     _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or
-                        GameSystem.N64 or GameSystem.PlayStation ||
+                        GameSystem.N64 or GameSystem.PlayStation or GameSystem.Arcade ||
                         (_game.System == GameSystem.C64 && (_game.MappedButtons & NesButtons.Start) != 0)
                         ? ConsoleTapFrames : 1;
             }
