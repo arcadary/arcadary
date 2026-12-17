@@ -94,7 +94,7 @@ public sealed partial class NesPlayback : Control
         _game = game;
         _aim = new Vector2(0.5f, 0.5f);
         _sight.Hide();
-        _diskActivity.Reset();
+        _diskActivity.Reset(game.System);
         _title = title;
         _fileSha1 = fileSha1;
         _controls.SetMapping(game.System, controls, game.UsesZapper, game.Gamepad, game.N64Bindings,
