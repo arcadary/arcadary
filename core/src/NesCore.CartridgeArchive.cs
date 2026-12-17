@@ -67,13 +67,13 @@ public sealed partial class NesCore
             string format = Path.GetExtension(leaf).ToLowerInvariant();
             if (cartridge is not null || !GameSystems.CartridgeFileExtensions.Contains(format) || leaf.Any(char.IsControl) ||
                 (entry.ExternalAttributes >> 16 & 0xf000) is not (0 or 0x8000))
-                throw new InvalidDataException("Use a ZIP file containing one supported cartridge.");
+                throw new InvalidDataException("Use a ZIP with one supported game or a known arcade set.");
             cartridge = entry;
             name = leaf;
             extension = format;
         }
         if (cartridge is null)
-            throw new InvalidDataException("Use a ZIP file containing one supported cartridge.");
+            throw new InvalidDataException("Use a ZIP with one supported game or a known arcade set.");
         if (cartridge.Length <= 0 || cartridge.Length > CartridgeIdentification.MaxBytesFor(extension))
             throw new InvalidDataException("The cartridge inside the ZIP exceeds its system's size limit or is empty.");
 

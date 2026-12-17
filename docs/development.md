@@ -61,11 +61,19 @@ not bundle this opt-in core. The source pin points to the corresponding
 MAME sources and licence. Retain them and the build instructions if distributing
 an Arcade build.
 
-In the paired Add Games page, choose **Add Arcade ZIPs**. Use one self-contained
+In the paired Add Games page, drop arcade ZIPs alongside other games. Each ZIP is
+checked in this order, and the first match decides:
+
+1. Recognized Kickstart ROMs are installed as firmware.
+2. One supported game file is added to its own system.
+3. A set in the offline chip index, or an exact catalog match, is added as Arcade.
+4. Anything else is refused.
+
+File names and suffixes do not make a ZIP an arcade game. Use one self-contained
 set per ZIP. The parent of a merged ZIP works when all its required ROMs are in
 that ZIP. The launcher imports the archive intact and indexes it by its full
 SHA-1. It uses the service's exact-release shortname when catalog lookup is
-enabled and falls back to a ZIP named for the MAME set for offline import.
+enabled and falls back to a ZIP named for the MAME set for offline launch.
 The shortname persists with the local copy. To correct a wrong one, add the same
 ZIP again under the right name. A catalog shortname always wins. Select inserts a
 coin, and a tap of Start starts the game. Holding Start opens the launcher menu.
@@ -305,3 +313,16 @@ pad the launcher can reverse physical right Y and exchange the horizontal or ver
 before it adds native keyboard input. Catalog rules can read a masked byte in N64 system RAM
 to follow a game's own active controls. The launcher neither stores a player layout preference
 nor writes emulated memory to select a control mode. Native-input replays bypass physical routing.
+
+### Offline arcade identification
+
+Run `python3 tools/arcade-index.py /path/to/mame0289lx.zip` with the official
+[MAME 0.289 list XML](https://github.com/mamedev/mame/releases/tag/mame0289).
+Update the generator, archive checksum, notice and embedded index together
+when changing MAME. The index covers coin-operated machines without disks or
+selectable BIOS sets. It maps a digest of sorted unique required chip hashes
+to a driver. Only root files identify the parent of a merged set. Ambiguous
+signatures yield no automatic driver, so the ZIP has to be named after its MAME
+set unless the catalog knows it. A catalog match takes precedence. Sets with
+selectable BIOS versions and sets from other MAME versions need a catalog match.
+Identification alone does not establish that a driver is built or playable.

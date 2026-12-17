@@ -9,10 +9,10 @@ public sealed partial class NesCore
     internal const int MaxArcadeZipBytes = 128 * 1024 * 1024;
     private const int MaxArcadeExpandedBytes = 512 * 1024 * 1024;
 
-    internal async Task<GameImportResult> ImportArcadeForBrowserAsync(MemoryStream content, string fileName,
+    internal async Task<GameImportResult?> TryImportArcadeForBrowserAsync(MemoryStream content, string fileName,
         CancellationToken cancellationToken)
     {
-        ValidateArcadeZip(content, cancellationToken);
+        var (known, detected, problem) = InspectArcadeZip(content, cancellationToken);
         var image = content.GetBuffer().AsMemory(0, (int)content.Length);
         string sha1 = Convert.ToHexStringLower(SHA1.HashData(image.Span));
         var identity = new NesIdentity(sha1, sha1) { System = GameSystem.Arcade };
@@ -24,6 +24,10 @@ public sealed partial class NesCore
             InvalidDataException or System.Text.Json.JsonException) { }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (!known && CachedArcadeRelease(identity) is null && !File.Exists(GamePath(sha1, GameSystems.ArcadeZipExtension)))
+            return null;
+        if (problem is not null)
+            throw new InvalidDataException(problem);
         lock (_libraryLock)
         {
             CheckLibraryDirectory();
@@ -38,10 +42,10 @@ public sealed partial class NesCore
             // A new filename corrects a saved name, unless the catalog supplied it before lookup was turned off.
             string? confirmed = saved is not null && saved == ExactArcadeRelease(_catalog.GetCached, identity)?.MatchedRelease?.MameShortname
                 ? saved : null;
-            string? shortname = ValidMameShortname(catalog?.MatchedRelease?.MameShortname) ?? confirmed ??
+            string? shortname = ValidMameShortname(catalog?.MatchedRelease?.MameShortname) ?? confirmed ?? ValidMameShortname(detected) ??
                 ValidMameShortname(Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant()) ?? saved;
             if (shortname is null)
-                throw new InvalidDataException("Use the MAME set shortname as the ZIP filename, or enable catalog lookup for a known copy.");
+                throw new InvalidDataException("Several arcade games use these ROMs. Name the ZIP after its MAME set.");
             if (!installed && catalog is not null &&
                 FindInstalledEquivalent(ReadLibrary(), GameSystem.Arcade, catalog) is { } equivalent)
                 return new GameImportResult(equivalent.Title, GameImportStatus.AlreadyInLibrary, GameSystem.Arcade.Label());
@@ -53,16 +57,28 @@ public sealed partial class NesCore
         }
     }
 
-    private static void ValidateArcadeZip(Stream content, CancellationToken cancellationToken)
+    private static bool IgnoreEntry(ZipArchiveEntry entry) =>
+        entry.Name is "" or ".DS_Store" || entry.FullName.Replace('\\', '/').StartsWith("__MACOSX/", StringComparison.Ordinal) ||
+        Path.GetExtension(entry.Name).ToLowerInvariant() is ".txt" or ".nfo" or ".md";
+
+    /// <summary>
+    /// Whether the chip index knows this set, its driver unless several share the ROMs, and why a known set cannot be used.
+    /// </summary>
+    private static (bool Known, string? Driver, string? Problem) InspectArcadeZip(Stream content, CancellationToken cancellationToken)
     {
         if (content.Length is <= 0 or > MaxArcadeZipBytes)
-            throw new InvalidDataException("The Arcade ZIP exceeds the upload limit or is empty.");
+            return (false, null, "The Arcade ZIP exceeds the upload limit or is empty.");
 
         content.Position = 0;
-        using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+        ZipArchive archive;
+        try { archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true); }
+        catch (InvalidDataException) { return (false, null, "The Arcade ZIP is damaged."); }
+        using var opened = archive;
         if (archive.Entries.Count is 0 or > 4096)
-            throw new InvalidDataException("Choose a single MAME game ZIP.");
+            return (false, null, "Choose a single MAME game ZIP.");
 
+        string? problem = null;
+        var chips = new List<string>();
         long expanded = 0;
         byte[] buffer = new byte[64 * 1024];
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -73,31 +89,37 @@ public sealed partial class NesCore
             if (name.AsSpan().ContainsAny('\\', ':') || name.Any(char.IsControl) ||
                 name.TrimEnd('/').Split('/').Any(part => part is "" or "." or "..") || !names.Add(name) ||
                 (entry.ExternalAttributes >> 16 & 0xf000) is not (0 or 0x4000 or 0x8000))
-                throw new InvalidDataException("The Arcade ZIP contains an invalid entry.");
+                problem ??= "The Arcade ZIP contains an invalid entry.";
             if (name.EndsWith('/') && entry.Length == 0)
                 continue;
             if (entry.Length > MaxArcadeExpandedBytes - expanded || name.EndsWith('/') ||
                 Path.GetExtension(name).Equals(".chd", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Choose a MAME game ZIP without CHD files and within the expanded size limit.");
+                return (false, null, "Choose a MAME game ZIP without CHD files and within the expanded size limit.");
             expanded += entry.Length;
-            using var input = entry.Open();
+            using var chip = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
             uint crc = uint.MaxValue;
-            long remaining = entry.Length;
-            while (remaining > 0)
+            long read = 0;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                int count = input.Read(buffer.AsSpan(0, (int)Math.Min(buffer.Length, remaining)));
-                if (count == 0)
-                    throw new InvalidDataException("The Arcade ZIP contains a truncated entry.");
-                for (int i = 0; i < count; i++)
-                    crc = ZipCrcTable[(byte)(crc ^ buffer[i])] ^ (crc >> 8);
-                remaining -= count;
+                using var input = entry.Open();
+                while (input.Read(buffer) is > 0 and var count)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if ((read += count) > entry.Length)
+                        break;
+                    chip.AppendData(buffer, 0, count);
+                    for (int i = 0; i < count; i++)
+                        crc = ZipCrcTable[(byte)(crc ^ buffer[i])] ^ (crc >> 8);
+                }
             }
-            if (input.ReadByte() != -1 || ~crc != entry.Crc32)
-                throw new InvalidDataException("The Arcade ZIP contains a damaged entry.");
+            catch (InvalidDataException) { read = -1; }
+            if (read != entry.Length || ~crc != entry.Crc32)
+                problem ??= "The Arcade ZIP contains a damaged entry.";
+            if (!IgnoreEntry(entry) && !name.Contains('/'))
+                chips.Add(Convert.ToHexStringLower(chip.GetHashAndReset()));
         }
-        if (expanded == 0)
-            throw new InvalidDataException("The Arcade ZIP contains no ROM data.");
+        bool known = ArcadeChipIndex.TryMatch(chips, out string? driver);
+        return (known, driver, problem);
     }
 
     private static NesIdentity ReadArcadeIdentity(Stream content, string fileSha1)

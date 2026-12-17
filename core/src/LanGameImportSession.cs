@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -323,8 +324,7 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        bool arcade = request.QueryString["system"] == "arcade";
-        bool firmware = !arcade && AmigaFirmware.IsExplicitExtension(extension);
+        bool firmware = AmigaFirmware.IsExplicitExtension(extension);
         long length = request.ContentLength64;
         if (firmware && (extension == ".gz" ? length <= 0 || length > 2 * AmigaFirmware.MaximumRomBytes
             : !AmigaFirmware.IsRomSize(length)))
@@ -334,10 +334,10 @@ public sealed partial class LanGameImportSession : IDisposable
                 cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (!firmware && (arcade ? extension != ".zip" || length <= 0 || length > NesCore.MaxArcadeZipBytes :
-            !GameSystems.GameFileExtensions.Contains(extension) || length <= 0 || length > NesCore.UploadLimitFor(extension)))
+        int limit = extension == ".zip" ? NesCore.MaxArcadeZipBytes : NesCore.UploadLimitFor(extension);
+        if (!firmware && (!GameSystems.GameFileExtensions.Contains(extension) || length <= 0 || length > limit))
         {
-            string detail = arcade ? "Choose a MAME game ZIP within the upload limit." :
+            string detail =
                 extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
                 "Not a supported game file";
             result = new GameImportResult(fileName, GameImportStatus.NotSupported, detail);
@@ -367,9 +367,14 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
-                    if (!arcade && (firmware || extension is ".bin" or ".zip"))
+                    // A ZIP is a Kickstart ROM, then a game for another system, then a known Arcade set.
+                    // A reader that cannot use it leaves the reason for the reply in case none can.
+                    Exception? refusal = null;
+                    if (firmware || extension is ".bin" or ".zip")
                     {
-                        var uploads = AmigaFirmware.ReadUpload(image, extension);
+                        List<AmigaFirmware.Upload> uploads = [];
+                        try { uploads = AmigaFirmware.ReadUpload(image, extension); }
+                        catch (Exception error) when (extension == ".zip" && error is AmigaFirmwareUploadException or InvalidDataException) { refusal = error; }
                         if (uploads.Count != 0)
                         {
                             firmware = true;
@@ -381,9 +386,14 @@ public sealed partial class LanGameImportSession : IDisposable
                             return;
                         }
                     }
-                    result = arcade
-                        ? await _core.ImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false)
-                        : await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
+                    GameImportResult? imported = null;
+                    try { imported = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false); }
+                    catch (InvalidDataException error) when (extension == ".zip") { refusal ??= error; }
+                    if (extension == ".zip" && imported is null or { Status: GameImportStatus.NotSupported })
+                        imported = await _core.TryImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false) ?? imported;
+                    if (imported is null)
+                        ExceptionDispatchInfo.Throw(refusal!);
+                    result = imported!;
                 }
             }
             catch (AmigaFirmwareUploadException error)
@@ -415,9 +425,9 @@ public sealed partial class LanGameImportSession : IDisposable
                 await ReplyAsync(context.Response, 409, new { error = refusal.Message }, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException) when ((disc || arcade) && !cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when ((disc || extension == ".zip") && !cancellationToken.IsCancellationRequested)
             {
-                await ReplyAsync(context.Response, 408, new { error = arcade ? "The Arcade ZIP upload timed out." : "The disc upload timed out." }, cancellationToken)
+                await ReplyAsync(context.Response, 408, new { error = !disc ? "The ZIP upload timed out." : "The disc upload timed out." }, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }

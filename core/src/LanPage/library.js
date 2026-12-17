@@ -692,13 +692,10 @@ function toast(message) {
 }
 
 document.querySelectorAll('[data-add]').forEach(add => add.addEventListener('click', () => $('files').click()));
-document.querySelectorAll('[data-add-arcade]').forEach(add => add.addEventListener('click', () => $('arcade-files').click()));
-for (const id of ['files', 'arcade-files']) {
-  $(id).addEventListener('change', () => {
-    enqueue($(id).files, id === 'arcade-files');
-    $(id).value = '';
-  });
-}
+$('files').addEventListener('change', () => {
+  enqueue($('files').files);
+  $('files').value = '';
+});
 $('close-tray').addEventListener('click', () => {
   $('tray').hidePopover?.();
   $('tray').hidden = true;
@@ -733,9 +730,9 @@ function hideDragOverlay() {
   $('drag-overlay').hidden = true;
 }
 
-function enqueue(files, arcade = false) {
+function enqueue(files) {
   if (!token || !files.length) return;
-  pendingFiles.push(...Array.from(files, file => ({ file, arcade })));
+  pendingFiles.push(...files);
   if (!uploading) void uploadFiles();
 }
 
@@ -758,14 +755,14 @@ async function uploadFiles() {
   while (pendingFiles.length && token === session) {
     progress.max = processed + pendingFiles.length;
     progress.value = processed;
-    const { file, arcade } = pendingFiles.shift();
+    const file = pendingFiles.shift();
     const row = node('li', file.name);
     const status = node('small', 'Sending…', 'muted');
     row.append(status);
     results.append(row);
     row.scrollIntoView({ block: 'nearest' });
     try {
-      const reply = await (await api('/upload?' + new URLSearchParams(arcade ? { name: file.name, system: 'arcade' } : { name: file.name }), {
+      const reply = await (await api('/upload?' + new URLSearchParams({ name: file.name }), {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
       })).json();
       status.textContent = reply.result;
