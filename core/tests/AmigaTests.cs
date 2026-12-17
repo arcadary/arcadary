@@ -510,6 +510,75 @@ public sealed class AmigaTests
     }
 
     [Fact]
+    public async Task RecordedShoulderPressesChangeTheDiskInDf0AsInLivePlay()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
+        string? rom = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(library) && File.Exists(rom), "Requires local PUAE and A500 ROM.");
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-swaps-");
+        try
+        {
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.Copy(rom!, Path.Combine(system, "kick34005.A500"));
+            byte[] boot = DiskThatWritesASector(), second = new byte[boot.Length], third = new byte[boot.Length];
+            third[0] = 1;
+            string bootHash = GameChecksum.Sha1(boot);
+            var transport = new AmigaRecordingTransport();
+            using var core = new NesCore(data.FullName, transport: transport);
+            core.Import(new MemoryStream(boot), "Boot.adf");
+            core.Import(new MemoryStream(second), "Data.adf");
+            core.Import(new MemoryStream(third), "Save.adf");
+            var setup = new NesAmigaRecordingSetup(AmigaDisk.A500Kickstart13Id, [bootHash, GameChecksum.Sha1(second), GameChecksum.Sha1(third)],
+                DriveCount: 1);
+            NesRecordingRun[] inputs = [new(NesButtons.None, 300), new(NesButtons.L, 5), new(NesButtons.None, 295),
+                new(NesButtons.R | NesButtons.L, 400), new(NesButtons.None, 100)];
+            var recording = new NesRecording("PUAE", "test", 0, 1100, inputs, [], AmigaSetup: setup);
+
+            string handoff = "", end, endRgba;
+            using (var continuous = core.OpenReplay(library!, bootHash, recording))
+            {
+                Assert.Equal([1, 2, 3], continuous.ChangeableDisks());
+                int frame = 0;
+                foreach (var run in inputs)
+                    for (int i = 0; i < run.Frames; i++)
+                    {
+                        continuous.Step(run.Buttons);
+                        frame++;
+                        if (frame == 300) Assert.Equal(1, continuous.DiskInDf0);
+                        if (frame == 301) Assert.Equal(3, continuous.DiskInDf0);
+                        if (frame == 900) handoff = Convert.ToHexStringLower(continuous.PictureSha1());
+                    }
+                // L1 then R1 on the same frame goes back to the same disk, and holding them changes nothing more.
+                Assert.Equal(3, continuous.DiskInDf0);
+                end = Convert.ToHexStringLower(continuous.PictureSha1());
+                endRgba = Convert.ToHexStringLower(SHA1.HashData(continuous.ReplayPicture().Rgba.Span));
+            }
+
+            transport.Document = JsonSerializer.Serialize(new
+            {
+                id = "recording-1",
+                core = new { name = "PUAE", version = "test" },
+                frames = 1100,
+                video_start = 900,
+                inputs = inputs.Select(run => new[] { (int)run.Buttons, run.Frames }),
+                checkpoints = new[] { new { frame = 900, picture_sha1 = handoff }, new { frame = 1100, picture_sha1 = end } },
+                amiga_setup = new { kickstart = setup.Kickstart, disk_sha1s = setup.DiskSha1s, drive_count = 1 },
+            });
+            var cancellation = TestContext.Current.CancellationToken;
+            await core.SetCatalogConsentAsync(true, cancellation);
+            var savepoint = await core.CreateSavepointAsync(library!, bootHash, "recording-1", 0, cancellationToken: cancellation,
+                videoFramesPerSecond: 50);
+            using var resumed = core.Start(library!, bootHash, savepoint);
+            Assert.Equal(3, resumed.DiskInDf0);
+            NesFrame last = default;
+            for (int i = 900; i < 1100; i++) last = resumed.Step();
+            Assert.Equal(3, resumed.DiskInDf0);
+            Assert.Equal(endRgba, Convert.ToHexStringLower(SHA1.HashData(last.Rgba.Span)));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void SavepointsResumeExactlyAtTheVerticalBlank()
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");

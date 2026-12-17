@@ -205,9 +205,7 @@ public sealed partial class NesPlayback : Control
             shoulder.Device == Input.GetConnectedJoypads().FirstOrDefault(-1))
         {
             GetViewport().SetInputAsHandled();
-            int[] disks = ChangeableDisks();
-            int next = Array.IndexOf(disks, _game.DiskInDf0) + (shoulder.ButtonIndex == JoyButton.RightShoulder ? 1 : -1);
-            InsertDisk(disks[(next + disks.Length) % disks.Length]);
+            InsertDisk(_game.NextDisk(shoulder.ButtonIndex == JoyButton.RightShoulder ? 1 : -1));
         }
         else if (_game.System == GameSystem.Atari2600 && HandleTiaSwitch(input))
             GetViewport().SetInputAsHandled();
@@ -421,10 +419,6 @@ public sealed partial class NesPlayback : Control
         AnimateCenteredHintIn();
     }
 
-    // PUAE moves a disk out of its other drive if it is inserted in DF0.
-    private int[] ChangeableDisks() => Enumerable.Range(1, _game!.AmigaDiskCount)
-        .Where(number => number == 1 || number > _game.AmigaDriveCount).ToArray();
-
     private void InsertDisk(int number)
     {
         try
@@ -448,7 +442,7 @@ public sealed partial class NesPlayback : Control
     {
         _pickingDisk = true;
         const int size = 5;
-        int[] disks = ChangeableDisks();
+        int[] disks = _game!.ChangeableDisks();
         List<(string Text, Action Activate)> choices = [];
         if (page > 0) choices.Add(("Previous", () => ShowDisks(page - 1)));
         foreach (int number in disks.Skip(page * size).Take(size))
