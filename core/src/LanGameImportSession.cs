@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -366,12 +367,14 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
-                    var arcade = extension == ".zip"
-                        ? await _core.TryImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false)
-                        : null;
-                    if (arcade is null && (firmware || extension is ".bin" or ".zip"))
+                    // A ZIP is a Kickstart ROM, then a game for another system, then a known Arcade set.
+                    // A reader that cannot use it leaves the reason for the reply in case none can.
+                    Exception? refusal = null;
+                    if (firmware || extension is ".bin" or ".zip")
                     {
-                        var uploads = AmigaFirmware.ReadUpload(image, extension);
+                        List<AmigaFirmware.Upload> uploads = [];
+                        try { uploads = AmigaFirmware.ReadUpload(image, extension); }
+                        catch (Exception error) when (extension == ".zip" && error is AmigaFirmwareUploadException or InvalidDataException) { refusal = error; }
                         if (uploads.Count != 0)
                         {
                             firmware = true;
@@ -383,7 +386,14 @@ public sealed partial class LanGameImportSession : IDisposable
                             return;
                         }
                     }
-                    result = arcade ?? await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
+                    GameImportResult? imported = null;
+                    try { imported = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false); }
+                    catch (InvalidDataException error) when (extension == ".zip") { refusal ??= error; }
+                    if (extension == ".zip" && imported is null or { Status: GameImportStatus.NotSupported })
+                        imported = await _core.TryImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false) ?? imported;
+                    if (imported is null)
+                        ExceptionDispatchInfo.Throw(refusal!);
+                    result = imported!;
                 }
             }
             catch (AmigaFirmwareUploadException error)

@@ -6,7 +6,7 @@ namespace Arcadary.Core;
 
 internal static class ArcadeChipIndex
 {
-    private static readonly Lazy<Dictionary<string, string?>> Sets = new(Load);
+    internal static readonly Lazy<Dictionary<string, string?>> Sets = new(Load);
 
     private static Dictionary<string, string?> Load()
     {
@@ -23,9 +23,12 @@ internal static class ArcadeChipIndex
         return sets;
     }
 
-    internal static string? Match(IEnumerable<string> chips)
+    /// <summary>Whether MAME knows a set with exactly these chips. The driver is null when several share them.</summary>
+    internal static bool TryMatch(IEnumerable<string> chips, out string? driver) => Sets.Value.TryGetValue(Signature(chips), out driver);
+
+    internal static string Signature(IEnumerable<string> chips)
     {
-        string signature = string.Concat(chips.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        return Sets.Value.GetValueOrDefault(Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(signature))));
+        string chipList = string.Concat(chips.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(chipList)));
     }
 }

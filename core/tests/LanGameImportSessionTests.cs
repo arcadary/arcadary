@@ -722,47 +722,84 @@ public sealed class LanGameImportSessionTests
         foreach (byte[] bytes in new[] { collection, disc })
         {
             using var rejected = await browser.SendAsync("POST", "/upload?name=Game.zip", token, bytes: bytes);
-            Assert.Equal("Use a ZIP file containing one supported cartridge.",
+            Assert.Equal("Use a ZIP with one supported game or a known arcade set.",
                 (await JsonAsync(rejected)).GetProperty("result").GetString());
         }
         Assert.Empty(browser.Core.ListGames());
     }
+
+    private static void KnowSet(string? driver, params byte[][] chips) =>
+        ArcadeChipIndex.Sets.Value[ArcadeChipIndex.Signature(chips.Select(chip => GameChecksum.Sha1(chip)))] = driver;
 
     [Fact]
     public void OfflineIndexMatchesACompleteSetRegardlessOfOrder()
     {
         const string first = "5e1189227f26563fd3e5372121ea5c915620f892";
         const string second = "d8577985fc8ed4e74f74c68b7c00c4855b7c3270";
-        Assert.Equal("atetris", ArcadeChipIndex.Match([second, first]));
-        Assert.Null(ArcadeChipIndex.Match([first]));
+        Assert.True(ArcadeChipIndex.TryMatch([second, first], out string? driver));
+        Assert.Equal("atetris", driver);
+        Assert.False(ArcadeChipIndex.TryMatch([first], out _));
     }
 
     [Theory]
-    [InlineData("Game.bin", "__MACOSX/._Game.bin")]
-    [InlineData("Kick.rom", "__MACOSX/._Kick.rom")]
-    [InlineData("Kick.rom", "rom.key")]
-    [InlineData("a.m4a", "b.m4a")]
-    [InlineData("a.mp4", "b.mp4")]
-    [InlineData("a.mp3", "b.mp3")]
-    [InlineData("a.d81", "b.d81")]
-    public async Task NonArcadeArchivesDoNotBecomeArcadeGames(string first, string second)
+    [InlineData("game.6e", "game.6f")]
+    [InlineData("sound.u12", "video.ic12")]
+    [InlineData("a.12", "no-suffix")]
+    [InlineData("main.rom", "sub.bin")]
+    public async Task AKnownArcadeSetIsAddedWhateverItsChipsAreCalled(string first, string second)
     {
+        KnowSet("example", [10, 1], [10, 2]);
         using var browser = new Browser();
-        using var zip = new MemoryStream(CartridgeZip((first, new byte[262144]), (second, [3, 4])));
-        Assert.Null(await browser.Core.TryImportArcadeForBrowserAsync(zip, "Game.zip", Cancellation));
+        string token = await browser.PairAsync();
+        byte[] zip = CartridgeZip((first, [10, 1]), (second, [10, 2]), ("__MACOSX/._x", [9]), ("readme.txt", [8]));
+        using var added = await browser.SendAsync("POST", "/upload?name=Some%20Game%20(set%201).zip", token, bytes: zip);
+        Assert.Equal(GameChecksum.Sha1(zip), (await JsonAsync(added)).GetProperty("fileSha1").GetString());
+        var file = Assert.Single(browser.Core.ListGames());
+        Assert.Equal((GameSystem.Arcade, "example"), (file.System, file.Title));
+    }
+
+    [Fact]
+    public async Task ASetSharedByDriversNeedsItsMameName()
+    {
+        KnowSet(null, [11, 1], [11, 2]);
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] zip = CartridgeZip(("a.1", [11, 1]), ("b.2", [11, 2]));
+        using var unnamed = await browser.SendAsync("POST", "/upload?name=Some%20Game.zip", token, bytes: zip);
+        Assert.Contains("Name the ZIP after its MAME set", (await JsonAsync(unnamed)).GetProperty("result").GetString());
+        Assert.Empty(browser.Core.ListGames());
+        using var named = await browser.SendAsync("POST", "/upload?name=example2.zip", token, bytes: zip);
+        Assert.Equal("Added", (await JsonAsync(named)).GetProperty("result").GetString());
+        Assert.Equal("example2", Assert.Single(browser.Core.ListGames()).Title);
     }
 
     [Theory]
-    [InlineData("136066-1100.45f", "136066-1101.35a")]
-    [InlineData("epr-12169.b1", "epr-12200.rom")]
-    public async Task BrowserDropKeepsArcadeSetsWithoutCatalogOrShortname(string first, string second)
+    [InlineData("a.bin", "b.bin", "a known arcade set")]
+    [InlineData("epr-12169.b1", "epr-12200.b2", "a known arcade set")]
+    [InlineData("a.mp3", "b.mp3", "a known arcade set")]
+    [InlineData("Kick.rom", "rom.key", "Kickstart ROM")]
+    public async Task AZipNothingRecognizesIsRefused(string first, string second, string reason)
     {
         using var browser = new Browser();
         string token = await browser.PairAsync();
-        byte[] zip = CartridgeZip((first, [1, 2]), (second, [3, 4]));
-        using var added = await browser.SendAsync("POST", "/upload?name=Game%20(set%201).zip", token, bytes: zip);
-        Assert.Equal(GameChecksum.Sha1(zip), (await JsonAsync(added)).GetProperty("fileSha1").GetString());
-        Assert.Equal(GameSystem.Arcade, Assert.Single(browser.Core.ListGames()).System);
+        byte[] zip = CartridgeZip((first, [12, 1]), (second, [12, 2]));
+        using var refused = await browser.SendAsync("POST", "/upload?name=example.zip", token, bytes: zip);
+        var reply = await JsonAsync(refused);
+        Assert.Contains(reason, (reply.TryGetProperty("error", out var error) ? error : reply.GetProperty("result")).GetString());
+        Assert.Empty(browser.Core.ListGames());
+    }
+
+    [Fact]
+    public async Task AGameForAnotherSystemIsNeverAddedAsArcade()
+    {
+        byte[] cartridge = Cartridge(7);
+        KnowSet("example", cartridge);
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] zip = CartridgeZip(("Game.nes", cartridge), ("__MACOSX/._Game.nes", [1, 2]));
+        using var added = await browser.SendAsync("POST", "/upload?name=Game.zip", token, bytes: zip);
+        Assert.Equal("Added", (await JsonAsync(added)).GetProperty("result").GetString());
+        Assert.Equal(GameSystem.Nes, Assert.Single(browser.Core.ListGames()).System);
     }
 
     [Fact]
@@ -801,7 +838,8 @@ public sealed class LanGameImportSessionTests
     [Fact]
     public async Task AWrongArcadeShortnameIsCorrectedByTheFilenameOrTheCatalog()
     {
-        byte[] zip = CartridgeZip(("a.bin", [1, 2]), ("b.bin", [3, 4]));
+        KnowSet(null, [13, 1], [13, 2]);
+        byte[] zip = CartridgeZip(("a.bin", [13, 1]), ("b.bin", [13, 2]));
         string sha1 = GameChecksum.Sha1(zip);
         var catalog = new Catalog
         {
@@ -841,7 +879,8 @@ public sealed class LanGameImportSessionTests
     {
         using var browser = new Browser();
         string token = await browser.PairAsync();
-        byte[] zip = CartridgeZip(("../wrong.bin", [1]), ("b.bin", [2]));
+        KnowSet("example", [14, 1], [14, 2]);
+        byte[] zip = CartridgeZip(("ok/../wrong.bin", [14, 9]), ("a.bin", [14, 1]), ("b.bin", [14, 2]));
         using var rejected = await browser.SendAsync("POST", "/upload?name=example.zip", token, bytes: zip);
         Assert.Equal("The Arcade ZIP contains an invalid entry.",
             (await JsonAsync(rejected)).GetProperty("result").GetString());
