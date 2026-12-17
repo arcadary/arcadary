@@ -100,6 +100,11 @@ internal sealed partial class NesControlsScreen : Control
         {
             _mapping.Add(button, mapping);
         }
+        if (system == GameSystem.Arcade)
+        {
+            _mapping.TryAdd("select", new("select", "Insert coin", null));
+            _mapping.TryAdd("start", new("start", "Start", "Tap to start. Hold for the launcher menu."));
+        }
         if (system == GameSystem.Amiga && diskSwaps)
         {
             _mapping["swap"] = new("swap", "Swap disks", "Left shoulder for previous, right shoulder for next.");
@@ -174,7 +179,7 @@ internal sealed partial class NesControlsScreen : Control
             GameSystem.Atari2600 => [(_right, "b", "Z")],
             GameSystem.N64 => [(_left, "stick", "WASD"), (_left, "l", "Q"), (_left, "z", "C"), (_right, "c-buttons", "IJKL"),
                 (_right, "a", "X"), (_right, "b", "Z"), (_right, "r", "E")],
-            GameSystem.Snes => [(_right, "b", "Z"), (_right, "a", "X"), (_right, "y", "A"), (_right, "x", "S"), (_left, "l", "Q"), (_left, "r", "W")],
+            GameSystem.Snes or GameSystem.Arcade => [(_right, "b", "Z"), (_right, "a", "X"), (_right, "y", "A"), (_right, "x", "S"), (_left, "l", "Q"), (_left, "r", "W")],
             GameSystem.PlayStation => [(_left, "left-stick", "WASD"), (_left, "l3", "F"), (_left, "l", "Q"), (_left, "l2", "R"), (_left, "r", "E"),
                 (_left, "r2", "T"), (_right, "b", "X"), (_right, "a", "C"), (_right, "y", "Z"), (_right, "x", "V"),
                 (_right, "right-stick", "IJKL"), (_right, "r3", "G")],

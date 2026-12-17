@@ -9,7 +9,7 @@ public sealed class GamepadBindingsTests
 {
     public static TheoryData<GameSystem> Consoles =>
         [GameSystem.Nes, GameSystem.Snes, GameSystem.N64, GameSystem.PlayStation, GameSystem.GameBoy, GameSystem.GameBoyColor,
-         GameSystem.Atari2600, GameSystem.Atari7800];
+         GameSystem.Atari2600, GameSystem.Atari7800, GameSystem.Arcade];
 
     [Theory]
     [MemberData(nameof(Consoles))]

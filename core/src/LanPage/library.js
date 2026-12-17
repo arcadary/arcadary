@@ -10,7 +10,7 @@ const confirmation = $('confirm');
 const selected = new Set();
 const newFiles = new Set();
 const photos = new Map();
-const systems = { nes: 'NES', snes: 'SNES', n64: 'Nintendo 64', gb: 'Game Boy', ps1: 'PlayStation', atari7800: 'Atari 7800', atari2600: 'Atari 2600', c64: 'Commodore 64', amiga: 'Amiga' };
+const systems = { nes: 'NES', snes: 'SNES', n64: 'Nintendo 64', gb: 'Game Boy', ps1: 'PlayStation', atari7800: 'Atari 7800', atari2600: 'Atari 2600', c64: 'Commodore 64', amiga: 'Amiga', arcade: 'Arcade' };
 const views = { all: 'All games', favorites: 'Favorites', unverified: 'Unverified', ...systems };
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const sorters = {
@@ -692,10 +692,13 @@ function toast(message) {
 }
 
 document.querySelectorAll('[data-add]').forEach(add => add.addEventListener('click', () => $('files').click()));
-$('files').addEventListener('change', () => {
-  enqueue($('files').files);
-  $('files').value = '';
-});
+document.querySelectorAll('[data-add-arcade]').forEach(add => add.addEventListener('click', () => $('arcade-files').click()));
+for (const id of ['files', 'arcade-files']) {
+  $(id).addEventListener('change', () => {
+    enqueue($(id).files, id === 'arcade-files');
+    $(id).value = '';
+  });
+}
 $('close-tray').addEventListener('click', () => {
   $('tray').hidePopover?.();
   $('tray').hidden = true;
@@ -730,9 +733,9 @@ function hideDragOverlay() {
   $('drag-overlay').hidden = true;
 }
 
-function enqueue(files) {
+function enqueue(files, arcade = false) {
   if (!token || !files.length) return;
-  pendingFiles.push(...files);
+  pendingFiles.push(...Array.from(files, file => ({ file, arcade })));
   if (!uploading) void uploadFiles();
 }
 
@@ -755,14 +758,14 @@ async function uploadFiles() {
   while (pendingFiles.length && token === session) {
     progress.max = processed + pendingFiles.length;
     progress.value = processed;
-    const file = pendingFiles.shift();
+    const { file, arcade } = pendingFiles.shift();
     const row = node('li', file.name);
     const status = node('small', 'Sending…', 'muted');
     row.append(status);
     results.append(row);
     row.scrollIntoView({ block: 'nearest' });
     try {
-      const reply = await (await api('/upload?name=' + encodeURIComponent(file.name), {
+      const reply = await (await api('/upload?' + new URLSearchParams(arcade ? { name: file.name, system: 'arcade' } : { name: file.name }), {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
       })).json();
       status.textContent = reply.result;

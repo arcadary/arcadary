@@ -27,6 +27,12 @@ public sealed class GamepadBindings
     {
         ["x"] = new("x", NesButtons.X), ["y"] = new("y", NesButtons.Y), ["l"] = new("l", NesButtons.L), ["r"] = new("r", NesButtons.R),
     });
+    // MAME numbers the cabinet's buttons, and the guidance names them after the RetroPad.
+    private static readonly Dictionary<string, PadInput> Arcade = With(Snes, new()
+    {
+        ["l2"] = new("l2", NesButtons.L2), ["r2"] = new("r2", NesButtons.R2),
+        ["l3"] = new("l3", NesButtons.L3), ["r3"] = new("r3", NesButtons.R3),
+    });
     // Mupen reads N64 A, B and Z through RetroPad B, Y and L2, and the C buttons through the right stick.
     private static readonly Dictionary<string, PadInput> N64 = With(Directions, new()
     {
@@ -78,6 +84,7 @@ public sealed class GamepadBindings
     {
         GameSystem.Nes or GameSystem.GameBoy or GameSystem.GameBoyColor => Nintendo,
         GameSystem.Snes => Snes,
+        GameSystem.Arcade => Arcade,
         GameSystem.N64 => N64,
         GameSystem.PlayStation => PlayStation,
         GameSystem.Atari2600 => Atari2600,
@@ -119,6 +126,9 @@ public sealed class GamepadBindings
                 Set(n64.South.Key, n64.East.Key, n64.West.Key, n64.North.Key, n64.LeftBumper.Key, n64.RightBumper.Key,
                     n64.LeftTrigger.Key, n64.RightTrigger.Key);
                 labels[PadButton.Select] = "";
+                break;
+            case GameSystem.Arcade:
+                Set("b", "a", "y", "x", "l", "r");
                 break;
             case GameSystem.PlayStation:
                 Set("b", "a", "y", "x", "l", "r", "l2", "r2", "l3", "r3");

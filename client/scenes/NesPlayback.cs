@@ -20,6 +20,7 @@ public sealed partial class NesPlayback : Control
     private Vector2 _aimStick;
     private bool _trigger, _blockTrigger;
     private int _triggerFrames;
+    private readonly DiskActivityIcon _diskActivity = new();
     private readonly AudioStreamPlayer _speaker = new();
     private readonly PanelContainer _hintPanel = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Label _hint = new() { HorizontalAlignment = HorizontalAlignment.Center };
@@ -73,6 +74,7 @@ public sealed partial class NesPlayback : Control
         _video.AddChild(_sight);
         _sight.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _sight.Draw += DrawSight;
+        AddChild(_diskActivity);
         AddChild(_speaker);
 
         AddChild(_hintPanel);
@@ -91,6 +93,7 @@ public sealed partial class NesPlayback : Control
         _game = game;
         _aim = new Vector2(0.5f, 0.5f);
         _sight.Hide();
+        _diskActivity.Reset();
         _title = title;
         _fileSha1 = fileSha1;
         _controls.SetMapping(game.System, controls, game.UsesZapper, game.Gamepad, game.N64Bindings,
@@ -237,7 +240,7 @@ public sealed partial class NesPlayback : Control
                     _triggerFrames = ConsoleTapFrames;
                 else
                     _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or
-                        GameSystem.N64 or GameSystem.PlayStation || _game.Gamepad.Replaces(PadButton.Start) ||
+                        GameSystem.N64 or GameSystem.PlayStation or GameSystem.Arcade || _game.Gamepad.Replaces(PadButton.Start) ||
                         (_game.System == GameSystem.C64 && (_game.MappedButtons & NesButtons.Start) != 0)
                         ? ConsoleTapFrames : 1;
             }
@@ -690,6 +693,8 @@ public sealed partial class NesPlayback : Control
             }
             if (!frame.Rgba.IsEmpty)
                 ShowFrame(frame.Rgba.Span, frame.Width, frame.Height, game.AspectRatio);
+            _diskActivity.Place(Size, _picture.Ratio);
+            _diskActivity.Advance(game.DiskActive, delta);
         }
         catch (Exception error) when (IsSessionError(error))
         {
@@ -887,6 +892,15 @@ public sealed partial class NesPlayback : Control
                 if (Usual(PadButton.R2) ||
                     keyboard && Input.IsPhysicalKeyPressed(Key.T))
                     buttons |= NesButtons.R2;
+            }
+            else if (system == GameSystem.Arcade)
+            {
+                if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.B, Key.X)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.A)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.Y, Key.S)) buttons |= NesButtons.X;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
+                if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.R;
             }
             else if (system == GameSystem.Snes)
             {

@@ -94,6 +94,8 @@ public sealed unsafe class NesSession : IDisposable
     private bool _isolatedDisks;
     internal bool UsesExtraDisk(string hash) => _extraDisks.Any(disk => disk.Hash == hash);
     public int AmigaDiskCount => System == GameSystem.Amiga ? _extraDisks.Count + 1 : 0;
+    /// <summary>Whether an Amiga drive motor runs or an emulated C64 drive reads or writes.</summary>
+    public bool DiskActive { get; internal set; }
     public bool RightStickKeyboard { get; }
     public NesButtons MappedButtons { get; }
     public int AmigaDriveCount { get; }
@@ -110,7 +112,7 @@ public sealed unsafe class NesSession : IDisposable
         DiskInDf0 = number;
     }
 
-    public bool SupportsResumeState => System != GameSystem.Amiga;
+    public bool SupportsResumeState => System is not (GameSystem.Amiga or GameSystem.Arcade);
     public bool HasC64SelectKey => _c64SelectKey != 0;
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }

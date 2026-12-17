@@ -290,6 +290,9 @@ public sealed partial class NesCore : IDisposable
             }
             var system = game.Identity.System;
             bool amigaDisk = system == GameSystem.Amiga;
+            bool arcade = system == GameSystem.Arcade;
+            if (arcade && (replay || ownSaveDirectory))
+                throw new NesSavepointException(NesSavepointFailure.Unavailable);
             if (amigaSetup is not null && (!replay || !amigaDisk || !amigaSetup.IsValid() || amigaSetup.DiskSha1s![0] != fileSha1))
                 throw new NesSavepointException(NesSavepointFailure.GameMismatch);
             if (amigaDisk && ownSaveDirectory && amigaSetup is null)
@@ -347,13 +350,13 @@ public sealed partial class NesCore : IDisposable
             var amigaProfile = amigaDisk
                 ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, amigaActions)
                 : null;
-            string? scratch = ownSaveDirectory || c64Disk || amigaDisk
+            string? scratch = ownSaveDirectory || c64Disk || amigaDisk || arcade
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
             NesSession session;
             try
             {
                 string coreSaveDirectory = CoreSaveDirectory(system);
-                string saveDirectory = ownSaveDirectory || amigaDisk ? scratch! : coreSaveDirectory;
+                string saveDirectory = ownSaveDirectory || amigaDisk || arcade ? scratch! : coreSaveDirectory;
                 RejectLink(SaveDirectory);
                 RejectLink(saveDirectory);
                 if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
@@ -396,7 +399,7 @@ public sealed partial class NesCore : IDisposable
                     File.WriteAllBytes(diskWorkingCopy, image);
                 }
                 var extras = disks is null ? [] : PrepareAmigaSecondaryDisks(disks, fileSha1, scratch!);
-                string launchPath = diskWorkingCopy ?? path;
+                string launchPath = arcade ? StageArcadeZip(path, game.Identity, scratch!) : diskWorkingCopy ?? path;
                 if (diskSha1s is { Count: > 1 })
                 {
                     // Recorded sessions use their exact disk list, independent of current library choices.
@@ -612,6 +615,8 @@ public sealed partial class NesCore : IDisposable
         string extension = LibraryFileInfo(path)?.Extension ?? Path.GetExtension(path);
         if (extension == ".chd")
             return (null, ReadPlayStationDisc(stream, path, fileSha1));
+        if (extension == GameSystems.ArcadeZipExtension)
+            return (null, ReadArcadeIdentity(stream, fileSha1));
 
         string format = GameSystems.WithoutArchiveExtension(extension);
         byte[] image;

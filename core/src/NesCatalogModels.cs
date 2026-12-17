@@ -98,6 +98,7 @@ public sealed record NesCatalogRelease(
     public IReadOnlyList<NesCatalogControl>? Controls { get; init; }
     public IReadOnlyDictionary<string, string>? InputOverrides { get; init; }
     public string? Kickstart { get; init; }
+    public string? MameShortname { get; init; }
     public int? DiskCount { get; init; }
     public IReadOnlyList<NesCatalogSharedDisk>? SharedDisks { get; init; }
     public int? AmigaDriveCount { get; init; }
