@@ -99,7 +99,7 @@ func run() -> void:
 		return
 	if not check(label_shown(launcher, "All releases") and label_shown(launcher, "Set default")
 			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
-			and release_legend(launcher, false, false), "installed rows without video icons show only the default and compatibility keys"):
+			and release_legend(launcher, false, false), "installed rows without video icons show only the default key"):
 		return
 	if not check(default_marker_on(button_named(launcher, "USA")) and not label_shown(button_named(launcher, "USA").get_parent(), "Default"),
 			"the default marker stays on the launch copy while the second release has focus"):
@@ -1519,9 +1519,9 @@ func check_release_names(launcher: Node, viewport: Window, selected: Button) -> 
 func release_legend(launcher: Node, footage: bool, replay: bool) -> bool:
 	var legend := launcher.find_child("ReleaseLegend", true, false)
 	var icons := legend.find_children("*", "TextureRect", true, false).filter(func(icon): return icon.is_visible_in_tree())
-	return (icons.size() == 2 + int(footage) + int(replay) and label_shown(legend, "Compatibility")
+	return (icons.size() == 1 + int(footage) + int(replay)
 			and label_shown(legend, "Default")
-			and label_shown(legend, "Recorded") == footage and label_shown(legend, "Play from here") == replay)
+			and label_shown(legend, "Recorded here") == footage and label_shown(legend, "Play from here") == replay)
 
 
 func label_shown(launcher: Node, text: String) -> bool:

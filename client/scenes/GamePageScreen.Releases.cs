@@ -381,8 +381,7 @@ internal sealed partial class GamePageScreen
             return entry;
         }
         _defaultKey = Key(Icon(DefaultIcon), "Default");
-        Key(DeviceBadge.DeviceIcon(), "Compatibility");
-        _footageKey = Key(MediaIcon(FootageIcon), "Recorded");
+        _footageKey = Key(MediaIcon(FootageIcon), "Recorded here");
         _replayKey = Key(MediaIcon(ReplayIcon), "Play from here");
         _filterHint = Text("", 15);
         _filterAction = Hint("X", _filterHint);
