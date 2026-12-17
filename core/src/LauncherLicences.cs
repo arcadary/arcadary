@@ -19,6 +19,7 @@ internal static class LauncherLicences
         return
         [
             new("Arcadary", ApplicationVersion(), "GPL-3.0", Notice("LICENSE")),
+            new("Arcade set index", "0.289", "GPL-2.0-or-later", Notice("arcade-index.txt")),
             new("Mesen NES emulator", CoreVersion(cores, "mesen", " (", ")"), "GPL-3.0-or-later", Notice("mesen-LICENSE.txt")),
             new("bsnes SNES emulator", CoreVersion(cores, "bsnes", "+"), "GPL-3.0-or-later, ISC, MIT",
                 Notice("bsnes-LICENSE.txt") + "\n\n" + Notice("bsnes-GPLv3.txt") + "\n\n" + Notice("bsnes-SameBoy-LICENSE.txt")),
