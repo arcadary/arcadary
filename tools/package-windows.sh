@@ -116,6 +116,7 @@ patch -d "$puae" -p1 -s < "$root/tools/patches/puae-exact-savestates.patch"
 build_core puae puae_libretro.dll "$puae" || true
 
 mupen=$(source_archive mupen64plus)
+patch -d "$mupen" -p1 -s < "$root/tools/patches/mupen64plus-replay-checkpoints.patch"
 build_core mupen64plus mupen64plus_next_libretro.dll "$mupen" \
   HAVE_THR_AL=1 LLE=1 HAVE_PARALLEL_RSP=0 HAVE_PARALLEL_RDP=0 || true
 

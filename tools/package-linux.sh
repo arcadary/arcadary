@@ -148,7 +148,8 @@ fi
 if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   mupen_built() {
     mupen_build=$(preview_build mupen64plus "$mupen_repo" \
-      "$mupen_commit" "$mupen_image" "$mupen_library" "$mupen_source")
+      "$mupen_commit" "$mupen_image" "$mupen_library" "$mupen_source") &&
+      cmp -s "$mupen_build/mupen64plus-replay-checkpoints.patch" "$root/tools/patches/mupen64plus-replay-checkpoints.patch"
   }
   mupen_built || bash "$root/tools/mupen64plus.sh" linux-x64
   if ! mupen_built; then
@@ -382,15 +383,16 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
 if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
   install -m 755 "$mupen_build/$mupen_library" "$stage/output/$mupen_library"
   cp "$mupen_build/$mupen_source" "$root/tools/mupen64plus.sh" "$stage/output/source/"
+  cp "$root/tools/patches/mupen64plus-replay-checkpoints.patch" "$stage/output/source/patches/"
   cp "$mupen_provenance" "$stage/output/source/mupen64plus-provenance.txt"
   (
     cd "$stage/output"
     printf '%s  %s\n' "$mupen_sha256" "$mupen_library" >> SHA256SUMS
-    shasum -a 256 "source/$mupen_source" >> SHA256SUMS
+    shasum -a 256 "source/$mupen_source" source/patches/mupen64plus-replay-checkpoints.patch >> SHA256SUMS
   )
   {
     printf '\n\n%s\n%s\n\n' "Mupen64Plus-Next ${mupen_commit:0:7} (GPL-2.0)" \
-      "The pinned source and build instructions are in source/$mupen_source, source/mupen64plus.sh and source/mupen64plus-provenance.txt. Component notices are in the source archive."
+      "The pinned source and build instructions are in source/$mupen_source, source/patches/mupen64plus-replay-checkpoints.patch, source/mupen64plus.sh and source/mupen64plus-provenance.txt. Component notices are in the source archive."
     tar -xOzf "$mupen_build/$mupen_source" "${mupen_source%.tar.gz}/LICENSE"
   } >> "$stage/output/THIRD_PARTY_NOTICES"
 fi

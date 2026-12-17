@@ -1,5 +1,5 @@
 diff --git a/libretro/libretro.c b/libretro/libretro.c
-index 4a9f129..2a7c806 100644
+index 4a9f129..e0fd980 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
 @@ -81,6 +81,10 @@ void angrylion_set_overscan(unsigned value);
@@ -19,7 +19,7 @@ index 4a9f129..2a7c806 100644
  
 +#ifdef HAVE_THR_AL
 +/* Private to this build. The standard libretro save format remains compatible. */
-+enum { ARCADARY_CHECKPOINT_VERSION = 1 };
++enum { ARCADARY_CHECKPOINT_VERSION = 2 };
 +struct arcadary_checkpoint_header
 +{
 +   uint32_t version, workers, width, height, pitch, reserved;
@@ -136,17 +136,18 @@ index 4a9f129..2a7c806 100644
  //Only sets if controller struct is initialised as addon paks do.
  void retro_set_controller_port_device(unsigned in_port, unsigned device) {
 diff --git a/mupen64plus-video-angrylion/n64video.c b/mupen64plus-video-angrylion/n64video.c
-index f136e51..8ead2ff 100644
+index f136e51..6c9f4f8 100644
 --- a/mupen64plus-video-angrylion/n64video.c
 +++ b/mupen64plus-video-angrylion/n64video.c
-@@ -116,6 +116,31 @@ static STRICTINLINE uint32_t irand(uint32_t* state)
+@@ -116,6 +116,46 @@ static STRICTINLINE uint32_t irand(uint32_t* state)
  #include "n64video/rdp.c"
  #include "n64video/vi.c"
  
 +#ifdef __LIBRETRO__
 +size_t angrylion_checkpoint_size(void)
 +{
-+    return sizeof(vi_history) + sizeof(prescale);
++    return sizeof(vi_history) + sizeof(prescale) + sizeof(rdram_hidden) +
++        PARALLEL_MAX_WORKERS * sizeof(state[0].rseed);
 +}
 +
 +unsigned angrylion_checkpoint_workers(void)
@@ -157,13 +158,27 @@ index f136e51..8ead2ff 100644
 +void angrylion_checkpoint_save(uint8_t *data)
 +{
 +    memcpy(data, &vi_history, sizeof(vi_history));
-+    memcpy(data + sizeof(vi_history), prescale, sizeof(prescale));
++    data += sizeof(vi_history);
++    memcpy(data, prescale, sizeof(prescale));
++    data += sizeof(prescale);
++    /* Coverage and depth bits the game cannot see, so the standard state leaves them out. */
++    memcpy(data, rdram_hidden, sizeof(rdram_hidden));
++    data += sizeof(rdram_hidden);
++    /* Noise and dithering draw from these while a game uses them. */
++    for (unsigned i = 0; i < PARALLEL_MAX_WORKERS; i++)
++        memcpy(data + i * sizeof(state[i].rseed), &state[i].rseed, sizeof(state[i].rseed));
 +}
 +
 +void angrylion_checkpoint_load(const uint8_t *data)
 +{
 +    memcpy(&vi_history, data, sizeof(vi_history));
-+    memcpy(prescale, data + sizeof(vi_history), sizeof(prescale));
++    data += sizeof(vi_history);
++    memcpy(prescale, data, sizeof(prescale));
++    data += sizeof(prescale);
++    memcpy(rdram_hidden, data, sizeof(rdram_hidden));
++    data += sizeof(rdram_hidden);
++    for (unsigned i = 0; i < PARALLEL_MAX_WORKERS; i++)
++        memcpy(&state[i].rseed, data + i * sizeof(state[i].rseed), sizeof(state[i].rseed));
 +}
 +#endif
 +

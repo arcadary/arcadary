@@ -45,6 +45,7 @@ public sealed class NesCoreTests : IDisposable
         Write("config/default-releases/game", 15);
         Write("cache/savepoint/session/scratch", 16);
         Write("settings.json", 17);
+        Write("cache/replay-anchors/position.anchor", 18);
 
         var usage = core.GetDiskUsage();
         Assert.Equal(new[]
@@ -57,10 +58,10 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal(8, usage.ResumeStatesBytes);
         Assert.Equal(10, usage.PlaythroughVideosBytes);
         Assert.Equal(11, usage.PicturesBytes);
-        Assert.Equal(39, usage.GameInfoBytes);
+        Assert.Equal(57, usage.GameInfoBytes);
         Assert.Equal(500_000_000, usage.MediaCacheLimitBytes);
         Assert.True(usage.AvailableFreeSpaceBytes > 0);
-        Assert.Equal(99, usage.TotalBytes);
+        Assert.Equal(117, usage.TotalBytes);
 
         void Write(string relativePath, int bytes)
         {

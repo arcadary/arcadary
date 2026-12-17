@@ -53,7 +53,8 @@ public sealed partial class NesCore
                     {
                         case NesCatalog.VideoDirectory: videos += bytes; break;
                         case NesCatalog.MediaDirectory: pictures += bytes; break;
-                        case NesCatalog.DocumentsDirectory or NesCatalog.RecordingsDirectory or NesCatalog.GameFilesDirectory:
+                        case NesCatalog.DocumentsDirectory or NesCatalog.RecordingsDirectory or NesCatalog.GameFilesDirectory or
+                            N64ReplayAnchors.CacheDirectory:
                             gameInfo += bytes;
                             break;
                     }

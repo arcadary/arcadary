@@ -61,6 +61,21 @@ public sealed class NesSavepointTests : IDisposable
         Assert.Equal(expected, recording.TargetFrame(seconds, 60.0988));
     }
 
+    [Fact]
+    public void ReplayFromAStoredFrameRunsTheRestOfTheInputsAndChecksLaterPictures()
+    {
+        var recording = Parse(Document());
+        var pressed = new List<NesButtons>();
+        // Frame 4 is inside the Start run. The picture check at frame 3 has passed already, the one at frame 9 has not.
+        recording.ReplayInputs(9, run => pressed.Add(run.Buttons),
+            () => Convert.FromHexString(Picture(4 + pressed.Count)), _ => { }, Cancellation, start: 4);
+        Assert.Equal([NesButtons.Start, NesButtons.None, NesButtons.None, NesButtons.None, NesButtons.None], pressed);
+
+        var mismatch = Assert.Throws<NesSavepointException>(() => recording.ReplayInputs(9, _ => { },
+            () => Convert.FromHexString(Picture(0)), _ => { }, Cancellation, start: 4));
+        Assert.Equal(NesSavepointFailure.ReplayMismatch, mismatch.Failure);
+    }
+
     [Theory]
     [InlineData(-1, 4)]
     [InlineData(0, 4)]

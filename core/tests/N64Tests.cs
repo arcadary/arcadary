@@ -232,6 +232,73 @@ public sealed class N64Tests
         finally { data.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task ASecondNintendo64JumpStartsFromTheStoredPositionAndADamagedOneIsReplaced()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_MUPEN64PLUS_CHECKPOINTS");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_MUPEN64PLUS_CHECKPOINTS to the checkpoint-enabled build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-n64-anchors-");
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            string document = "";
+            using var core = new NesCore(data.FullName, transport: new NesSavepointTests.Transport(_ =>
+                NesSavepointTests.Json(document)));
+            Assert.SkipUnless(core.CanCompressGameFiles, "libzstd is required for stored replay positions.");
+            await core.SetCatalogConsentAsync(true, cancellation);
+            var identity = core.Import(new MemoryStream(Cartridge()), "Synthetic.z64");
+            const int target = 700;
+            byte[] expectedPicture, expectedNext;
+            using (var reference = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true))
+            {
+                for (int frame = 0; frame < target; frame++)
+                    reference.Step();
+                document = NesSavepointTests.Document("[[0,700,0,0,0,0]]",
+                    NesSavepointTests.Checkpoints((target, Convert.ToHexStringLower(reference.PictureSha1()))), frames: target,
+                    videoStart: 0, version: reference.CoreVersion, coreName: reference.CoreName,
+                    timeline: """{"frames_per_second":60,"segments":[[700,1]]}""");
+                expectedPicture = reference.ReplayPicture().Rgba.ToArray();
+                reference.Step();
+                expectedNext = reference.ReplayPicture().Rgba.ToArray();
+            }
+
+            async Task<int> Jump()
+            {
+                var replayed = new Replayed();
+                using var savepoint = await core.CreateSavepointAsync(library!, identity.FileSha1, NesSavepointTests.Id, 0,
+                    replayed, cancellation, videoFramesPerSecond: 60);
+                Assert.Equal(expectedPicture, savepoint.Picture.Rgba.ToArray());
+                using var playing = core.Start(library!, identity.FileSha1, savepoint);
+                Assert.Equal(expectedNext, playing.Step().Rgba.ToArray());
+                return replayed.Frames;
+            }
+
+            string Stored() => Assert.Single(Directory.GetFiles(Path.Combine(data.FullName, "cache", "replay-anchors")));
+            Assert.Equal(target, await Jump());
+            byte[] anchor = File.ReadAllBytes(Stored());
+            Assert.InRange(await Jump(), 0, 2 * N64ReplayAnchors.WarmupFrames);
+
+            File.WriteAllBytes(Stored(), anchor[..^1]);
+            Assert.Equal(target, await Jump());
+            Assert.InRange(await Jump(), 0, 2 * N64ReplayAnchors.WarmupFrames);
+
+            // Past the size limit, the positions used longest ago go first.
+            using var session = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true);
+            var recording = NesRecording.Parse(System.Text.Encoding.UTF8.GetBytes(document), NesSavepointTests.Id);
+            var anchors = new N64ReplayAnchors(Path.Combine(data.FullName, "small"), NesSavepointTests.Id, recording,
+                identity.FileSha1, session.CoreHash, maxBytes: 1);
+            recording.ReplayInputs(target, anchors.Capturing(session, 0, target), session.PictureSha1, _ => { }, cancellation);
+            Assert.Equal(0, anchors.Latest(target));
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    private sealed class Replayed : IProgress<NesSavepointProgress>
+    {
+        internal int Frames { get; private set; }
+        public void Report(NesSavepointProgress value) => Frames = value.TargetFrame;
+    }
+
     private static bool ReachesColor(NesSession session, int brightChannel, int frames)
     {
         for (int i = 0; i < frames; i++)
