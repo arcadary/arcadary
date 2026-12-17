@@ -505,7 +505,7 @@ public sealed partial class NesCore : IDisposable
                     (videoFramesPerSecond is not { } videoRate || !double.IsFinite(videoRate) ||
                      Math.Abs(timeline.FramesPerSecond - videoRate) >= 0.01))
                     throw new NesSavepointException(NesSavepointFailure.Unavailable);
-                return await CreateLiveSavepointAsync(coreLibrary, fileSha1, recording,
+                return await CreateLiveSavepointAsync(coreLibrary, fileSha1, recordingId, recording,
                     session => recording.TargetFrame(videoSeconds, session.FramesPerSecond), progress, cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -525,27 +525,55 @@ public sealed partial class NesCore : IDisposable
         }
     }
 
-    private Task<NesSavepoint> CreateLiveSavepointAsync(string coreLibrary, string fileSha1, NesRecording recording,
-        Func<NesSession, int> targetFrame, IProgress<NesSavepointProgress>? progress, CancellationToken cancellationToken)
+    private Task<NesSavepoint> CreateLiveSavepointAsync(string coreLibrary, string fileSha1, string recordingId,
+        NesRecording recording, Func<NesSession, int> targetFrame, IProgress<NesSavepointProgress>? progress,
+        CancellationToken cancellationToken)
     {
         var worker = new LiveReplayWorker();
         return worker.Prepare(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var session = OpenReplay(coreLibrary, fileSha1, recording);
-            try
+            for (int limit = int.MaxValue; ;)
             {
-                int target = targetFrame(session);
-                var clock = Stopwatch.StartNew();
-                recording.ReplayInputs(target, run => session.Step(run.Buttons, player1Axes: run.Axes), session.PictureSha1,
-                    frame => progress?.Report(NesSavepointProgress.At(frame, target, clock.Elapsed)), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                return session.HoldLiveFrame(fileSha1, worker);
-            }
-            catch
-            {
-                session.Dispose();
-                throw;
+                var session = OpenReplay(coreLibrary, fileSha1, recording);
+                N64ReplayAnchors? anchors = null;
+                int start = 0;
+                bool restored = false;
+                try
+                {
+                    int target = targetFrame(session);
+                    Action<NesRecordingRun> step = run => session.Step(run.Buttons, player1Axes: run.Axes);
+                    if (session.SupportsN64ReplayCheckpoints && CartridgeCompression.IsAvailable)
+                    {
+                        anchors = new N64ReplayAnchors(Path.Combine(_data, "cache", N64ReplayAnchors.CacheDirectory), recordingId, recording,
+                            fileSha1, session.CoreHash);
+                        start = anchors.Latest(Math.Min(target, limit));
+                        if (start > 0)
+                            anchors.Restore(session, start);
+                        restored = true;
+                        step = anchors.Capturing(session, start, target);
+                    }
+                    var clock = Stopwatch.StartNew();
+                    recording.ReplayInputs(target, step, session.PictureSha1,
+                        frame => progress?.Report(NesSavepointProgress.At(frame - start, target - start, clock.Elapsed)),
+                        cancellationToken, start);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return session.HoldLiveFrame(fileSha1, worker);
+                }
+                catch (Exception error) when (start > 0 &&
+                    error is NesSavepointException or IOException or InvalidDataException)
+                {
+                    // Try an earlier anchor when this one is unusable. When it restored and the recording then stopped
+                    // matching, an earlier one would most likely fail at the same check: replay from power-on.
+                    session.Dispose();
+                    anchors!.Remove(start);
+                    limit = restored ? 0 : start - 1;
+                }
+                catch
+                {
+                    session.Dispose();
+                    throw;
+                }
             }
         });
     }

@@ -156,29 +156,47 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
         ReplayInputs(target, run => step(run.Buttons), pictureSha1, report, cancellationToken);
 
     internal void ReplayInputs(int target, Action<NesRecordingRun> step, Func<byte[]> pictureSha1, Action<int> report,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int start = 0)
     {
-        int frame = 0, checkpoint = 0;
-        foreach (var run in Inputs)
+        int frame = start, checkpoint = 0;
+        while (checkpoint < Checkpoints.Length && Checkpoints[checkpoint].Frame < start)
+            checkpoint++;
+        ComparePicture();
+        foreach (var run in InputsAfter(start))
         {
             for (int end = Math.Min(frame + run.Frames, target); frame < end;)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 step(run);
                 frame++;
-                if (checkpoint < Checkpoints.Length && Checkpoints[checkpoint].Frame == frame)
-                {
-                    byte[] actual = pictureSha1();
-                    if (!actual.AsSpan().SequenceEqual(Checkpoints[checkpoint].PictureSha1))
-                        throw new NesSavepointException(NesSavepointFailure.ReplayMismatch,
-                            new NesRecordingMismatch(checkpoint, Checkpoints.Length, frame, Checkpoints[checkpoint].PictureSha1, actual));
-                    checkpoint++;
-                }
+                ComparePicture();
                 if (frame % ReportInterval == 0)
                     report(frame);
             }
         }
         report(frame);
+
+        void ComparePicture()
+        {
+            if (checkpoint >= Checkpoints.Length || Checkpoints[checkpoint].Frame != frame)
+                return;
+            byte[] actual = pictureSha1();
+            if (!actual.AsSpan().SequenceEqual(Checkpoints[checkpoint].PictureSha1))
+                throw new NesSavepointException(NesSavepointFailure.ReplayMismatch,
+                    new NesRecordingMismatch(checkpoint, Checkpoints.Length, frame, Checkpoints[checkpoint].PictureSha1, actual));
+            checkpoint++;
+        }
+    }
+
+    /// <summary>The inputs that follow the given number of frames, starting with what is left of the run it falls in.</summary>
+    internal IEnumerable<NesRecordingRun> InputsAfter(int frame)
+    {
+        foreach (var run in Inputs)
+        {
+            if (frame < run.Frames)
+                yield return run with { Frames = run.Frames - frame };
+            frame = Math.Max(0, frame - run.Frames);
+        }
     }
 }
 
