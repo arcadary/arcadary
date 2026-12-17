@@ -6,7 +6,8 @@ namespace Arcadary.Client;
 
 internal sealed partial class GamePageScreen
 {
-    private static readonly int[] ReleaseWidths = [25, 9, 20, 16, 14, 16];
+    // Year, copy, last played and icons take what they need. The release and its publisher share the rest.
+    private static readonly int[] ReleaseWidths = [0, 72, 0, 136, 126, 172];
     private static readonly Color ReleaseAccent = new("#ffbc74"), ReleaseMuted = new("#bdbcc8");
     private static readonly Color ReleaseSecondary = new("#a6a4b1");
     private const int HeadingHeight = 77;
@@ -86,7 +87,7 @@ internal sealed partial class GamePageScreen
         _footageKey.Hide();
         _replayKey.Hide();
         _filterAction.Visible = CanFilterReleases;
-        _filterHint.Text = _installedOnly ? "All known releases" : "Installed only";
+        _filterHint.Text = _installedOnly ? "All releases" : "Installed only";
         var content = Stack(20);
         // Godot hit-tests later siblings first, regardless of ZIndex. Only headings intercept input.
         var table = new MarginContainer();
@@ -328,8 +329,12 @@ internal sealed partial class GamePageScreen
         for (int i = 0; i < cells.Length; i++)
         {
             var padding = Inset(12, 0);
-            padding.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            padding.SizeFlagsStretchRatio = ReleaseWidths[i];
+            padding.CustomMinimumSize = new Vector2(ReleaseWidths[i], 0);
+            if (ReleaseWidths[i] == 0)
+            {
+                padding.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                padding.SizeFlagsStretchRatio = i == 0 ? 1.7f : 1;
+            }
             var cell = i == 0 ? ReleaseIdentity(cells[i], isDefault) : cells[i];
             cell.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             padding.AddChild(cell);
@@ -361,8 +366,10 @@ internal sealed partial class GamePageScreen
     private Control BuildReleaseFooter()
     {
         var footer = Row(22);
-        var legend = Row(19);
-        legend.Name = "ReleaseLegend";
+        // The legend wraps when the keys beside it leave too little room, so the footer never widens the page.
+        var legend = new HFlowContainer { Name = "ReleaseLegend" };
+        legend.AddThemeConstantOverride("h_separation", 19);
+        legend.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         legend.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         footer.AddChild(legend);
         Control Key(Control icon, string label)
@@ -373,16 +380,15 @@ internal sealed partial class GamePageScreen
             legend.AddChild(entry);
             return entry;
         }
-        _defaultKey = Key(Icon(DefaultIcon), "Default for launch");
-        Key(DeviceBadge.DeviceIcon(), "Compatibility");
+        _defaultKey = Key(Icon(DefaultIcon), "Default");
         _footageKey = Key(MediaIcon(FootageIcon), "Recorded here");
         _replayKey = Key(MediaIcon(ReplayIcon), "Play from here");
         _filterHint = Text("", 15);
         _filterAction = Hint("X", _filterHint);
         footer.AddChild(_filterAction);
-        _defaultHint = Hint("Y", Text("Set as default", 15));
+        _defaultHint = Hint("Y", Text("Set default", 15));
         footer.AddChild(_defaultHint);
-        _manageReleaseHint = Hint("→", Text("Manage release", 15));
+        _manageReleaseHint = Hint("→", Text("Manage", 15));
         _manageReleaseHint.Hide();
         footer.AddChild(_manageReleaseHint);
         footer.AddChild(Hint("B", Text("Back", 15)));

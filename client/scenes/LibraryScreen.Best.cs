@@ -31,7 +31,13 @@ public partial class LibraryScreen
     private bool _bestOwnedOnly;
     private string? _bestSystem;
 
-    private sealed record BestRow(Button Button, Label Rank, Label Star, Label Title, Label Genre, Label Year,
+    private static readonly Texture2D StarIcon = LoadIcon($"""
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0.48 20 19.04">
+          <path fill="#{FocusColor.ToHtml(false)}" d="M10 .48l2.36 7.27H20l-6.18 4.49 2.36 7.28L10 15.02l-6.18 4.5 2.36-7.28L0 7.75h7.64z"/>
+        </svg>
+        """);
+
+    private sealed record BestRow(Button Button, Label Rank, Control Star, Label Title, Label Genre, Label Year,
         Label Players, Control Chips)
     {
         public int Index;
@@ -228,11 +234,12 @@ public partial class LibraryScreen
     {
         var chips = new Control { Name = "Systems" };
         var rank = Text("", 18, QuietColor);
-        var star = Text("★", 17, FocusColor);
+        // An icon stays centred on the title whichever font a device has for the star character.
+        var star = Icon(StarIcon);
         star.Name = "FavoriteStar";
         rank.AddChild(star);
-        star.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterRight);
-        star.Position -= new Vector2(6, 0);
+        star.SetAnchorsPreset(LayoutPreset.CenterRight);
+        (star.OffsetLeft, star.OffsetRight, star.OffsetTop, star.OffsetBottom) = (-23, -6, -8.5f, 8.5f);
         var title = Text("", 18, InkColor, bold: true);
         var genre = Text("", 15, QuietColor);
         genre.Name = "Genre";
