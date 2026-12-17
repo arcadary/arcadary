@@ -23,7 +23,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run bsnes -- macos-arm64\|linux-x64` | Builds the pinned bsnes core and its corresponding source into `build/bsnes/<target>/`. |
 | `mise run mupen64plus -- macos-arm64\|linux-x64` | Builds the pinned Nintendo 64 preview core into `build/mupen64plus/<target>/`. |
 | `mise run swanstation -- macos-arm64\|linux-x64` | Builds the pinned PlayStation preview core into `build/swanstation/<target>/`. |
-| `mise run vice` | Builds the private Linux x86-64 VICE core from pinned source using the cached Steam Runtime SDK. |
+| `mise run vice` | Builds the Linux x86-64 VICE core from pinned source using the cached Steam Runtime SDK. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
 | `mise run package` | Fetches missing inputs, builds missing cores and exports the Linux x86-64 package to `build/arcadary-linux-x64.tar.gz`. It always contains every supported emulator. There are no variants or flags. |
 | `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. On GitHub Actions the job fails unless every core built. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads separate runtime and dependency source (`arcadary-windows-source.zip`) artifacts. Pushing a `v*` tag also publishes both ZIPs with their SHA-256 checksums as a GitHub pre-release. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
@@ -89,10 +89,9 @@ the commit in [the core lock](../core/src/data/emulator-cores.json). The Linux
 build uses the locally installed Steam Runtime SDK image named in that lock.
 The task writes the core, corresponding source and checksums to
 `build/puae/<target>/`. The development launcher finds the local build
-automatically. Set `ARCADARY_PUAE` to select a core explicitly. The private
-device package includes the Linux build and its corresponding source. Packaging
-builds the pinned source when it is missing, using the locally installed SDK.
-Public packaging is outside this preview.
+automatically. Set `ARCADARY_PUAE` to select a core explicitly. The Linux
+package includes the build and its corresponding source. Packaging builds the
+pinned source when it is missing, using the locally installed SDK.
 
 The build applies `tools/patches/puae-exact-savestates.patch`, so a savestate
 loads back exactly as continuous play goes on, and builds at the commit's time
