@@ -72,6 +72,7 @@ public sealed unsafe class NesSession : IDisposable
     private int _framesSinceBatteryCheck;
     private bool _disposed, _badFrame, _holdBattery, _hasRun;
     private NesButtons _player1, _player2;
+    private NesButtons _recordedShoulders;
     private N64Axes _player1Axes, _player2Axes;
     private byte[] _rgba = [], _raw = [];
     private readonly short[] _pcm = new short[32 * 1024];
@@ -102,6 +103,19 @@ public sealed unsafe class NesSession : IDisposable
     public int AmigaDriveCount { get; }
     public int DiskInDf0 { get; private set; } = 1;
     public bool CanChangeDisk => AmigaDiskCount > AmigaDriveCount;
+
+    /// <summary>The disks that can go into DF0, in the order L1 and R1 cycle through them. PUAE moves a disk out of its
+    /// other drive if it is inserted in DF0, so disks mounted in DF1 to DF3 are left out.</summary>
+    public int[] ChangeableDisks() => Enumerable.Range(1, AmigaDiskCount)
+        .Where(number => number == 1 || number > AmigaDriveCount).ToArray();
+
+    /// <summary>The disk L1 (<paramref name="step"/> -1) or R1 (+1) inserts into DF0.</summary>
+    public int NextDisk(int step)
+    {
+        int[] disks = ChangeableDisks();
+        int next = Array.IndexOf(disks, DiskInDf0) + step;
+        return disks[(next % disks.Length + disks.Length) % disks.Length];
+    }
 
     public void InsertAmigaDisk(int number)
     {
@@ -222,6 +236,8 @@ public sealed unsafe class NesSession : IDisposable
         if (ShutdownRequested)
             throw new InvalidOperationException($"{System.CoreName()} requested shutdown.");
         Zapper = zapper;
+        if (_replay && IsAmigaRecordingReplay && CanChangeDisk)
+            player1 = ChangeRecordedDisk(player1);
         _player1 = HasC64SelectKey ? player1 & ~NesButtons.Select : player1;
         _player2 = player2;
         _player1Axes = player1Axes;
@@ -253,6 +269,20 @@ public sealed unsafe class NesSession : IDisposable
             _framesSinceBatteryCheck = 0;
         }
         return new NesFrame(_rgba, _width, _height, _pcm.AsMemory(0, _samples));
+    }
+
+    // Live play turns an L1 or R1 press into a disk change in DF0 before the next frame, and the game never sees the
+    // button. A recording of a set with changeable disks replays its shoulder presses the same way.
+    private NesButtons ChangeRecordedDisk(NesButtons buttons)
+    {
+        var shoulders = buttons & (NesButtons.L | NesButtons.R);
+        var pressed = shoulders & ~_recordedShoulders;
+        _recordedShoulders = shoulders;
+        if ((pressed & NesButtons.L) != 0)
+            InsertAmigaDisk(NextDisk(-1));
+        if ((pressed & NesButtons.R) != 0)
+            InsertAmigaDisk(NextDisk(1));
+        return buttons & ~(NesButtons.L | NesButtons.R);
     }
 
     public void Reset()
@@ -484,7 +514,8 @@ public sealed unsafe class NesSession : IDisposable
             if (state.AsSpan().IndexOf(ExactAmigaStateMark) < 0)
                 throw new InvalidOperationException("PUAE did not capture an exact state. Play from here needs Arcadary's PUAE build.");
             return new(fileSha1, _coreHash, state, ReplayPicture(), null, targetInput,
-                recording.AmigaSetup, recording.InputOverrides, [CurrentDisk(), .. _extraDisks.Select(disk => disk.Read())]);
+                recording.AmigaSetup, recording.InputOverrides, [CurrentDisk(), .. _extraDisks.Select(disk => disk.Read())], DiskInDf0,
+                _recordedShoulders);
         }
         finally { _core.SetExactStateCapture(false); }
     }
@@ -513,6 +544,12 @@ public sealed unsafe class NesSession : IDisposable
         // VICE initializes autostart on its first frame, which can overwrite the restored tape or disk state.
         if (!_hasRun && System == GameSystem.C64)
             Step();
+        if (savepoint.AmigaSetup is not null && CanChangeDisk)
+        {
+            // The captured frame ran with this disk in DF0. Its shoulder presses were already replayed.
+            InsertAmigaDisk(savepoint.AmigaDiskInDf0);
+            _recordedShoulders = savepoint.AmigaShoulders;
+        }
         if (savepoint.PrimeInput is { } prime)
             Step(prime);
         fixed (byte* state = savepoint.State)

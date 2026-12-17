@@ -161,7 +161,9 @@ DF0. Leave the field absent for a single drive. For example, the December 1994
 Sensible World of Soccer PDX set uses two disks and two drives with A500 PAL
 and Kickstart 1.3. When swaps are needed, L1 and R1 cycle disks in DF0. Hold
 Start and choose Change disk to select one directly. Disks mounted in DF1–DF3
-stay in place. Without catalog consent or a known set, ADFs launch individually.
+stay in place. A recording of such a set changes disks the same way: the
+replay turns each new L1 or R1 press into the disk change before that frame
+runs and does not pass the button to PUAE. Without catalog consent or a known set, ADFs launch individually.
 
 The launcher keeps in-game disk writes in app data. Press the right stick to open
 or close the virtual keyboard. Launcher snapshots require a separate restore check

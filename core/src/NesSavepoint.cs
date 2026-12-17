@@ -10,9 +10,9 @@ public sealed class NesSavepoint : IDisposable
 
     internal NesSavepoint(string fileSha1, byte[] coreHash, byte[] state, NesResumePicture picture, NesButtons? finalInput,
         NesButtons? primeInput = null, NesAmigaRecordingSetup? amigaSetup = null, IReadOnlyDictionary<string, string>? amigaActions = null,
-        IReadOnlyList<byte[]>? amigaDisks = null) =>
-        (FileSha1, CoreHash, State, Picture, FinalInput, PrimeInput, AmigaSetup, AmigaActions, AmigaDisks) =
-        (fileSha1, coreHash, state, picture, finalInput, primeInput, amigaSetup, amigaActions, amigaDisks);
+        IReadOnlyList<byte[]>? amigaDisks = null, int amigaDiskInDf0 = 1, NesButtons amigaShoulders = NesButtons.None) =>
+        (FileSha1, CoreHash, State, Picture, FinalInput, PrimeInput, AmigaSetup, AmigaActions, AmigaDisks, AmigaDiskInDf0, AmigaShoulders) =
+        (fileSha1, coreHash, state, picture, finalInput, primeInput, amigaSetup, amigaActions, amigaDisks, amigaDiskInDf0, amigaShoulders);
 
     internal NesSavepoint(string fileSha1, byte[] coreHash, NesResumePicture picture, NesSession liveSession)
         : this(fileSha1, coreHash, [], picture, null)
@@ -36,6 +36,10 @@ public sealed class NesSavepoint : IDisposable
     internal IReadOnlyDictionary<string, string>? AmigaActions { get; }
     /// <summary>Amiga: the disks in slot order as the replay had written them. The state does not hold disk contents.</summary>
     internal IReadOnlyList<byte[]>? AmigaDisks { get; }
+    /// <summary>Amiga: the disk in DF0 when the state was captured. The state does not change it.</summary>
+    internal int AmigaDiskInDf0 { get; }
+    /// <summary>Amiga: the shoulder buttons the recording held then, so holding one on does not change the disk again.</summary>
+    internal NesButtons AmigaShoulders { get; }
 
     internal bool KeepsLiveSession { get; }
 
