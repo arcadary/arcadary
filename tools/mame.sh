@@ -7,13 +7,14 @@ if [[ $# -lt 1 || $# -gt 2 || ! $1 =~ ^(macos-arm64|linux-x64)$ ]]; then
 fi
 
 target=$1
-root=$(cd "$(dirname "$0")/.." && pwd)
-core_pins() { python3 "$root/tools/core-pins.py" "$@"; }
+tools=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$tools/.." && pwd)
+core_pins() { python3 "$tools/core-pins.py" "$@"; }
 IFS=$'\t' read -r repository commit _ image <<< "$(core_pins build mame "$target")"
 IFS=$'\t' read -r _ source_path source_sha256 <<< "$(core_pins source mame)"
-source=${2:-}
-if [[ -z $source ]]; then
-  source=$(bash "$root/tools/fetch.sh" --offline "$source_path")
+source=${2:-"$tools/${source_path##*/}"}
+if [[ $# -eq 1 && ! -f $source ]]; then
+  source=$(bash "$tools/fetch.sh" --offline "$source_path")
 fi
 if ! printf '%s  %s\n' "$source_sha256" "$source" | shasum -a 256 -c --status; then
   echo "Use the pinned MAME source archive for $commit (SHA-256 $source_sha256)." >&2
