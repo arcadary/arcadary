@@ -218,6 +218,18 @@ public sealed class NesCoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SnesCorePowersOnWithoutRandomMemory()
+    {
+        string library = await BuildCoreAsync(Path.Combine(_data, "bsnes.so"), "controller-core.c", define: "TEST_SNES");
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(SnesTests.Cartridge()), "Synthetic.sfc");
+        using var session = core.Start(library, game.FileSha1);
+
+        // The stand-in reports in the blue channel whether it was asked to power on with bsnes_entropy=None.
+        Assert.Equal(new byte[] { 0, 0, 1, 255 }, session.Step().Rgba.ToArray());
+    }
+
+    [Fact]
     public async Task N64CoreReceivesFullAnalogStickSensitivity()
     {
         string library = await BuildControllerCoreAsync(n64: true);

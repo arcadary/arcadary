@@ -42,6 +42,8 @@ void retro_get_system_info(struct system_info *info)
     *info = (struct system_info){"Mupen64Plus-Next", "stand-in", "z64", false, false};
 #elif defined(TEST_VICE)
     *info = (struct system_info){"VICE x64sc", "stand-in", "t64", false, false};
+#elif defined(TEST_SNES)
+    *info = (struct system_info){"bsnes", "stand-in", "sfc", false, false};
 #else
     *info = (struct system_info){"Mesen", "stand-in", "nes", false, false};
 #endif
@@ -69,7 +71,7 @@ bool retro_load_game(const struct game_info *game)
     if (named)
         environment(35, (void *)named_ports);
     battery = calls = setup_pixel = 0;
-#if !defined(TEST_N64) && !defined(TEST_VICE)
+#if !defined(TEST_N64) && !defined(TEST_VICE) && !defined(TEST_SNES)
     // Report the sprite option in bit 1 of blue. Flag unexpected values or raw catalog options.
     struct { const char *key, *value; } option = {"mesen_nospritelimit", NULL};
     if (environment(15, &option))
@@ -122,6 +124,11 @@ void retro_run(void)
 #ifdef TEST_N64
     struct { const char *key, *value; } option = {"mupen64plus-astick-sensitivity", NULL};
     setup_pixel = environment(15, &option) && option.value ? (uint32_t)atoi(option.value) : 0;
+#endif
+#ifdef TEST_SNES
+    // Report bsnes's power-on memory option: 1 for None, 2 for anything else or nothing.
+    struct { const char *key, *value; } entropy = {"bsnes_entropy", NULL};
+    setup_pixel = environment(15, &entropy) && entropy.value && strcmp(entropy.value, "None") == 0 ? 1 : 2;
 #endif
     ++battery;
     video(&setup_pixel, 1, 1, sizeof(setup_pixel));

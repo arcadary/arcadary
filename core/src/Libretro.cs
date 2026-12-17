@@ -67,7 +67,7 @@ internal sealed unsafe class Libretro : IDisposable
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _n64RenderThreads, _ps1MemoryCard, _ps1SecondCard;
-    private nint _gameBoyModel, _mesenNoSpriteLimit;
+    private nint _gameBoyModel, _mesenNoSpriteLimit, _snesEntropy;
     private readonly Dictionary<string, nint> _mameOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _viceOptions = new(StringComparer.Ordinal);
@@ -179,6 +179,9 @@ internal sealed unsafe class Libretro : IDisposable
                 _ps1MemoryCard = Marshal.StringToCoTaskMemUTF8("Libretro");
                 _ps1SecondCard = Marshal.StringToCoTaskMemUTF8("None");
             }
+            // bsnes randomizes memory at power-on by default; recordings and savepoints need the same start every time.
+            if (system == GameSystem.Snes)
+                _snesEntropy = Marshal.StringToCoTaskMemUTF8("None");
             if (system is GameSystem.GameBoy or GameSystem.GameBoyColor)
                 _gameBoyModel = Marshal.StringToCoTaskMemUTF8(system.Label());
             if (system == GameSystem.C64)
@@ -368,7 +371,7 @@ internal sealed unsafe class Libretro : IDisposable
                 configured->Value = Marshal.PtrToStringUTF8(configured->Key) is { } key
                     ? options.GetValueOrDefault(key) : 0;
                 return configured->Value != 0 ? (byte)1 : (byte)0;
-            case 15 when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 ||
+            case 15 when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 || core._snesEntropy != 0 ||
                 core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
@@ -382,6 +385,7 @@ internal sealed unsafe class Libretro : IDisposable
                     "swanstation_MemoryCards_Card1Type" => core._ps1MemoryCard,
                     "swanstation_MemoryCards_Card2Type" => core._ps1SecondCard,
                     "sameboy_model" => core._gameBoyModel,
+                    "bsnes_entropy" => core._snesEntropy,
                     _ => 0,
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
@@ -541,6 +545,7 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_ps1SecondCard);
         Marshal.FreeCoTaskMem(_gameBoyModel);
         Marshal.FreeCoTaskMem(_mesenNoSpriteLimit);
+        Marshal.FreeCoTaskMem(_snesEntropy);
         foreach (nint value in _mameOptions.Values)
             Marshal.FreeCoTaskMem(value);
         foreach (nint value in _amigaOptions.Values)
