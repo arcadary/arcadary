@@ -136,6 +136,9 @@ public sealed class GamepadBindings
             case GameSystem.Atari2600:
                 Set("b", "", "", "");
                 break;
+            case GameSystem.Atari7800:
+                Set("a", "b", "b", "x");
+                break;
             case GameSystem.Amiga or GameSystem.C64:
                 // These cores read a few buttons by default and the others only when the release maps them.
                 // The guidance uses the RetroPad's names.

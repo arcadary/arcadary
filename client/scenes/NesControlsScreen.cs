@@ -189,7 +189,7 @@ internal sealed partial class NesControlsScreen : Control
         };
         foreach (var (column, button, key) in rows)
             AddRow(column, button, key);
-        if (!c64)
+        if (!c64 && _system != GameSystem.Amiga)
             AddRow(_right, "start", "Enter");
     }
 

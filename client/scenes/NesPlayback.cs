@@ -59,6 +59,7 @@ public sealed partial class NesPlayback : Control
     private bool _keyboardResetDown, _selectDown;
     private bool _pickingStart, _frozen;
     private NesButtons _blockedPlayer1, _blockedPlayer2;
+    private readonly HashSet<PadButton> _blockedCButtons = [];
 
     public event Action<string?>? Closed;
     public event Action<string>? Started;
@@ -515,6 +516,8 @@ public sealed partial class NesPlayback : Control
             ReadAimOnConnect();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!);
         _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game);
+        _blockedCButtons.Clear();
+        _blockedCButtons.UnionWith(HeldCButtons(controllers.FirstOrDefault(-1), _game.Gamepad));
         StartSpeaker();
     }
 
@@ -644,8 +647,11 @@ public sealed partial class NesPlayback : Control
         N64Axes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
-            player1Axes = WithCButtons(controllers.FirstOrDefault(-1), game.Gamepad,
-                ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, game.GetStickRouting()));
+            player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, game.GetStickRouting());
+            var cButtons = HeldCButtons(controllers.FirstOrDefault(-1), game.Gamepad);
+            _blockedCButtons.IntersectWith(cButtons);
+            foreach (var button in cButtons.Where(button => !_blockedCButtons.Contains(button)))
+                player1Axes = WithCButton(game.Gamepad.Assigned(button), player1Axes);
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         }
         _blockedPlayer1 &= player1;
@@ -990,19 +996,11 @@ public sealed partial class NesPlayback : Control
         }),
     };
 
-    /// <summary>Hold the right stick where an assigned C button points.</summary>
-    private static N64Axes WithCButtons(int controller, GamepadBindings pad, N64Axes axes)
-    {
-        if (controller < 0)
-            return axes;
-        foreach (var button in Enum.GetValues<PadButton>())
-        {
-            if (button != PadButton.Start && pad.Replaces(button) && Held(controller, button))
-                axes = WithCButton(pad.Assigned(button), axes);
-        }
-        return axes;
-    }
+    private static PadButton[] HeldCButtons(int controller, GamepadBindings pad) => controller < 0 ? [] :
+        [.. Enum.GetValues<PadButton>().Where(button => button != PadButton.Start &&
+            pad.Assigned(button) is { CStickX: not 0 } or { CStickY: not 0 } && Held(controller, button))];
 
+    /// <summary>Hold the right stick where an assigned C button points.</summary>
     private static N64Axes WithCButton(PadInput input, N64Axes axes)
     {
         if (input.CStickX != 0) axes = axes with { CStickX = (short)(input.CStickX * short.MaxValue) };

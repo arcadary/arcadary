@@ -47,6 +47,13 @@ public sealed class GamepadBindingsTests
     }
 
     [Fact]
+    public void Atari7800LabelsTheYButtonAsReset()
+    {
+        var pad = new GamepadBindings(GameSystem.Atari7800);
+        Assert.Equal(GamepadBindings.Inputs(GameSystem.Atari7800)["reset"].Label, pad.Label(PadButton.Y));
+    }
+
+    [Fact]
     public void AnAssignmentTakesPrecedenceOverTheControllerProfile()
     {
         var overrides = new Dictionary<string, string> { ["pad_lt"] = "l", ["pad_south"] = "a", ["a_action"] = "r" };
