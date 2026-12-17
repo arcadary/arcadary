@@ -8,64 +8,34 @@ pinned() { [[ -r $1 ]] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --statu
 core_pins check
 
 archive_name=arcadary-linux-x64.tar.gz
-include_amiga=0
-if [[ ${1:-} == --device || ${1:-} == --check-cores || ${1:-} == --private-c64 ]]; then
-  ARCADARY_INCLUDE_N64_PREVIEW=1
-  ARCADARY_INCLUDE_PS1_PREVIEW=1
-  include_amiga=1
-  archive_name=arcadary-linux-x64-private-device.tar.gz
-elif [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
-  archive_name=arcadary-linux-x64-private-ps1.tar.gz
-fi
 
-if [[ ${1:-} == --private-c64 ]]; then
-  archive_name=arcadary-linux-x64-private-c64.tar.gz
-  vice_build="$root/build/vice/linux-x64"
-  vice=${ARCADARY_VICE_LINUX_CORE:-"$vice_build/vice_x64sc_libretro.so"}
-  vice_sha256=$(core_pins release vice-x64sc linux-x64)
-  vice_source_pin=$(core_pins source vice-x64sc)
-  IFS=$'\t' read -r vice_commit vice_source_path vice_source_sha256 <<< "$vice_source_pin"
-  vice_source_name=${vice_source_path##*/}
-  vice_source=${ARCADARY_VICE_SOURCE:-"$vice_build/$vice_source_name"}
-  if [[ -z ${ARCADARY_VICE_SOURCE:-} && ! -f $vice_source ]]; then
-    vice_source=$(bash "$root/tools/fetch.sh" "$vice_source_path")
-  fi
-  if ! pinned "$vice_source" "$vice_source_sha256"; then
-    echo 'The private C64 package requires the pinned VICE source archive. Set ARCADARY_VICE_SOURCE to that archive.' >&2
-    exit 1
-  fi
-  if [[ -z ${ARCADARY_VICE_LINUX_CORE:-} && ! -e $vice ]]; then
-    bash "$root/tools/vice.sh" "$vice_source"
-  fi
-  if ! pinned "$vice" "$vice_sha256"; then
-    echo 'Missing or unexpected Linux VICE core. Run mise run vice to rebuild it or check ARCADARY_VICE_LINUX_CORE.' >&2
-    exit 1
-  fi
-fi
+vice_sha256=$(core_pins release vice-x64sc linux-x64)
+vice_source_pin=$(core_pins source vice-x64sc)
+IFS=$'\t' read -r vice_commit vice_source_path vice_source_sha256 <<< "$vice_source_pin"
 
-if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
-  swanstation_pin=$(core_pins build swanstation linux-x64)
-  IFS=$'\t' read -r swanstation_repo swanstation_commit swanstation_tree swanstation_image <<< "$swanstation_pin"
-  swanstation_library=swanstation_libretro.so
-  swanstation_source="$swanstation_tree.tar.gz"
-  swanstation_sha256=$(core_pins release swanstation linux-x64)
-fi
+mame_pin=$(core_pins build mame linux-x64)
+IFS=$'\t' read -r mame_repo mame_commit mame_tree mame_image <<< "$mame_pin"
+mame_sha256=$(core_pins release mame linux-x64)
+mame_source_pin=$(core_pins source mame)
+IFS=$'\t' read -r _ mame_source_path mame_source_sha256 <<< "$mame_source_pin"
 
-if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
-  mupen_pin=$(core_pins build mupen64plus linux-x64)
-  IFS=$'\t' read -r mupen_repo mupen_commit mupen_tree mupen_image <<< "$mupen_pin"
-  mupen_library=mupen64plus_next_libretro.so
-  mupen_source="$mupen_tree.tar.gz"
-  mupen_sha256=$(core_pins release mupen64plus linux-x64)
-fi
+swanstation_pin=$(core_pins build swanstation linux-x64)
+IFS=$'\t' read -r swanstation_repo swanstation_commit swanstation_tree swanstation_image <<< "$swanstation_pin"
+swanstation_library=swanstation_libretro.so
+swanstation_source="$swanstation_tree.tar.gz"
+swanstation_sha256=$(core_pins release swanstation linux-x64)
 
-if [[ $include_amiga == 1 ]]; then
-  puae_pin=$(core_pins build puae linux-x64)
-  IFS=$'\t' read -r puae_repo puae_commit puae_tree puae_image <<< "$puae_pin"
-  puae_library=puae_libretro.so
-  puae_source="$puae_tree.tar.gz"
-  puae_sha256=$(core_pins release puae linux-x64)
-fi
+mupen_pin=$(core_pins build mupen64plus linux-x64)
+IFS=$'\t' read -r mupen_repo mupen_commit mupen_tree mupen_image <<< "$mupen_pin"
+mupen_library=mupen64plus_next_libretro.so
+mupen_source="$mupen_tree.tar.gz"
+mupen_sha256=$(core_pins release mupen64plus linux-x64)
+
+puae_pin=$(core_pins build puae linux-x64)
+IFS=$'\t' read -r puae_repo puae_commit puae_tree puae_image <<< "$puae_pin"
+puae_library=puae_libretro.so
+puae_source="$puae_tree.tar.gz"
+puae_sha256=$(core_pins release puae linux-x64)
 
 mesen_pin=$(core_pins build mesen linux-x64)
 IFS=$'\t' read -r mesen_repo mesen_commit mesen_tree mesen_image <<< "$mesen_pin"
@@ -98,7 +68,7 @@ prosystem_source_pin=$(core_pins source prosystem)
 IFS=$'\t' read -r _ prosystem_source_path prosystem_source_sha256 <<< "$prosystem_source_pin"
 
 if [[ ${1:-} == --check-cores ]]; then
-  for core in mesen bsnes mupen64plus swanstation puae; do
+  for core in mesen bsnes mupen64plus swanstation puae mame; do
     core_pins build "$core" macos-arm64 >/dev/null
   done
   for core in tia prosystem; do
@@ -131,47 +101,77 @@ preview_build() {
   return 1
 }
 
-if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
-  swanstation_built() {
-    swanstation_build=$(preview_build swanstation "$swanstation_repo" \
-      "$swanstation_commit" "$swanstation_image" "$swanstation_library" "$swanstation_source")
-  }
-  swanstation_built || bash "$root/tools/swanstation.sh" linux-x64
-  if ! swanstation_built; then
-    echo 'The Linux x86-64 SwanStation core and source do not match provenance.txt.' >&2
-    exit 1
-  fi
-  release_pinned "$swanstation_build/$swanstation_library" "$swanstation_sha256"
-  swanstation_provenance="$swanstation_build/provenance.txt"
+swanstation_built() {
+  swanstation_build=$(preview_build swanstation "$swanstation_repo" \
+    "$swanstation_commit" "$swanstation_image" "$swanstation_library" "$swanstation_source")
+}
+swanstation_built || bash "$root/tools/swanstation.sh" linux-x64
+if ! swanstation_built; then
+  echo 'The Linux x86-64 SwanStation core and source do not match provenance.txt.' >&2
+  exit 1
+fi
+release_pinned "$swanstation_build/$swanstation_library" "$swanstation_sha256"
+swanstation_provenance="$swanstation_build/provenance.txt"
+
+mupen_built() {
+  mupen_build=$(preview_build mupen64plus "$mupen_repo" \
+    "$mupen_commit" "$mupen_image" "$mupen_library" "$mupen_source") &&
+    cmp -s "$mupen_build/mupen64plus-replay-checkpoints.patch" "$root/tools/patches/mupen64plus-replay-checkpoints.patch"
+}
+mupen_built || bash "$root/tools/mupen64plus.sh" linux-x64
+if ! mupen_built; then
+  echo 'The Linux x86-64 Mupen64Plus-Next core and source do not match provenance.txt.' >&2
+  exit 1
+fi
+release_pinned "$mupen_build/$mupen_library" "$mupen_sha256"
+mupen_provenance="$mupen_build/provenance.txt"
+
+puae_built() {
+  puae_build=$(preview_build puae "$puae_repo" "$puae_commit" "$puae_image" "$puae_library" "$puae_source") &&
+    pinned "$puae_build/$puae_library" "$puae_sha256" &&
+    cmp -s "$puae_build/puae-exact-savestates.patch" "$root/tools/patches/puae-exact-savestates.patch"
+}
+puae_built || bash "$root/tools/puae.sh" linux-x64
+if ! puae_built; then
+  echo 'The Linux x86-64 PUAE core and source do not match provenance.txt.' >&2
+  exit 1
+fi
+release_pinned "$puae_build/$puae_library" "$puae_sha256"
+
+vice_build="$root/build/vice/linux-x64"
+vice=${ARCADARY_VICE_LINUX_CORE:-"$vice_build/vice_x64sc_libretro.so"}
+vice_source_name=${vice_source_path##*/}
+vice_source=${ARCADARY_VICE_SOURCE:-"$vice_build/$vice_source_name"}
+if [[ -z ${ARCADARY_VICE_SOURCE:-} && ! -f $vice_source ]]; then
+  vice_source=$(bash "$root/tools/fetch.sh" "$vice_source_path")
+fi
+if ! pinned "$vice_source" "$vice_source_sha256"; then
+  echo 'The package requires the pinned VICE source archive. Set ARCADARY_VICE_SOURCE to that archive.' >&2
+  exit 1
+fi
+if [[ -z ${ARCADARY_VICE_LINUX_CORE:-} && ! -e $vice ]]; then
+  bash "$root/tools/vice.sh" "$vice_source"
+fi
+if ! pinned "$vice" "$vice_sha256"; then
+  echo 'Missing or unexpected Linux VICE core. Run mise run vice to rebuild it or check ARCADARY_VICE_LINUX_CORE.' >&2
+  exit 1
 fi
 
-if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
-  mupen_built() {
-    mupen_build=$(preview_build mupen64plus "$mupen_repo" \
-      "$mupen_commit" "$mupen_image" "$mupen_library" "$mupen_source") &&
-      cmp -s "$mupen_build/mupen64plus-replay-checkpoints.patch" "$root/tools/patches/mupen64plus-replay-checkpoints.patch"
-  }
-  mupen_built || bash "$root/tools/mupen64plus.sh" linux-x64
-  if ! mupen_built; then
-    echo 'The Linux x86-64 Mupen64Plus-Next core and source do not match provenance.txt.' >&2
-    exit 1
-  fi
-  release_pinned "$mupen_build/$mupen_library" "$mupen_sha256"
-  mupen_provenance="$mupen_build/provenance.txt"
-fi
-
-if [[ $include_amiga == 1 ]]; then
-  puae_built() {
-    puae_build=$(preview_build puae "$puae_repo" "$puae_commit" "$puae_image" "$puae_library" "$puae_source") &&
-      pinned "$puae_build/$puae_library" "$puae_sha256" &&
-      cmp -s "$puae_build/puae-exact-savestates.patch" "$root/tools/patches/puae-exact-savestates.patch"
-  }
-  puae_built || bash "$root/tools/puae.sh" linux-x64
-  if ! puae_built; then
-    echo 'The Linux x86-64 PUAE core and source do not match provenance.txt.' >&2
-    exit 1
-  fi
-  release_pinned "$puae_build/$puae_library" "$puae_sha256"
+mame_library=arcade_libretro.so
+mame_source_name=${mame_source_path##*/}
+mame_source=$(bash "$root/tools/fetch.sh" "$mame_source_path")
+mame_built() {
+  for mame_build in "$root/build/mame/linux-x64" "${ARCADARY_CACHE:-$HOME/.cache/arcadary}/build/mame/linux-x64"; do
+    grep -qxF "source $mame_repo commit $mame_commit SHA-256 $mame_source_sha256" "$mame_build/provenance.txt" 2>/dev/null &&
+      grep -qxF "image $mame_image" "$mame_build/provenance.txt" &&
+      pinned "$mame_build/$mame_library" "$mame_sha256" && return
+  done
+  return 1
+}
+mame_built || bash "$root/tools/mame.sh" linux-x64 "$mame_source"
+if ! mame_built; then
+  echo 'The Linux x86-64 MAME core does not match its provenance.txt or the approved release pin.' >&2
+  exit 1
 fi
 
 archive=${GODOT_EXPORT_TEMPLATES:-$(bash "$root/tools/fetch.sh" build/downloads/Godot_v4.7.1-stable_mono_export_templates.tpz)}
@@ -380,71 +380,78 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
   done
 } > "$stage/output/THIRD_PARTY_NOTICES"
 
-if [[ ${ARCADARY_INCLUDE_N64_PREVIEW:-0} == 1 ]]; then
-  install -m 755 "$mupen_build/$mupen_library" "$stage/output/$mupen_library"
-  cp "$mupen_build/$mupen_source" "$root/tools/mupen64plus.sh" "$stage/output/source/"
-  cp "$root/tools/patches/mupen64plus-replay-checkpoints.patch" "$stage/output/source/patches/"
-  cp "$mupen_provenance" "$stage/output/source/mupen64plus-provenance.txt"
-  (
-    cd "$stage/output"
-    printf '%s  %s\n' "$mupen_sha256" "$mupen_library" >> SHA256SUMS
-    shasum -a 256 "source/$mupen_source" source/patches/mupen64plus-replay-checkpoints.patch >> SHA256SUMS
-  )
-  {
-    printf '\n\n%s\n%s\n\n' "Mupen64Plus-Next ${mupen_commit:0:7} (GPL-2.0)" \
-      "The pinned source and build instructions are in source/$mupen_source, source/patches/mupen64plus-replay-checkpoints.patch, source/mupen64plus.sh and source/mupen64plus-provenance.txt. Component notices are in the source archive."
-    tar -xOzf "$mupen_build/$mupen_source" "${mupen_source%.tar.gz}/LICENSE"
-  } >> "$stage/output/THIRD_PARTY_NOTICES"
-fi
+install -m 755 "$mupen_build/$mupen_library" "$stage/output/$mupen_library"
+cp "$mupen_build/$mupen_source" "$root/tools/mupen64plus.sh" "$stage/output/source/"
+cp "$root/tools/patches/mupen64plus-replay-checkpoints.patch" "$stage/output/source/patches/"
+cp "$mupen_provenance" "$stage/output/source/mupen64plus-provenance.txt"
+(
+  cd "$stage/output"
+  printf '%s  %s\n' "$mupen_sha256" "$mupen_library" >> SHA256SUMS
+  shasum -a 256 "source/$mupen_source" source/patches/mupen64plus-replay-checkpoints.patch >> SHA256SUMS
+)
+{
+  printf '\n\n%s\n%s\n\n' "Mupen64Plus-Next ${mupen_commit:0:7} (GPL-2.0)" \
+    "The pinned source and build instructions are in source/$mupen_source, source/patches/mupen64plus-replay-checkpoints.patch, source/mupen64plus.sh and source/mupen64plus-provenance.txt. Component notices are in the source archive."
+  tar -xOzf "$mupen_build/$mupen_source" "${mupen_source%.tar.gz}/LICENSE"
+} >> "$stage/output/THIRD_PARTY_NOTICES"
 
-if [[ ${ARCADARY_INCLUDE_PS1_PREVIEW:-0} == 1 ]]; then
-  install -m 755 "$swanstation_build/$swanstation_library" "$stage/output/$swanstation_library"
-  cp "$swanstation_build/$swanstation_source" "$root/tools/swanstation.sh" "$stage/output/source/"
-  cp "$swanstation_provenance" "$stage/output/source/swanstation-provenance.txt"
-  (
-    cd "$stage/output"
-    printf '%s  %s\n' "$swanstation_sha256" "$swanstation_library" >> SHA256SUMS
-    shasum -a 256 "source/$swanstation_source" \
-      source/swanstation.sh source/swanstation-provenance.txt >> SHA256SUMS
-  )
-  {
-    printf '\n\n%s\n%s\n\n' "SwanStation ${swanstation_commit:0:7} (GPL-3.0)" \
-      "The pinned SwanStation tree, build script and provenance are in source/$swanstation_source, source/swanstation.sh and source/swanstation-provenance.txt."
-    tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/LICENSE"
-    printf '\n\n%s\n\n' 'OpenBIOS fallback (MIT)'
-    tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/dep/openbios/LICENSE.txt"
-  } >> "$stage/output/THIRD_PARTY_NOTICES"
-fi
+install -m 755 "$swanstation_build/$swanstation_library" "$stage/output/$swanstation_library"
+cp "$swanstation_build/$swanstation_source" "$root/tools/swanstation.sh" "$stage/output/source/"
+cp "$swanstation_provenance" "$stage/output/source/swanstation-provenance.txt"
+(
+  cd "$stage/output"
+  printf '%s  %s\n' "$swanstation_sha256" "$swanstation_library" >> SHA256SUMS
+  shasum -a 256 "source/$swanstation_source" \
+    source/swanstation.sh source/swanstation-provenance.txt >> SHA256SUMS
+)
+{
+  printf '\n\n%s\n%s\n\n' "SwanStation ${swanstation_commit:0:7} (GPL-3.0)" \
+    "The pinned SwanStation tree, build script and provenance are in source/$swanstation_source, source/swanstation.sh and source/swanstation-provenance.txt."
+  tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/LICENSE"
+  printf '\n\n%s\n\n' 'OpenBIOS fallback (MIT)'
+  tar -xOzf "$swanstation_build/$swanstation_source" "${swanstation_source%.tar.gz}/dep/openbios/LICENSE.txt"
+} >> "$stage/output/THIRD_PARTY_NOTICES"
 
-if [[ $include_amiga == 1 ]]; then
-  install -m 755 "$puae_build/$puae_library" "$stage/output/$puae_library"
-  cp "$puae_build/$puae_source" "$root/tools/puae.sh" "$stage/output/source/"
-  cp "$root/tools/patches/puae-exact-savestates.patch" "$stage/output/source/patches/"
-  cp "$puae_build/provenance.txt" "$stage/output/source/puae-provenance.txt"
-  (
-    cd "$stage/output"
-    printf '%s  %s\n' "$puae_sha256" "$puae_library" >> SHA256SUMS
-    shasum -a 256 "source/$puae_source" source/puae.sh source/patches/puae-exact-savestates.patch source/puae-provenance.txt >> SHA256SUMS
-  )
-  {
-    printf '\n\n%s\n%s\n\n' "PUAE ${puae_commit:0:7} (GPL-2.0)" \
-      "The corresponding source and build instructions are in source/$puae_source, source/patches/puae-exact-savestates.patch, source/puae.sh and source/puae-provenance.txt. A500 Kickstart 1.3 is supplied by the player."
-    tar -xOzf "$puae_build/$puae_source" "$puae_tree/COPYING"
-  } >> "$stage/output/THIRD_PARTY_NOTICES"
-fi
+install -m 755 "$puae_build/$puae_library" "$stage/output/$puae_library"
+cp "$puae_build/$puae_source" "$root/tools/puae.sh" "$stage/output/source/"
+cp "$root/tools/patches/puae-exact-savestates.patch" "$stage/output/source/patches/"
+cp "$puae_build/provenance.txt" "$stage/output/source/puae-provenance.txt"
+(
+  cd "$stage/output"
+  printf '%s  %s\n' "$puae_sha256" "$puae_library" >> SHA256SUMS
+  shasum -a 256 "source/$puae_source" source/puae.sh source/patches/puae-exact-savestates.patch source/puae-provenance.txt >> SHA256SUMS
+)
+{
+  printf '\n\n%s\n%s\n\n' "PUAE ${puae_commit:0:7} (GPL-2.0)" \
+    "The corresponding source and build instructions are in source/$puae_source, source/patches/puae-exact-savestates.patch, source/puae.sh and source/puae-provenance.txt. A500 Kickstart 1.3 is supplied by the player."
+  tar -xOzf "$puae_build/$puae_source" "$puae_tree/COPYING"
+} >> "$stage/output/THIRD_PARTY_NOTICES"
 
-if [[ ${1:-} == --private-c64 ]]; then
-  install -m 755 "$vice" "$stage/output/vice_x64sc_libretro.so"
-  cp "$vice_source" "$stage/output/source/$vice_source_name"
-  cp "$root/tools/vice.sh" "$stage/output/source/"
-  (
-    cd "$stage/output"
-    printf '%s  %s\n' "$vice_sha256" vice_x64sc_libretro.so "$vice_source_sha256" "source/$vice_source_name"
-    shasum -a 256 source/vice.sh
-  ) >> "$stage/output/SHA256SUMS"
-  printf '\nVICE x64sc 3.10 %s (GPL-2.0-or-later)\nCorresponding source and build instructions are in source/%s and source/vice.sh.\nThis private build contains embedded Commodore computer and drive firmware.\n' \
-    "${vice_commit:0:7}" "$vice_source_name" >> "$stage/output/THIRD_PARTY_NOTICES"
-fi
+install -m 755 "$vice" "$stage/output/vice_x64sc_libretro.so"
+cp "$vice_source" "$stage/output/source/$vice_source_name"
+cp "$root/tools/vice.sh" "$stage/output/source/"
+(
+  cd "$stage/output"
+  printf '%s  %s\n' "$vice_sha256" vice_x64sc_libretro.so "$vice_source_sha256" "source/$vice_source_name"
+  shasum -a 256 source/vice.sh
+) >> "$stage/output/SHA256SUMS"
+printf '\nVICE x64sc 3.10 %s (GPL-2.0-or-later)\nCorresponding source and build instructions are in source/%s and source/vice.sh.\nThis build contains embedded Commodore computer and drive firmware.\n' \
+  "${vice_commit:0:7}" "$vice_source_name" >> "$stage/output/THIRD_PARTY_NOTICES"
+
+install -m 755 "$mame_build/$mame_library" "$stage/output/$mame_library"
+cp "$mame_source" "$stage/output/source/$mame_source_name"
+cp "$root/tools/mame.sh" "$stage/output/source/"
+cp "$mame_build/provenance.txt" "$stage/output/source/mame-provenance.txt"
+(
+  cd "$stage/output"
+  printf '%s  %s\n' "$mame_sha256" "$mame_library" "$mame_source_sha256" "source/$mame_source_name"
+  shasum -a 256 source/mame.sh source/mame-provenance.txt
+) >> "$stage/output/SHA256SUMS"
+{
+  printf '\n\n%s\n%s\n\n' "MAME 0.289 ${mame_commit:0:7} (GPL-2.0-or-later)" \
+    "The corresponding source and build instructions are in source/$mame_source_name, source/mame.sh and source/mame-provenance.txt."
+  cat "$mame_build/COPYING"
+} >> "$stage/output/THIRD_PARTY_NOTICES"
 
 cat > "$stage/output/launch.sh" <<'EOF'
 #!/usr/bin/env bash

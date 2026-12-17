@@ -8,9 +8,9 @@ Arcadary launcher
   mise run check              Check scripts and run the core tests
   mise run test               Run the headless core tests
   mise run test:playthrough   Run the Playthrough smoke test
-  mise run package            Build the Linux x86-64 preview
+  mise run package            Build the Linux package with every emulator
   mise run test:deploy        Package and run the deploy checks locally
-  mise run deploy             Deploy the private preview to a device over SSH
+  mise run deploy             Deploy the package to a device over SSH
   mise tasks                  List all tasks
 
 MISE_COMMANDS
@@ -80,27 +80,15 @@ description = "Run the Godot client with isolated development data"
 run = "bash tools/run.sh"
 
 [tasks.package]
-description = "Build the Linux x86-64 preview"
+description = "Build the Linux x86-64 package with every supported emulator"
 run = "bash tools/package-linux.sh"
-
-[tasks."package:device"]
-description = "Build the private Linux device preview"
-depends = ["package:private-c64"]
-
-[tasks."package:private-c64"]
-description = "Build the private device preview with pinned VICE and PUAE cores"
-run = "bash tools/package-linux.sh --private-c64"
-
-[tasks."test:private-c64"]
-description = "Check the private C64 package install locally, without SSH"
-depends = ["package:private-c64"]
-run = "bash tools/test-deploy.sh --private-c64"
 
 [tasks."test:deploy"]
 description = "Package and run the deploy's install and startup checks locally, without SSH"
-depends = ["test:private-c64"]
+depends = ["package"]
+run = "bash tools/test-deploy.sh"
 
 [tasks.deploy]
-description = "Build and deploy the private preview to [user@host] (default: ARCADARY_DEPLOY_TARGET)"
-depends = ["package:device"]
-run = "bash tools/deploy.sh --private-c64"
+description = "Build and deploy the package to [user@host] (default: ARCADARY_DEPLOY_TARGET)"
+depends = ["package"]
+run = "bash tools/deploy.sh"
