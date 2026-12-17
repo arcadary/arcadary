@@ -132,7 +132,7 @@ public sealed class AllTimeBestTests
 
         var atari2600 = AllTimeBest.Build(AllTimeRanking.Entries, none, "atari2600", false);
         var last = atari2600.Rows[^1];
-        Assert.Equal((995, "Outlaw"), (last.Entry.Rank, last.Entry.Title));
+        Assert.Equal((996, "Outlaw"), (last.Entry.Rank, last.Entry.Title));
         Assert.Equal(new BestSystemChip("atari2600", false), Assert.Single(last.Chips));
         Assert.DoesNotContain(AllTimeBest.Build(AllTimeRanking.Entries, none, "nes", false).Rows,
             row => row.Entry.Rank == 1000);
