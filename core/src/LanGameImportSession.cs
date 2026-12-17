@@ -324,6 +324,7 @@ public sealed partial class LanGameImportSession : IDisposable
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
         bool arcade = request.QueryString["system"] == "arcade";
+        string arcadeHint = !arcade && extension == ".zip" ? " For an arcade game, use Add Arcade ZIPs." : "";
         bool firmware = !arcade && AmigaFirmware.IsExplicitExtension(extension);
         long length = request.ContentLength64;
         if (firmware && (extension == ".gz" ? length <= 0 || length > 2 * AmigaFirmware.MaximumRomBytes
@@ -367,6 +368,8 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
+                    if (!arcade && extension == ".zip")
+                        arcade = await _core.IsCatalogArcadeZipAsync(content, timeout.Token).ConfigureAwait(false);
                     if (!arcade && (firmware || extension is ".bin" or ".zip"))
                     {
                         var uploads = AmigaFirmware.ReadUpload(image, extension);
@@ -388,7 +391,7 @@ public sealed partial class LanGameImportSession : IDisposable
             }
             catch (AmigaFirmwareUploadException error)
             {
-                await ReplyAsync(context.Response, 400, new { error = error.Message }, cancellationToken)
+                await ReplyAsync(context.Response, 400, new { error = error.Message + arcadeHint }, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }
@@ -402,7 +405,7 @@ public sealed partial class LanGameImportSession : IDisposable
                 }
                 result = new GameImportResult(fileName, GameImportStatus.NotSupported,
                     disc || extension == GameSystems.CartridgeArchiveExtension || GameSystems.ForExtension(extension) is GameSystem.C64 or GameSystem.Amiga
-                        ? error.Message : "Not a supported game file");
+                        ? error.Message + arcadeHint : "Not a supported game file");
             }
             catch (EndOfStreamException)
             {

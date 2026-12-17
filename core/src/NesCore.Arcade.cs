@@ -9,6 +9,38 @@ public sealed partial class NesCore
     internal const int MaxArcadeZipBytes = 128 * 1024 * 1024;
     private const int MaxArcadeExpandedBytes = 512 * 1024 * 1024;
 
+    /// <summary>
+    /// Whether the catalog lists this exact ZIP as an Arcade set. A ZIP with one file is left to the cartridge importer.
+    /// </summary>
+    internal async Task<bool> IsCatalogArcadeZipAsync(MemoryStream content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            content.Position = 0;
+            using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+            if (archive.Entries.Count < 2)
+                return false;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+        string sha1 = Convert.ToHexStringLower(SHA1.HashData(content.GetBuffer().AsSpan(0, (int)content.Length)));
+        var identity = new NesIdentity(sha1, sha1) { System = GameSystem.Arcade };
+        await LookupArcadeAsync(identity, cancellationToken).ConfigureAwait(false);
+        return CachedArcadeRelease(identity) is not null;
+    }
+
+    private async Task LookupArcadeAsync(NesIdentity identity, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        try { await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
+            InvalidDataException or System.Text.Json.JsonException) { }
+    }
+
     internal async Task<GameImportResult> ImportArcadeForBrowserAsync(MemoryStream content, string fileName,
         CancellationToken cancellationToken)
     {
@@ -16,12 +48,7 @@ public sealed partial class NesCore
         var image = content.GetBuffer().AsMemory(0, (int)content.Length);
         string sha1 = Convert.ToHexStringLower(SHA1.HashData(image.Span));
         var identity = new NesIdentity(sha1, sha1) { System = GameSystem.Arcade };
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(4));
-        try { await LookupCatalogAsync(() => identity, deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException or
-            InvalidDataException or System.Text.Json.JsonException) { }
+        await LookupArcadeAsync(identity, cancellationToken).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
         lock (_libraryLock)

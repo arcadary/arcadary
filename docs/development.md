@@ -61,7 +61,7 @@ not bundle this opt-in core. The source pin points to the corresponding
 MAME sources and licence. Retain them and the build instructions if distributing
 an Arcade build.
 
-In the paired Add Games page, choose **Add Arcade ZIPs**. Use one self-contained
+In the paired Add Games page, choose **Add Arcade ZIPs**, or drop a ZIP whose exact copy is in the catalog. Use one self-contained
 set per ZIP. The parent of a merged ZIP works when all its required ROMs are in
 that ZIP. The launcher imports the archive intact and indexes it by its full
 SHA-1. It uses the service's exact-release shortname when catalog lookup is

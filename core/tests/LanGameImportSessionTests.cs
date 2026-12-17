@@ -722,7 +722,7 @@ public sealed class LanGameImportSessionTests
         foreach (byte[] bytes in new[] { collection, disc })
         {
             using var rejected = await browser.SendAsync("POST", "/upload?name=Game.zip", token, bytes: bytes);
-            Assert.Equal("Use a ZIP file containing one supported cartridge.",
+            Assert.Equal("Use a ZIP file containing one supported cartridge. For an arcade game, use Add Arcade ZIPs.",
                 (await JsonAsync(rejected)).GetProperty("result").GetString());
         }
         Assert.Empty(browser.Core.ListGames());
@@ -742,11 +742,12 @@ public sealed class LanGameImportSessionTests
         using var browser = new Browser(transport: catalog);
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         string token = await browser.PairAsync();
-        using var rejected = await browser.SendAsync("POST", "/upload?name=set.zip", token, bytes: zip);
-        Assert.Equal("Use a ZIP file containing one supported cartridge.",
+        using var rejected = await browser.SendAsync("POST", "/upload?name=unknown.zip", token, bytes: CartridgeZip(("a.bin", [1]), ("b.bin", [2])));
+        Assert.Equal("Use a ZIP file containing one supported cartridge. For an arcade game, use Add Arcade ZIPs.",
             (await JsonAsync(rejected)).GetProperty("result").GetString());
 
-        using var added = await browser.SendAsync("POST", "/upload?system=arcade&name=Example%20Game.zip", token, bytes: zip);
+        // A dropped ZIP needs no separate button when the catalog knows it.
+        using var added = await browser.SendAsync("POST", "/upload?name=Example%20Game.zip", token, bytes: zip);
         Assert.Equal(sha1, (await JsonAsync(added)).GetProperty("fileSha1").GetString());
         var file = Assert.Single(browser.Core.ListGames());
         Assert.Equal(GameSystem.Arcade, file.System);
