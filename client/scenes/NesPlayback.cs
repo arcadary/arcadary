@@ -239,7 +239,7 @@ public sealed partial class NesPlayback : Control
                     _triggerFrames = ConsoleTapFrames;
                 else
                     _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or
-                        GameSystem.N64 or GameSystem.PlayStation ||
+                        GameSystem.N64 or GameSystem.PlayStation or GameSystem.Arcade ||
                         (_game.System == GameSystem.C64 && (_game.MappedButtons & NesButtons.Start) != 0)
                         ? ConsoleTapFrames : 1;
             }
@@ -881,6 +881,15 @@ public sealed partial class NesPlayback : Control
                 if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f ||
                     keyboard && Input.IsPhysicalKeyPressed(Key.T))
                     buttons |= NesButtons.R2;
+            }
+            else if (system == GameSystem.Arcade)
+            {
+                if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.B, Key.X)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.A)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.Y, Key.S)) buttons |= NesButtons.X;
+                if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.L;
+                if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.R;
             }
             else if (system == GameSystem.Snes)
             {

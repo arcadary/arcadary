@@ -42,11 +42,13 @@ public sealed class AllTimeBestTests
     [Fact]
     public void CompactChipsPreferLocalCopiesThenTheFilterAndTheRecommendedSystem()
     {
-        RankedGame game = new("mixed", "Mixed", 42, ["gb", "amiga", "nes", "c64", "ps1"]);
+        RankedGame game = new("mixed", "Mixed", 42, ["gb", "amiga", "nes", "c64", "ps1", "arcade"]);
         var owned = new Dictionary<string, IReadOnlySet<string>> { ["mixed"] = new HashSet<string> { "nes" } };
         var row = Assert.Single(AllTimeBest.Build([game], owned, "c64", false).Rows);
-        Assert.Equal(new[] { "nes", "c64", "gb", "amiga", "ps1" },
+        Assert.Equal(new[] { "nes", "c64", "gb", "amiga", "ps1", "arcade" },
             row.PreferredChips("c64").Select(chip => chip.System));
+        Assert.Equal(new[] { "nes", "c64", "gb", "arcade", "amiga", "ps1" },
+            row.PreferredChips("c64", arcadeAvailable: true).Select(chip => chip.System));
     }
 
     [Fact]

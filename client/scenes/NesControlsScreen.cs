@@ -102,6 +102,11 @@ internal sealed partial class NesControlsScreen : Control
             if (SupportsButton(system, button))
                 _mapping.Add(button, mapping);
         }
+        if (system == GameSystem.Arcade)
+        {
+            _mapping.TryAdd("select", new("select", "Insert coin", null));
+            _mapping.TryAdd("start", new("start", "Start", "Tap to start. Hold for the launcher menu."));
+        }
         if (system == GameSystem.Amiga && diskSwaps)
         {
             _mapping["swap"] = new("swap", "Swap disks", "Left shoulder for previous, right shoulder for next.");
@@ -125,7 +130,7 @@ internal sealed partial class NesControlsScreen : Control
         GameSystem.N64 => button is "a" or "b" or "dpad" or "start" or "stick" or "c-buttons" or "l" or "r" or "z",
         GameSystem.PlayStation => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or
             "l" or "r" or "l2" or "r2" or "l3" or "r3" or "left-stick" or "right-stick",
-        GameSystem.Snes => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or "l" or "r",
+        GameSystem.Snes or GameSystem.Arcade => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or "l" or "r",
         _ => button is "a" or "b" or "dpad" or "select" or "start",
     };
 
@@ -230,6 +235,15 @@ internal sealed partial class NesControlsScreen : Control
             AddRow(_right, map.North.Key, keyboard ? "S" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
             AddShoulderRows(map.LeftBumper.Key, map.LeftTrigger.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", dualSense ? "L2" : "LT", "l");
             AddShoulderRows(map.RightBumper.Key, map.RightTrigger.Key, keyboard ? "W" : dualSense ? "R1" : "RB", dualSense ? "R2" : "RT", "r");
+        }
+        else if (_system == GameSystem.Arcade)
+        {
+            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
+            AddRow(_right, "a", keyboard ? "X" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
+            AddRow(_right, "y", keyboard ? "A" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
+            AddRow(_right, "x", keyboard ? "S" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
+            AddRow(_left, "l", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
+            AddRow(_left, "r", keyboard ? "W" : dualSense ? "R1" : "RB", "r1");
         }
         else if (_system == GameSystem.PlayStation)
         {

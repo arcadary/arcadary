@@ -107,6 +107,15 @@
         "linux-x64": "3f512ac05ece30e7a4894211b37e14f48be7d8b83f3899d567bd56fa1ec80b11"
       }
     },
+    "mame": {
+      "kind": "source",
+      "repository": "https://github.com/libretro/mame.git",
+      "commit": "22698a5256563af08c577b7134bd8da148d60c80",
+      "source_prefix": "mame",
+      "display_version": "0.289",
+      "targets": ["linux-x64", "macos-arm64"],
+      "source_sha256": "1643ac576eb69d5507fd96f4586b4fdc275ad39686128bbcbdcfdc3c5e07ead1"
+    },
     "puae": {
       "kind": "source",
       "repository": "https://github.com/libretro/libretro-uae.git",

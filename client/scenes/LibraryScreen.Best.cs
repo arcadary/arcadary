@@ -345,7 +345,7 @@ public partial class LibraryScreen
         if (row.Listed is not { } listed)
             return;
         var column = row.Chips;
-        var preferred = listed.PreferredChips(_bestSystem).Take(3).ToList();
+        var preferred = listed.PreferredChips(_bestSystem, arcadeAvailable: _bestSystems.Contains(GameSystem.Arcade.Key())).Take(3).ToList();
         int used = preferred.Sum(chip => ChipWidth(AllTimeBest.ChipLabel(chip.System)));
         int omitted = listed.Chips.Count - preferred.Count;
         while (preferred.Count > 1)

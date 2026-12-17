@@ -8,11 +8,12 @@ public sealed record BestListRow(RankedGame Entry, bool Owned, IReadOnlyList<Bes
     private static readonly string[] CommonSystems =
         ["arcade", "snes", "nes", "gb", "c64", "amiga", "megadrive", "ps1", "n64", "pc"];
 
-    public IEnumerable<BestSystemChip> PreferredChips(string? selected) => Chips
+    public IEnumerable<BestSystemChip> PreferredChips(string? selected, bool arcadeAvailable = false) => Chips
         .OrderByDescending(chip => chip.Owned)
         .ThenByDescending(chip => chip.System == selected)
         .ThenByDescending(chip => chip.System == GameSystems.LibraryGroupKey(Entry.Systems[0]))
-        .ThenByDescending(chip => GameSystems.IsSupported(chip.System))
+        .ThenByDescending(chip => GameSystems.IsSupported(chip.System) &&
+            (chip.System != GameSystem.Arcade.Key() || arcadeAvailable))
         .ThenBy(chip => CommonSystemOrder(chip.System));
 
     private static int CommonSystemOrder(string system)
