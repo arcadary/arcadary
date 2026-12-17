@@ -234,7 +234,7 @@ public partial class LibraryScreen : Control
     {
         UpdatePairingPrompt(session);
         SetText(_connection, session.IsPairingLocked ? "Too many attempts. End the session to get a new code."
-            : session.IsPaired ? "●  Connected" : "Waiting for a laptop or phone to connect…");
+            : session.IsPaired ? "●  Connected" : WaitingToConnect);
         bool libraryChanged = session.TakeLibraryChange();
         while (session.TryReadResult(out GameImportResult result))
         {
@@ -280,7 +280,8 @@ public partial class LibraryScreen : Control
         var title = Text("No games yet", 37, bold: true);
         title.HorizontalAlignment = HorizontalAlignment.Center;
         empty.AddChild(title);
-        var subtitle = Text("Add game files from a laptop or phone on the same network.", 17, QuietColor);
+        var subtitle = Text(LanGameImportSession.ThisComputerOnly
+            ? "Add game files in a browser on this computer." : "Add game files from a laptop or phone on the same network.", 17, QuietColor);
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         empty.AddChild(subtitle);
         _emptyAdd = Action("Ⓧ  Add games", OpenAddGames, 20, 205, 54);
@@ -507,7 +508,8 @@ public partial class LibraryScreen : Control
         steps.AddChild(Text("Add games", 38, bold: true));
 
         _address = Text(string.Empty, 27, bold: true);
-        steps.AddChild(Step("1", "On a laptop or phone on the same network, open", Box(_address, 14, 9)));
+        steps.AddChild(Step("1", LanGameImportSession.ThisComputerOnly
+            ? "In a browser on this computer, open" : "On a laptop or phone on the same network, open", Box(_address, 14, 9)));
         _code = Text(string.Empty, 36, bold: true);
         steps.AddChild(Step("2", "Enter this code", Box(_code, 14, 7)));
         steps.AddChild(Step("3", "Drop game files onto the page"));
@@ -544,6 +546,9 @@ public partial class LibraryScreen : Control
         ResetResults();
     }
 
+    private static string WaitingToConnect => LanGameImportSession.ThisComputerOnly
+        ? "Waiting for a browser to connect…" : "Waiting for a laptop or phone to connect…";
+
     private void OpenAddGames()
     {
         RememberLibraryScroll();
@@ -565,7 +570,7 @@ public partial class LibraryScreen : Control
             _session = session;
             _address.Text = "Finding address…";
             _code.Text = $"{session.Code[..3]}   {session.Code[3..]}";
-            _connection.Text = "Waiting for a laptop or phone to connect…";
+            _connection.Text = WaitingToConnect;
             _receiving.Text = string.Empty;
             _end.Disabled = false;
             _ = ShowAddressAsync(session);

@@ -23,11 +23,10 @@ public sealed class LanGameImportSessionTests
     public void StartupErrorsIdentifyTheRecoveryAction()
     {
         static string Windows(Exception error) => LanGameImportSession.StartupError(error, true);
-        Assert.Contains("Enable-Add-Games.cmd", Windows(new HttpListenerException(5)));
+        Assert.Contains("denied", Windows(new HttpListenerException(5)));
         Assert.Contains("in use", Windows(new HttpListenerException(183)));
         Assert.Contains("IPv4", Windows(new InvalidOperationException()));
         Assert.Contains("1234", Windows(new HttpListenerException(1234)));
-        Assert.DoesNotContain(".cmd", LanGameImportSession.StartupError(new HttpListenerException(5), false));
         Assert.Contains("in use", LanGameImportSession.StartupError(new HttpListenerException(98), false));
         Assert.Contains("denied", LanGameImportSession.StartupError(new HttpListenerException(13), false));
     }

@@ -206,7 +206,6 @@ done
 
 cp "$root/LICENSE" "$output/LICENSE.txt"
 cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{package-windows.sh,core-pins.py,fetch.sh,downloads.tsv,sameboy.sh} "$output/source/"
-cp "$root/tools/Enable-Add-Games.cmd" "$output/"
 cp "$dav1d_source" "$output/source/"
 cp -R "$root/tools/patches" "$output/source/"
 {
