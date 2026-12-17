@@ -215,7 +215,7 @@ Deployment verifies the archive and checks the native libraries and correspondin
 
 For crash diagnosis, read `launches.jsonl` in the launcher's app data directory. Each line records a UTC timestamp, game title, system, installed file SHA-1 and action when the player chooses Play or Play from here. The launcher flushes the entry before starting the game or preparing its savepoint. Repeated attempts each get a line. At 256 KiB the log rolls over to `launches.jsonl.1`, which retains the previous log.
 
-The video tab shows **Sample Play** when the catalog marks the selected video with `is_sample: true`. Samples play on tab entry and are watch-only. A single-segment sample starts with focus on the video and hides the chapter list. Full runs and older catalogs use **Playthrough**.
+The video tab shows **Sample Play** when the catalog marks the selected video with `is_sample: true`. Samples play on tab entry and are watch-only. The chapter list is shown even when a sample has a single chapter. Full runs and older catalogs use **Playthrough**.
 
 The launcher has one 500 MB (500,000,000-byte) budget per app data directory for screenshots in `cache/media/` and playthrough chapters in `cache/videos/`. It retains downloaded title screenshots and selected covers from cached game documents, including across restarts. Other screenshots and chapters are downloaded on demand and rotate by least recent use across both folders. The requested file and open or prefetched chapters are protected until released. The cache can exceed its budget while files are protected or if retained artwork alone exceeds it. Playthrough inputs in `cache/recordings/` stay outside the media budget.
 
