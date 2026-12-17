@@ -54,6 +54,7 @@ public sealed partial class NesPlayback : Control
     private (int Device, ulong PressedAt)? _startHold;
     private int _startTapFrames;
     private int _selectTapFrames;
+    private int _resetKeyTapFrames;
     private bool _keyboardResetDown, _selectDown;
     private bool _pickingStart, _frozen;
     private NesButtons _blockedPlayer1, _blockedPlayer2;
@@ -213,7 +214,7 @@ public sealed partial class NesPlayback : Control
             if (!c64Key.Echo)
                 _game.SetC64Key(key, c64Key.Pressed);
         }
-        else if (_game.HasC64SelectKey && input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
+        else if (_game.HasC64SelectKey && !_game.Gamepad.Replaces(PadButton.Select) && input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
             Input.GetConnectedJoypads().FirstOrDefault(select.Device) == select.Device)
         {
             GetViewport().SetInputAsHandled();
@@ -250,7 +251,7 @@ public sealed partial class NesPlayback : Control
         if (input is InputEventKey key && key.PhysicalKeycode is Key.Enter or Key.Shift)
         {
             if (key.PhysicalKeycode == Key.Enter)
-                TrackTap(key.Pressed, ref _keyboardResetDown, ref _startTapFrames);
+                TrackTap(key.Pressed, ref _keyboardResetDown, ref _resetKeyTapFrames);
             else
                 TrackTap(key.Pressed, ref _selectDown, ref _selectTapFrames);
             return true;
@@ -274,7 +275,7 @@ public sealed partial class NesPlayback : Control
     private void ClearConsoleTaps()
     {
         _startHold = null;
-        _startTapFrames = _selectTapFrames = _triggerFrames = 0;
+        _startTapFrames = _selectTapFrames = _resetKeyTapFrames = _triggerFrames = 0;
         _keyboardResetDown = _selectDown = false;
     }
 
@@ -654,11 +655,18 @@ public sealed partial class NesPlayback : Control
             while (_pendingTime >= frameTime)
             {
                 _pendingTime -= frameTime;
-                var buttons = player1;
+                var (buttons, axes) = (player1, player1Axes);
                 if (_startTapFrames > 0)
                 {
-                    buttons |= game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start).Buttons : NesButtons.Start;
+                    var start = game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start) : new("start", NesButtons.Start);
+                    buttons |= start.Buttons;
+                    axes = WithCButton(start, axes);
                     _startTapFrames--;
+                }
+                if (_resetKeyTapFrames > 0)
+                {
+                    buttons |= NesButtons.Start;
+                    _resetKeyTapFrames--;
                 }
                 if (_selectTapFrames > 0)
                 {
@@ -666,7 +674,7 @@ public sealed partial class NesPlayback : Control
                     _selectTapFrames--;
                 }
                 var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
-                frame = game.Step(buttons, player2, shot, player1Axes, player2Axes);
+                frame = game.Step(buttons, player2, shot, axes, player2Axes);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -975,15 +983,18 @@ public sealed partial class NesPlayback : Control
             return axes;
         foreach (var button in Enum.GetValues<PadButton>())
         {
-            if (button == PadButton.Start || !pad.Replaces(button) || !Held(controller, button))
-                continue;
-            var input = pad.Assigned(button);
-            if (input.CStickX != 0) axes = axes with { CStickX = (short)(input.CStickX * short.MaxValue) };
-            if (input.CStickY != 0) axes = axes with { CStickY = (short)(input.CStickY * short.MaxValue) };
+            if (button != PadButton.Start && pad.Replaces(button) && Held(controller, button))
+                axes = WithCButton(pad.Assigned(button), axes);
         }
         return axes;
     }
 
+    private static N64Axes WithCButton(PadInput input, N64Axes axes)
+    {
+        if (input.CStickX != 0) axes = axes with { CStickX = (short)(input.CStickX * short.MaxValue) };
+        if (input.CStickY != 0) axes = axes with { CStickY = (short)(input.CStickY * short.MaxValue) };
+        return axes;
+    }
 
     private static N64Axes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)
     {

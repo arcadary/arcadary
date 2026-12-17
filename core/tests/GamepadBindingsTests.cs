@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 namespace Arcadary.Core.Tests;
@@ -61,5 +62,22 @@ public sealed class GamepadBindingsTests
         Assert.False(pad.Replaces(PadButton.Y));
         Assert.Equal(("y", ""), (pad.Label(PadButton.Y), pad.Label(PadButton.X)));
         Assert.Equal(NesButtons.None, pad.Assigned(PadButton.X).Buttons);
+    }
+
+    [Fact]
+    public void ComputersOnlyLabelButtonsTheGameReceives()
+    {
+        static string Labels(GameSystem system, Dictionary<string, string>? overrides = null)
+        {
+            var pad = new GamepadBindings(system, overrides);
+            return string.Join(' ', Enum.GetValues<PadButton>().Where(button => pad.Label(button).Length > 0 && pad.Label(button) != "dpad")
+                .Select(button => $"{button}={pad.Label(button)}"));
+        }
+        Assert.Equal("A=b X=x R3=r3", Labels(GameSystem.Amiga));
+        Assert.Equal("A=b R3=c64-keyboard", Labels(GameSystem.C64));
+        Assert.Equal("A=b B=a X=x Start=start R3=r3", Labels(GameSystem.Amiga, new() { ["b_action"] = "n", ["start_action"] = "space" }));
+        Assert.Equal("A=b Start=start Select=select R3=r3",
+            Labels(GameSystem.C64, new() { ["start_key"] = "f1", ["select_key"] = "space", ["r3_action"] = "f3" }));
+        Assert.Equal("A=b", Labels(GameSystem.C64, new() { ["r3_action"] = "none" }));
     }
 }

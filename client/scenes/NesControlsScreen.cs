@@ -9,6 +9,8 @@ internal sealed partial class NesControlsScreen : Control
 {
     private enum Pad { Keyboard, Generic, SteamDeck, SteamController, DualSense }
 
+    private static readonly (PadButton Button, string Name)[] Directions =
+        [(PadButton.Up, "up"), (PadButton.Down, "down"), (PadButton.Left, "left"), (PadButton.Right, "right")];
     private readonly Dictionary<string, NesCatalogControl> _mapping = [];
     private readonly HashSet<string> _used = [];
     private readonly Label _title = Text("", 21, QuietColor);
@@ -31,7 +33,6 @@ internal sealed partial class NesControlsScreen : Control
     private XDocument? _art;
     private GameSystem _system;
     private bool _usesZapper;
-    private bool _rightStickKeyboard = true;
     private GamepadBindings _gamepad = new(GameSystem.Nes);
 
     private N64PadBindings _n64Bindings = N64PadBindings.Standard;
@@ -94,7 +95,6 @@ internal sealed partial class NesControlsScreen : Control
         _gamepad = gamepad;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
-        _rightStickKeyboard = rightStickKeyboard;
         _mapping.Clear();
         foreach (var (button, mapping) in NesCatalogControl.ActiveMappings(entries))
         {
@@ -204,6 +204,8 @@ internal sealed partial class NesControlsScreen : Control
             (_right, PadButton.R, dualSense ? "R1" : "RB", "r1"), (_right, PadButton.R2, dualSense ? "R2" : "RT", "r2"),
             (_right, PadButton.R3, _system is GameSystem.Amiga or GameSystem.C64 ? "Right stick press" : "R3", "r3"),
             (_right, PadButton.Start, Name("Menu", "Options", "Start"), dualSense ? "options" : "menu"),
+            .. Directions.Where(entry => _gamepad.Replaces(entry.Button))
+                .Select(entry => (_left, entry.Button, $"D-pad {entry.Name}", "dpad-" + entry.Name)),
         ];
         AddRow(_left, "swap", dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
         var rows = buttons.Where(entry => !_mapping.ContainsKey("swap") || entry.Button is not (PadButton.L or PadButton.R))
@@ -229,15 +231,12 @@ internal sealed partial class NesControlsScreen : Control
     private string LabelFor(PadButton button) => button switch
     {
         PadButton.Start when _usesZapper => "zapper-start",
-        PadButton.R3 when _system == GameSystem.C64 && !_rightStickKeyboard => "r3",
         _ => _gamepad.Label(button),
     };
 
     private void AddDirections()
     {
-        (PadButton Button, string Name)[] directions =
-            [(PadButton.Up, "up"), (PadButton.Down, "down"), (PadButton.Left, "left"), (PadButton.Right, "right")];
-        var usual = directions.Where(entry => !_gamepad.Replaces(entry.Button)).ToArray();
+        var usual = Directions.Where(entry => !_gamepad.Replaces(entry.Button)).ToArray();
         string[] marks = [.. usual.Select(entry => "dpad-" + entry.Name)];
         if (_system == GameSystem.C64)
             AddRow(_left, "dpad", "D-pad / Left stick", [.. marks, "left-stick"]);
@@ -247,8 +246,6 @@ internal sealed partial class NesControlsScreen : Control
             if (_system is not (GameSystem.N64 or GameSystem.PlayStation))
                 AddRow(_left, "dpad", "Left stick", "left-stick");
         }
-        foreach (var (button, name) in directions.Where(entry => _gamepad.Replaces(entry.Button)))
-            AddRow(_left, _gamepad.Label(button), $"D-pad {name}", "dpad-" + name);
     }
 
     private void AddSticks()

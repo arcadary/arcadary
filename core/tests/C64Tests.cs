@@ -493,7 +493,7 @@ public sealed class C64Tests
         return frame;
     }
 
-    private static void CacheSettings(string directory, string fileSha1, object overrides)
+    internal static void CacheSettings(string directory, string fileSha1, object overrides, string system = "c64")
     {
         File.WriteAllText(Path.Combine(directory, "settings.json"), """{"CatalogConsent":true}""");
         var cache = Directory.CreateDirectory(Path.Combine(directory, "cache", "documents"));
@@ -502,9 +502,9 @@ public sealed class C64Tests
             string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"https://api.arcadary.org/v1/{route}.json")));
             File.WriteAllText(Path.Combine(cache.FullName, key + ".cache"), "\"test\"\n" + JsonSerializer.Serialize(value));
         }
-        Write("files/" + fileSha1, new { sha1 = fileSha1, system = "c64", game_id = "fixture" });
+        Write("files/" + fileSha1, new { sha1 = fileSha1, system, game_id = "fixture" });
         Write("games/fixture", new { id = "fixture", title = "Fixture", releases = new[] {
-            new { system = "c64", input_overrides = overrides, files = new[] { new { sha1 = fileSha1 } } }
+            new { system, input_overrides = overrides, files = new[] { new { sha1 = fileSha1 } } }
         } });
     }
 

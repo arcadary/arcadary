@@ -139,8 +139,8 @@ public sealed unsafe class NesSession : IDisposable
         Gamepad = new(system, inputOverrides);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
-        RightStickKeyboard = system == GameSystem.C64 ? c64.Bindings.RightStickKeyboard
-            : amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD";
+        RightStickKeyboard = !Gamepad.Replaces(PadButton.R3) && (system == GameSystem.C64 ? c64.Bindings.RightStickKeyboard
+            : amigaProfile?.Bindings.Options["puae_mapper_r3"] == "TOGGLE_VKBD");
         MappedButtons = system == GameSystem.C64 ? c64.Bindings.Enabled : amigaProfile?.Bindings.Enabled ?? NesButtons.None;
         _workingDisk = workingDisk;
         _c64StartKey = c64.StartKey;

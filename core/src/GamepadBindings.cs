@@ -127,8 +127,17 @@ public sealed class GamepadBindings
                 Set("b", "", "", "");
                 break;
             case GameSystem.Amiga or GameSystem.C64:
-                // The launcher forwards these buttons by name, and the guidance uses the RetroPad's names.
-                Set("b", "a", "x", "y", "l", "r", "l2", "r2", "l3", system == GameSystem.C64 ? "c64-keyboard" : "r3");
+                // These cores read a few buttons by default and the others only when the release maps them.
+                // The guidance uses the RetroPad's names.
+                bool c64 = system == GameSystem.C64;
+                var mapped = c64 ? new C64Bindings(overrides).Enabled : new AmigaBindings(overrides).Enabled;
+                var launch = C64LaunchSettings.From(c64 ? overrides : null);
+                string When(NesButtons button, string label, bool always = false) => always || (mapped & button) != 0 ? label : "";
+                Set("b", When(NesButtons.A, "a"), When(NesButtons.X, "x", !c64), When(NesButtons.Y, "y"),
+                    When(NesButtons.L, "l"), When(NesButtons.R, "r"), When(NesButtons.L2, "l2"), When(NesButtons.R2, "r2"),
+                    When(NesButtons.L3, "l3"), c64 && launch.Bindings.RightStickKeyboard ? "c64-keyboard" : "r3");
+                labels[PadButton.Start] = When(NesButtons.Start, "start", launch.StartKey != 0);
+                labels[PadButton.Select] = When(NesButtons.Select, "select", launch.SelectKey != 0);
                 break;
             default:
                 Set("a", "b", "b", "");
