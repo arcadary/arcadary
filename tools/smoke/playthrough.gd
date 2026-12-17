@@ -764,7 +764,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	for _frame in 3:
 		await get_tree().process_frame
 	var last := launcher.find_child("Rank1000", true, false) as Button
-	if not check(is_instance_valid(last) and last.accessibility_name == "Disposable Hero",
+	if not check(is_instance_valid(last) and last.accessibility_name == "Sonic Spinball",
 			"All-Time Best renders the final master rank offline"):
 		return false
 	if not check(is_equal_approx(last.size.x, ranks.size.x),
