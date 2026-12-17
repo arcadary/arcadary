@@ -45,7 +45,6 @@ internal sealed partial class PlaythroughTab : MarginContainer
     private readonly Label? _systemLabel;
     private readonly ScrollContainer _chapterScroll = Scroll();
     private readonly VBoxContainer _chapterList = Stack(3);
-    private readonly Label _chapterHeading = Text("Chapters", 21, bold: true);
     private readonly Label _chapterCount = Text("", 21, LauncherHeader.Muted, bold: true);
     private readonly List<(Button Button, Label Marker, Label Title, Label Time)> _chapters = [];
     private readonly TriggerPresses _videoTriggers = new();
@@ -146,7 +145,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         columns.AddChild(sidebar);
         var heading = Row(5);
         heading.CustomMinimumSize = new Vector2(0, 33);
-        heading.AddChild(_chapterHeading);
+        heading.AddChild(Text("Chapters", 21, bold: true));
         heading.AddChild(_chapterCount);
         if (CanSwitchVideo)
         {
@@ -187,10 +186,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
         Clear(_chapterList);
         _chapters.Clear();
         BuildChapters();
-        bool showChapters = !CurrentSystem.Video.IsSample || _chapters.Count > 1;
-        _chapterHeading.Visible = _chapterCount.Visible = _chapterScroll.Visible = showChapters;
-        var rightFocus = showChapters ? _chapters[0].Button : _videoFocus;
-        _videoFocus.FocusNeighborRight = _videoFocus.GetPathTo(rightFocus);
+        _videoFocus.FocusNeighborRight = _videoFocus.GetPathTo(_chapters[0].Button);
         PresentationChanged?.Invoke();
     }
 
@@ -366,8 +362,7 @@ internal sealed partial class PlaythroughTab : MarginContainer
 
     private void StartFirstChapter()
     {
-        var initialFocus = _chapterScroll.Visible ? _chapters[0].Button : _videoFocus;
-        initialFocus.GrabFocus();
+        _chapters[0].Button.GrabFocus();
         PlayChapter(0);
     }
 

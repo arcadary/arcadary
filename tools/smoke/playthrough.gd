@@ -267,9 +267,9 @@ func run() -> void:
 	while visible_video(launcher) == null and Time.get_ticks_msec() < sample_deadline:
 		await tree.process_frame
 	if not check(visible_video(launcher) != null and not label_shown(launcher, "LT")
-			and not label_shown(launcher, "RT") and not label_shown(launcher, "Chapters")
-			and viewport.gui_get_focus_owner() == launcher.find_child("PlaythroughVideo", true, false),
-			"a single-segment sample autoplays with video focus and no chapter list or system picker"):
+			and not label_shown(launcher, "RT") and label_shown(launcher, "Chapters") and label_shown(launcher, "(1)")
+			and viewport.gui_get_focus_owner().accessibility_description.begins_with("Chapter 1,"),
+			"a single-segment sample autoplays and lists its chapter without a system picker"):
 		return
 	var sample_video := visible_video(launcher)
 	var sample_focus := viewport.gui_get_focus_owner()
