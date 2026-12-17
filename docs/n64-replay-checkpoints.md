@@ -26,7 +26,7 @@ The regressions verify capture, the restored picture, the recorded suffix, live 
 
 ## Stored positions
 
-Play from Here keeps anchors while it replays a recording: one every 36,000 frames (ten minutes of play) and one just before the chosen moment. The next jump starts from the latest anchor at or before its target. It restores the capture, runs the eight lead-in frames with the recorded inputs and compares the picture with the one the uninterrupted replay showed. The recording's own picture checks continue from there. An anchor that fails either check is deleted, and the jump uses an earlier one or power-on. Anchors reached before a cancel are kept.
+Play from Here keeps anchors while it replays a recording: one every 36,000 frames (ten minutes of play) and one just before the chosen moment. The next jump starts from the latest anchor at or before its target. It restores the capture, runs the eight lead-in frames with the recorded inputs and compares the picture with the one the uninterrupted replay showed. The recording's own picture checks continue from there. An anchor that is damaged or restores a different picture is deleted, and the jump uses an earlier one or power-on. When one of the recording's own checks fails after a restore, the jump replays from power-on once, so a recording that does not match fails without trying every anchor. Anchors reached before a cancel are kept.
 
 Anchors are files in `cache/replay-anchors`, compressed with Zstandard and limited to 256 MiB in total. Past the limit, the ones used longest ago go first. The file name binds an anchor to the recording, the game file and the exact core build. The player's saves are not involved. Without libzstd, every jump replays from power-on.
 

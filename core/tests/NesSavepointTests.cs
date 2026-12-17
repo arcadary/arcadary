@@ -74,6 +74,13 @@ public sealed class NesSavepointTests : IDisposable
         var mismatch = Assert.Throws<NesSavepointException>(() => recording.ReplayInputs(9, _ => { },
             () => Convert.FromHexString(Picture(0)), _ => { }, Cancellation, start: 4));
         Assert.Equal(NesSavepointFailure.ReplayMismatch, mismatch.Failure);
+
+        // A stored frame that has its own check is compared before the replay goes on.
+        int steps = 0;
+        mismatch = Assert.Throws<NesSavepointException>(() => recording.ReplayInputs(9, _ => steps++,
+            () => Convert.FromHexString(Picture(0)), _ => { }, Cancellation, start: 3));
+        Assert.Equal(NesSavepointFailure.ReplayMismatch, mismatch.Failure);
+        Assert.Equal(0, steps);
     }
 
     [Theory]

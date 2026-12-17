@@ -538,6 +538,7 @@ public sealed partial class NesCore : IDisposable
                 var session = OpenReplay(coreLibrary, fileSha1, recording);
                 N64ReplayAnchors? anchors = null;
                 int start = 0;
+                bool restored = false;
                 try
                 {
                     int target = targetFrame(session);
@@ -549,6 +550,7 @@ public sealed partial class NesCore : IDisposable
                         start = anchors.Latest(Math.Min(target, limit));
                         if (start > 0)
                             anchors.Restore(session, start);
+                        restored = true;
                         step = anchors.Capturing(session, start, target);
                     }
                     var clock = Stopwatch.StartNew();
@@ -561,10 +563,11 @@ public sealed partial class NesCore : IDisposable
                 catch (Exception error) when (start > 0 &&
                     error is NesSavepointException or IOException or InvalidDataException)
                 {
-                    // Try an earlier anchor, and replay from power-on when none is left.
+                    // Try an earlier anchor when this one is unusable. When it restored and the recording then stopped
+                    // matching, an earlier one would most likely fail at the same check: replay from power-on.
                     session.Dispose();
                     anchors!.Remove(start);
-                    limit = start - 1;
+                    limit = restored ? 0 : start - 1;
                 }
                 catch
                 {

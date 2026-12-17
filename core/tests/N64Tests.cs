@@ -270,7 +270,7 @@ public sealed class N64Tests
                 Assert.Equal(expectedPicture, savepoint.Picture.Rgba.ToArray());
                 using var playing = core.Start(library!, identity.FileSha1, savepoint);
                 Assert.Equal(expectedNext, playing.Step().Rgba.ToArray());
-                return replayed.Frames;
+                return replayed.Passes[^1];
             }
 
             string Stored() => Assert.Single(Directory.GetFiles(Path.Combine(data.FullName, "cache", "replay-anchors")));
@@ -293,10 +293,60 @@ public sealed class N64Tests
         finally { data.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task ANintendo64RecordingThatStopsMatchingIsReplayedFromPowerOnOnlyOnce()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_MUPEN64PLUS_CHECKPOINTS");
+        Assert.SkipUnless(File.Exists(library), "Set ARCADARY_TEST_MUPEN64PLUS_CHECKPOINTS to the checkpoint-enabled build.");
+        var data = Directory.CreateTempSubdirectory("arcadary-n64-mismatch-");
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            string document = "";
+            using var core = new NesCore(data.FullName, transport: new NesSavepointTests.Transport(_ =>
+                NesSavepointTests.Json(document)));
+            Assert.SkipUnless(core.CanCompressGameFiles, "libzstd is required for stored replay positions.");
+            await core.SetCatalogConsentAsync(true, cancellation);
+            var identity = core.Import(new MemoryStream(Cartridge()), "Synthetic.z64");
+            using (var reference = core.Open(library!, identity.FileSha1, ownSaveDirectory: true, replay: true))
+                document = NesSavepointTests.Document("[[0,2000,0,0,0,0]]",
+                    NesSavepointTests.Checkpoints((2000, new string('0', 40))), frames: 2000, videoStart: 0,
+                    version: reference.CoreVersion, coreName: reference.CoreName,
+                    timeline: """{"frames_per_second":60,"segments":[[1,2000]]}""");
+
+            async Task<Replayed> Jump(int frame)
+            {
+                var replayed = new Replayed();
+                using var savepoint = await core.CreateSavepointAsync(library!, identity.FileSha1, NesSavepointTests.Id,
+                    (frame - 1) / 60.0, replayed, cancellation, videoFramesPerSecond: 60);
+                return replayed;
+            }
+
+            // Two jumps before the failing check leave two positions.
+            Assert.Equal([650], (await Jump(650)).Passes);
+            await Jump(1300);
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(data.FullName, "cache", "replay-anchors")).Length);
+
+            var failed = new Replayed();
+            var mismatch = await Assert.ThrowsAsync<NesSavepointException>(() => core.CreateSavepointAsync(library!,
+                identity.FileSha1, NesSavepointTests.Id, 1999 / 60.0, failed, cancellation, videoFramesPerSecond: 60));
+            Assert.Equal(NesSavepointFailure.ReplayMismatch, mismatch.Failure);
+            Assert.Equal(2, failed.Passes.Count);
+            Assert.InRange(failed.Passes[0], 700, 750);
+            Assert.Equal(2000, failed.Passes[1]);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    /// <summary>The number of frames each pass of a jump set out to replay.</summary>
     private sealed class Replayed : IProgress<NesSavepointProgress>
     {
-        internal int Frames { get; private set; }
-        public void Report(NesSavepointProgress value) => Frames = value.TargetFrame;
+        internal List<int> Passes { get; } = [];
+        public void Report(NesSavepointProgress value)
+        {
+            if (Passes.Count == 0 || Passes[^1] != value.TargetFrame)
+                Passes.Add(value.TargetFrame);
+        }
     }
 
     private static bool ReachesColor(NesSession session, int brightChannel, int frames)

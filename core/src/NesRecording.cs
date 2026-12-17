@@ -159,8 +159,9 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
         CancellationToken cancellationToken, int start = 0)
     {
         int frame = start, checkpoint = 0;
-        while (checkpoint < Checkpoints.Length && Checkpoints[checkpoint].Frame <= start)
+        while (checkpoint < Checkpoints.Length && Checkpoints[checkpoint].Frame < start)
             checkpoint++;
+        ComparePicture();
         foreach (var run in InputsAfter(start))
         {
             for (int end = Math.Min(frame + run.Frames, target); frame < end;)
@@ -168,19 +169,23 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
                 cancellationToken.ThrowIfCancellationRequested();
                 step(run);
                 frame++;
-                if (checkpoint < Checkpoints.Length && Checkpoints[checkpoint].Frame == frame)
-                {
-                    byte[] actual = pictureSha1();
-                    if (!actual.AsSpan().SequenceEqual(Checkpoints[checkpoint].PictureSha1))
-                        throw new NesSavepointException(NesSavepointFailure.ReplayMismatch,
-                            new NesRecordingMismatch(checkpoint, Checkpoints.Length, frame, Checkpoints[checkpoint].PictureSha1, actual));
-                    checkpoint++;
-                }
+                ComparePicture();
                 if (frame % ReportInterval == 0)
                     report(frame);
             }
         }
         report(frame);
+
+        void ComparePicture()
+        {
+            if (checkpoint >= Checkpoints.Length || Checkpoints[checkpoint].Frame != frame)
+                return;
+            byte[] actual = pictureSha1();
+            if (!actual.AsSpan().SequenceEqual(Checkpoints[checkpoint].PictureSha1))
+                throw new NesSavepointException(NesSavepointFailure.ReplayMismatch,
+                    new NesRecordingMismatch(checkpoint, Checkpoints.Length, frame, Checkpoints[checkpoint].PictureSha1, actual));
+            checkpoint++;
+        }
     }
 
     /// <summary>The inputs that follow the given number of frames, starting with what is left of the run it falls in.</summary>
