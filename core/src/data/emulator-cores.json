@@ -91,7 +91,7 @@
         "macos-arm64"
       ],
       "release_sha256": {
-        "linux-x64": "158ef2c1e2e93686253b29e00b67f0f43a478790e3388528d408cdf577f598ea"
+        "linux-x64": "e5919ef46e30a463b3a92b8ef7a7cd6814ff0efb53a463fca4982f8c276199b3"
       }
     },
     "swanstation": {

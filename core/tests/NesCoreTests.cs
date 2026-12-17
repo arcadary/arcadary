@@ -45,6 +45,7 @@ public sealed class NesCoreTests : IDisposable
         Write("config/default-releases/game", 15);
         Write("cache/savepoint/session/scratch", 16);
         Write("settings.json", 17);
+        Write("cache/replay-anchors/position.anchor", 18);
 
         var usage = core.GetDiskUsage();
         Assert.Equal(new[]
@@ -57,10 +58,10 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal(8, usage.ResumeStatesBytes);
         Assert.Equal(10, usage.PlaythroughVideosBytes);
         Assert.Equal(11, usage.PicturesBytes);
-        Assert.Equal(39, usage.GameInfoBytes);
+        Assert.Equal(57, usage.GameInfoBytes);
         Assert.Equal(500_000_000, usage.MediaCacheLimitBytes);
         Assert.True(usage.AvailableFreeSpaceBytes > 0);
-        Assert.Equal(99, usage.TotalBytes);
+        Assert.Equal(117, usage.TotalBytes);
 
         void Write(string relativePath, int bytes)
         {
@@ -214,6 +215,18 @@ public sealed class NesCoreTests : IDisposable
         save.Recover();
         Assert.False(File.Exists(save.Battery));
         Assert.False(File.Exists(save.State));
+    }
+
+    [Fact]
+    public async Task SnesCorePowersOnWithoutRandomMemory()
+    {
+        string library = await BuildCoreAsync(Path.Combine(_data, "bsnes.so"), "controller-core.c", define: "TEST_SNES");
+        using var core = new NesCore(_data);
+        var game = core.Import(new MemoryStream(SnesTests.Cartridge()), "Synthetic.sfc");
+        using var session = core.Start(library, game.FileSha1);
+
+        // The stand-in reports in the blue channel whether it was asked to power on with bsnes_entropy=None.
+        Assert.Equal(new byte[] { 0, 0, 1, 255 }, session.Step().Rgba.ToArray());
     }
 
     [Fact]

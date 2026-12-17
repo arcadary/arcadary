@@ -86,6 +86,7 @@ public sealed unsafe class NesSession : IDisposable
     public GamepadBindings Gamepad { get; }
     public bool UsesZapper { get; }
     internal bool IsN64RecordingReplay => System == GameSystem.N64 && _replay;
+    internal ReadOnlySpan<byte> CoreHash => _coreHash;
     internal bool SupportsN64ReplayCheckpoints => IsN64RecordingReplay && _core.HasN64ReplayCheckpoints;
     private readonly IReadOnlyList<AmigaWorkingDisk> _extraDisks;
     private LiveReplayWorker? _liveReplayWorker;

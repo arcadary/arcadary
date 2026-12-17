@@ -116,7 +116,7 @@ internal sealed partial class DiskUsageScreen(NesCore core, System.Action<long> 
             $"Pictures you have viewed, kept so they appear again without waiting. {MediaBudgetHelp}",
             "A picture downloads again the next time you view it.", core.ClearCachedPictures);
         _gameInfo = AddRow(list, "Game info", new Color("#8995a6"),
-            "Game details downloaded from the Arcadary service. They use little space and are refreshed as needed.");
+            "Game details downloaded from the Arcadary service, refreshed as needed. Also replay positions that make Play from Here faster on Nintendo 64, up to 256 MB.");
 
         var explanation = Stack(8);
         var helpInset = Inset(0, 8);

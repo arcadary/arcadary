@@ -116,6 +116,7 @@ patch -d "$puae" -p1 -s < "$root/tools/patches/puae-exact-savestates.patch"
 build_core puae puae_libretro.dll "$puae" || true
 
 mupen=$(source_archive mupen64plus)
+patch -d "$mupen" -p1 -s < "$root/tools/patches/mupen64plus-replay-checkpoints.patch"
 build_core mupen64plus mupen64plus_next_libretro.dll "$mupen" \
   HAVE_THR_AL=1 LLE=1 HAVE_PARALLEL_RSP=0 HAVE_PARALLEL_RDP=0 || true
 
@@ -214,7 +215,7 @@ cp -R "$root/tools/patches" "$output/source/"
   echo "cores ${built[*]}"
   echo "not built ${skipped[*]:-none}"
   echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices follow below. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
-  echo "Every core and dav1d were built from the source archives in the matching Windows source ZIP by source/package-windows.sh, with bsnes and PUAE patched by source/patches/."
+  echo "Every core and dav1d were built from the source archives in the matching Windows source ZIP by source/package-windows.sh, with bsnes, PUAE and Mupen64Plus-Next patched by source/patches/."
   echo "The licences of the MinGW-w64 DLLs (libzstd and the GCC and winpthreads runtimes) follow the core notices."
   for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }

@@ -56,8 +56,8 @@ its GCC 14 toolchain. `mise run run` discovers the local build. An installed
 launcher loads the `arcade_libretro.so` next to the executable, or the core in
 `ARCADARY_MAME`. The Linux package builds the core when it is missing and
 includes it with its source, licence and build script. A build takes about an hour.
-Two builds of the same source are not byte-identical, so after a rebuild, test the
-core with an arcade game and update its `release_sha256` pin.
+Two separate Linux builds of the pinned archive gave the same `release_sha256`.
+If a rebuild differs, test the core with an arcade game before updating the pin.
 To reuse it across worktrees, copy `build/mame/linux-x64/` to the same path
 under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`.
 
