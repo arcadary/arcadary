@@ -67,6 +67,7 @@ public sealed class AmigaTests
         Assert.DoesNotContain("puae_mapper_reset", map.Keys);
         Assert.Equal(NesButtons.Start | NesButtons.Select | NesButtons.A | NesButtons.B | NesButtons.L2, profile.Bindings.Enabled);
         Assert.Contains(("puae_mapper_start", "---"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null)));
+        Assert.Contains(("puae_mapper_x", "RETROK_SPACE"), AmigaDisk.CoreOptions(AmigaDisk.ProfileFor(null)));
     }
 
     [Fact]
@@ -406,6 +407,31 @@ public sealed class AmigaTests
     }
 
     [Fact]
+    public void PlayingAReleaseSwitchesOffTheButtonsItSetsToNone()
+    {
+        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
+        string? rom = Environment.GetEnvironmentVariable("ARCADARY_TEST_KICKSTART13");
+        Assert.SkipUnless(File.Exists(library) && File.Exists(rom), "Requires local PUAE and A500 ROM.");
+        var data = Directory.CreateTempSubdirectory("arcadary-amiga-none-");
+        try
+        {
+            string system = Directory.CreateDirectory(Path.Combine(data.FullName, "saves", "puae", "system")).FullName;
+            File.Copy(rom!, Path.Combine(system, "kick34005.A500"));
+            byte[] disk = DiskThatWritesASector();
+            string sha1 = GameChecksum.Sha1(disk);
+            C64Tests.CacheSettings(data.FullName, sha1,
+                new Dictionary<string, string> { ["x_action"] = "none", ["y_action"] = "f1", ["r3_action"] = "none" }, "amiga");
+            using var core = new NesCore(data.FullName);
+            core.Import(new MemoryStream(disk), "Game.adf");
+            using var session = core.Start(library!, sha1);
+            Assert.Equal((true, true, false), (session.Gamepad.Replaces(PadButton.X), session.Gamepad.Replaces(PadButton.R3), session.Gamepad.Replaces(PadButton.Y)));
+            Assert.Equal(NesButtons.Y, session.MappedButtons);
+            Assert.False(session.RightStickKeyboard);
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task PlayFromHereUsesTheRecordedButtonActionsAndDriveCountAfterTheHandoff()
     {
         string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_PUAE");
@@ -422,7 +448,7 @@ public sealed class AmigaTests
             using var core = new NesCore(data.FullName, transport: transport);
             core.Import(new MemoryStream(boot), "Boot.adf");
             core.Import(new MemoryStream(second), "Data.adf");
-            var actions = new Dictionary<string, string> { ["y_action"] = "f1", ["r3_action"] = "mouse_left" };
+            var actions = new Dictionary<string, string> { ["y_action"] = "f1", ["r3_action"] = "mouse_left", ["a_action"] = "none" };
             var setup = new NesAmigaRecordingSetup(AmigaDisk.A500Kickstart13Id, [bootHash, secondHash], DriveCount: 1);
             NesRecordingRun[] inputs = [new(NesButtons.None, 700), new(NesButtons.Y | NesButtons.R3, 100), new(NesButtons.None, 200)];
 
@@ -445,6 +471,7 @@ public sealed class AmigaTests
             {
                 Assert.Equal(NesButtons.Y | NesButtons.R3, continuous.MappedButtons);
                 Assert.False(continuous.RightStickKeyboard);
+                Assert.True(continuous.Gamepad.Replaces(PadButton.A));
                 Assert.Equal((2, 1), (continuous.AmigaDiskCount, continuous.AmigaDriveCount));
                 handoff = Run(continuous, 0, 800);
                 end = Run(continuous, 800, 1000);
@@ -471,6 +498,7 @@ public sealed class AmigaTests
             using var resumed = core.Start(library!, bootHash, savepoint);
             Assert.Equal(NesButtons.Y | NesButtons.R3, resumed.MappedButtons);
             Assert.False(resumed.RightStickKeyboard);
+            Assert.True(resumed.Gamepad.Replaces(PadButton.A));
             Assert.Equal(1, resumed.AmigaDriveCount);
             Assert.True(resumed.CanChangeDisk);
             Assert.Equal(endRgba, Run(resumed, 800, 1000, replay: false));

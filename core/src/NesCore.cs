@@ -305,8 +305,7 @@ public sealed partial class NesCore : IDisposable
                 inputOverrides = null;
             NesCatalogRelease? amigaRelease = null;
             NesCatalogLookup? amigaLookup = null;
-            if ((!replay || system == GameSystem.N64) && (amigaDisk || inputOverrides is null &&
-                system is GameSystem.Nes or GameSystem.Snes or GameSystem.N64 or GameSystem.C64))
+            if ((!replay || system == GameSystem.N64) && (amigaDisk || inputOverrides is null))
             {
                 try
                 {
@@ -347,8 +346,9 @@ public sealed partial class NesCore : IDisposable
             // Mesen keeps mapper saves in its save directory. Replays and savepoint sessions get an empty one of their own.
             string mediaExtension = Path.GetExtension(GameSystems.WithoutArchiveExtension(path));
             bool c64Disk = system == GameSystem.C64 && C64Media.IsDisk(mediaExtension);
+            var amigaActions = recordedAmigaActions ?? amigaRelease?.InputOverrides;
             var amigaProfile = amigaDisk
-                ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, recordedAmigaActions ?? amigaRelease?.InputOverrides)
+                ? AmigaDisk.ProfileFor(amigaSetup?.Kickstart ?? amigaRelease?.Kickstart, amigaActions)
                 : null;
             string? scratch = ownSaveDirectory || c64Disk || amigaDisk || arcade
                 ? Path.Combine(_data, "cache", "sessions", Guid.NewGuid().ToString("N")) : null;
@@ -422,7 +422,7 @@ public sealed partial class NesCore : IDisposable
                     File.WriteAllLines(launchPath, diskSha1s.Select((hash, i) => $"{hash}.adf|Disk {i + 1}"));
                 }
                 session = new NesSession(coreLibrary, launchPath, game.Image, savePrefix, saveDirectory,
-                    cartridgeCache, ReleasePlayingFile, inputOverrides, replay, system, diskWorkingCopy,
+                    cartridgeCache, ReleasePlayingFile, amigaDisk ? amigaActions : inputOverrides, replay, system, diskWorkingCopy,
                     replayC64Recording: replay && system == GameSystem.C64, amigaProfile: amigaProfile,
                     extraDisks: extras, driveCount: amigaSetup?.Drives ?? disks?.DriveCount ?? 1);
             }

@@ -55,9 +55,11 @@ public sealed partial class NesPlayback : Control
     private (int Device, ulong PressedAt)? _startHold;
     private int _startTapFrames;
     private int _selectTapFrames;
+    private int _resetKeyTapFrames;
     private bool _keyboardResetDown, _selectDown;
     private bool _pickingStart, _frozen;
     private NesButtons _blockedPlayer1, _blockedPlayer2;
+    private readonly HashSet<PadButton> _blockedCButtons = [];
 
     public event Action<string?>? Closed;
     public event Action<string>? Started;
@@ -95,7 +97,7 @@ public sealed partial class NesPlayback : Control
         _diskActivity.Reset();
         _title = title;
         _fileSha1 = fileSha1;
-        _controls.SetMapping(game.System, controls, game.UsesZapper, game.SnesBindings, game.N64Bindings,
+        _controls.SetMapping(game.System, controls, game.UsesZapper, game.Gamepad, game.N64Bindings,
             game.CanChangeDisk, game.RightStickKeyboard);
         ConfigureSpeaker((float)game.SampleRate);
         Show();
@@ -216,7 +218,7 @@ public sealed partial class NesPlayback : Control
             if (!c64Key.Echo)
                 _game.SetC64Key(key, c64Key.Pressed);
         }
-        else if (_game.HasC64SelectKey && input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
+        else if (_game.HasC64SelectKey && !_game.Gamepad.Replaces(PadButton.Select) && input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
             Input.GetConnectedJoypads().FirstOrDefault(select.Device) == select.Device)
         {
             GetViewport().SetInputAsHandled();
@@ -239,7 +241,7 @@ public sealed partial class NesPlayback : Control
                     _triggerFrames = ConsoleTapFrames;
                 else
                     _startTapFrames = _game.System is GameSystem.Atari7800 or GameSystem.Atari2600 or
-                        GameSystem.N64 or GameSystem.PlayStation or GameSystem.Arcade ||
+                        GameSystem.N64 or GameSystem.PlayStation or GameSystem.Arcade || _game.Gamepad.Replaces(PadButton.Start) ||
                         (_game.System == GameSystem.C64 && (_game.MappedButtons & NesButtons.Start) != 0)
                         ? ConsoleTapFrames : 1;
             }
@@ -253,12 +255,12 @@ public sealed partial class NesPlayback : Control
         if (input is InputEventKey key && key.PhysicalKeycode is Key.Enter or Key.Shift)
         {
             if (key.PhysicalKeycode == Key.Enter)
-                TrackTap(key.Pressed, ref _keyboardResetDown, ref _startTapFrames);
+                TrackTap(key.Pressed, ref _keyboardResetDown, ref _resetKeyTapFrames);
             else
                 TrackTap(key.Pressed, ref _selectDown, ref _selectTapFrames);
             return true;
         }
-        if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select &&
+        if (input is InputEventJoypadButton { ButtonIndex: JoyButton.Back } select && !_game!.Gamepad.Replaces(PadButton.Select) &&
             Input.GetConnectedJoypads().FirstOrDefault(select.Device) == select.Device)
         {
             TrackTap(select.Pressed, ref _selectDown, ref _selectTapFrames);
@@ -277,7 +279,7 @@ public sealed partial class NesPlayback : Control
     private void ClearConsoleTaps()
     {
         _startHold = null;
-        _startTapFrames = _selectTapFrames = _triggerFrames = 0;
+        _startTapFrames = _selectTapFrames = _resetKeyTapFrames = _triggerFrames = 0;
         _keyboardResetDown = _selectDown = false;
     }
 
@@ -514,6 +516,8 @@ public sealed partial class NesPlayback : Control
             ReadAimOnConnect();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!);
         _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game);
+        _blockedCButtons.Clear();
+        _blockedCButtons.UnionWith(HeldCButtons(controllers.FirstOrDefault(-1), _game.Gamepad));
         StartSpeaker();
     }
 
@@ -644,6 +648,10 @@ public sealed partial class NesPlayback : Control
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
             player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, game.GetStickRouting());
+            var cButtons = HeldCButtons(controllers.FirstOrDefault(-1), game.Gamepad);
+            _blockedCButtons.IntersectWith(cButtons);
+            foreach (var button in cButtons.Where(button => !_blockedCButtons.Contains(button)))
+                player1Axes = WithCButton(game.Gamepad.Assigned(button), player1Axes);
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         }
         _blockedPlayer1 &= player1;
@@ -656,11 +664,18 @@ public sealed partial class NesPlayback : Control
             while (_pendingTime >= frameTime)
             {
                 _pendingTime -= frameTime;
-                var buttons = player1;
+                var (buttons, axes) = (player1, player1Axes);
                 if (_startTapFrames > 0)
                 {
-                    buttons |= NesButtons.Start;
+                    var start = game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start) : new("start", NesButtons.Start);
+                    buttons |= start.Buttons;
+                    axes = WithCButton(start, axes);
                     _startTapFrames--;
+                }
+                if (_resetKeyTapFrames > 0)
+                {
+                    buttons |= NesButtons.Start;
+                    _resetKeyTapFrames--;
                 }
                 if (_selectTapFrames > 0)
                 {
@@ -668,7 +683,7 @@ public sealed partial class NesPlayback : Control
                     _selectTapFrames--;
                 }
                 var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
-                frame = game.Step(buttons, player2, shot, player1Axes, player2Axes);
+                frame = game.Step(buttons, player2, shot, axes, player2Axes);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -784,8 +799,10 @@ public sealed partial class NesPlayback : Control
     private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
         var system = game.System;
-        bool Pressed(JoyButton button, Key key) =>
-            controller >= 0 && Input.IsJoyButtonPressed(controller, button) || keyboard && Input.IsPhysicalKeyPressed(key);
+        // A button the release assigns sends only that. Assignments apply to the first controller.
+        var pad = keyboard ? game.Gamepad : null;
+        bool Usual(PadButton button) => controller >= 0 && pad?.Replaces(button) != true && Held(controller, button);
+        bool Pressed(JoyButton button, Key key) => Usual(PadButtonFor(button)) || keyboard && Input.IsPhysicalKeyPressed(key);
 
         bool useStickForDpad = controller >= 0 && system is not (GameSystem.N64 or GameSystem.PlayStation);
         float x = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
@@ -798,9 +815,9 @@ public sealed partial class NesPlayback : Control
             {
                 if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.TiaLeftDifficultyA;
                 if (Pressed(JoyButton.RightShoulder, Key.W)) buttons |= NesButtons.TiaLeftDifficultyB;
-                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f)
+                if (Usual(PadButton.L2))
                     buttons |= NesButtons.TiaRightDifficultyA;
-                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f)
+                if (Usual(PadButton.R2))
                     buttons |= NesButtons.TiaRightDifficultyB;
                 if (Pressed(JoyButton.LeftStick, Key.None)) buttons |= NesButtons.TiaColour;
                 if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.TiaBlackAndWhite;
@@ -821,8 +838,8 @@ public sealed partial class NesPlayback : Control
             }
             if (controller >= 0)
             {
-                if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= mapped & NesButtons.L2;
-                if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= mapped & NesButtons.R2;
+                if (Usual(PadButton.L2)) buttons |= mapped & NesButtons.L2;
+                if (Usual(PadButton.R2)) buttons |= mapped & NesButtons.R2;
             }
             if (Pressed(JoyButton.A, Key.Z)) buttons |= NesButtons.B;
             if (Pressed(JoyButton.X, Key.Space)) buttons |= NesButtons.X;
@@ -842,8 +859,8 @@ public sealed partial class NesPlayback : Control
             if (Bound(NesButtons.L3, JoyButton.LeftStick)) buttons |= NesButtons.L3;
             if (controller >= 0)
             {
-                if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= mapped & NesButtons.L2;
-                if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= mapped & NesButtons.R2;
+                if (Usual(PadButton.L2)) buttons |= mapped & NesButtons.L2;
+                if (Usual(PadButton.R2)) buttons |= mapped & NesButtons.R2;
             }
             if (Pressed(JoyButton.RightStick, Key.None)) buttons |= NesButtons.R3;
         }
@@ -858,10 +875,10 @@ public sealed partial class NesPlayback : Control
                 if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= map.RightBumper.Input;
                 if (controller >= 0)
                 {
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.B)) buttons |= map.East.Input;
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.Y)) buttons |= map.North.Input;
-                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= map.LeftTrigger.Input;
-                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= map.RightTrigger.Input;
+                    if (Usual(PadButtonFor(JoyButton.B))) buttons |= map.East.Input;
+                    if (Usual(PadButtonFor(JoyButton.Y))) buttons |= map.North.Input;
+                    if (Usual(PadButton.L2)) buttons |= map.LeftTrigger.Input;
+                    if (Usual(PadButton.R2)) buttons |= map.RightTrigger.Input;
                 }
                 if (keyboard && Input.IsPhysicalKeyPressed(Key.C)) buttons |= N64PadBindings.Standard.LeftTrigger.Input;
             }
@@ -875,10 +892,10 @@ public sealed partial class NesPlayback : Control
                 if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= NesButtons.R;
                 if (Pressed(JoyButton.LeftStick, Key.F)) buttons |= NesButtons.L3;
                 if (Pressed(JoyButton.RightStick, Key.G)) buttons |= NesButtons.R3;
-                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f ||
+                if (Usual(PadButton.L2) ||
                     keyboard && Input.IsPhysicalKeyPressed(Key.R))
                     buttons |= NesButtons.L2;
-                if (controller >= 0 && Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f ||
+                if (Usual(PadButton.R2) ||
                     keyboard && Input.IsPhysicalKeyPressed(Key.T))
                     buttons |= NesButtons.R2;
             }
@@ -896,14 +913,14 @@ public sealed partial class NesPlayback : Control
                 var map = game.SnesBindings;
                 if (controller >= 0)
                 {
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.A)) buttons |= map.South.Input;
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.B)) buttons |= map.East.Input;
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.X)) buttons |= map.West.Input;
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.Y)) buttons |= map.North.Input;
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.LeftShoulder)) buttons |= map.LeftBumper.Input;
-                    if (Input.IsJoyButtonPressed(controller, JoyButton.RightShoulder)) buttons |= map.RightBumper.Input;
-                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f) buttons |= map.LeftTrigger.Input;
-                    if (Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f) buttons |= map.RightTrigger.Input;
+                    if (Usual(PadButtonFor(JoyButton.A))) buttons |= map.South.Input;
+                    if (Usual(PadButtonFor(JoyButton.B))) buttons |= map.East.Input;
+                    if (Usual(PadButtonFor(JoyButton.X))) buttons |= map.West.Input;
+                    if (Usual(PadButtonFor(JoyButton.Y))) buttons |= map.North.Input;
+                    if (Usual(PadButtonFor(JoyButton.LeftShoulder))) buttons |= map.LeftBumper.Input;
+                    if (Usual(PadButtonFor(JoyButton.RightShoulder))) buttons |= map.RightBumper.Input;
+                    if (Usual(PadButton.L2)) buttons |= map.LeftTrigger.Input;
+                    if (Usual(PadButton.R2)) buttons |= map.RightTrigger.Input;
                 }
                 if (keyboard)
                 {
@@ -925,17 +942,70 @@ public sealed partial class NesPlayback : Control
                 buttons |= NesButtons.Start;
             if (Pressed(JoyButton.Back, Key.Shift)) buttons |= NesButtons.Select;
         }
-        if (Pressed(JoyButton.DpadUp, system == GameSystem.C64 ? Key.None : Key.Up) || y < -0.5f) buttons |= NesButtons.Up;
-        if (Pressed(JoyButton.DpadDown, system == GameSystem.C64 ? Key.None : Key.Down) || y > 0.5f) buttons |= NesButtons.Down;
-        if (Pressed(JoyButton.DpadLeft, system == GameSystem.C64 ? Key.None : Key.Left) || x < -0.5f) buttons |= NesButtons.Left;
-        if (Pressed(JoyButton.DpadRight, system == GameSystem.C64 ? Key.None : Key.Right) || x > 0.5f) buttons |= NesButtons.Right;
+        if (Pressed(JoyButton.DpadUp, system == GameSystem.C64 ? Key.None : Key.Up) || y < -0.5f && pad?.Replaces(PadButton.Up) != true) buttons |= NesButtons.Up;
+        if (Pressed(JoyButton.DpadDown, system == GameSystem.C64 ? Key.None : Key.Down) || y > 0.5f && pad?.Replaces(PadButton.Down) != true) buttons |= NesButtons.Down;
+        if (Pressed(JoyButton.DpadLeft, system == GameSystem.C64 ? Key.None : Key.Left) || x < -0.5f && pad?.Replaces(PadButton.Left) != true) buttons |= NesButtons.Left;
+        if (Pressed(JoyButton.DpadRight, system == GameSystem.C64 ? Key.None : Key.Right) || x > 0.5f && pad?.Replaces(PadButton.Right) != true) buttons |= NesButtons.Right;
         if (system == GameSystem.Atari7800 && keyboard)
         {
             if (Pressed(JoyButton.Y, Key.R)) buttons |= NesButtons.AtariReset;
             if (Pressed(JoyButton.LeftShoulder, Key.Q)) buttons |= NesButtons.AtariLeftDifficultyB;
             if (Pressed(JoyButton.RightShoulder, Key.E)) buttons |= NesButtons.AtariRightDifficultyB;
         }
+        if (pad is not null && controller >= 0)
+        {
+            foreach (var button in Enum.GetValues<PadButton>())
+            {
+                // Start reaches the game as a tap, because holding it opens the menu.
+                bool stick = button switch
+                {
+                    PadButton.Up => y < -0.5f, PadButton.Down => y > 0.5f,
+                    PadButton.Left => x < -0.5f, PadButton.Right => x > 0.5f,
+                    _ => false,
+                };
+                if (button != PadButton.Start && pad.Replaces(button) && (stick || Held(controller, button)))
+                    buttons |= pad.Assigned(button).Buttons;
+            }
+        }
         return buttons;
+    }
+
+    private static PadButton PadButtonFor(JoyButton button) => button switch
+    {
+        JoyButton.A => PadButton.A, JoyButton.B => PadButton.B, JoyButton.X => PadButton.X, JoyButton.Y => PadButton.Y,
+        JoyButton.Start => PadButton.Start, JoyButton.Back => PadButton.Select,
+        JoyButton.DpadUp => PadButton.Up, JoyButton.DpadDown => PadButton.Down,
+        JoyButton.DpadLeft => PadButton.Left, JoyButton.DpadRight => PadButton.Right,
+        JoyButton.LeftShoulder => PadButton.L, JoyButton.RightShoulder => PadButton.R,
+        JoyButton.LeftStick => PadButton.L3, JoyButton.RightStick => PadButton.R3,
+        _ => throw new ArgumentOutOfRangeException(nameof(button)),
+    };
+
+    private static bool Held(int controller, PadButton button) => button switch
+    {
+        PadButton.L2 => Input.GetJoyAxis(controller, JoyAxis.TriggerLeft) > 0.5f,
+        PadButton.R2 => Input.GetJoyAxis(controller, JoyAxis.TriggerRight) > 0.5f,
+        _ => Input.IsJoyButtonPressed(controller, button switch
+        {
+            PadButton.A => JoyButton.A, PadButton.B => JoyButton.B, PadButton.X => JoyButton.X, PadButton.Y => JoyButton.Y,
+            PadButton.Start => JoyButton.Start, PadButton.Select => JoyButton.Back,
+            PadButton.Up => JoyButton.DpadUp, PadButton.Down => JoyButton.DpadDown,
+            PadButton.Left => JoyButton.DpadLeft, PadButton.Right => JoyButton.DpadRight,
+            PadButton.L => JoyButton.LeftShoulder, PadButton.R => JoyButton.RightShoulder,
+            PadButton.L3 => JoyButton.LeftStick, _ => JoyButton.RightStick,
+        }),
+    };
+
+    private static PadButton[] HeldCButtons(int controller, GamepadBindings pad) => controller < 0 ? [] :
+        [.. Enum.GetValues<PadButton>().Where(button => button != PadButton.Start &&
+            pad.Assigned(button) is { CStickX: not 0 } or { CStickY: not 0 } && Held(controller, button))];
+
+    /// <summary>Hold the right stick where an assigned C button points.</summary>
+    private static N64Axes WithCButton(PadInput input, N64Axes axes)
+    {
+        if (input.CStickX != 0) axes = axes with { CStickX = (short)(input.CStickX * short.MaxValue) };
+        if (input.CStickY != 0) axes = axes with { CStickY = (short)(input.CStickY * short.MaxValue) };
+        return axes;
     }
 
     private static N64Axes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)

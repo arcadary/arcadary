@@ -9,7 +9,8 @@ internal sealed partial class NesControlsScreen : Control
 {
     private enum Pad { Keyboard, Generic, SteamDeck, SteamController, DualSense }
 
-    private static readonly string[] Dpad = ["dpad-up", "dpad-right", "dpad-down", "dpad-left"];
+    private static readonly (PadButton Button, string Name)[] Directions =
+        [(PadButton.Up, "up"), (PadButton.Down, "down"), (PadButton.Left, "left"), (PadButton.Right, "right")];
     private readonly Dictionary<string, NesCatalogControl> _mapping = [];
     private readonly HashSet<string> _used = [];
     private readonly Label _title = Text("", 21, QuietColor);
@@ -32,8 +33,7 @@ internal sealed partial class NesControlsScreen : Control
     private XDocument? _art;
     private GameSystem _system;
     private bool _usesZapper;
-    private bool _rightStickKeyboard = true;
-    private SnesPadBindings _snesBindings = new();
+    private GamepadBindings _gamepad = new(GameSystem.Nes);
 
     private N64PadBindings _n64Bindings = N64PadBindings.Standard;
 
@@ -89,18 +89,16 @@ internal sealed partial class NesControlsScreen : Control
     }
 
     internal void SetMapping(GameSystem system, IReadOnlyList<NesCatalogControl?>? entries, bool usesZapper,
-        SnesPadBindings snesBindings, N64PadBindings n64Bindings, bool diskSwaps = false, bool rightStickKeyboard = true)
+        GamepadBindings gamepad, N64PadBindings n64Bindings, bool diskSwaps = false, bool rightStickKeyboard = true)
     {
         _system = system;
-        _snesBindings = snesBindings;
+        _gamepad = gamepad;
         _n64Bindings = n64Bindings;
         _usesZapper = usesZapper;
-        _rightStickKeyboard = rightStickKeyboard;
         _mapping.Clear();
         foreach (var (button, mapping) in NesCatalogControl.ActiveMappings(entries))
         {
-            if (SupportsButton(system, button))
-                _mapping.Add(button, mapping);
+            _mapping.Add(button, mapping);
         }
         if (system == GameSystem.Arcade)
         {
@@ -121,18 +119,6 @@ internal sealed partial class NesControlsScreen : Control
             _mapping.Add("zapper-start", new("zapper-start", "Start / fire", "Tap to pull the Zapper trigger. Hold for the launcher menu."));
         }
     }
-
-    private static bool SupportsButton(GameSystem system, string button) => system switch
-    {
-        GameSystem.Atari2600 => button is "b" or "dpad" or "select" or "start",
-        GameSystem.Amiga => button is "b" or "dpad" or "x" or "r3",
-        GameSystem.C64 => button is "b" or "dpad" or "select" or "start" or "c64-keyboard",
-        GameSystem.N64 => button is "a" or "b" or "dpad" or "start" or "stick" or "c-buttons" or "l" or "r" or "z",
-        GameSystem.PlayStation => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or
-            "l" or "r" or "l2" or "r2" or "l3" or "r3" or "left-stick" or "right-stick",
-        GameSystem.Snes or GameSystem.Arcade => button is "a" or "b" or "dpad" or "select" or "start" or "x" or "y" or "l" or "r",
-        _ => button is "a" or "b" or "dpad" or "select" or "start",
-    };
 
     private bool _stickProfileActive;
 
@@ -169,124 +155,10 @@ internal sealed partial class NesControlsScreen : Control
         bool keyboard = pad == Pad.Keyboard;
         bool dualSense = pad == Pad.DualSense;
         bool generic = pad == Pad.Generic;
-        if (_system == GameSystem.Amiga)
-            AddRow(_left, "swap", keyboard ? "Pause menu" : dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
-        if (_system != GameSystem.N64 && (!keyboard || _system != GameSystem.C64))
-            AddRow(_left, "select", keyboard ? "Shift" : dualSense ? "Create" : generic ? "Back" : "View",
-                dualSense ? "create" : "view");
-        if (_system == GameSystem.C64)
-        {
-            if (!keyboard)
-                AddRow(_left, "dpad", "D-pad / Left stick", [.. Dpad, "left-stick"]);
-        }
+        if (keyboard)
+            AddKeyboardRows();
         else
-            AddRow(_left, "dpad", keyboard ? "Arrows" : "D-pad", Dpad);
-        if (!keyboard && _system is not (GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64))
-            AddRow(_left, "dpad", "Left stick", "left-stick");
-        if (_usesZapper && !keyboard)
-        {
-            AddRow(_right, "zapper-aim", "Right stick", "right-stick");
-            AddRow(_right, "zapper-fire", dualSense ? "R2" : "RT", "r2");
-        }
-        if (_system == GameSystem.Atari2600)
-        {
-            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
-        }
-        else if (_system == GameSystem.N64)
-        {
-            var map = keyboard ? N64PadBindings.Standard : _n64Bindings;
-            string left = "stick", right = "c-buttons";
-            if (_stickProfileActive && map.Sticks is { } sticks)
-            {
-                if (sticks.LeftAction is { Length: > 0 } move)
-                {
-                    left = "pad_left_stick_action";
-                    _mapping[left] = new(left, move, null);
-                }
-                if (sticks.RightAction is { Length: > 0 } look)
-                {
-                    right = "pad_right_stick_action";
-                    _mapping[right] = new(right, look, null);
-                }
-            }
-            AddRow(_left, left, keyboard ? "WASD" : "Left stick", "left-stick");
-            AddRow(_left, map.LeftBumper.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-            AddRow(_left, map.LeftTrigger.Key, keyboard ? "C" : dualSense ? "L2" : "LT", "l2");
-            AddRow(_right, right, keyboard ? "IJKL" : "Right stick", "right-stick");
-            var faceRows = new (string Key, string Caption, string Mark)[]
-            {
-                (map.South.Key, keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a"),
-                (map.East.Key, dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b"),
-                (map.West.Key, keyboard ? "Z" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x"),
-                (map.North.Key, dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y"),
-                (map.RightTrigger.Key, dualSense ? "R2" : "RT", "r2"),
-            };
-            foreach (var group in faceRows.Where(row => row.Key.Length > 0).GroupBy(row => row.Key))
-                AddRow(_right, group.Key, string.Join(" / ", group.Select(row => row.Caption)),
-                    group.Select(row => row.Mark).ToArray());
-            AddRow(_right, map.RightBumper.Key, keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
-        }
-        else if (_system == GameSystem.Snes)
-        {
-            var map = keyboard ? new SnesPadBindings() : _snesBindings;
-            AddRow(_right, map.South.Key, keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, map.East.Key, keyboard ? "X" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
-            AddRow(_right, map.West.Key, keyboard ? "A" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
-            AddRow(_right, map.North.Key, keyboard ? "S" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
-            AddShoulderRows(map.LeftBumper.Key, map.LeftTrigger.Key, keyboard ? "Q" : dualSense ? "L1" : "LB", dualSense ? "L2" : "LT", "l");
-            AddShoulderRows(map.RightBumper.Key, map.RightTrigger.Key, keyboard ? "W" : dualSense ? "R1" : "RB", dualSense ? "R2" : "RT", "r");
-        }
-        else if (_system == GameSystem.Arcade)
-        {
-            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, "a", keyboard ? "X" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
-            AddRow(_right, "y", keyboard ? "A" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
-            AddRow(_right, "x", keyboard ? "S" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
-            AddRow(_left, "l", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-            AddRow(_left, "r", keyboard ? "W" : dualSense ? "R1" : "RB", "r1");
-        }
-        else if (_system == GameSystem.PlayStation)
-        {
-            AddRow(_left, "left-stick", keyboard ? "WASD" : "Left stick", "left-stick");
-            AddRow(_left, "l3", keyboard ? "F" : "L3", "l3");
-            AddRow(_left, "l", keyboard ? "Q" : dualSense ? "L1" : "LB", "l1");
-            AddRow(_left, "l2", keyboard ? "R" : dualSense ? "L2" : "LT", "l2");
-            AddRow(_left, "r", keyboard ? "E" : dualSense ? "R1" : "RB", "r1");
-            AddRow(_left, "r2", keyboard ? "T" : dualSense ? "R2" : "RT", "r2");
-            AddRow(_right, "b", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A", dualSense ? "cross" : "a");
-            AddRow(_right, "a", keyboard ? "C" : dualSense ? "○" : generic ? "East" : "B", dualSense ? "circle" : "b");
-            AddRow(_right, "y", keyboard ? "Z" : dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
-            AddRow(_right, "x", keyboard ? "V" : dualSense ? "△" : generic ? "North" : "Y", dualSense ? "triangle" : "y");
-            AddRow(_right, "right-stick", keyboard ? "IJKL" : "Right stick", "right-stick");
-            AddRow(_right, "r3", keyboard ? "G" : "R3", "r3");
-        }
-        else if (_system == GameSystem.Amiga)
-        {
-            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "×" : generic ? "South" : "A",
-                dualSense ? "cross" : "a");
-            AddRow(_right, "x", keyboard ? "Space" : dualSense ? "□" : generic ? "West" : "X",
-                dualSense ? "square" : "x");
-            AddRow(_right, "r3", keyboard ? "Shift" : "Right stick press", "r3");
-        }
-        else if (_system == GameSystem.C64)
-        {
-            if (!keyboard)
-                AddRow(_right, "b", dualSense ? "×" : "A", dualSense ? "cross" : "a");
-            if (keyboard || _rightStickKeyboard)
-                AddRow(_right, "c64-keyboard", keyboard ? "Physical keys" : "Right stick press", "r3");
-        }
-        else
-        {
-            AddRow(_right, "a", keyboard ? "X" : dualSense ? "×" : generic ? "South" : "A",
-                dualSense ? "cross" : "a");
-            AddRow(_right, "b", keyboard ? "Z" : dualSense ? "○" : generic ? "East" : "B",
-                dualSense ? "circle" : "b");
-            if (!keyboard)
-                AddRow(_right, "b", dualSense ? "□" : generic ? "West" : "X", dualSense ? "square" : "x");
-        }
-        if (!keyboard || _system != GameSystem.C64)
-            AddRow(_right, _usesZapper && !keyboard ? "zapper-start" : "start", keyboard ? "Enter" : dualSense ? "Options" : generic ? "Start" : "Menu",
-                dualSense ? "options" : "menu");
+            AddGamepadRows(dualSense, generic);
         _startHint.Visible = !keyboard;
         SetHints(_footer, (keyboard ? "Arrows" : "D-pad", "Highlight buttons"),
             (keyboard ? "Esc" : dualSense ? "○" : generic ? "East" : "B", "Back"));
@@ -294,15 +166,108 @@ internal sealed partial class NesControlsScreen : Control
         first?.GrabFocus();
     }
 
-    private void AddShoulderRows(string bumper, string trigger, string bumperName, string triggerName, string side)
+    private void AddKeyboardRows()
     {
-        if (trigger == bumper)
-            AddRow(_left, bumper, $"{bumperName} / {triggerName}", side + "1", side + "2");
-        else
+        bool c64 = _system == GameSystem.C64;
+        AddRow(_left, "swap", "Pause menu");
+        if (!c64 && _system is not (GameSystem.N64 or GameSystem.Amiga))
+            AddRow(_left, "select", "Shift");
+        if (!c64)
+            AddRow(_left, "dpad", "Arrows");
+        (VBoxContainer Column, string Button, string Key)[] rows = _system switch
         {
-            AddRow(_left, bumper, bumperName, side + "1");
-            if (trigger.Length > 0)
-                AddRow(_left, trigger, triggerName, side + "2");
+            GameSystem.Atari2600 => [(_right, "b", "Z")],
+            GameSystem.N64 => [(_left, "stick", "WASD"), (_left, "l", "Q"), (_left, "z", "C"), (_right, "c-buttons", "IJKL"),
+                (_right, "a", "X"), (_right, "b", "Z"), (_right, "r", "E")],
+            GameSystem.Snes or GameSystem.Arcade => [(_right, "b", "Z"), (_right, "a", "X"), (_right, "y", "A"), (_right, "x", "S"), (_left, "l", "Q"), (_left, "r", "W")],
+            GameSystem.PlayStation => [(_left, "left-stick", "WASD"), (_left, "l3", "F"), (_left, "l", "Q"), (_left, "l2", "R"), (_left, "r", "E"),
+                (_left, "r2", "T"), (_right, "b", "X"), (_right, "a", "C"), (_right, "y", "Z"), (_right, "x", "V"),
+                (_right, "right-stick", "IJKL"), (_right, "r3", "G")],
+            GameSystem.Amiga => [(_right, "b", "Z"), (_right, "x", "Space"), (_right, "r3", "Shift")],
+            GameSystem.C64 => [(_right, "c64-keyboard", "Physical keys")],
+            _ => [(_right, "a", "X"), (_right, "b", "Z")],
+        };
+        foreach (var (column, button, key) in rows)
+            AddRow(column, button, key);
+        if (!c64 && _system != GameSystem.Amiga)
+            AddRow(_right, "start", "Enter");
+    }
+
+    /// <summary>One row for each action, with every button that sends it. A button that sends nothing has no row.</summary>
+    private void AddGamepadRows(bool dualSense, bool generic)
+    {
+        string Name(string xbox, string sony, string position) => dualSense ? sony : generic ? position : xbox;
+        (VBoxContainer Column, PadButton Button, string Caption, string Mark)[] buttons =
+        [
+            (_left, PadButton.Select, Name("View", "Create", "Back"), dualSense ? "create" : "view"),
+            (_right, PadButton.A, Name("A", "×", "South"), dualSense ? "cross" : "a"),
+            (_right, PadButton.B, Name("B", "○", "East"), dualSense ? "circle" : "b"),
+            (_right, PadButton.X, Name("X", "□", "West"), dualSense ? "square" : "x"),
+            (_right, PadButton.Y, Name("Y", "△", "North"), dualSense ? "triangle" : "y"),
+            (_left, PadButton.L, dualSense ? "L1" : "LB", "l1"), (_left, PadButton.L2, dualSense ? "L2" : "LT", "l2"),
+            (_left, PadButton.L3, "L3", "l3"),
+            (_right, PadButton.R, dualSense ? "R1" : "RB", "r1"), (_right, PadButton.R2, dualSense ? "R2" : "RT", "r2"),
+            (_right, PadButton.R3, _system is GameSystem.Amiga or GameSystem.C64 ? "Right stick press" : "R3", "r3"),
+            (_right, PadButton.Start, Name("Menu", "Options", "Start"), dualSense ? "options" : "menu"),
+            .. Directions.Where(entry => _gamepad.Replaces(entry.Button))
+                .Select(entry => (_left, entry.Button, $"D-pad {entry.Name}", "dpad-" + entry.Name)),
+        ];
+        AddRow(_left, "swap", dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
+        var rows = buttons.Where(entry => !_mapping.ContainsKey("swap") || entry.Button is not (PadButton.L or PadButton.R))
+            .Select(entry => (entry.Column, entry.Button, entry.Caption, entry.Mark, Label: LabelFor(entry.Button)))
+            .Where(entry => entry.Label.Length > 0).GroupBy(entry => entry.Label).ToArray();
+        foreach (var group in rows.Where(group => group.First().Button == PadButton.Select))
+            AddGroup(group);
+        AddDirections();
+        AddSticks();
+        foreach (var group in rows.Where(group => group.First().Button != PadButton.Select))
+            AddGroup(group);
+        if (_usesZapper)
+        {
+            AddRow(_right, "zapper-aim", "Right stick", "right-stick");
+            AddRow(_right, "zapper-fire", dualSense ? "R2" : "RT", "r2");
+        }
+
+        void AddGroup(IGrouping<string, (VBoxContainer Column, PadButton Button, string Caption, string Mark, string Label)> group) =>
+            AddRow(group.First().Column, group.Key, string.Join(" / ", group.Select(entry => entry.Caption)),
+                [.. group.Select(entry => entry.Mark)]);
+    }
+
+    private string LabelFor(PadButton button) => button switch
+    {
+        PadButton.Start when _usesZapper => "zapper-start",
+        _ => _gamepad.Label(button),
+    };
+
+    private void AddDirections()
+    {
+        var usual = Directions.Where(entry => !_gamepad.Replaces(entry.Button)).ToArray();
+        string[] marks = [.. usual.Select(entry => "dpad-" + entry.Name)];
+        if (_system == GameSystem.C64)
+            AddRow(_left, "dpad", "D-pad / Left stick", [.. marks, "left-stick"]);
+        else if (usual.Length > 0)
+        {
+            AddRow(_left, "dpad", "D-pad", marks);
+            if (_system is not (GameSystem.N64 or GameSystem.PlayStation))
+                AddRow(_left, "dpad", "Left stick", "left-stick");
+        }
+    }
+
+    private void AddSticks()
+    {
+        string left = _system == GameSystem.PlayStation ? "left-stick" : "stick";
+        string right = _system == GameSystem.PlayStation ? "right-stick" : "c-buttons";
+        if (_system == GameSystem.N64 && _stickProfileActive && _n64Bindings.Sticks is { } sticks)
+        {
+            if (sticks.LeftAction is { Length: > 0 } move)
+                _mapping[left = "pad_left_stick_action"] = new("pad_left_stick_action", move, null);
+            if (sticks.RightAction is { Length: > 0 } look)
+                _mapping[right = "pad_right_stick_action"] = new("pad_right_stick_action", look, null);
+        }
+        if (_system is GameSystem.N64 or GameSystem.PlayStation)
+        {
+            AddRow(_left, left, "Left stick", "left-stick");
+            AddRow(_right, right, "Right stick", "right-stick");
         }
     }
 

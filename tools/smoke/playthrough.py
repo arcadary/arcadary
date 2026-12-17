@@ -167,8 +167,10 @@ def seed_c64_controls(data):
             "controls": [
                 {"button": "start", "action": "Start the game"},
                 {"button": "select", "action": "Pause or resume"},
+                {"button": "x", "action": "Launch Force"},
+                {"button": "y", "action": "Skip trainer"},
             ],
-            "input_overrides": {"start_key": "f1", "select_key": "space"},
+            "input_overrides": {"start_key": "f1", "select_key": "space", "x_action": "space", "y_action": "n"},
         }),
         (2, "C64 without a guide", {}),
     ):
