@@ -60,11 +60,11 @@ func run() -> void:
 		return
 
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	if not check(default_marker_on(viewport.gui_get_focus_owner()) and label_shown(launcher, "Set as default"),
+	if not check(default_marker_on(viewport.gui_get_focus_owner()) and label_shown(launcher, "Set default"),
 			"the automatic launch release can be set explicitly"):
 		return
 	await tap(JOY_BUTTON_Y)
-	if not check(default_marker_on(viewport.gui_get_focus_owner()) and not label_shown(launcher, "Set as default"),
+	if not check(default_marker_on(viewport.gui_get_focus_owner()) and not label_shown(launcher, "Set default"),
 			"setting the automatic release as default keeps its launch marker and clears the action"):
 		return
 	await tap(JOY_BUTTON_DPAD_DOWN)
@@ -97,11 +97,11 @@ func run() -> void:
 			and alternate.accessibility_description.contains("The title screen flickers."),
 			"the affected release shows its compatibility reason and each installed copy shows verification"):
 		return
-	if not check(label_shown(launcher, "All known releases") and label_shown(launcher, "Set as default")
+	if not check(label_shown(launcher, "All releases") and label_shown(launcher, "Set default")
 			and button_named(launcher, "Region 0") == null and button_named(launcher, "Releases").text == "Releases"
-			and release_legend(launcher, false, false), "installed rows without video icons show only the default and compatibility keys"):
+			and release_legend(launcher, false, false), "installed rows without video icons show only the default key"):
 		return
-	if not check(default_marker_on(button_named(launcher, "USA")) and not label_shown(launcher, "Default"),
+	if not check(default_marker_on(button_named(launcher, "USA")) and not label_shown(button_named(launcher, "USA").get_parent(), "Default"),
 			"the default marker stays on the launch copy while the second release has focus"):
 		return
 	await tap(JOY_BUTTON_X)
@@ -123,8 +123,8 @@ func run() -> void:
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	if not check(unowned == viewport.gui_get_focus_owner() and unowned.accessibility_name == "NES · Region 0"
-			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set as default")
-			and not label_shown(launcher, "Manage release"),
+			and not label_shown(launcher, "Play") and not label_shown(launcher, "Set default")
+			and not label_shown(launcher, "Manage"),
 			"an uninstalled row can be inspected without offering play, default or management actions"):
 		return
 	await tap(JOY_BUTTON_X)
@@ -201,7 +201,7 @@ func run() -> void:
 	button_named(launcher, "Releases").pressed.emit()
 	var only_copy := viewport.gui_get_focus_owner()
 	await tap(JOY_BUTTON_X)
-	if not check(only_copy == viewport.gui_get_focus_owner() and not label_shown(launcher, "All known releases")
+	if not check(only_copy == viewport.gui_get_focus_owner() and not label_shown(launcher, "All releases")
 			and not label_shown(launcher, "Installed only") and not label_shown(launcher, "X"),
 			"a game with every release installed hides the X action and ignores the shortcut"):
 		return
@@ -310,7 +310,7 @@ func run() -> void:
 	var nes_row := viewport.gui_get_focus_owner() as Button
 	if not check(release_legend(launcher, true, true), "the legend covers icons on other installed releases"):
 		return
-	if not check(nes_row.accessibility_name == "NES · USA" and label_shown(launcher, "All known releases")
+	if not check(nes_row.accessibility_name == "NES · USA" and label_shown(launcher, "All releases")
 			and button_named(launcher, "NES · Europe") == null and button_named(launcher, "Atari 7800 · Europe") == null,
 			"opening a different game resets Releases to installed copies"):
 		return
@@ -341,7 +341,7 @@ func run() -> void:
 		return
 	await tap(JOY_BUTTON_Y)
 	if not check((viewport.gui_get_focus_owner() as Button).accessibility_description.contains("Default for launch")
-			and not label_shown(launcher, "Set as default"), "Y changes the game-wide default to Atari"):
+			and not label_shown(launcher, "Set default"), "Y changes the game-wide default to Atari"):
 		return
 	await tap(JOY_BUTTON_LEFT_SHOULDER)
 	var system_label := launcher.find_child("PlaythroughSystem", true, false) as Label
@@ -1482,6 +1482,10 @@ func check_release_names(launcher: Node, viewport: Window, selected: Button) -> 
 	for _frame in 4:
 		await get_tree().process_frame
 	var rows := scroll_ancestor(selected)
+	var footer := launcher.find_child("ReleaseLegend", true, false) as Control
+	if not check(rows.get_global_rect().end.x <= 960 and footer.get_parent_control().get_global_rect().end.x <= 960,
+			"the release footer wraps instead of widening a narrow page"):
+		return false
 	var heading := rows.find_child("ReleaseHeading", true, false).find_child("ReleaseName", true, false) as Label
 	var plain := button_named(launcher, "USA")
 	var first := plain.get_parent().find_child("ReleaseName", true, false) as Label
@@ -1515,8 +1519,8 @@ func check_release_names(launcher: Node, viewport: Window, selected: Button) -> 
 func release_legend(launcher: Node, footage: bool, replay: bool) -> bool:
 	var legend := launcher.find_child("ReleaseLegend", true, false)
 	var icons := legend.find_children("*", "TextureRect", true, false).filter(func(icon): return icon.is_visible_in_tree())
-	return (icons.size() == 2 + int(footage) + int(replay) and label_shown(legend, "Compatibility")
-			and label_shown(legend, "Default for launch")
+	return (icons.size() == 1 + int(footage) + int(replay)
+			and label_shown(legend, "Default")
 			and label_shown(legend, "Recorded here") == footage and label_shown(legend, "Play from here") == replay)
 
 
