@@ -662,7 +662,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	var picker := launcher.find_child("BestSystemPicker", true, false) as HBoxContainer
 	var columns := launcher.find_child("BestColumns", true, false) as Control
 	var heading_y := columns.global_position.y
-	var counts := {"2600": 80, "NES": 138, "PS1": 147}
+	var counts := {"2600": 81, "NES": 142, "PS1": 147}
 	var systems := ["All systems", "2600", "PS1"]
 	if FileAccess.file_exists(OS.get_executable_path().get_base_dir().path_join("mesen_libretro.so")):
 		systems.insert(2, "NES")
@@ -764,7 +764,7 @@ func check_rankings(launcher: Node, viewport: Window) -> bool:
 	for _frame in 3:
 		await get_tree().process_frame
 	var last := launcher.find_child("Rank1000", true, false) as Button
-	if not check(is_instance_valid(last) and last.accessibility_name == "Sonic Spinball",
+	if not check(is_instance_valid(last) and last.accessibility_name == "Wachenröder",
 			"All-Time Best renders the final master rank offline"):
 		return false
 	if not check(is_equal_approx(last.size.x, ranks.size.x),
