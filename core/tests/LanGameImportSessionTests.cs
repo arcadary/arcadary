@@ -728,6 +728,19 @@ public sealed class LanGameImportSessionTests
         Assert.Empty(browser.Core.ListGames());
     }
 
+    [Theory]
+    [InlineData("136066-1100.45f", "136066-1101.35a")]
+    [InlineData("epr-12169.b1", "epr-12200.rom")]
+    public async Task BrowserDropKeepsArcadeSetsWithoutCatalogOrShortname(string first, string second)
+    {
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] zip = CartridgeZip((first, [1, 2]), (second, [3, 4]));
+        using var added = await browser.SendAsync("POST", "/upload?name=Game%20(set%201).zip", token, bytes: zip);
+        Assert.Equal(GameChecksum.Sha1(zip), (await JsonAsync(added)).GetProperty("fileSha1").GetString());
+        Assert.Equal(GameSystem.Arcade, Assert.Single(browser.Core.ListGames()).System);
+    }
+
     [Fact]
     public async Task ArcadeImportsKeepTheFullZipAndUseTheExactCatalogShortnameOffline()
     {
@@ -742,24 +755,20 @@ public sealed class LanGameImportSessionTests
         using var browser = new Browser(transport: catalog);
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         string token = await browser.PairAsync();
-        using var rejected = await browser.SendAsync("POST", "/upload?name=set.zip", token, bytes: zip);
-        Assert.Equal("Use a ZIP file containing one supported cartridge.",
-            (await JsonAsync(rejected)).GetProperty("result").GetString());
-
-        using var added = await browser.SendAsync("POST", "/upload?system=arcade&name=Example%20Game.zip", token, bytes: zip);
+        using var added = await browser.SendAsync("POST", "/upload?name=Example%20Game.zip", token, bytes: zip);
         Assert.Equal(sha1, (await JsonAsync(added)).GetProperty("fileSha1").GetString());
         var file = Assert.Single(browser.Core.ListGames());
         Assert.Equal(GameSystem.Arcade, file.System);
         Assert.Equal(zip, File.ReadAllBytes(Path.Combine(browser.Data, "library", sha1 + ".arcade.zip")));
         Assert.Equal("example", browser.Core.GetCachedGame(sha1)?.MatchedRelease?.MameShortname);
 
-        using var equivalent = await browser.SendAsync("POST", "/upload?system=arcade&name=Repack.zip", token, bytes: repack);
+        using var equivalent = await browser.SendAsync("POST", "/upload?name=Repack.zip", token, bytes: repack);
         Assert.Equal("Already in your library", (await JsonAsync(equivalent)).GetProperty("result").GetString());
         Assert.Single(browser.Core.ListGames());
 
         await browser.Core.SetCatalogConsentAsync(false, Cancellation);
         Assert.Equal("example", Assert.Single(browser.Core.ListGames()).Title);
-        using var duplicate = await browser.SendAsync("POST", "/upload?system=arcade&name=example.zip", token, bytes: zip);
+        using var duplicate = await browser.SendAsync("POST", "/upload?name=example.zip", token, bytes: zip);
         Assert.Equal("Already in your library", (await JsonAsync(duplicate)).GetProperty("result").GetString());
         Assert.True(browser.Core.RemoveLibraryFile(sha1));
         Assert.Empty(Directory.GetFiles(Path.Combine(browser.Data, "library")));
@@ -809,7 +818,7 @@ public sealed class LanGameImportSessionTests
         using var browser = new Browser();
         string token = await browser.PairAsync();
         byte[] zip = CartridgeZip(("../wrong.bin", [1]), ("b.bin", [2]));
-        using var rejected = await browser.SendAsync("POST", "/upload?system=arcade&name=example.zip", token, bytes: zip);
+        using var rejected = await browser.SendAsync("POST", "/upload?name=example.zip", token, bytes: zip);
         Assert.Equal("The Arcade ZIP contains an invalid entry.",
             (await JsonAsync(rejected)).GetProperty("result").GetString());
         Assert.Empty(browser.Core.ListGames());

@@ -61,11 +61,11 @@ not bundle this opt-in core. The source pin points to the corresponding
 MAME sources and licence. Retain them and the build instructions if distributing
 an Arcade build.
 
-In the paired Add Games page, choose **Add Arcade ZIPs**. Use one self-contained
+In the paired Add Games page, drop arcade ZIPs alongside other games. Use one self-contained
 set per ZIP. The parent of a merged ZIP works when all its required ROMs are in
 that ZIP. The launcher imports the archive intact and indexes it by its full
 SHA-1. It uses the service's exact-release shortname when catalog lookup is
-enabled and falls back to a ZIP named for the MAME set for offline import.
+enabled and falls back to a ZIP named for the MAME set for offline launch. Descriptive names can be imported offline before a set name is available.
 The shortname persists with the local copy. To correct a wrong one, add the same
 ZIP again under the right name. A catalog shortname always wins. Select inserts a
 coin, and a tap of Start starts the game. Holding Start opens the launcher menu.

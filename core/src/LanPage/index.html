@@ -35,7 +35,6 @@
     <aside id="sidebar" class="sidebar">
       <div class="brand desktop-brand"><span class="logo"></span>Arcadary</div>
       <button type="button" class="primary desktop-add" data-add>Add games</button>
-      <button type="button" data-add-arcade>Add Arcade ZIPs</button>
       <nav aria-label="Library">
         <p class="nav-label">Library</p>
         <button type="button" data-view="all">All games <span id="all-count"></span></button>
@@ -119,7 +118,6 @@
           <h2>Drop files here</h2>
           <p class="muted">Choose game files or Amiga Kickstart ROMs, raw or in ZIP or GZip archives.</p>
           <button type="button" class="primary" data-add>Choose files</button>
-          <button type="button" data-add-arcade>Add Arcade ZIPs</button>
         </div>
         <div id="no-match" class="empty" hidden>
           <h2>No games match your filters</h2>
@@ -172,7 +170,6 @@
   </dialog>
 
   <input id="files" type="file" multiple hidden>
-  <input id="arcade-files" type="file" accept=".zip" multiple hidden>
   <div id="drag-overlay" popover="manual" aria-hidden="true" hidden>
     <div class="panel"><span class="upload-icon">↑</span><h2>Drop to add to your DEVICE_NAME</h2>
       <p class="muted">Game files and Amiga Kickstart ROMs stay on your device.</p></div>

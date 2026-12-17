@@ -323,8 +323,8 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        bool arcade = request.QueryString["system"] == "arcade";
-        bool firmware = !arcade && AmigaFirmware.IsExplicitExtension(extension);
+        bool arcade = false;
+        bool firmware = AmigaFirmware.IsExplicitExtension(extension);
         long length = request.ContentLength64;
         if (firmware && (extension == ".gz" ? length <= 0 || length > 2 * AmigaFirmware.MaximumRomBytes
             : !AmigaFirmware.IsRomSize(length)))
@@ -334,10 +334,10 @@ public sealed partial class LanGameImportSession : IDisposable
                 cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (!firmware && (arcade ? extension != ".zip" || length <= 0 || length > NesCore.MaxArcadeZipBytes :
-            !GameSystems.GameFileExtensions.Contains(extension) || length <= 0 || length > NesCore.UploadLimitFor(extension)))
+        int limit = extension == ".zip" ? NesCore.MaxArcadeZipBytes : NesCore.UploadLimitFor(extension);
+        if (!firmware && (!GameSystems.GameFileExtensions.Contains(extension) || length <= 0 || length > limit))
         {
-            string detail = arcade ? "Choose a MAME game ZIP within the upload limit." :
+            string detail =
                 extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
                 "Not a supported game file";
             result = new GameImportResult(fileName, GameImportStatus.NotSupported, detail);
@@ -367,6 +367,7 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
+                    arcade = extension == ".zip" && NesCore.LooksLikeArcadeSet(content);
                     if (!arcade && (firmware || extension is ".bin" or ".zip"))
                     {
                         var uploads = AmigaFirmware.ReadUpload(image, extension);

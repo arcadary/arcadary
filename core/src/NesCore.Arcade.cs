@@ -40,17 +40,43 @@ public sealed partial class NesCore
                 ? saved : null;
             string? shortname = ValidMameShortname(catalog?.MatchedRelease?.MameShortname) ?? confirmed ??
                 ValidMameShortname(Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant()) ?? saved;
-            if (shortname is null)
-                throw new InvalidDataException("Use the MAME set shortname as the ZIP filename, or enable catalog lookup for a known copy.");
             if (!installed && catalog is not null &&
                 FindInstalledEquivalent(ReadLibrary(), GameSystem.Arcade, catalog) is { } equivalent)
                 return new GameImportResult(equivalent.Title, GameImportStatus.AlreadyInLibrary, GameSystem.Arcade.Label());
 
-            StoreCartridge(image.Span, identity, GameSystems.ArcadeZipExtension, shortname + ".zip");
-            SaveArcadeShortname(path, shortname);
-            return new GameImportResult(shortname, installed ? GameImportStatus.AlreadyInLibrary : GameImportStatus.Added,
+            StoreCartridge(image.Span, identity, GameSystems.ArcadeZipExtension, shortname is null ? fileName : shortname + ".zip");
+            if (shortname is not null)
+                SaveArcadeShortname(path, shortname);
+            return new GameImportResult(shortname ?? ReadTitle(path) ?? sha1, installed ? GameImportStatus.AlreadyInLibrary : GameImportStatus.Added,
                 GameSystem.Arcade.Label(), installed ? null : sha1);
         }
+    }
+
+    internal static bool LooksLikeArcadeSet(Stream content)
+    {
+        content.Position = 0;
+        using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+        int chips = 0;
+        bool hasChip = false;
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.Name.Length == 0 || entry.Length == 0)
+                continue;
+            string ext = Path.GetExtension(entry.Name).ToLowerInvariant();
+            if (ext is ".txt" or ".nfo" or ".md")
+                continue;
+            if (ext is not (".bin" or ".rom") && (GameSystems.GameFileExtensions.Contains(ext) ||
+                AmigaFirmware.IsExplicitExtension(ext) || ext is ".cue" or ".iso" or ".gz"))
+                return false;
+            // Arcade chips often have board positions as suffixes (45f, b1), or no suffix.
+            if (ext is ".bin" or ".rom" or ".key" or ".prom" ||
+                ext.Length is >= 2 and <= 6 && ext.Any(char.IsAsciiDigit) && ext.Skip(1).All(char.IsAsciiLetterOrDigit))
+            {
+                chips++;
+                hasChip |= ext is not (".rom" or ".bin") || !AmigaFirmware.IsRomSize(entry.Length);
+            }
+        }
+        return chips >= 2 && hasChip;
     }
 
     private static void ValidateArcadeZip(Stream content, CancellationToken cancellationToken)
