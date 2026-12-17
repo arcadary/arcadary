@@ -25,12 +25,10 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 | `mise run swanstation -- macos-arm64\|linux-x64` | Builds the pinned PlayStation preview core into `build/swanstation/<target>/`. |
 | `mise run vice` | Builds the private Linux x86-64 VICE core from pinned source using the cached Steam Runtime SDK. |
 | `mise run run` | Builds and starts the Godot client with isolated data under `build/run-data/`. Set `GODOT_BIN` to select an installed executable. On macOS it picks up `build/dav1d/macos-arm64/libdav1d.dylib` if present. Set `ARCADARY_DAV1D` to use a different build. |
-| `mise run package` | Fetches missing inputs, builds dav1d if needed and exports a Linux x86-64 preview to `build/arcadary-linux-x64.tar.gz`. |
-| `mise run package:device` | Builds the private Linux archive with VICE x64sc, PUAE, Nintendo 64 and PlayStation. Uses the same package as `mise run package:private-c64`. |
-| `mise run package:private-c64` | Builds the same private archive as `mise run package:device`. |
+| `mise run package` | Fetches missing inputs, builds missing cores and exports the Linux x86-64 package to `build/arcadary-linux-x64.tar.gz`. It always contains every supported emulator. There are no variants or flags. |
 | `tools/package-windows.sh` | Builds the Windows x86-64 preview zip at `build/arcadary-windows-x64.zip` in an MSYS2 MINGW64 shell. Mesen is required; every other core (bsnes, SameBoy, Tia, ProSystem, VICE, PUAE, Mupen64Plus-Next, SwanStation) is added when it builds, and the log names any that did not. On GitHub Actions the job fails unless every core built. VICE embeds Commodore firmware. The **Windows preview** workflow runs it on `windows-latest` for every push to `main`, for pull requests that change the Windows packaging, and on demand, and uploads separate runtime and dependency source (`arcadary-windows-source.zip`) artifacts. Pushing a `v*` tag also publishes both ZIPs with their SHA-256 checksums as a GitHub pre-release. Windows core builds have no release SHA-256 pins yet. The zip ships every core, including the C64 firmware and the N64 and PS1 previews, as decided in [006](decisions/006-windows-preview-ships-every-core.md). |
 | `mise run test:deploy` | Packages and runs the deploy's install and startup checks without SSH. Linux x86-64 runs them directly. Other hosts use the local Steam Runtime SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`), or `ARCADARY_DEPLOY_IMAGE`, and never pull it. |
-| `mise run deploy` | Installs the private device archive over SSH. Set `ARCADARY_DEPLOY_TARGET` to the default `user@host` in your local environment, or use `mise run deploy -- user@host`. |
+| `mise run deploy` | Builds the package and installs it over SSH. Set `ARCADARY_DEPLOY_TARGET` to the default `user@host` in your local environment, or use `mise run deploy -- user@host`. |
 
 Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
 
@@ -55,11 +53,11 @@ Build MAME 0.289's arcade subtarget with
 `mise run mame -- macos-arm64 <source-archive>`. The script checks the archive
 against `emulator-cores.json`. Linux uses the pinned Steam Runtime SDK and
 its GCC 14 toolchain. `mise run run` discovers the local build. An installed
-launcher can load the same core through `ARCADARY_MAME` or an
-`arcade_libretro.so` next to the executable. The regular preview packages do
-not bundle this opt-in core. The source pin points to the corresponding
-MAME sources and licence. Retain them and the build instructions if distributing
-an Arcade build.
+launcher loads the `arcade_libretro.so` next to the executable, or the core in
+`ARCADARY_MAME`. The Linux package builds the core when it is missing and
+includes it with its source, licence and build script. A build takes hours.
+To reuse it across worktrees, copy `build/mame/linux-x64/` to the same path
+under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`.
 
 In the paired Add Games page, choose **Add Arcade ZIPs**. Use one self-contained
 set per ZIP. The parent of a merged ZIP works when all its required ROMs are in
@@ -170,13 +168,13 @@ mise run swanstation -- macos-arm64
 mise run run
 ```
 
-`mise run deploy` and `mise run test:deploy` both produce `build/arcadary-linux-x64-private-c64.tar.gz` with VICE x64sc, Mupen64Plus-Next and SwanStation. The archive also includes PUAE. The installer checks all four preview core libraries before activating the private release. After activation it removes obsolete release bundles without keeping a rollback copy. Older builds still running are kept until a later deployment. Game data lives outside the installation directory.
+`mise run package`, `mise run test:deploy` and `mise run deploy` all produce `build/arcadary-linux-x64.tar.gz` with every emulator the launcher supports. A new core belongs in the package from its first release. The installer checks that every core library is present and loads before activating the release. After activation it removes obsolete release bundles without keeping a rollback copy. Older builds still running are kept until a later deployment. Game data lives outside the installation directory.
 
-Private packaging builds VICE in `build/vice/linux-x64/` automatically when missing and reuses a matching build. A checksum mismatch stops packaging. Use `mise run vice` to rebuild explicitly. The recipe uses the digest-pinned Steam Runtime SDK already present in Docker, adds the two exports required for deterministic replay, and checks the output against the release SHA-256. Pass an existing source archive with `mise run vice -- /path/to/vice-source.tar.gz`. To package an existing build from another worktree, set `ARCADARY_VICE_LINUX_CORE` and `ARCADARY_VICE_SOURCE` to the binary and source archive. The private package includes corresponding source and the recipe. This VICE build contains embedded Commodore firmware and is for private device use.
+Packaging builds VICE in `build/vice/linux-x64/` automatically when missing and reuses a matching build. A checksum mismatch stops packaging. Use `mise run vice` to rebuild explicitly. The recipe uses the digest-pinned Steam Runtime SDK already present in Docker, adds the two exports required for deterministic replay, and checks the output against the release SHA-256. Pass an existing source archive with `mise run vice -- /path/to/vice-source.tar.gz`. To package an existing build from another worktree, set `ARCADARY_VICE_LINUX_CORE` and `ARCADARY_VICE_SOURCE` to the binary and source archive. The package includes corresponding source and the recipe. This VICE build contains embedded Commodore firmware.
 
 Mupen64Plus-Next and SwanStation include corresponding source, build provenance and licence notices. Building either from scratch needs Docker. To reuse builds across worktrees, copy the complete `build/mupen64plus/linux-x64/` and `build/swanstation/linux-x64/` directories into the matching paths under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`.
 
-The standard `mise run package` archive omits both preview cores. Public distribution of SwanStation requires verifying the corresponding OpenBIOS source and third-party notices for the pinned build.
+Public distribution of SwanStation requires verifying the corresponding OpenBIOS source and third-party notices for the pinned build.
 
 Set `ARCADARY_TEST_SWANSTATION` to the matching library to run the synthetic disc test.
 

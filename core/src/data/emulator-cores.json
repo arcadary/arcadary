@@ -114,7 +114,7 @@
       "source_prefix": "mame",
       "display_version": "0.289",
       "targets": ["linux-x64", "macos-arm64"],
-      "source_sha256": "1643ac576eb69d5507fd96f4586b4fdc275ad39686128bbcbdcfdc3c5e07ead1"
+      "source_sha256": "40b9096aa70bb0dd05d2b2c2cdf46ae79b384ec768ac5e93cb5e6f9383ca9af7"
     },
     "puae": {
       "kind": "source",
