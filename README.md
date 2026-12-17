@@ -20,7 +20,7 @@ Public installation packages are coming soon. We're looking for early playtester
 
 ## Add games from a browser
 
-Open **Add Games** in the launcher. On a laptop or phone on the same network, open the address shown, enter the pairing code, and drop your game files into the browser. Both libraries update as files arrive.
+Open **Add Games** in the launcher. On a laptop or phone on the same network, open the address shown, enter the pairing code, and drop your game files into the browser. Both libraries update as files arrive. On Windows and macOS, open the address in a browser on the same computer.
 
 ![Steam Machine and browser side by side during pairing and two file drops that update the library](docs/demos/add-games.gif)
 

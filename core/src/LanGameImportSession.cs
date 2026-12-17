@@ -63,8 +63,17 @@ public sealed partial class LanGameImportSession : IDisposable
         _ = ReceiveAsync(_closed.Token);
     }
 
+    /// <summary>
+    /// Windows and macOS players add games on the same computer. Serving only that computer needs no firewall
+    /// or administrator approval. Steam devices serve the local network.
+    /// </summary>
+    public static bool ThisComputerOnly => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
     public static LanGameImportSession Start(NesCore core, bool steamDeck, bool pairingOpen = true)
     {
+        if (ThisComputerOnly)
+            return StartLoopback(core, steamDeck, Port, pairingOpen);
+
         LocalNetwork[] networks = NetworkInterface.GetAllNetworkInterfaces()
             .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
                 adapter.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
@@ -93,12 +102,13 @@ public sealed partial class LanGameImportSession : IDisposable
         if (windows ? code is 183 or 32 or 10048 : code is 98 or 48)
             return $"Port {Port} is in use. Close the other app using it and try again.";
         if (windows && code == 5)
-            return $"Windows denied port {Port}. Run Enable-Add-Games.cmd from the Arcadary folder once, then retry.";
+            return $"Windows denied port {Port}. Another app may have reserved it. See the Launcher log.";
         if (!windows && code == 13)
             return $"Access to port {Port} was denied. Check network permissions.";
         return $"Could not start Add games on port {Port} (error {code}). See the Launcher log.";
     }
 
+    // Keep the numeric address: Windows binds a "localhost" prefix to every network interface.
     internal static LanGameImportSession StartLoopback(NesCore core, bool steamDeck, int port, bool pairingOpen = true) =>
         Start(core, steamDeck, port, [], pairingOpen, "127.0.0.1");
 
