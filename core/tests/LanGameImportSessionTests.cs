@@ -728,6 +728,30 @@ public sealed class LanGameImportSessionTests
         Assert.Empty(browser.Core.ListGames());
     }
 
+    [Fact]
+    public void OfflineIndexMatchesACompleteSetRegardlessOfOrder()
+    {
+        const string first = "5e1189227f26563fd3e5372121ea5c915620f892";
+        const string second = "d8577985fc8ed4e74f74c68b7c00c4855b7c3270";
+        Assert.Equal("atetris", ArcadeChipIndex.Match([second, first]));
+        Assert.Null(ArcadeChipIndex.Match([first]));
+    }
+
+    [Theory]
+    [InlineData("Game.bin", "__MACOSX/._Game.bin")]
+    [InlineData("Kick.rom", "__MACOSX/._Kick.rom")]
+    [InlineData("Kick.rom", "rom.key")]
+    [InlineData("a.m4a", "b.m4a")]
+    [InlineData("a.mp4", "b.mp4")]
+    [InlineData("a.mp3", "b.mp3")]
+    [InlineData("a.d81", "b.d81")]
+    public async Task NonArcadeArchivesDoNotBecomeArcadeGames(string first, string second)
+    {
+        using var browser = new Browser();
+        using var zip = new MemoryStream(CartridgeZip((first, new byte[262144]), (second, [3, 4])));
+        Assert.Null(await browser.Core.TryImportArcadeForBrowserAsync(zip, "Game.zip", Cancellation));
+    }
+
     [Theory]
     [InlineData("136066-1100.45f", "136066-1101.35a")]
     [InlineData("epr-12169.b1", "epr-12200.rom")]
@@ -777,7 +801,7 @@ public sealed class LanGameImportSessionTests
     [Fact]
     public async Task AWrongArcadeShortnameIsCorrectedByTheFilenameOrTheCatalog()
     {
-        byte[] zip = CartridgeZip(("a.bin", [1, 2]));
+        byte[] zip = CartridgeZip(("a.bin", [1, 2]), ("b.bin", [3, 4]));
         string sha1 = GameChecksum.Sha1(zip);
         var catalog = new Catalog
         {
@@ -791,7 +815,7 @@ public sealed class LanGameImportSessionTests
         {
             using var content = new MemoryStream();
             content.Write(zip);
-            return (await core.ImportArcadeForBrowserAsync(content, name, Cancellation)).Status;
+            return (await core.TryImportArcadeForBrowserAsync(content, name, Cancellation))!.Status;
         }
 
         Assert.Equal(GameImportStatus.Added, await AddAsync("wrong.zip"));

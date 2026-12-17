@@ -323,7 +323,6 @@ public sealed partial class LanGameImportSession : IDisposable
 
         GameImportResult result;
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
-        bool arcade = false;
         bool firmware = AmigaFirmware.IsExplicitExtension(extension);
         long length = request.ContentLength64;
         if (firmware && (extension == ".gz" ? length <= 0 || length > 2 * AmigaFirmware.MaximumRomBytes
@@ -367,8 +366,10 @@ public sealed partial class LanGameImportSession : IDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var image = content.GetBuffer().AsMemory(0, (int)content.Length);
-                    arcade = extension == ".zip" && NesCore.LooksLikeArcadeSet(content);
-                    if (!arcade && (firmware || extension is ".bin" or ".zip"))
+                    var arcade = extension == ".zip"
+                        ? await _core.TryImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false)
+                        : null;
+                    if (arcade is null && (firmware || extension is ".bin" or ".zip"))
                     {
                         var uploads = AmigaFirmware.ReadUpload(image, extension);
                         if (uploads.Count != 0)
@@ -382,9 +383,7 @@ public sealed partial class LanGameImportSession : IDisposable
                             return;
                         }
                     }
-                    result = arcade
-                        ? await _core.ImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false)
-                        : await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
+                    result = arcade ?? await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (AmigaFirmwareUploadException error)
@@ -416,9 +415,9 @@ public sealed partial class LanGameImportSession : IDisposable
                 await ReplyAsync(context.Response, 409, new { error = refusal.Message }, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException) when ((disc || arcade) && !cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when ((disc || extension == ".zip") && !cancellationToken.IsCancellationRequested)
             {
-                await ReplyAsync(context.Response, 408, new { error = arcade ? "The Arcade ZIP upload timed out." : "The disc upload timed out." }, cancellationToken)
+                await ReplyAsync(context.Response, 408, new { error = !disc ? "The ZIP upload timed out." : "The disc upload timed out." }, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }

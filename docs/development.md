@@ -305,3 +305,14 @@ pad the launcher can reverse physical right Y and exchange the horizontal or ver
 before it adds native keyboard input. Catalog rules can read a masked byte in N64 system RAM
 to follow a game's own active controls. The launcher neither stores a player layout preference
 nor writes emulated memory to select a control mode. Native-input replays bypass physical routing.
+
+### Offline arcade identification
+
+Run `python3 tools/arcade-index.py /path/to/mame0289lx.zip` with the official
+[MAME 0.289 list XML](https://github.com/mamedev/mame/releases/tag/mame0289).
+Update the generator, archive checksum, notice and embedded index together
+when changing MAME. The index covers coin-operated machines without disks or
+selectable BIOS sets. It maps a digest of sorted unique required chip hashes
+to a driver. Only root files identify the parent of a merged set. Ambiguous
+signatures yield no automatic driver. A catalog match takes precedence.
+Identification alone does not establish that a driver is built or playable.
