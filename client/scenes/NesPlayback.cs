@@ -53,6 +53,7 @@ public sealed partial class NesPlayback : Control
     private double _pendingTime;
     private ulong _hintUntil, _statusUntil;
     private (int Device, ulong PressedAt)? _startHold;
+    private bool _startsTwoPlayers;
     private int _startTapFrames;
     private int _selectTapFrames;
     private int _resetKeyTapFrames;
@@ -229,7 +230,11 @@ public sealed partial class NesPlayback : Control
             GetViewport().SetInputAsHandled();
             ulong now = Time.GetTicksMsec();
             if (start.Pressed)
+            {
+                if (_startHold is null)
+                    _startsTwoPlayers = _game.Gamepad.SelectStartsTwoPlayers && Held(start.Device, PadButton.Select);
                 _startHold ??= (start.Device, now);
+            }
             else if (_startHold is { } hold && hold.Device == start.Device)
             {
                 _startHold = null;
@@ -246,7 +251,8 @@ public sealed partial class NesPlayback : Control
         }
     }
 
-    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / 10));
+    // Boulder Dash on Arcade misses some taps of a tenth of a second.
+    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / (_game.System == GameSystem.Arcade ? 5 : 10)));
 
     private bool HandleTiaSwitch(InputEvent input)
     {
@@ -509,7 +515,7 @@ public sealed partial class NesPlayback : Control
         if (_game.UsesZapper)
             ReadAimOnConnect();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!);
-        _blockedPlayer2 = ReadPlayerTwo(controllers, _game);
+        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game);
         _blockedCButtons.Clear();
         _blockedCButtons.UnionWith(HeldCButtons(controllers.FirstOrDefault(-1), _game.Gamepad));
         StartSpeaker();
@@ -637,7 +643,7 @@ public sealed partial class NesPlayback : Control
         _pendingTime = Math.Min(_pendingTime + delta, frameTime * 4);
         var controllers = Input.GetConnectedJoypads();
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
-        var player2 = ReadPlayerTwo(controllers, game);
+        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
         N64Axes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
@@ -660,13 +666,15 @@ public sealed partial class NesPlayback : Control
                 _pendingTime -= frameTime;
                 var (buttons, axes) = (player1, player1Axes);
                 var buttons2 = player2;
-                if (_startTapFrames > 0)
+                if (_startTapFrames > 0 && _startsTwoPlayers)
+                {
+                    buttons2 |= NesButtons.Start;
+                    _startTapFrames--;
+                }
+                else if (_startTapFrames > 0)
                 {
                     var start = game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start) : new("start", NesButtons.Start);
-                    if (start.PlayerTwo)
-                        buttons2 |= start.Buttons;
-                    else
-                        buttons |= start.Buttons;
+                    buttons |= start.Buttons;
                     axes = WithCButton(start, axes);
                     _startTapFrames--;
                 }
@@ -793,21 +801,6 @@ public sealed partial class NesPlayback : Control
         _ when (uint)key is >= 32 and <= 126 => (uint)key,
         _ => 0,
     };
-
-    /// <summary>The second controller, with the player two inputs that the release puts on the first.</summary>
-    private static NesButtons ReadPlayerTwo(IReadOnlyList<int> controllers, NesSession game)
-    {
-        var buttons = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
-        if (controllers.Count > 0)
-        {
-            foreach (var button in Enum.GetValues<PadButton>())
-            {
-                if (button != PadButton.Start && game.Gamepad.Assigned(button) is { PlayerTwo: true } input && Held(controllers[0], button))
-                    buttons |= input.Buttons;
-            }
-        }
-        return buttons;
-    }
 
     private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
@@ -977,8 +970,7 @@ public sealed partial class NesPlayback : Control
                     PadButton.Left => x < -0.5f, PadButton.Right => x > 0.5f,
                     _ => false,
                 };
-                if ((!keyboard || button != PadButton.Start) && pad.Replaces(button) && (stick || Held(controller, button)) &&
-                    (!keyboard || !pad.Assigned(button).PlayerTwo))
+                if ((!keyboard || button != PadButton.Start) && pad.Replaces(button) && (stick || Held(controller, button)))
                     buttons |= pad.Assigned(button).Buttons;
             }
         }
