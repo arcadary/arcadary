@@ -41,7 +41,7 @@ public sealed class AmigaDiskSetTests : IDisposable
             opened = core.Import(new MemoryStream(diskTwo), "Disk 2.adf");
             await core.SetCatalogConsentAsync(true, Cancellation);
             Assert.NotNull(await core.LookupAsync(opened, Cancellation));
-            var incomplete = Assert.Single(core.ListLibraryGames(false)).Default;
+            var incomplete = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).Default;
             var partial = Assert.IsType<AmigaDiskSet>(incomplete.AmigaDisks);
             Assert.Equal(2, partial.DriveCount);
             Assert.Equal(new[] { 1 }, partial.MissingDiskNumbers);
@@ -53,7 +53,7 @@ public sealed class AmigaDiskSetTests : IDisposable
             core.Import(new MemoryStream(diskOneAlternate), "Some disk 1 variant.adf");
             core.Import(new MemoryStream(diskTwoAlternate), "Some disk 2 variant.adf");
             core.Import(new MemoryStream(Disk(8)), "USA.adf");
-            var grouped = Assert.Single(core.ListLibraryGames(false));
+            var grouped = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
             var european = Assert.Single(grouped.Releases, row => row.Catalog?.Region == "Europe");
             var disks = Assert.IsType<AmigaDiskSet>(european.AmigaDisks);
             Assert.Equal(new[] { 1, 2 }, disks.Slots.Select(slot => slot.Number));
@@ -67,13 +67,13 @@ public sealed class AmigaDiskSetTests : IDisposable
             core.SetDefaultRelease("disk-game", one);
             Assert.True(european.VerifiedCopy);
             core.SetPreferredAmigaDisk(twoAlternate);
-            Assert.False(Assert.Single(core.ListLibraryGames(false)).Default.VerifiedCopy);
+            Assert.False(Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).Default.VerifiedCopy);
             core.SetPreferredAmigaDisk(oneAlternate);
             Assert.Equal(2, catalog.Requests);
         }
 
         using var offline = new NesCore(_data.FullName, transport: new Catalog(two, ""));
-        var saved = Assert.Single(offline.ListLibraryGames(false));
+        var saved = Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.True(saved.HasExplicitDefault);
         Assert.Equal(oneAlternate, saved.Default.LocalGame?.FileSha1);
         var cached = offline.GetCachedGame(opened);
@@ -84,9 +84,9 @@ public sealed class AmigaDiskSetTests : IDisposable
         Assert.Equal(new[] { twoAlternate, two }, launch.Slots[1].OwnedFiles.Select(file => file.FileSha1));
 
         Assert.True(offline.RemoveLibraryFile(oneAlternate));
-        Assert.Equal(one, Assert.Single(offline.ListLibraryGames(false)).Default.AmigaDisks?.BootDisk?.FileSha1);
+        Assert.Equal(one, Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamMachine)).Default.AmigaDisks?.BootDisk?.FileSha1);
         await offline.SetCatalogConsentAsync(false, Cancellation);
-        Assert.Equal(4, offline.ListLibraryGames(false).Count);
+        Assert.Equal(4, offline.ListLibraryGames(LauncherDevice.SteamMachine).Count);
         Assert.Null(offline.GetCachedAmigaDiskSet(opened, cached));
         Assert.Throws<InvalidOperationException>(() => offline.SetPreferredAmigaDisk(two));
     }
@@ -120,7 +120,7 @@ public sealed class AmigaDiskSetTests : IDisposable
             core.Import(new MemoryStream(borrowerBoot), "USA.adf");
             await core.SetCatalogConsentAsync(true, Cancellation);
             Assert.NotNull(await core.LookupAsync(sharedIdentity, Cancellation));
-            var game = Assert.Single(core.ListLibraryGames(false));
+            var game = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
             var owner = Release(game, "Europe");
             var usa = Release(game, "USA");
             Assert.Equal(new[] { 1 }, owner.AmigaDisks?.MissingDiskNumbers);
@@ -132,7 +132,7 @@ public sealed class AmigaDiskSetTests : IDisposable
 
             core.Import(new MemoryStream(sourceBoot), "Europe.adf");
             core.Import(new MemoryStream(borrowerSecondary), "USA disk 2.adf");
-            game = Assert.Single(core.ListLibraryGames(false));
+            game = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
             Assert.Equal(own, Release(game, "USA").AmigaDisks?.Slots[1].Preferred?.FileSha1);
             Assert.True(Release(game, "USA").VerifiedCopy);
             Assert.True(core.RemoveLibraryFile(own));
@@ -142,7 +142,7 @@ public sealed class AmigaDiskSetTests : IDisposable
             core.SetFavorite(game, true);
             await File.WriteAllBytesAsync(Path.Combine(progress, source + ".state"), [31], Cancellation);
             await File.WriteAllBytesAsync(Path.Combine(progress, shared + ".adf"), Disk(41), Cancellation);
-            game = Assert.Single(core.ListLibraryGames(false));
+            game = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
             owner = Release(game, "Europe");
             usa = Release(game, "USA");
             string ownerScratch = _data.CreateSubdirectory("owner-scratch").FullName;
@@ -164,7 +164,7 @@ public sealed class AmigaDiskSetTests : IDisposable
         }
 
         using var offline = new NesCore(_data.FullName, transport: new Catalog(shared, ""));
-        var remaining = Assert.Single(offline.ListLibraryGames(false));
+        var remaining = Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.Equal(1, remaining.OwnedReleaseCount);
         Assert.Empty(Release(remaining, "Europe").OwnedFiles);
         Assert.Null(Release(remaining, "Europe").LocalGame);
@@ -184,11 +184,11 @@ public sealed class AmigaDiskSetTests : IDisposable
         Assert.Equal(shared, restored.FileSha1);
         Assert.Equal(GameImportStatus.AlreadyInLibrary,
             (await offline.ImportForBrowserAsync(common, "Shared.adf", Cancellation)).Status);
-        var reinstalled = Assert.Single(offline.ListLibraryGames(false));
+        var reinstalled = Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.True(offline.RemoveInstalledRelease(reinstalled, Release(reinstalled, "Europe")));
-        remaining = Assert.Single(offline.ListLibraryGames(false));
+        remaining = Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.True(offline.RemoveInstalledRelease(remaining, remaining.Default));
-        Assert.Empty(offline.ListLibraryGames(false));
+        Assert.Empty(offline.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.False(File.Exists(Path.Combine(library, shared + ".adf")));
         Assert.Equal(Disk(41), await File.ReadAllBytesAsync(Path.Combine(progress, shared + ".adf"), Cancellation));
         Assert.Equal(Disk(51), await File.ReadAllBytesAsync(Path.Combine(progress, borrower + "." + shared + ".adf"), Cancellation));
@@ -225,9 +225,9 @@ public sealed class AmigaDiskSetTests : IDisposable
         core.Import(new MemoryStream(borrowerBoot), "USA.adf");
         await core.SetCatalogConsentAsync(true, Cancellation);
         Assert.NotNull(await core.LookupAsync(identity, Cancellation));
-        var game = Assert.Single(core.ListLibraryGames(false));
+        var game = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.True(core.RemoveInstalledRelease(game, Release(game, "Europe")));
-        Assert.Empty(Release(Assert.Single(core.ListLibraryGames(false)), "Europe").OwnedFiles);
+        Assert.Empty(Release(Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)), "Europe").OwnedFiles);
 
         if (browser)
         {
@@ -240,10 +240,10 @@ public sealed class AmigaDiskSetTests : IDisposable
         else
             core.Import(new MemoryStream(second), secondName);
 
-        game = Assert.Single(core.ListLibraryGames(false));
+        game = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.Equal(shared, Assert.Single(Release(game, "Europe").OwnedFiles).FileSha1);
         Assert.True(core.RemoveInstalledRelease(game, Release(game, "USA")));
-        Assert.Equal(shared, Assert.Single(Assert.Single(core.ListLibraryGames(false)).Default.OwnedFiles).FileSha1);
+        Assert.Equal(shared, Assert.Single(Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).Default.OwnedFiles).FileSha1);
     }
 
     [Theory]
@@ -283,7 +283,7 @@ public sealed class AmigaDiskSetTests : IDisposable
         using var core = new NesCore(data.FullName);
         Assert.False(Directory.Exists(transaction.FullName));
         Assert.False(File.Exists(Path.Combine(library.FullName, marker)));
-        Assert.Equal(2, core.ListLibraryGames(false).Count);
+        Assert.Equal(2, core.ListLibraryGames(LauncherDevice.SteamMachine).Count);
         Assert.Equal(bootDisk, File.ReadAllBytes(Path.Combine(library.FullName, boot + ".adf")));
     }
 

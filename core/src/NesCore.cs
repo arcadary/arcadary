@@ -677,7 +677,7 @@ public sealed partial class NesCore : IDisposable
     }
 
     /// <summary>Resolve stored game info without contacting the catalog.</summary>
-    public NesGameDetails? GetCachedGameDetails(NesLibraryGame opened, bool steamDeck)
+    public NesGameDetails? GetCachedGameDetails(NesLibraryGame opened, LauncherDevice device)
     {
         lock (_libraryLock)
         lock (_settingsLock)
@@ -686,7 +686,7 @@ public sealed partial class NesCore : IDisposable
             {
                 if (CatalogConsent is not true || ReadIdentity(opened.FileSha1) is not { } identity)
                     return null;
-                var details = ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
+                var details = ResolveGameDetails(opened, identity, _catalog.GetCached(identity), device, CancellationToken.None);
                 return details is { Catalog: null, Releases.Count: 1, HasExplicitDefault: false } ? null : details;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -696,10 +696,10 @@ public sealed partial class NesCore : IDisposable
         }
     }
 
-    public Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
-        CancellationToken cancellationToken = default) => GetGameDetailsAsync(opened, steamDeck, null, cancellationToken);
+    public Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, LauncherDevice device,
+        CancellationToken cancellationToken = default) => GetGameDetailsAsync(opened, device, null, cancellationToken);
 
-    internal async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
+    internal async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, LauncherDevice device,
         TimeSpan? lookupTimeout, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -736,13 +736,13 @@ public sealed partial class NesCore : IDisposable
             if (result.FileNotFound)
                 return NesGameDetails.Local(opened, NesCatalogState.NotFound);
             var lookup = result.Lookup is { Game: not null } ? result.Lookup : _catalog.GetCached(identity) ?? result.Lookup;
-            return ResolveGameDetails(opened, identity, lookup, steamDeck, cancellationToken)
+            return ResolveGameDetails(opened, identity, lookup, device, cancellationToken)
                 ?? NesGameDetails.Local(opened, NesCatalogState.Unavailable, lookup?.File);
         }
     }
 
     private NesGameDetails? ResolveGameDetails(NesLibraryGame opened, NesIdentity identity, NesCatalogLookup? lookup,
-        bool steamDeck, CancellationToken cancellationToken)
+        LauncherDevice device, CancellationToken cancellationToken)
     {
         if (lookup is null || CatalogGameId(lookup.File) is null)
             return null;
@@ -755,7 +755,7 @@ public sealed partial class NesCore : IDisposable
             var other = ReadIdentity(game.FileSha1);
             return new LibraryCopy(game, other, other is null ? null : _catalog.GetCachedMatch(other));
         });
-        return ResolveOwnedGame(opened, lookup.File, lookup.Game, copies, steamDeck);
+        return ResolveOwnedGame(opened, lookup.File, lookup.Game, copies, device);
     }
 
     private NesIdentity? ReadLibraryIdentity(string fileSha1)
