@@ -901,7 +901,7 @@ public partial class LibraryScreen : Control
             UnauthorizedAccessException or InvalidOperationException)
         {
             LogLaunchFailure(game, savepoint, stage, error);
-            string message = error is AmigaFirmwareException ? error.Message : "Could not start this game.";
+            string message = error is AmigaFirmwareException or ArcadePartsException ? error.Message : "Could not start this game.";
             if (_gamePage.Visible)
                 _gamePage.ShowError(message);
             else
