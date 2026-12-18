@@ -104,6 +104,8 @@ internal sealed partial class NesControlsScreen : Control
         {
             _mapping.TryAdd("select", new("select", "Insert coin", null));
             _mapping.TryAdd("start", new("start", "Start", "Tap to start. Hold for the launcher menu."));
+            if (gamepad.SelectStartsTwoPlayers)
+                _mapping["start_2"] = new("start_2", "2P start", "Needs two coins. Hold the coin button and tap Start.");
         }
         if (system == GameSystem.Amiga && diskSwaps)
         {
@@ -222,6 +224,8 @@ internal sealed partial class NesControlsScreen : Control
         AddSticks();
         foreach (var group in rows.Where(group => group.First().Button != PadButton.Select))
             AddGroup(group);
+        AddRow(_right, "start_2", $"{Name("View", "Create", "Back")} + {Name("Menu", "Options", "Start")}",
+            dualSense ? "create" : "view", dualSense ? "options" : "menu");
         if (_usesZapper)
         {
             AddRow(_right, "zapper-aim", "Right stick", "right-stick");

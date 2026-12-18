@@ -53,6 +53,7 @@ public sealed partial class NesPlayback : Control
     private double _pendingTime;
     private ulong _hintUntil, _statusUntil;
     private (int Device, ulong PressedAt)? _startHold;
+    private bool _startsTwoPlayers;
     private int _startTapFrames;
     private int _selectTapFrames;
     private int _resetKeyTapFrames;
@@ -229,7 +230,11 @@ public sealed partial class NesPlayback : Control
             GetViewport().SetInputAsHandled();
             ulong now = Time.GetTicksMsec();
             if (start.Pressed)
+            {
+                if (_startHold is null)
+                    _startsTwoPlayers = _game.Gamepad.SelectStartsTwoPlayers && Held(start.Device, PadButton.Select);
                 _startHold ??= (start.Device, now);
+            }
             else if (_startHold is { } hold && hold.Device == start.Device)
             {
                 _startHold = null;
@@ -246,7 +251,8 @@ public sealed partial class NesPlayback : Control
         }
     }
 
-    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / 10));
+    // Boulder Dash on Arcade misses some taps of a tenth of a second.
+    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / (_game.System == GameSystem.Arcade ? 5 : 10)));
 
     private bool HandleTiaSwitch(InputEvent input)
     {
@@ -659,7 +665,13 @@ public sealed partial class NesPlayback : Control
             {
                 _pendingTime -= frameTime;
                 var (buttons, axes) = (player1, player1Axes);
-                if (_startTapFrames > 0)
+                var buttons2 = player2;
+                if (_startTapFrames > 0 && _startsTwoPlayers)
+                {
+                    buttons2 |= NesButtons.Start;
+                    _startTapFrames--;
+                }
+                else if (_startTapFrames > 0)
                 {
                     var start = game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start) : new("start", NesButtons.Start);
                     buttons |= start.Buttons;
@@ -677,7 +689,7 @@ public sealed partial class NesPlayback : Control
                     _selectTapFrames--;
                 }
                 var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
-                frame = game.Step(buttons, player2, shot, axes, player2Axes);
+                frame = game.Step(buttons, buttons2, shot, axes, player2Axes);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -793,8 +805,9 @@ public sealed partial class NesPlayback : Control
     private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
         var system = game.System;
-        // A button the release assigns sends only that. Assignments apply to the first controller.
-        var pad = keyboard ? game.Gamepad : null;
+        // A button the release assigns sends only that. Assignments apply to the first controller, and in Arcade games to
+        // both, because the two players share a layout.
+        var pad = keyboard || system == GameSystem.Arcade ? game.Gamepad : null;
         bool Usual(PadButton button) => controller >= 0 && pad?.Replaces(button) != true && Held(controller, button);
         bool Pressed(JoyButton button, Key key) => Usual(PadButtonFor(button)) || keyboard && Input.IsPhysicalKeyPressed(key);
 
@@ -950,14 +963,14 @@ public sealed partial class NesPlayback : Control
         {
             foreach (var button in Enum.GetValues<PadButton>())
             {
-                // Start reaches the game as a tap, because holding it opens the menu.
+                // The first controller's Start reaches the game as a tap, because holding it opens the menu.
                 bool stick = button switch
                 {
                     PadButton.Up => y < -0.5f, PadButton.Down => y > 0.5f,
                     PadButton.Left => x < -0.5f, PadButton.Right => x > 0.5f,
                     _ => false,
                 };
-                if (button != PadButton.Start && pad.Replaces(button) && (stick || Held(controller, button)))
+                if ((!keyboard || button != PadButton.Start) && pad.Replaces(button) && (stick || Held(controller, button)))
                     buttons |= pad.Assigned(button).Buttons;
             }
         }

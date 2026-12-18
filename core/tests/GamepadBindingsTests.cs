@@ -47,6 +47,15 @@ public sealed class GamepadBindingsTests
     }
 
     [Fact]
+    public void SelectStartsTwoPlayersOnlyWhereAnArcadeReleaseSaysSo()
+    {
+        var overrides = new Dictionary<string, string> { ["two_player_start"] = "select_start" };
+        Assert.True(new GamepadBindings(GameSystem.Arcade, overrides).SelectStartsTwoPlayers);
+        Assert.False(new GamepadBindings(GameSystem.Arcade).SelectStartsTwoPlayers);
+        Assert.False(new GamepadBindings(GameSystem.Snes, overrides).SelectStartsTwoPlayers);
+    }
+
+    [Fact]
     public void Atari7800LabelsTheYButtonAsReset()
     {
         var pad = new GamepadBindings(GameSystem.Atari7800);

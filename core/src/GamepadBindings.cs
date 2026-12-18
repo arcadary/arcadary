@@ -65,6 +65,7 @@ public sealed class GamepadBindings
     public GamepadBindings(GameSystem system, IReadOnlyDictionary<string, string>? overrides = null)
     {
         _labels = DefaultLabels(system, overrides);
+        SelectStartsTwoPlayers = system == GameSystem.Arcade && overrides?.GetValueOrDefault("two_player_start") == "select_start";
         var inputs = Inputs(system);
         foreach (var button in Enum.GetValues<PadButton>())
         {
@@ -76,6 +77,12 @@ public sealed class GamepadBindings
                 _assigned[button] = input;
         }
     }
+
+    /// <summary>
+    /// Whether Start pressed with Select held is the cabinet's 2P Start, for games where the players take turns on the
+    /// first controller. MAME reads it from the second controller's Start.
+    /// </summary>
+    public bool SelectStartsTwoPlayers { get; }
 
     public static string Setting(PadButton button) => button.ToString().ToLowerInvariant() + "_action";
 

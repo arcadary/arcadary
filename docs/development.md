@@ -77,6 +77,10 @@ enabled and falls back to a ZIP named for the MAME set for offline launch.
 The shortname persists with the local copy. To correct a wrong one, add the same
 ZIP again under the right name. A catalog shortname always wins. Select inserts a
 coin, and a tap of Start starts the game. Holding Start opens the launcher menu.
+Start on the first controller starts one player, and Start on the second
+controller starts two. A release whose players take turns on the first controller
+can set `two_player_start: select_start`: hold Select and tap Start for two
+players. Button assignments of an Arcade release apply to both controllers.
 
 Split sets needing other ZIPs, separate BIOS files, CHDs and specialized
 cabinet inputs are outside this preview. MAME's session data is temporary.
