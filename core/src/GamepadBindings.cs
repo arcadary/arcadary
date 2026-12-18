@@ -3,8 +3,11 @@ namespace Arcadary.Core;
 /// <summary>The first gamepad's buttons by position. A is the bottom face button.</summary>
 public enum PadButton { A, B, X, Y, Start, Select, Up, Down, Left, Right, L, R, L2, R2, L3, R3 }
 
-/// <summary>An input of the emulated system, with the name its control guidance uses.</summary>
-public readonly record struct PadInput(string Label, NesButtons Buttons, int CStickX = 0, int CStickY = 0);
+/// <summary>
+/// An input of the emulated system, with the name its control guidance uses. A player two input goes to the second
+/// controller port, whichever gamepad sends it.
+/// </summary>
+public readonly record struct PadInput(string Label, NesButtons Buttons, int CStickX = 0, int CStickY = 0, bool PlayerTwo = false);
 
 /// <summary>
 /// What each gamepad button sends. Every button can send every input of the system: a release assigns them with
@@ -32,6 +35,8 @@ public sealed class GamepadBindings
     {
         ["l2"] = new("l2", NesButtons.L2), ["r2"] = new("r2", NesButtons.R2),
         ["l3"] = new("l3", NesButtons.L3), ["r3"] = new("r3", NesButtons.R3),
+        // A cabinet starts a two-player game with its own button, which MAME reads from the second pad's Start.
+        ["start_2"] = new("start_2", NesButtons.Start, PlayerTwo: true),
     });
     // Mupen reads N64 A, B and Z through RetroPad B, Y and L2, and the C buttons through the right stick.
     private static readonly Dictionary<string, PadInput> N64 = With(Directions, new()

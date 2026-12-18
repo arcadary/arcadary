@@ -47,6 +47,17 @@ public sealed class GamepadBindingsTests
     }
 
     [Fact]
+    public void OnlyTheArcadeTwoPlayerStartGoesToTheSecondPort()
+    {
+        var pad = new GamepadBindings(GameSystem.Arcade, new Dictionary<string, string> { ["r3_action"] = "start_2" });
+        Assert.Equal(new PadInput("start_2", NesButtons.Start, PlayerTwo: true), pad.Assigned(PadButton.R3));
+        Assert.Equal("start_2", pad.Label(PadButton.R3));
+        Assert.False(pad.Assigned(PadButton.Start).PlayerTwo);
+        Assert.Equal(["start_2"], Consoles.SelectMany(system => GamepadBindings.Inputs(system.Data))
+            .Where(input => input.Value.PlayerTwo).Select(input => input.Key));
+    }
+
+    [Fact]
     public void Atari7800LabelsTheYButtonAsReset()
     {
         var pad = new GamepadBindings(GameSystem.Atari7800);

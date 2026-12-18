@@ -104,6 +104,7 @@ internal sealed partial class NesControlsScreen : Control
         {
             _mapping.TryAdd("select", new("select", "Insert coin", null));
             _mapping.TryAdd("start", new("start", "Start", "Tap to start. Hold for the launcher menu."));
+            _mapping.TryAdd("start_2", new("start_2", "2P start", "Starts a two-player game once there are enough credits."));
         }
         if (system == GameSystem.Amiga && diskSwaps)
         {

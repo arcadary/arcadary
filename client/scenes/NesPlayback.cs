@@ -509,7 +509,7 @@ public sealed partial class NesPlayback : Control
         if (_game.UsesZapper)
             ReadAimOnConnect();
         _blockedPlayer1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, _game!);
-        _blockedPlayer2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, _game);
+        _blockedPlayer2 = ReadPlayerTwo(controllers, _game);
         _blockedCButtons.Clear();
         _blockedCButtons.UnionWith(HeldCButtons(controllers.FirstOrDefault(-1), _game.Gamepad));
         StartSpeaker();
@@ -637,7 +637,7 @@ public sealed partial class NesPlayback : Control
         _pendingTime = Math.Min(_pendingTime + delta, frameTime * 4);
         var controllers = Input.GetConnectedJoypads();
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
-        var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
+        var player2 = ReadPlayerTwo(controllers, game);
         N64Axes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
@@ -659,10 +659,14 @@ public sealed partial class NesPlayback : Control
             {
                 _pendingTime -= frameTime;
                 var (buttons, axes) = (player1, player1Axes);
+                var buttons2 = player2;
                 if (_startTapFrames > 0)
                 {
                     var start = game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start) : new("start", NesButtons.Start);
-                    buttons |= start.Buttons;
+                    if (start.PlayerTwo)
+                        buttons2 |= start.Buttons;
+                    else
+                        buttons |= start.Buttons;
                     axes = WithCButton(start, axes);
                     _startTapFrames--;
                 }
@@ -677,7 +681,7 @@ public sealed partial class NesPlayback : Control
                     _selectTapFrames--;
                 }
                 var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
-                frame = game.Step(buttons, player2, shot, axes, player2Axes);
+                frame = game.Step(buttons, buttons2, shot, axes, player2Axes);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -790,11 +794,27 @@ public sealed partial class NesPlayback : Control
         _ => 0,
     };
 
+    /// <summary>The second controller, with the player two inputs that the release puts on the first.</summary>
+    private static NesButtons ReadPlayerTwo(IReadOnlyList<int> controllers, NesSession game)
+    {
+        var buttons = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
+        if (controllers.Count > 0)
+        {
+            foreach (var button in Enum.GetValues<PadButton>())
+            {
+                if (button != PadButton.Start && game.Gamepad.Assigned(button) is { PlayerTwo: true } input && Held(controllers[0], button))
+                    buttons |= input.Buttons;
+            }
+        }
+        return buttons;
+    }
+
     private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
         var system = game.System;
-        // A button the release assigns sends only that. Assignments apply to the first controller.
-        var pad = keyboard ? game.Gamepad : null;
+        // A button the release assigns sends only that. Assignments apply to the first controller, and in Arcade games to
+        // both, because the two players share a layout.
+        var pad = keyboard || system == GameSystem.Arcade ? game.Gamepad : null;
         bool Usual(PadButton button) => controller >= 0 && pad?.Replaces(button) != true && Held(controller, button);
         bool Pressed(JoyButton button, Key key) => Usual(PadButtonFor(button)) || keyboard && Input.IsPhysicalKeyPressed(key);
 
@@ -950,14 +970,15 @@ public sealed partial class NesPlayback : Control
         {
             foreach (var button in Enum.GetValues<PadButton>())
             {
-                // Start reaches the game as a tap, because holding it opens the menu.
+                // The first controller's Start reaches the game as a tap, because holding it opens the menu.
                 bool stick = button switch
                 {
                     PadButton.Up => y < -0.5f, PadButton.Down => y > 0.5f,
                     PadButton.Left => x < -0.5f, PadButton.Right => x > 0.5f,
                     _ => false,
                 };
-                if (button != PadButton.Start && pad.Replaces(button) && (stick || Held(controller, button)))
+                if ((!keyboard || button != PadButton.Start) && pad.Replaces(button) && (stick || Held(controller, button)) &&
+                    (!keyboard || !pad.Assigned(button).PlayerTwo))
                     buttons |= pad.Assigned(button).Buttons;
             }
         }
