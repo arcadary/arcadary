@@ -104,10 +104,10 @@ internal static class AmigaDisk
     {
         string systemDirectory = Path.Combine(coreSaveDirectory, "system");
         string path = Path.Combine(systemDirectory, fileName);
-        NesCore.RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
-        NesCore.RejectLink(coreSaveDirectory);
-        NesCore.RejectLink(systemDirectory);
-        NesCore.RejectLink(path);
+        LibraryPath.RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
+        LibraryPath.RejectLink(coreSaveDirectory);
+        LibraryPath.RejectLink(systemDirectory);
+        LibraryPath.RejectLink(path);
         return path;
     }
 
@@ -130,17 +130,17 @@ internal sealed class AmigaWorkingDisk
         _save = new ResumeSave(prefix, ".adf");
         if (!isolated)
             _save.Recover();
-        _last = isolated ? original : NesCore.ReadWritableDisk(_save.Battery) ?? original;
+        _last = isolated ? original : WritableDisk.Read(_save.Battery) ?? original;
         AmigaDisk.Validate(_last.Length);
         File.WriteAllBytes(_path, _last);
     }
 
     /// <summary>The disk as the session has written it so far.</summary>
-    internal byte[] Read() => NesCore.ReadWritableDisk(_path) ?? throw new IOException("Amiga working disk is missing.");
+    internal byte[] Read() => WritableDisk.Read(_path) ?? throw new IOException("Amiga working disk is missing.");
 
     internal void Flush()
     {
-        var bytes = NesCore.ReadWritableDisk(_path) ?? throw new IOException("Amiga working disk is missing.");
+        var bytes = WritableDisk.Read(_path) ?? throw new IOException("Amiga working disk is missing.");
         if (bytes.AsSpan().SequenceEqual(_last)) return;
         _save.Recover();
         AtomicFile.Write(_save.Battery, bytes);
