@@ -1,0 +1,31 @@
+name: Linux package
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '35 3 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - name: Load the pinned Steam Runtime SDK
+        run: |
+          pin=$(python3 tools/core-pins.py build mame linux-x64)
+          IFS=$'\t' read -r repository revision source image <<< "$pin"
+          docker pull "$image"
+          echo "ARCADARY_DEPLOY_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Build, install, and start the Linux package
+        run: mise run test:deploy

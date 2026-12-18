@@ -73,7 +73,7 @@ public sealed partial class NesCore
                 cancellationToken.ThrowIfCancellationRequested();
                 CheckLibraryDirectory();
                 string path = GamePath(identity.FileSha1, PlayStationDiscExtension);
-                RejectLink(path);
+                LibraryPath.RejectLink(path);
                 bool alreadyStored = File.Exists(path);
                 if (!alreadyStored)
                 {
@@ -95,7 +95,7 @@ public sealed partial class NesCore
         ValidatePlayStationHeader(header, file.Length);
         string stamp = PlayStationDiscStamp(path, expectedSha1);
         string sidecar = CatalogSha1Path(expectedSha1);
-        RejectLink(sidecar);
+        LibraryPath.RejectLink(sidecar);
         try
         {
             if (File.ReadAllText(sidecar) == stamp)

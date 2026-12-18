@@ -49,10 +49,10 @@ internal readonly record struct ResumeSave(string Prefix, string BatteryExtensio
 
     internal void Recover()
     {
-        NesCore.RejectLink(Battery);
-        NesCore.RejectLink(State);
-        NesCore.RejectLink(Staged);
-        NesCore.RejectLink(Backup);
+        LibraryPath.RejectLink(Battery);
+        LibraryPath.RejectLink(State);
+        LibraryPath.RejectLink(Staged);
+        LibraryPath.RejectLink(Backup);
         if (!Exists(Staged))
         {
             if (Exists(Backup))

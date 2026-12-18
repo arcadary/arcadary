@@ -57,7 +57,7 @@ public sealed partial class LanGameImportSession
                     break;
                 case ("POST", "/api/remove"):
                     var remove = await ReadCommandAsync<RemoveCommand>(request, cancellationToken).ConfigureAwait(false);
-                    if (remove?.Files is not { Length: > 0 } files || !files.All(NesCore.IsSha1))
+                    if (remove?.Files is not { Length: > 0 } files || !files.All(GameChecksum.IsSha1))
                     {
                         response.StatusCode = 400;
                         return;
@@ -112,12 +112,12 @@ public sealed partial class LanGameImportSession
         catch (JsonException) { return null; }
     }
 
-    private NesGameDetails? FindGame(string? id) => NesCore.IsSha1(id)
+    private NesGameDetails? FindGame(string? id) => GameChecksum.IsSha1(id)
         ? _core.ListLibraryGames(_steamDeck).FirstOrDefault(game => ContainsFile(game, id)) : null;
 
     private NesGameDetails[]? FindGames(string[]? ids)
     {
-        if (ids is not { Length: > 0 } || !ids.All(NesCore.IsSha1))
+        if (ids is not { Length: > 0 } || !ids.All(GameChecksum.IsSha1))
             return null;
         var games = _core.ListLibraryGames(_steamDeck)
             .SelectMany(game => NesCore.OwnedFiles(game).Select(file => (file.FileSha1, Game: game)))

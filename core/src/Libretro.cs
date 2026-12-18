@@ -132,8 +132,8 @@ internal sealed unsafe class Libretro : IDisposable
             bool tape = system == GameSystem.C64 && Path.GetExtension(mediaPath) == ".tap";
             if (info.NeedFullPath != 0 && (mediaPath != gamePath || tape))
             {
-                NesCore.RejectLink(Path.GetDirectoryName(cartridgeCache)!);
-                NesCore.RejectLink(cartridgeCache);
+                LibraryPath.RejectLink(Path.GetDirectoryName(cartridgeCache)!);
+                LibraryPath.RejectLink(cartridgeCache);
                 string directory = Path.Combine(cartridgeCache, Guid.NewGuid().ToString("N"));
                 if (OperatingSystem.IsWindows())
                     Directory.CreateDirectory(directory);
@@ -322,11 +322,38 @@ internal sealed unsafe class Libretro : IDisposable
         finally { _savingC64 = false; }
     }
 
+    private const uint ExperimentalEnvironmentCommand = 0x10000;
+
+    private enum EnvironmentCommand : uint
+    {
+        GetCanDupe = 3,
+        Shutdown = 7,
+        GetSystemDirectory = 9,
+        SetPixelFormat = 10,
+        SetKeyboardCallback = 12,
+        SetDiskControlInterface = 13,
+        GetVariable = 15,
+        SetVariables = 16,
+        GetVariableUpdate = 17,
+        GetLogInterface = 27,
+        GetSaveDirectory = 31,
+        SetSystemAvInfo = 32,
+        SetControllerInfo = 35,
+        SetGeometry = 37,
+        GetLedInterface = 46 | ExperimentalEnvironmentCommand,
+        GetCoreOptionsVersion = 52,
+        GetDiskControlInterfaceVersion = 57,
+        SetDiskControlExtInterface = 58,
+        GetSavestateContext = 72 | ExperimentalEnvironmentCommand,
+        GetTargetSampleRate = 81 | ExperimentalEnvironmentCommand,
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte Environment(uint command, void* data)
+    private static byte Environment(uint rawCommand, void* data)
     {
         var core = s_active!;
-        if (command == 7) // Shutdown
+        var command = (EnvironmentCommand)rawCommand;
+        if (command == EnvironmentCommand.Shutdown)
         {
             core._session.ShutdownRequested = true;
             return 1;
@@ -336,31 +363,31 @@ internal sealed unsafe class Libretro : IDisposable
 
         switch (command)
         {
-            case 57 when core._session.AmigaDiskCount > 1:
+            case EnvironmentCommand.GetDiskControlInterfaceVersion when core._session.AmigaDiskCount > 1:
                 *(uint*)data = 1;
                 return 1;
-            case 13 or 58 when core._session.AmigaDiskCount > 1:
+            case EnvironmentCommand.SetDiskControlInterface or EnvironmentCommand.SetDiskControlExtInterface when core._session.AmigaDiskCount > 1:
                 core._disks = *(DiskControls*)data;
                 return 1;
-            case 3: *(byte*)data = 1; return 1; // Can dupe
-            case 9: *(nint*)data = core._systemPath != 0 ? core._systemPath : core._savePath; return 1; // System directory
-            case 31: *(nint*)data = core._savePath; return 1; // Save directory
-            case 10: // Pixel format
+            case EnvironmentCommand.GetCanDupe: *(byte*)data = 1; return 1;
+            case EnvironmentCommand.GetSystemDirectory: *(nint*)data = core._systemPath != 0 ? core._systemPath : core._savePath; return 1;
+            case EnvironmentCommand.GetSaveDirectory: *(nint*)data = core._savePath; return 1;
+            case EnvironmentCommand.SetPixelFormat:
                 int format = *(int*)data;
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
-            case 12 when core._session.System == GameSystem.C64:
+            case EnvironmentCommand.SetKeyboardCallback when core._session.System == GameSystem.C64:
                 core._keyboard = *(delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void>*)data;
                 return 1;
-            case 16 when core._session.System == GameSystem.C64:
+            case EnvironmentCommand.SetVariables when core._session.System == GameSystem.C64:
                 ReadOptionDefaults((Variable*)data, core._viceOptions);
                 return 1;
-            case 16 when core._session.IsAmigaRecordingReplay:
+            case EnvironmentCommand.SetVariables when core._session.IsAmigaRecordingReplay:
                 // The recording frontend answers PUAE's unpinned options with their declared defaults.
                 ReadOptionDefaults((Variable*)data, core._amigaOptions);
                 return 1;
-            case 15 when core._session.System is GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
+            case EnvironmentCommand.GetVariable when core._session.System is GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
                 var options = core._session.System switch
                 {
                     GameSystem.Amiga => core._amigaOptions,
@@ -371,8 +398,8 @@ internal sealed unsafe class Libretro : IDisposable
                 configured->Value = Marshal.PtrToStringUTF8(configured->Key) is { } key
                     ? options.GetValueOrDefault(key) : 0;
                 return configured->Value != 0 ? (byte)1 : (byte)0;
-            case 15 when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 || core._snesEntropy != 0 ||
-                core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
+            case EnvironmentCommand.GetVariable when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 || core._snesEntropy != 0 ||
+                core._session.System is GameSystem.N64 or GameSystem.PlayStation:
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
                 {
@@ -389,16 +416,16 @@ internal sealed unsafe class Libretro : IDisposable
                     _ => 0,
                 };
                 return variable->Value != 0 ? (byte)1 : (byte)0;
-            case 17: // Options changed
+            case EnvironmentCommand.GetVariableUpdate:
                 *(byte*)data = core._optionsChanged ? (byte)1 : (byte)0;
                 core._optionsChanged = false;
                 return 1;
-            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
+            case EnvironmentCommand.GetLogInterface when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
-            case 32: return core._session.SetTiming(*(AvInfo*)data) ? (byte)1 : (byte)0;
-            case 35: // RETRO_ENVIRONMENT_SET_CONTROLLER_INFO
+            case EnvironmentCommand.SetSystemAvInfo: return core._session.SetTiming(*(AvInfo*)data) ? (byte)1 : (byte)0;
+            case EnvironmentCommand.SetControllerInfo:
                 if (core._session.UsesZapper)
                 {
                     var ports = (ControllerInfo*)data;
@@ -407,16 +434,16 @@ internal sealed unsafe class Libretro : IDisposable
                 if (core._disableExpansion)
                     core._expansionDisconnect = FindExpansionDisconnect((ControllerInfo*)data);
                 return 1;
-            case 37: core._session.SetAspect(((Geometry*)data)->Aspect); return 1;
-            case 52: *(uint*)data = 0; return 1; // Legacy options
-            case 46 | 0x10000 when core._session.System is GameSystem.C64 or GameSystem.Amiga: // Drive lights
+            case EnvironmentCommand.SetGeometry: core._session.SetAspect(((Geometry*)data)->Aspect); return 1;
+            case EnvironmentCommand.GetCoreOptionsVersion: *(uint*)data = 0; return 1; // Legacy options
+            case EnvironmentCommand.GetLedInterface when core._session.System is GameSystem.C64 or GameSystem.Amiga:
                 *(delegate* unmanaged[Cdecl]<int, int, void>*)data = &SetLed;
                 return 1;
-            case 72 | 0x10000 when core._session.System == GameSystem.C64:
+            case EnvironmentCommand.GetSavestateContext when core._session.System == GameSystem.C64:
                 // VICE refuses a runahead snapshot while autostart is still running.
                 *(int*)data = core._savingC64 ? 2 : 0;
                 return 1;
-            case 81 | 0x10000 when core._gameBoyModel != 0: // Target sample rate
+            case EnvironmentCommand.GetTargetSampleRate when core._gameBoyModel != 0:
                 // SameBoy otherwise emits audio at half the Game Boy's CPU clock rate.
                 *(uint*)data = 48000;
                 return 1;

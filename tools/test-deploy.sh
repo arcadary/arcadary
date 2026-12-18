@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the deploy's on-device install and startup check against the packaged archive, without SSH.
-# Linux x86-64 runs it directly. Elsewhere it runs in a local Steam Runtime SDK image and never pulls one.
+# Linux x86-64 runs it directly unless ARCADARY_DEPLOY_IMAGE selects a local Steam Runtime SDK image.
+# Other hosts need a local Steam Runtime SDK image. This script never pulls one.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,7 +21,7 @@ done
 ln -s "$old" "$installs/current"
 ln -s release-manual "$installs/release-333333333333"
 
-if [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]]; then
+if [[ -z ${ARCADARY_DEPLOY_IMAGE:-} && $(uname -s) == Linux && $(uname -m) == x86_64 ]]; then
   HOME=$home bash "$root/tools/install-release.sh" "$checksum" < "$archive"
 else
   image=${ARCADARY_DEPLOY_IMAGE:-$(docker images registry.gitlab.steamos.cloud/steamrt/sniper/sdk -q 2>/dev/null | head -1)}
