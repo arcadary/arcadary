@@ -7,6 +7,7 @@ namespace Arcadary.Core;
 public sealed partial class NesCore
 {
     internal const int MaxArcadeZipBytes = 128 * 1024 * 1024;
+    internal const int MaxArcadeEntries = 4096;
     private const int MaxArcadeExpandedBytes = 512 * 1024 * 1024;
 
     internal async Task<GameImportResult?> TryImportArcadeForBrowserAsync(MemoryStream content, string fileName,
@@ -57,7 +58,7 @@ public sealed partial class NesCore
         }
     }
 
-    private static bool IgnoreEntry(ZipArchiveEntry entry) =>
+    internal static bool IgnoreEntry(ZipArchiveEntry entry) =>
         entry.Name is "" or ".DS_Store" || entry.FullName.Replace('\\', '/').StartsWith("__MACOSX/", StringComparison.Ordinal) ||
         Path.GetExtension(entry.Name).ToLowerInvariant() is ".txt" or ".nfo" or ".md";
 
@@ -74,7 +75,7 @@ public sealed partial class NesCore
         try { archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true); }
         catch (InvalidDataException) { return (false, null, "The Arcade ZIP is damaged."); }
         using var opened = archive;
-        if (archive.Entries.Count is 0 or > 4096)
+        if (archive.Entries.Count is 0 or > MaxArcadeEntries)
             return (false, null, "Choose a single MAME game ZIP.");
 
         string? problem = null;
@@ -169,6 +170,52 @@ public sealed partial class NesCore
         Directory.CreateDirectory(scratch);
         string staged = Path.Combine(scratch, shortname + ".zip");
         File.Copy(path, staged);
+        StageArcadeParts(shortname, staged, scratch);
         return staged;
+    }
+
+    /// <summary>Keeps the shared chips found in an uploaded ZIP, one file per chip. The ZIP itself is left as it is.</summary>
+    internal (IReadOnlyList<string> Zips, bool NothingElse) ImportArcadeParts(Stream content)
+    {
+        Dictionary<string, byte[]> chips;
+        int others;
+        try { (chips, others) = ArcadeParts.Read(content); }
+        catch (InvalidDataException) { return ([], false); } // The game importers report a damaged ZIP.
+        foreach (var (sha1, bytes) in chips)
+            AtomicFile.Write(ArcadePartPath(sha1), bytes);
+        return (ArcadeParts.ZipsOf(chips.Keys), chips.Count != 0 && others == 0);
+    }
+
+    /// <summary>The ZIPs whose shared chips this game still needs: neither stored nor in the game's own ZIP.</summary>
+    internal IReadOnlyList<string> MissingArcadeParts(string shortname, Stream game)
+    {
+        var missing = ArcadeParts.Needs.Value.GetValueOrDefault(shortname, []).Where(chip => !File.Exists(ArcadePartPath(chip.Sha1))).ToArray();
+        if (missing.Length == 0)
+            return [];
+        var own = ArcadeParts.Read(game).Chips;
+        return [.. missing.Where(chip => !own.ContainsKey(chip.Sha1)).Select(chip => chip.Zip + ".zip").Distinct()];
+    }
+
+    private string ArcadePartPath(string sha1) => FirmwarePath(CoreSaveDirectory(GameSystem.Arcade), sha1 + ".chip");
+
+    /// <summary>Puts the game's shared chips where MAME looks for them: a folder named after their ZIP, beside the game.</summary>
+    private void StageArcadeParts(string shortname, string staged, string scratch)
+    {
+        using (var game = File.OpenRead(staged))
+        {
+            if (MissingArcadeParts(shortname, game) is { Count: > 0 } missing)
+                throw new ArcadePartsException(ArcadeParts.Missing(missing));
+        }
+        foreach (var chip in ArcadeParts.Needs.Value.GetValueOrDefault(shortname, []))
+        {
+            string stored = ArcadePartPath(chip.Sha1);
+            if (!File.Exists(stored))
+                continue; // The game's own ZIP has it.
+            byte[] bytes = File.ReadAllBytes(stored);
+            if (GameChecksum.Sha1(bytes) != chip.Sha1)
+                throw new ArcadePartsException($"A shared arcade chip is damaged. Add {chip.Zip}.zip again in Add games.");
+            string folder = Directory.CreateDirectory(Path.Combine(scratch, chip.Zip)).FullName;
+            File.WriteAllBytes(Path.Combine(folder, chip.Name), bytes);
+        }
     }
 }

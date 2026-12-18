@@ -486,6 +486,18 @@ public sealed partial class NesCore
     private string SavePrefix(string sha1) => Path.Combine(SaveDirectory, ValidateSha1(sha1));
     private string CoreSaveDirectory(GameSystem system) => Path.Combine(SaveDirectory, system.CoreName().ToLowerInvariant());
 
+    /// <summary>Where a system keeps a ROM that several of its games need.</summary>
+    internal static string FirmwarePath(string coreSaveDirectory, string fileName)
+    {
+        string systemDirectory = Path.Combine(coreSaveDirectory, "system");
+        string path = Path.Combine(systemDirectory, fileName);
+        RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
+        RejectLink(coreSaveDirectory);
+        RejectLink(systemDirectory);
+        RejectLink(path);
+        return path;
+    }
+
     internal void ImportAmigaFirmware(IReadOnlyList<AmigaFirmware.Upload> uploads) =>
         AmigaDisk.InstallFirmware(CoreSaveDirectory(GameSystem.Amiga), uploads);
 

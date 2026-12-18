@@ -67,7 +67,7 @@ internal static class AmigaDisk
 
     internal static void StageKickstart(string coreSaveDirectory, string workingDirectory, LaunchProfile profile)
     {
-        string path = KickstartPath(coreSaveDirectory, profile.RomFileName);
+        string path = NesCore.FirmwarePath(coreSaveDirectory, profile.RomFileName);
         byte[] image;
         try
         {
@@ -95,20 +95,9 @@ internal static class AmigaDisk
 
     internal static void InstallFirmware(string coreSaveDirectory, IReadOnlyList<AmigaFirmware.Upload> uploads)
     {
-        var destinations = uploads.Select(upload => KickstartPath(coreSaveDirectory, upload.Rom.FileName)).ToArray();
+        var destinations = uploads.Select(upload => NesCore.FirmwarePath(coreSaveDirectory, upload.Rom.FileName)).ToArray();
         for (int i = 0; i < uploads.Count; i++)
             AtomicFile.Write(destinations[i], uploads[i].Image.Span);
-    }
-
-    private static string KickstartPath(string coreSaveDirectory, string fileName)
-    {
-        string systemDirectory = Path.Combine(coreSaveDirectory, "system");
-        string path = Path.Combine(systemDirectory, fileName);
-        NesCore.RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
-        NesCore.RejectLink(coreSaveDirectory);
-        NesCore.RejectLink(systemDirectory);
-        NesCore.RejectLink(path);
-        return path;
     }
 
     private static AmigaFirmwareException InvalidKickstart(LaunchProfile profile, Exception? inner = null) =>

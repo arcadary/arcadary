@@ -64,7 +64,7 @@ under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`.
 In the paired Add Games page, drop arcade ZIPs alongside other games. Each ZIP is
 checked in this order, and the first match decides:
 
-1. Recognized Kickstart ROMs are installed as firmware.
+1. Recognized Kickstart ROMs are installed as firmware, and so are shared arcade chips.
 2. One supported game file is added to its own system.
 3. A set in the offline chip index, or an exact catalog match, is added as Arcade.
 4. Anything else is refused.
@@ -78,7 +78,14 @@ The shortname persists with the local copy. To correct a wrong one, add the same
 ZIP again under the right name. A catalog shortname always wins. Select inserts a
 coin, and a tap of Start starts the game. Holding Start opens the launcher menu.
 
-Split sets needing other ZIPs, separate BIOS files, CHDs and specialized
+Some games need chips that MAME keeps in separate ZIPs: device ROMs such as
+`namco51.zip` for Galaga, and BIOS files such as `neogeo.zip`. Add those ZIPs once.
+The launcher recognizes each chip by its SHA-1, stores it in the MAME save directory
+and puts it beside every game that needs it. It also keeps shared chips it finds in a
+game's own ZIP. Without them, the game does not start and the launcher names the ZIPs
+to add. Only the default BIOS version is used.
+
+Split sets that need their parent's ZIP, CHDs and specialized
 cabinet inputs are outside this preview. MAME's session data is temporary.
 Resume and Play from Here are unavailable for Arcade in this preview.
 
@@ -327,3 +334,4 @@ signatures yield no automatic driver, so the ZIP has to be named after its MAME
 set unless the catalog knows it. A catalog match takes precedence. Sets with
 selectable BIOS versions and sets from other MAME versions need a catalog match.
 Identification alone does not establish that a driver is built or playable.
+The same run writes `arcade-parts.gz`, which lists the shared chips each driver needs.
