@@ -140,7 +140,7 @@ internal sealed partial class GamePageScreen
         _diskPreferenceChanged = true;
         LibraryChanged = true;
         _diskError.Hide();
-        if (_core.GetCachedGameDetails(_openedGame, DeviceBadge.IsDeck)?.Releases.FirstOrDefault(release =>
+        if (_core.GetCachedGameDetails(_openedGame, DeviceBadge.Current)?.Releases.FirstOrDefault(release =>
             release.AmigaDisks is not null && release.OwnedFiles.Any(owned => owned.FileSha1 == file.FileSha1)) is { } updated)
             RenderDiskSlots(updated, file.FileSha1);
     }

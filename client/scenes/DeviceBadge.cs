@@ -1,3 +1,4 @@
+using Arcadary.Core;
 using Godot;
 using static Arcadary.Client.LauncherLayout;
 
@@ -5,8 +6,8 @@ namespace Arcadary.Client;
 
 internal static class DeviceBadge
 {
-    internal static readonly bool IsDeck = System.Environment.GetEnvironmentVariable("SteamDeck") == "1";
-    internal static readonly string Name = Arcadary.Core.NesCore.DeviceName(IsDeck);
+    internal static readonly LauncherDevice Current = LauncherDevices.Detect();
+    internal static readonly string Name = Current.Name();
 
     // The launcher also runs directly from clean checkouts, before the editor imports textures.
     private const string WorksSvg = """
@@ -27,7 +28,7 @@ internal static class DeviceBadge
     private const string MachineSvg = """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="3.6" fill="#eef2f7"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#10151c" stroke-width="2.6"/></svg>
         """;
-    private static readonly Texture2D DeviceTexture = LoadIcon(IsDeck ? DeckSvg : MachineSvg);
+    private static readonly Texture2D DeviceTexture = LoadIcon(Current == LauncherDevice.SteamDeck ? DeckSvg : MachineSvg);
     private static readonly Texture2D Works = LoadIcon(WorksSvg);
     private static readonly Texture2D Attention = LoadIcon(AttentionSvg);
     private static readonly Texture2D Broken = LoadIcon(BrokenSvg);

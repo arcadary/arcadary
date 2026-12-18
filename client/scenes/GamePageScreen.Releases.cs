@@ -7,7 +7,7 @@ namespace Arcadary.Client;
 internal sealed partial class GamePageScreen
 {
     // Year, copy, last played and icons take what they need. The release and its publisher share the rest.
-    private static readonly int[] ReleaseWidths = [0, 72, 0, 136, 126, 172];
+    private static readonly int[] ReleaseWidths = [0, 72, 0, 136, 126, DeviceBadge.Current.ShowsVerification() ? 172 : 125];
     private static readonly Color ReleaseAccent = new("#ffbc74"), ReleaseMuted = new("#bdbcc8");
     private static readonly Color ReleaseSecondary = new("#a6a4b1");
     private const int HeadingHeight = 77;
@@ -157,7 +157,8 @@ internal sealed partial class GamePageScreen
         bool isDefault = !_lookingUp && release == _details.Default;
         var (footage, replay) = release.VideoIndicators(_details.Catalog?.Videos);
         var symbols = Row(9);
-        symbols.AddChild(DeviceBadge.Pair(release.DeviceResult?.Status));
+        if (DeviceBadge.Current.ShowsVerification())
+            symbols.AddChild(DeviceBadge.Pair(release.DeviceResult?.Status));
         if (footage)
         {
             symbols.AddChild(MediaIcon(FootageIcon));
@@ -227,7 +228,8 @@ internal sealed partial class GamePageScreen
         var detail = new List<string>();
         if (isDefault)
             detail.Add("Default for launch.");
-        string verdict = $"{DeviceBadge.StatusText(release.DeviceResult?.Status)} on {DeviceBadge.Name}";
+        string? verdict = DeviceBadge.Current.ShowsVerification()
+            ? $"{DeviceBadge.StatusText(release.DeviceResult?.Status)} on {DeviceBadge.Name}" : null;
         string? reason = release.DeviceResult?.Reason?.Trim();
         if (!string.IsNullOrEmpty(reason))
             detail.Add(reason);
@@ -251,7 +253,7 @@ internal sealed partial class GamePageScreen
             AccessibilityDescription = string.Join(" ", new[] {
                 year == "—" ? null : $"Released in {year}.", publisher == "—" ? null : $"Published by {publisher}.",
                 installed ? "Installed." : null, format is null ? null : $"{format}.",
-                installed ? $"Last played: {played}." : null, $"{verdict}.", description,
+                installed ? $"Last played: {played}." : null, verdict is null ? null : $"{verdict}.", description,
             }.Where(part => part is not null)),
         };
         var normal = Surface(new Color("#1c1c25"), 0);
@@ -281,7 +283,7 @@ internal sealed partial class GamePageScreen
         var body = Stack(3);
         body.Alignment = BoxContainer.AlignmentMode.Center;
         body.AddChild(columns);
-        if (!string.IsNullOrEmpty(reason) || release.DeviceResult?.Status is "attention" or "does_not_work")
+        if (verdict is not null && (!string.IsNullOrEmpty(reason) || release.DeviceResult?.Status is "attention" or "does_not_work"))
         {
             var note = Inset(12, 0);
             note.AddChild(Paragraph(string.IsNullOrEmpty(reason) ? verdict : $"{verdict}. {reason}", 15, ReleaseAccent));
