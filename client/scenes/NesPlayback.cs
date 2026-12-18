@@ -644,7 +644,7 @@ public sealed partial class NesPlayback : Control
         var controllers = Input.GetConnectedJoypads();
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
         var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
-        N64Axes player1Axes = default, player2Axes = default;
+        GamepadAxes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
             player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, game.GetStickRouting());
@@ -653,6 +653,11 @@ public sealed partial class NesPlayback : Control
             foreach (var button in cButtons.Where(button => !_blockedCButtons.Contains(button)))
                 player1Axes = WithCButton(game.Gamepad.Assigned(button), player1Axes);
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+        }
+        else if (game.Gamepad.ArcadeDriving)
+        {
+            player1Axes = ReadDriving(controllers.FirstOrDefault(-1), game.Gamepad, keyboard: true);
+            player2Axes = ReadDriving(controllers.Count > 1 ? controllers[1] : -1, game.Gamepad, keyboard: false);
         }
         _blockedPlayer1 &= player1;
         _blockedPlayer2 &= player2;
@@ -811,7 +816,7 @@ public sealed partial class NesPlayback : Control
         bool Usual(PadButton button) => controller >= 0 && pad?.Replaces(button) != true && Held(controller, button);
         bool Pressed(JoyButton button, Key key) => Usual(PadButtonFor(button)) || keyboard && Input.IsPhysicalKeyPressed(key);
 
-        bool useStickForDpad = controller >= 0 && system is not (GameSystem.N64 or GameSystem.PlayStation);
+        bool useStickForDpad = controller >= 0 && !game.Gamepad.ArcadeDriving && system is not (GameSystem.N64 or GameSystem.PlayStation);
         float x = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
         float y = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
         NesButtons buttons = NesButtons.None;
@@ -1008,14 +1013,22 @@ public sealed partial class NesPlayback : Control
             pad.Assigned(button) is { CStickX: not 0 } or { CStickY: not 0 } && Held(controller, button))];
 
     /// <summary>Hold the right stick where an assigned C button points.</summary>
-    private static N64Axes WithCButton(PadInput input, N64Axes axes)
+    private static GamepadAxes WithCButton(PadInput input, GamepadAxes axes)
     {
         if (input.CStickX != 0) axes = axes with { CStickX = (short)(input.CStickX * short.MaxValue) };
         if (input.CStickY != 0) axes = axes with { CStickY = (short)(input.CStickY * short.MaxValue) };
         return axes;
     }
 
-    private static N64Axes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)
+    private static GamepadAxes ReadDriving(int controller, GamepadBindings gamepad, bool keyboard)
+    {
+        float Read(JoyAxis axis) => controller < 0 ? 0 : Input.GetJoyAxis(controller, axis);
+        return gamepad.DrivingAxes(Read(JoyAxis.LeftX),
+            keyboard && Input.IsPhysicalKeyPressed(Key.R) ? 1 : Read(JoyAxis.TriggerLeft),
+            keyboard && Input.IsPhysicalKeyPressed(Key.T) ? 1 : Read(JoyAxis.TriggerRight));
+    }
+
+    private static GamepadAxes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)
     {
         short Read(JoyAxis axis) => controller < 0 ? (short)0 :
             (short)Math.Round(Math.Clamp(Input.GetJoyAxis(controller, axis), -1, 1) * short.MaxValue);

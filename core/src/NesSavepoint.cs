@@ -1,7 +1,7 @@
 namespace Arcadary.Core;
 
 /// <summary>Native replay data and the recorded input held while the emulator restores its capture frame.</summary>
-internal sealed record N64ReplayCheckpoint(byte[] CoreHash, byte[] State, NesButtons Buttons, N64Axes Axes);
+internal sealed record N64ReplayCheckpoint(byte[] CoreHash, byte[] State, NesButtons Buttons, GamepadAxes Axes);
 
 /// <summary>A game position held in memory. Start the same file with the same emulator core to play from it.</summary>
 public sealed class NesSavepoint : IDisposable

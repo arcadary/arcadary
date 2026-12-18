@@ -5,7 +5,7 @@ namespace Arcadary.Core;
 /// <summary>First-gamepad axis routing supplied by the release's controller profile.</summary>
 public readonly record struct N64StickRouting(bool Active, bool SwapX, bool SwapY, bool ReverseRightY)
 {
-    public N64Axes Apply(N64Axes sticks)
+    public GamepadAxes Apply(GamepadAxes sticks)
     {
         short rightY = ReverseRightY ? (short)Math.Min(short.MaxValue, -sticks.CStickY) : sticks.CStickY;
         return new(SwapX ? sticks.CStickX : sticks.StickX, SwapY ? rightY : sticks.StickY,

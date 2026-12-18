@@ -9,6 +9,7 @@
     <PackageReference Include="Concentus" Version="2.2.3" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="data/arcade-driving.txt" LogicalName="Arcadary.ArcadeDriving.txt" />
     <EmbeddedResource Include="data/arcade-chips.gz" LogicalName="Arcadary.ArcadeChips.gz" />
     <EmbeddedResource Include="data/arcade-parts.gz" LogicalName="Arcadary.ArcadeParts.gz" />
     <EmbeddedResource Include="data/all-time-rank.json" LogicalName="Arcadary.AllTimeRank.json" />
