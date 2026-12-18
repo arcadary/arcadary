@@ -4,6 +4,6 @@ https://github.com/mamedev/mame/releases/tag/mame0289
 https://docs.mamedev.org/license.html
 
 Arcadary generates compact lookup tables from the factual chip checksums, shared
-chip names and driver names in mame0289lx.zip using tools/arcade-index.py. No game data is
-included. MAME is distributed under the GNU GPL version 2 or later. This
+chip names, input types and driver names in mame0289lx.zip using
+tools/arcade-index.py. No game data is included. MAME is distributed under the GNU GPL version 2 or later. This
 derived index is distributed under the same terms, without warranty.

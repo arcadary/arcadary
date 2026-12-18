@@ -89,7 +89,15 @@ and puts it beside every game that needs it. It also keeps shared chips it finds
 game's own ZIP. Without them, the game does not start and the launcher names the ZIPs
 to add. Only the default BIOS version is used.
 
-Split sets that need their parent's ZIP, CHDs and specialized
+For sets where MAME lists both a paddle and a pedal, steer with the left
+stick, accelerate with RT and brake with LT. On a keyboard use Left and Right,
+T for gas and R for brake. A release can reassign either trigger to a button.
+The temporary MAME configuration removes the extra pedal bindings on buttons
+1 and 2, so those buttons remain available for the cabinet controls. In Crazy
+Taxi they select Drive and Reverse. The generated list in `arcade-driving.txt`
+describes inputs only. It includes sets that cannot boot in the preview.
+
+Split sets that need their parent's ZIP, CHDs and other specialized
 cabinet inputs are outside this preview. MAME's session data is temporary.
 Resume and Play from Here are unavailable for Arcade in this preview.
 
@@ -331,7 +339,8 @@ nor writes emulated memory to select a control mode. Native-input replays bypass
 Run `python3 tools/arcade-index.py /path/to/mame0289lx.zip` with the official
 [MAME 0.289 list XML](https://github.com/mamedev/mame/releases/tag/mame0289).
 Update the generator, archive checksum, notice and embedded index together
-when changing MAME. The index covers coin-operated machines without disks or
+when changing MAME. The driving list includes selectable BIOS sets because
+the catalog can identify them. The chip index covers coin-operated machines without disks or
 selectable BIOS sets. It maps a digest of sorted unique required chip hashes
 to a driver. Only root files identify the parent of a merged set. Ambiguous
 signatures yield no automatic driver, so the ZIP has to be named after its MAME

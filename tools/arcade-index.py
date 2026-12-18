@@ -3,6 +3,7 @@
 arcade-chips.gz identifies a set by its chips. arcade-parts.gz lists the chips that sets share with others and
 that MAME looks for in separate ZIPs: the ROMs of devices and of the default BIOS. Each line holds the chips as
 zip/name:size:sha1 joined by |, a tab, and the drivers that need exactly those.
+arcade-driving.txt lists sets with a paddle and pedals, including sets with a selectable BIOS.
 """
 import gzip
 import hashlib
@@ -16,6 +17,7 @@ if hashlib.sha256(source.read_bytes()).hexdigest() != 'd5d8f40223aef8afddbb846c0
     sys.exit('Expected the official MAME 0.289 list XML ZIP')
 data = Path(__file__).resolve().parents[1] / 'core/src/data'
 rows = []
+driving = []
 roms, bios, parents, arcade = {}, {}, {}, []
 
 
@@ -47,6 +49,9 @@ with zipfile.ZipFile(source) as archive, archive.open('mame0289.xml') as xml:
                 and m.find('disk') is None and m.find('input') is not None
                 and m.find('input').get('coins')):
             arcade.append((name, m.get('romof'), required(m), [d.get('name') for d in m.findall('device_ref')]))
+            controls = {control.get('type') for control in m.findall('input/control')}
+            if {'paddle', 'pedal'} <= controls:
+                driving.append(name)
             if m.find('biosset') is None:
                 chips = {r.get('sha1') for r in m.findall('rom') if r.get('optional') != 'yes' and r.get('status') != 'nodump'}
                 if chips and None not in chips:
@@ -71,3 +76,4 @@ for name, parent, own, references in arcade:
         needs.setdefault(key, []).append(name)
 write('arcade-chips.gz', rows)
 write('arcade-parts.gz', [key + '\t' + ' '.join(sorted(names)) for key, names in needs.items()])
+(data / 'arcade-driving.txt').write_text('\n'.join(sorted(driving)) + '\n', encoding='ascii')

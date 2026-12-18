@@ -514,7 +514,8 @@ internal sealed unsafe class Libretro : IDisposable
         var session = s_active!._session;
         if (device == 1 && index == 0 && id < 16 && port < 2)
             return session.Input(port, id);
-        if (session.System is GameSystem.N64 or GameSystem.PlayStation && device == 5 && port < 2 && index < 2 && id < 2)
+        if (device == 5 && port < 2 && (session.Gamepad.ArcadeDriving ||
+            session.System is GameSystem.N64 or GameSystem.PlayStation && index < 2 && id < 2))
             return session.AnalogInput(port, index, id);
         // Mesen polls the frontend pointer and mouse at index zero even for a port-two Zapper.
         if (!session.UsesZapper || port != 0 || index != 0)

@@ -171,6 +171,8 @@ public sealed partial class NesCore
         string staged = Path.Combine(scratch, shortname + ".zip");
         File.Copy(path, staged);
         StageArcadeParts(shortname, staged, scratch);
+        if (ArcadeDrivingControls.Supports(shortname))
+            ArcadeDrivingControls.Configure(scratch);
         return staged;
     }
 

@@ -104,6 +104,17 @@ internal sealed partial class NesControlsScreen : Control
         {
             _mapping.TryAdd("select", new("select", "Insert coin", null));
             _mapping.TryAdd("start", new("start", "Start", "Tap to start. Hold for the launcher menu."));
+            if (gamepad.ArcadeDriving)
+            {
+                _mapping.TryAdd("steer", new("steer", "Steer", null));
+                _mapping.TryAdd("accelerator", new("accelerator", "Accelerate", null));
+                _mapping.TryAdd("brake", new("brake", "Brake", null));
+                if (gamepad.SeparateDriveAndReverse)
+                {
+                    _mapping.TryAdd("b", new("b", "Drive", null));
+                    _mapping.TryAdd("a", new("a", "Reverse", null));
+                }
+            }
             if (gamepad.SelectStartsTwoPlayers)
                 _mapping["start_2"] = new("start_2", "2P start", "Needs two coins. Hold the coin button and tap Start.");
         }
@@ -191,6 +202,12 @@ internal sealed partial class NesControlsScreen : Control
         };
         foreach (var (column, button, key) in rows)
             AddRow(column, button, key);
+        if (_gamepad.ArcadeDriving)
+        {
+            AddRow(_left, "steer", "Left / Right");
+            if (!_gamepad.Replaces(PadButton.L2)) AddRow(_left, "brake", "R");
+            if (!_gamepad.Replaces(PadButton.R2)) AddRow(_right, "accelerator", "T");
+        }
         if (!c64 && _system != GameSystem.Amiga)
             AddRow(_right, "start", "Enter");
     }
@@ -252,13 +269,15 @@ internal sealed partial class NesControlsScreen : Control
         else if (usual.Length > 0)
         {
             AddRow(_left, "dpad", "D-pad", marks);
-            if (_system is not (GameSystem.N64 or GameSystem.PlayStation))
+            if (!_gamepad.ArcadeDriving && _system is not (GameSystem.N64 or GameSystem.PlayStation))
                 AddRow(_left, "dpad", "Left stick", "left-stick");
         }
     }
 
     private void AddSticks()
     {
+        if (_gamepad.ArcadeDriving)
+            AddRow(_left, "steer", "Left stick", "left-stick");
         string left = _system == GameSystem.PlayStation ? "left-stick" : "stick";
         string right = _system == GameSystem.PlayStation ? "right-stick" : "c-buttons";
         if (_system == GameSystem.N64 && _stickProfileActive && _n64Bindings.Sticks is { } sticks)

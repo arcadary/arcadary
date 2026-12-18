@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Arcadary.Core;
 
-internal readonly record struct NesRecordingRun(NesButtons Buttons, int Frames, N64Axes Axes = default);
+internal readonly record struct NesRecordingRun(NesButtons Buttons, int Frames, GamepadAxes Axes = default);
 
 internal readonly record struct NesRecordingCheckpoint(int Frame, byte[] PictureSha1);
 
@@ -61,7 +61,7 @@ internal sealed record NesRecording(string CoreName, string CoreVersion, int Vid
                 Require(run.GetArrayLength() == (n64 ? 6 : 2));
                 int buttons = run[0].GetInt32(), count = run[1].GetInt32();
                 Require(buttons is >= 0 and <= ushort.MaxValue && count >= (n64 ? 1 : 0));
-                var axes = n64 ? new N64Axes(ReadAxis(run[2]), ReadAxis(run[3]), ReadAxis(run[4]), ReadAxis(run[5])) : default;
+                var axes = n64 ? new GamepadAxes(ReadAxis(run[2]), ReadAxis(run[3]), ReadAxis(run[4]), ReadAxis(run[5])) : default;
                 total += count;
                 runs[index++] = new((NesButtons)buttons, count, axes);
             }
