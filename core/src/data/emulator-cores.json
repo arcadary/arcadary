@@ -100,7 +100,10 @@
       "commit": "5aa091fde632fb332c8d8c34e280d62dc951954c",
       "source_prefix": "Flycast",
       "display_version": "2.7",
-      "targets": ["linux-x64", "macos-arm64"]
+      "targets": ["linux-x64", "macos-arm64"],
+      "release_sha256": {
+        "linux-x64": "15f221067ea91936f75e3a2c7d8476b1c9e032a8cf65cd1f8a55d2fca276d5e4"
+      }
     },
     "swanstation": {
       "kind": "source",
