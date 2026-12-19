@@ -207,6 +207,19 @@ Dreamcast firmware goes under `saves/flycast/system/dc` in the launcher data.
 Flycast manages game-specific VMU files inside the launcher data. Arcadary
 checks the core binary checksum before restoring a resume snapshot.
 
+The Flycast source archive contains generated BIOS and printer glyph tables
+and their generators. It does not contain all original editable font inputs.
+Before distributing a Flycast binary publicly, verify the input revisions
+used for the generated tables and include their corresponding font sources
+where the licences require them. The generators identify Neep, JISKan, Sony
+12x24rk, Terminus and GNU Unifont 15.0.01. The package includes the Sony and
+Terminus notices.
+
+- [Neep source package and copyright](https://sources.debian.org/copyright/license/xfonts-jmk/3.0-23/)
+- [Sony and JIS font source archives](https://xorg.freedesktop.org/archive/individual/font/)
+- [Terminus upstream source and licence](https://terminus-font.sourceforge.net/)
+- [GNU Unifont 15.0.01 release and corresponding source](https://unifoundry.com/pub/unifont/unifont-15.0.01/)
+
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.
 
 The build fetches the SwanStation commit from the emulator lock with git, checks the commit ID and keeps the source archive in the Arcadary cache. The Linux build uses the same pinned Steam Runtime SDK as the other cores and pulls it if it is not installed.

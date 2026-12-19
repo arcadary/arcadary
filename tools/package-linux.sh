@@ -418,6 +418,8 @@ cp "$flycast_build/provenance.txt" "$stage/output/source/flycast-provenance.txt"
   printf '\n\n%s\n%s\n\n' "Flycast 2.7 ${flycast_commit:0:7} (GPL-2.0-or-later)" \
     "The corresponding source and component notices are in source/$flycast_source. The build recipe and provenance are in source/flycast.sh and source/flycast-provenance.txt."
   tar -xOzf "$flycast_build/$flycast_source" "$flycast_tree/LICENSE"
+  printf '\n\n'
+  cat "$root/docs/licenses/flycast-fonts.txt"
 } >> "$stage/output/THIRD_PARTY_NOTICES"
 
 install -m 755 "$swanstation_build/$swanstation_library" "$stage/output/$swanstation_library"

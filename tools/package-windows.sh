@@ -241,6 +241,8 @@ cp -R "$root/tools/patches" "$output/source/"
   printf '\n\n%s\n%s\n\n' "Flycast 2.7 (GPL-2.0-or-later)" \
     "The corresponding source and component notices ship in the Flycast source archive with source/flycast.sh and source/flycast-provenance.txt."
   cat "$work/flycast/LICENSE"
+  printf '\n\n'
+  cat "$root/docs/licenses/flycast-fonts.txt"
   cat "$mingw_notices"
 } > "$output/THIRD_PARTY_NOTICES.txt"
 mv "$output/source" "$work/source"
