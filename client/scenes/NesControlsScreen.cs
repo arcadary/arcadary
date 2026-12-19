@@ -201,7 +201,7 @@ internal sealed partial class NesControlsScreen : Control
             _ => [(_right, "a", "X"), (_right, "b", "Z")],
         };
         foreach (var group in NesCatalogControl.GroupByAction(rows, row => row.Button, _mapping))
-            AddRow(group.First().Column, group.First().Button, string.Join(" / ", group.Select(row => row.Key)));
+            AddRow(group.First().Column, group.First().Button, string.Join(", ", group.Select(row => row.Key)));
         if (_gamepad.ArcadeDriving)
         {
             AddRow(_left, "steer", "Left / Right");
@@ -251,7 +251,7 @@ internal sealed partial class NesControlsScreen : Control
         }
 
         void AddGroup(IGrouping<string, (VBoxContainer Column, PadButton Button, string Caption, string Mark, string Label)> group) =>
-            AddRow(group.First().Column, group.First().Label, string.Join(" / ", group.Select(entry => entry.Caption)),
+            AddRow(group.First().Column, group.First().Label, string.Join(", ", group.Select(entry => entry.Caption)),
                 [.. group.Select(entry => entry.Mark)]);
     }
 
