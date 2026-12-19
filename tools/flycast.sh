@@ -63,8 +63,11 @@ COPYFILE_DISABLE=1 tar -czf "$work/$source_archive" -C "$work" "$tree"
 mv "$work/$tree" "$source"
 
 case "$target" in
-    macos-arm64) build "$source" "$work/native" -DCMAKE_OSX_ARCHITECTURES=arm64 ;;
-    windows-x64) build "$source" "$work/native" -G Ninja '-DCMAKE_SHARED_LINKER_FLAGS=-static-libgcc -static-libstdc++' ;;
+    macos-arm64) build "$source" "$work/native" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ;;
+    windows-x64)
+        build "$source" "$work/native" -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            '-DCMAKE_SHARED_LINKER_FLAGS=-static-libgcc -static-libstdc++'
+        ;;
     linux-x64)
         docker image inspect "$image" >/dev/null 2>&1 || docker pull --platform linux/amd64 "$image"
         docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \

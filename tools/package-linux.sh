@@ -23,6 +23,7 @@ flycast_pin=$(core_pins build flycast linux-x64)
 IFS=$'\t' read -r flycast_repo flycast_commit flycast_tree flycast_image <<< "$flycast_pin"
 flycast_library=flycast_libretro.so
 flycast_source="$flycast_tree.tar.gz"
+flycast_sha256=$(core_pins release flycast linux-x64)
 
 swanstation_pin=$(core_pins build swanstation linux-x64)
 IFS=$'\t' read -r swanstation_repo swanstation_commit swanstation_tree swanstation_image <<< "$swanstation_pin"
@@ -114,6 +115,7 @@ flycast_build=$(preview_build flycast "$flycast_repo" "$flycast_commit" "$flycas
   bash "$root/tools/flycast.sh" linux-x64
   flycast_build=$(preview_build flycast "$flycast_repo" "$flycast_commit" "$flycast_image" "$flycast_library" "$flycast_source")
 }
+release_pinned "$flycast_build/$flycast_library" "$flycast_sha256"
 
 swanstation_built() {
   swanstation_build=$(preview_build swanstation "$swanstation_repo" \

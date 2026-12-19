@@ -76,6 +76,7 @@ public static class GameSystems
     {
         GameSystem.Atari2600 => framesPerSecond is >= 49.5 and < 50.5 or >= 59.5 and < 60.5,
         GameSystem.Amiga => framesPerSecond is > 49.99 and < 50.01,
+        GameSystem.Dreamcast => false,
         _ => true,
     };
 
