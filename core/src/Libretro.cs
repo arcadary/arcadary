@@ -32,6 +32,7 @@ internal sealed unsafe class Libretro : IDisposable
     }
 
     private DiskControls _disks;
+    private LibretroGraphics? _graphics;
 
     private bool Insert(uint index) =>
         _disks.Eject(1) != 0 && _disks.Select(index) != 0 && _disks.Eject(0) != 0 &&
@@ -67,6 +68,7 @@ internal sealed unsafe class Libretro : IDisposable
     private bool _initialized, _loaded;
     private nint _gamePath, _savePath, _systemPath;
     private nint _renderer, _n64SignalProcessor, _n64StickDeadzone, _n64StickSensitivity, _n64RenderThreads, _ps1MemoryCard, _ps1SecondCard;
+    private nint _flycastVmus, _flycastThreadedRendering;
     private nint _gameBoyModel, _mesenNoSpriteLimit, _snesEntropy;
     private readonly Dictionary<string, nint> _mameOptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _amigaOptions = new(StringComparer.Ordinal);
@@ -145,7 +147,7 @@ internal sealed unsafe class Libretro : IDisposable
             }
             _gamePath = Marshal.StringToCoTaskMemUTF8(mediaPath);
             _savePath = Marshal.StringToCoTaskMemUTF8(saveDirectory);
-            if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation or GameSystem.Amiga)
+            if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation or GameSystem.Amiga or GameSystem.Dreamcast)
             {
                 string systemDirectory = Directory.CreateDirectory(Path.Combine(saveDirectory, "system")).FullName;
                 _systemPath = Marshal.StringToCoTaskMemUTF8(systemDirectory);
@@ -172,6 +174,11 @@ internal sealed unsafe class Libretro : IDisposable
                 }
                 // Mupen leaves the stick multiplier at zero if the frontend omits this option.
                 _n64StickSensitivity = Marshal.StringToCoTaskMemUTF8("100");
+            }
+            if (system == GameSystem.Dreamcast)
+            {
+                _flycastVmus = Marshal.StringToCoTaskMemUTF8("All VMUs");
+                _flycastThreadedRendering = Marshal.StringToCoTaskMemUTF8("disabled");
             }
             if (system == GameSystem.PlayStation)
             {
@@ -214,6 +221,12 @@ internal sealed unsafe class Libretro : IDisposable
             if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Export("retro_load_game"))(&game) == 0)
                 throw EmulatorLoadException.For(system, $"{coreName} could not load this {system.Label()} game.");
             _loaded = true;
+            if (system == GameSystem.Dreamcast)
+            {
+                if (_graphics is null)
+                    throw new EmulatorLoadException("Flycast needs a supported OpenGL context.");
+                _graphics.Reset();
+            }
             if (session.AmigaDiskCount > 1 &&
                 (_disks.Eject == null || _disks.Ejected == null || _disks.Index == null ||
                  _disks.Select == null || _disks.Count == null || _disks.Count() != session.AmigaDiskCount ||
@@ -233,7 +246,7 @@ internal sealed unsafe class Libretro : IDisposable
                 : playerDevice);
             if (_expansionDisconnect is { } expansion)
                 device(expansion.Port, expansion.Device);
-            if (system == GameSystem.N64)
+            if (system is GameSystem.N64 or GameSystem.Dreamcast)
             {
                 device(2, RetroDeviceNone);
                 device(3, RetroDeviceNone);
@@ -350,6 +363,14 @@ internal sealed unsafe class Libretro : IDisposable
                 if ((uint)format > 2) return 0;
                 core._session.PixelFormat = format;
                 return 1;
+            case 56 when core._session.System == GameSystem.Dreamcast: // Preferred hardware renderer
+                *(uint*)data = 3; // OpenGL core profile
+                return 1;
+            case 14 when core._session.System == GameSystem.Dreamcast: // Hardware renderer
+                if (core._graphics is not null)
+                    return 0;
+                core._graphics = LibretroGraphics.Create(data);
+                return core._graphics is not null ? (byte)1 : (byte)0;
             case 12 when core._session.System == GameSystem.C64:
                 core._keyboard = *(delegate* unmanaged[Cdecl]<byte, uint, uint, ushort, void>*)data;
                 return 1;
@@ -371,11 +392,13 @@ internal sealed unsafe class Libretro : IDisposable
                 configured->Value = Marshal.PtrToStringUTF8(configured->Key) is { } key
                     ? options.GetValueOrDefault(key) : 0;
                 return configured->Value != 0 ? (byte)1 : (byte)0;
-            case 15 when core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 || core._snesEntropy != 0 ||
+            case 15 when core._flycastVmus != 0 || core._mesenNoSpriteLimit != 0 || core._gameBoyModel != 0 || core._snesEntropy != 0 ||
                 core._session.System is GameSystem.N64 or GameSystem.PlayStation: // Core option
                 var variable = (Variable*)data;
                 variable->Value = Marshal.PtrToStringUTF8(variable->Key) switch
                 {
+                    "reicast_per_content_vmus" => core._flycastVmus,
+                    "reicast_threaded_rendering" => core._flycastThreadedRendering,
                     "mesen_nospritelimit" => core._mesenNoSpriteLimit,
                     "mupen64plus-rdp-plugin" or "swanstation_GPU_Renderer" => core._renderer,
                     "mupen64plus-rsp-plugin" => core._n64SignalProcessor,
@@ -393,7 +416,7 @@ internal sealed unsafe class Libretro : IDisposable
                 *(byte*)data = core._optionsChanged ? (byte)1 : (byte)0;
                 core._optionsChanged = false;
                 return 1;
-            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade:
+            case 27 when core._gameBoyModel != 0 || core._session.System is GameSystem.N64 or GameSystem.PlayStation or GameSystem.C64 or GameSystem.Amiga or GameSystem.Arcade or GameSystem.Dreamcast:
                 // The core may call its printf-style logger without checking for null.
                 *(delegate* unmanaged[Cdecl]<int, nint, void>*)data = &DiscardLog;
                 return 1;
@@ -482,7 +505,14 @@ internal sealed unsafe class Libretro : IDisposable
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void Video(void* data, uint width, uint height, nuint pitch) => s_active!._session.ReceiveVideo(data, width, height, pitch);
+    private static void Video(void* data, uint width, uint height, nuint pitch)
+    {
+        var core = s_active!;
+        if (data == (void*)-1)
+            core._graphics?.ReadFrame(core._session, width, height);
+        else
+            core._session.ReceiveVideo(data, width, height, pitch);
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void AudioSample(short left, short right)
@@ -515,6 +545,7 @@ internal sealed unsafe class Libretro : IDisposable
         if (device == 1 && index == 0 && id < 16 && port < 2)
             return session.Input(port, id);
         if (device == 5 && port < 2 && (session.Gamepad.ArcadeDriving ||
+            session.System == GameSystem.Dreamcast ||
             session.System is GameSystem.N64 or GameSystem.PlayStation && index < 2 && id < 2))
             return session.AnalogInput(port, index, id);
         // Mesen polls the frontend pointer and mouse at index zero even for a port-two Zapper.
@@ -532,6 +563,7 @@ internal sealed unsafe class Libretro : IDisposable
     public void Dispose()
     {
         if (_loaded) _unloadGame();
+        _graphics?.Dispose();
         if (_initialized) _deinit();
         if (_gameData.IsAllocated) _gameData.Free();
         Marshal.FreeCoTaskMem(_gamePath);
@@ -544,6 +576,8 @@ internal sealed unsafe class Libretro : IDisposable
         Marshal.FreeCoTaskMem(_n64RenderThreads);
         Marshal.FreeCoTaskMem(_ps1MemoryCard);
         Marshal.FreeCoTaskMem(_ps1SecondCard);
+        Marshal.FreeCoTaskMem(_flycastVmus);
+        Marshal.FreeCoTaskMem(_flycastThreadedRendering);
         Marshal.FreeCoTaskMem(_gameBoyModel);
         Marshal.FreeCoTaskMem(_mesenNoSpriteLimit);
         Marshal.FreeCoTaskMem(_snesEntropy);

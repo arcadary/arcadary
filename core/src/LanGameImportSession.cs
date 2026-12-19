@@ -339,7 +339,7 @@ public sealed partial class LanGameImportSession : IDisposable
         if (!firmware && (!GameSystems.GameFileExtensions.Contains(extension) || length <= 0 || length > limit))
         {
             string detail =
-                extension is ".cue" or ".m3u" ? "Use a self-contained PlayStation disc in CHD format." :
+                extension is ".cue" or ".m3u" or ".gdi" or ".cdi" ? "Use a self-contained PlayStation or Dreamcast disc in CHD format." :
                 "Not a supported game file";
             result = new GameImportResult(fileName, GameImportStatus.NotSupported, detail);
         }
@@ -351,7 +351,7 @@ public sealed partial class LanGameImportSession : IDisposable
             try
             {
                 if (disc)
-                    result = await _core.ImportPlayStationForBrowserAsync(request.InputStream, fileName,
+                    result = await _core.ImportOpticalDiscForBrowserAsync(request.InputStream, fileName,
                         request.ContentLength64, timeout.Token).ConfigureAwait(false);
                 else
                 {

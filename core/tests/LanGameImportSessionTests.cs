@@ -1105,15 +1105,19 @@ public sealed class LanGameImportSessionTests
         return buffer.ToArray();
     }
 
-    [Fact]
-    public async Task AddsOneSelfContainedPlayStationDiscAndMatchesItsExactFile()
+    [Theory]
+    [InlineData(GameSystem.PlayStation, "ps1", "PlayStation")]
+    [InlineData(GameSystem.Dreamcast, "dreamcast", "Dreamcast")]
+    public async Task AddsOneSelfContainedDiscAndMatchesItsExactFile(GameSystem system, string systemKey, string label)
     {
         byte[] image = PlayStationTests.DiscImage();
+        if (system == GameSystem.Dreamcast)
+            "CHGD"u8.CopyTo(image.AsSpan((int)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(image.AsSpan(48))));
         string checksum = GameChecksum.Sha1(image);
         var catalog = new Catalog
         {
-            Game = new NesGamePage("ps1-game", "Disc catalog title", null, null, null, null, null, null, null, null,
-                [CatalogRelease("USA", checksum) with { System = "ps1" }], null, null),
+            Game = new NesGamePage("disc-game", "Disc catalog title", null, null, null, null, null, null, null, null,
+                [CatalogRelease("USA", checksum) with { System = systemKey }], null, null),
         };
         using var browser = new Browser(transport: catalog);
         string token = await browser.PairAsync();
@@ -1121,7 +1125,7 @@ public sealed class LanGameImportSessionTests
         using var upload = await browser.SendAsync("POST", "/upload?name=Sample.CHD", token, bytes: image);
         Assert.Equal("Added", (await JsonAsync(upload)).GetProperty("result").GetString());
         var game = Assert.Single(browser.Core.ListGames());
-        Assert.Equal(GameSystem.PlayStation, game.System);
+        Assert.Equal(system, game.System);
         Assert.Equal(checksum, game.FileSha1);
         var usage = Assert.Single(browser.Core.GetDiskUsage().GameFiles);
         Assert.Equal(image.Length, usage.Bytes);
@@ -1134,10 +1138,10 @@ public sealed class LanGameImportSessionTests
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         var match = await browser.Core.LookupAsync(checksum, Cancellation);
         Assert.Equal(checksum, match?.File.Sha1);
-        Assert.Equal("ps1", match?.File.System);
+        Assert.Equal(systemKey, match?.File.System);
         using var library = await browser.SendAsync("GET", "/api/library", token);
         var listed = Assert.Single((await JsonAsync(library)).GetProperty("games").EnumerateArray());
-        Assert.Equal("PlayStation", Assert.Single(listed.GetProperty("systems").EnumerateArray()).GetString());
+        Assert.Equal(label, Assert.Single(listed.GetProperty("systems").EnumerateArray()).GetString());
         Assert.True(browser.Core.RemoveLibraryFile(checksum));
         Assert.Empty(browser.Core.ListGames());
     }
