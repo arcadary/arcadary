@@ -28,6 +28,7 @@ static const struct controller_info named_ports[] = {
 static bool (*environment)(unsigned, void *);
 static void (*video)(const void *, unsigned, unsigned, size_t);
 static bool loaded, named;
+static short (*input)(unsigned, unsigned, unsigned, unsigned);
 #ifdef TEST_VICE
 static void (*set_led)(int, int);
 #endif
@@ -38,7 +39,9 @@ static uint8_t battery;
 unsigned retro_api_version(void) { return 1; }
 void retro_get_system_info(struct system_info *info)
 {
-#ifdef TEST_N64
+#ifdef TEST_MAME
+    *info = (struct system_info){"MAME", "stand-in", "zip", true, true};
+#elif defined(TEST_N64)
     *info = (struct system_info){"Mupen64Plus-Next", "stand-in", "z64", false, false};
 #elif defined(TEST_VICE)
     *info = (struct system_info){"VICE x64sc", "stand-in", "t64", false, false};
@@ -62,16 +65,16 @@ void retro_set_video_refresh(void (*callback)(const void *, unsigned, unsigned, 
 void retro_set_audio_sample(void (*callback)(short, short)) {}
 void retro_set_audio_sample_batch(size_t (*callback)(const short *, size_t)) {}
 void retro_set_input_poll(void (*callback)(void)) {}
-void retro_set_input_state(short (*callback)(unsigned, unsigned, unsigned, unsigned)) {}
+void retro_set_input_state(short (*callback)(unsigned, unsigned, unsigned, unsigned)) { input = callback; }
 bool retro_load_game(const struct game_info *game)
 {
     unsigned xrgb8888 = 1;
     loaded = environment(10, &xrgb8888);
-    named = game->data[12] != 0;
+    named = game->data && game->data[12] != 0;
     if (named)
         environment(35, (void *)named_ports);
     battery = calls = setup_pixel = 0;
-#if !defined(TEST_N64) && !defined(TEST_VICE) && !defined(TEST_SNES)
+#if !defined(TEST_MAME) && !defined(TEST_N64) && !defined(TEST_VICE) && !defined(TEST_SNES)
     // Report the sprite option in bit 1 of blue. Flag unexpected values or raw catalog options.
     struct { const char *key, *value; } option = {"mesen_nospritelimit", NULL};
     if (environment(15, &option))
@@ -129,6 +132,15 @@ void retro_run(void)
     // Report bsnes's power-on memory option: 1 for None, 2 for anything else or nothing.
     struct { const char *key, *value; } entropy = {"bsnes_entropy", NULL};
     setup_pixel = environment(15, &entropy) && entropy.value && strcmp(entropy.value, "None") == 0 ? 1 : 2;
+#endif
+#ifdef TEST_MAME
+    // Each port reports the high bytes of steering, brake and accelerator in RGB.
+    uint32_t players[2];
+    for (unsigned p = 0; p < 2; ++p)
+        players[p] = ((uint32_t)(uint8_t)(input(p, 5, 0, 0) >> 8) << 16)
+                   | (input(p, 5, 2, 12) & 0xff00) | (input(p, 5, 2, 13) >> 8);
+    video(players, 2, 1, sizeof players);
+    return;
 #endif
     ++battery;
     video(&setup_pixel, 1, 1, sizeof(setup_pixel));

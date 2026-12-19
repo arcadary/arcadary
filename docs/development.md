@@ -64,7 +64,7 @@ under `${ARCADARY_CACHE:-$HOME/.cache/arcadary}`.
 In the paired Add Games page, drop arcade ZIPs alongside other games. Each ZIP is
 checked in this order, and the first match decides:
 
-1. Recognized Kickstart ROMs are installed as firmware.
+1. Recognized Kickstart ROMs are installed as firmware, and so are shared arcade chips.
 2. One supported game file is added to its own system.
 3. A set in the offline chip index, or an exact catalog match, is added as Arcade.
 4. Anything else is refused.
@@ -77,8 +77,27 @@ enabled and falls back to a ZIP named for the MAME set for offline launch.
 The shortname persists with the local copy. To correct a wrong one, add the same
 ZIP again under the right name. A catalog shortname always wins. Select inserts a
 coin, and a tap of Start starts the game. Holding Start opens the launcher menu.
+Start on the first controller starts one player, and Start on the second
+controller starts two. A release whose players take turns on the first controller
+can set `two_player_start: select_start`: hold Select and tap Start for two
+players. Button assignments of an Arcade release apply to both controllers.
 
-Split sets needing other ZIPs, separate BIOS files, CHDs and specialized
+Some games need chips that MAME keeps in separate ZIPs: device ROMs such as
+`namco51.zip` for Galaga, and BIOS files such as `neogeo.zip`. Add those ZIPs once.
+The launcher recognizes each chip by its SHA-1, stores it in the MAME save directory
+and puts it beside every game that needs it. It also keeps shared chips it finds in a
+game's own ZIP. Without them, the game does not start and the launcher names the ZIPs
+to add. Only the default BIOS version is used.
+
+For sets where MAME lists both a paddle and a pedal, steer with the left
+stick, accelerate with RT and brake with LT. On a keyboard use Left and Right,
+T for gas and R for brake. A release can reassign either trigger to a button.
+The temporary MAME configuration removes the extra pedal bindings on buttons
+1 and 2, so those buttons remain available for the cabinet controls. In Crazy
+Taxi they select Drive and Reverse. The generated list in `arcade-driving.txt`
+describes inputs only. It includes sets that cannot boot in the preview.
+
+Split sets that need their parent's ZIP, CHDs and other specialized
 cabinet inputs are outside this preview. MAME's session data is temporary.
 Resume and Play from Here are unavailable for Arcade in this preview.
 
@@ -320,10 +339,12 @@ nor writes emulated memory to select a control mode. Native-input replays bypass
 Run `python3 tools/arcade-index.py /path/to/mame0289lx.zip` with the official
 [MAME 0.289 list XML](https://github.com/mamedev/mame/releases/tag/mame0289).
 Update the generator, archive checksum, notice and embedded index together
-when changing MAME. The index covers coin-operated machines without disks or
+when changing MAME. The driving list includes selectable BIOS sets because
+the catalog can identify them. The chip index covers coin-operated machines without disks or
 selectable BIOS sets. It maps a digest of sorted unique required chip hashes
 to a driver. Only root files identify the parent of a merged set. Ambiguous
 signatures yield no automatic driver, so the ZIP has to be named after its MAME
 set unless the catalog knows it. A catalog match takes precedence. Sets with
 selectable BIOS versions and sets from other MAME versions need a catalog match.
 Identification alone does not establish that a driver is built or playable.
+The same run writes `arcade-parts.gz`, which lists the shared chips each driver needs.

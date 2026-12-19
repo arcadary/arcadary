@@ -53,6 +53,7 @@ public sealed partial class NesPlayback : Control
     private double _pendingTime;
     private ulong _hintUntil, _statusUntil;
     private (int Device, ulong PressedAt)? _startHold;
+    private bool _startsTwoPlayers;
     private int _startTapFrames;
     private int _selectTapFrames;
     private int _resetKeyTapFrames;
@@ -229,7 +230,11 @@ public sealed partial class NesPlayback : Control
             GetViewport().SetInputAsHandled();
             ulong now = Time.GetTicksMsec();
             if (start.Pressed)
+            {
+                if (_startHold is null)
+                    _startsTwoPlayers = _game.Gamepad.SelectStartsTwoPlayers && Held(start.Device, PadButton.Select);
                 _startHold ??= (start.Device, now);
+            }
             else if (_startHold is { } hold && hold.Device == start.Device)
             {
                 _startHold = null;
@@ -246,7 +251,8 @@ public sealed partial class NesPlayback : Control
         }
     }
 
-    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / 10));
+    // Boulder Dash on Arcade misses some taps of a tenth of a second.
+    private int ConsoleTapFrames => Math.Max(1, (int)Math.Ceiling(_game!.FramesPerSecond / (_game.System == GameSystem.Arcade ? 5 : 10)));
 
     private bool HandleTiaSwitch(InputEvent input)
     {
@@ -638,7 +644,7 @@ public sealed partial class NesPlayback : Control
         var controllers = Input.GetConnectedJoypads();
         var player1 = ReadButtons(controllers.FirstOrDefault(-1), keyboard: true, game);
         var player2 = ReadButtons(controllers.Count > 1 ? controllers[1] : -1, keyboard: false, game);
-        N64Axes player1Axes = default, player2Axes = default;
+        GamepadAxes player1Axes = default, player2Axes = default;
         if (game.System is GameSystem.N64 or GameSystem.PlayStation)
         {
             player1Axes = ReadAnalogSticks(controllers.FirstOrDefault(-1), keyboard: true, game.GetStickRouting());
@@ -647,6 +653,11 @@ public sealed partial class NesPlayback : Control
             foreach (var button in cButtons.Where(button => !_blockedCButtons.Contains(button)))
                 player1Axes = WithCButton(game.Gamepad.Assigned(button), player1Axes);
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+        }
+        else if (game.Gamepad.ArcadeDriving)
+        {
+            player1Axes = ReadDriving(controllers.FirstOrDefault(-1), game.Gamepad, keyboard: true);
+            player2Axes = ReadDriving(controllers.Count > 1 ? controllers[1] : -1, game.Gamepad, keyboard: false);
         }
         _blockedPlayer1 &= player1;
         _blockedPlayer2 &= player2;
@@ -659,7 +670,13 @@ public sealed partial class NesPlayback : Control
             {
                 _pendingTime -= frameTime;
                 var (buttons, axes) = (player1, player1Axes);
-                if (_startTapFrames > 0)
+                var buttons2 = player2;
+                if (_startTapFrames > 0 && _startsTwoPlayers)
+                {
+                    buttons2 |= NesButtons.Start;
+                    _startTapFrames--;
+                }
+                else if (_startTapFrames > 0)
                 {
                     var start = game.Gamepad.Replaces(PadButton.Start) ? game.Gamepad.Assigned(PadButton.Start) : new("start", NesButtons.Start);
                     buttons |= start.Buttons;
@@ -677,7 +694,7 @@ public sealed partial class NesPlayback : Control
                     _selectTapFrames--;
                 }
                 var shot = game.UsesZapper ? ReadZapper((float)frameTime) : default;
-                frame = game.Step(buttons, player2, shot, axes, player2Axes);
+                frame = game.Step(buttons, buttons2, shot, axes, player2Axes);
                 frameTime = 1 / game.FramesPerSecond;
                 if ((float)game.SampleRate != _audioRate)
                 {
@@ -793,12 +810,13 @@ public sealed partial class NesPlayback : Control
     private static NesButtons ReadButtons(int controller, bool keyboard, NesSession game)
     {
         var system = game.System;
-        // A button the release assigns sends only that. Assignments apply to the first controller.
-        var pad = keyboard ? game.Gamepad : null;
+        // A button the release assigns sends only that. Assignments apply to the first controller, and in Arcade games to
+        // both, because the two players share a layout.
+        var pad = keyboard || system == GameSystem.Arcade ? game.Gamepad : null;
         bool Usual(PadButton button) => controller >= 0 && pad?.Replaces(button) != true && Held(controller, button);
         bool Pressed(JoyButton button, Key key) => Usual(PadButtonFor(button)) || keyboard && Input.IsPhysicalKeyPressed(key);
 
-        bool useStickForDpad = controller >= 0 && system is not (GameSystem.N64 or GameSystem.PlayStation);
+        bool useStickForDpad = controller >= 0 && !game.Gamepad.ArcadeDriving && system is not (GameSystem.N64 or GameSystem.PlayStation);
         float x = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
         float y = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
         NesButtons buttons = NesButtons.None;
@@ -950,14 +968,14 @@ public sealed partial class NesPlayback : Control
         {
             foreach (var button in Enum.GetValues<PadButton>())
             {
-                // Start reaches the game as a tap, because holding it opens the menu.
+                // The first controller's Start reaches the game as a tap, because holding it opens the menu.
                 bool stick = button switch
                 {
                     PadButton.Up => y < -0.5f, PadButton.Down => y > 0.5f,
                     PadButton.Left => x < -0.5f, PadButton.Right => x > 0.5f,
                     _ => false,
                 };
-                if (button != PadButton.Start && pad.Replaces(button) && (stick || Held(controller, button)))
+                if ((!keyboard || button != PadButton.Start) && pad.Replaces(button) && (stick || Held(controller, button)))
                     buttons |= pad.Assigned(button).Buttons;
             }
         }
@@ -995,14 +1013,22 @@ public sealed partial class NesPlayback : Control
             pad.Assigned(button) is { CStickX: not 0 } or { CStickY: not 0 } && Held(controller, button))];
 
     /// <summary>Hold the right stick where an assigned C button points.</summary>
-    private static N64Axes WithCButton(PadInput input, N64Axes axes)
+    private static GamepadAxes WithCButton(PadInput input, GamepadAxes axes)
     {
         if (input.CStickX != 0) axes = axes with { CStickX = (short)(input.CStickX * short.MaxValue) };
         if (input.CStickY != 0) axes = axes with { CStickY = (short)(input.CStickY * short.MaxValue) };
         return axes;
     }
 
-    private static N64Axes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)
+    private static GamepadAxes ReadDriving(int controller, GamepadBindings gamepad, bool keyboard)
+    {
+        float Read(JoyAxis axis) => controller < 0 ? 0 : Input.GetJoyAxis(controller, axis);
+        return gamepad.DrivingAxes(Read(JoyAxis.LeftX),
+            keyboard && Input.IsPhysicalKeyPressed(Key.R) ? 1 : Read(JoyAxis.TriggerLeft),
+            keyboard && Input.IsPhysicalKeyPressed(Key.T) ? 1 : Read(JoyAxis.TriggerRight));
+    }
+
+    private static GamepadAxes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)
     {
         short Read(JoyAxis axis) => controller < 0 ? (short)0 :
             (short)Math.Round(Math.Clamp(Input.GetJoyAxis(controller, axis), -1, 1) * short.MaxValue);

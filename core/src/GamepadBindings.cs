@@ -62,9 +62,17 @@ public sealed class GamepadBindings
     private readonly Dictionary<PadButton, PadInput> _assigned = [];
     private readonly Dictionary<PadButton, string> _labels;
 
-    public GamepadBindings(GameSystem system, IReadOnlyDictionary<string, string>? overrides = null)
+    public GamepadBindings(GameSystem system, IReadOnlyDictionary<string, string>? overrides = null, string? mameShortname = null)
     {
         _labels = DefaultLabels(system, overrides);
+        ArcadeDriving = system == GameSystem.Arcade && ArcadeDrivingControls.Supports(mameShortname);
+        if (ArcadeDriving)
+        {
+            _labels[PadButton.L2] = "brake";
+            _labels[PadButton.R2] = "accelerator";
+            SeparateDriveAndReverse = mameShortname == "crzytaxi";
+        }
+        SelectStartsTwoPlayers = system == GameSystem.Arcade && overrides?.GetValueOrDefault("two_player_start") == "select_start";
         var inputs = Inputs(system);
         foreach (var button in Enum.GetValues<PadButton>())
         {
@@ -75,6 +83,23 @@ public sealed class GamepadBindings
             else if (inputs.TryGetValue(action, out var input))
                 _assigned[button] = input;
         }
+    }
+
+    /// <summary>
+    /// Whether Start pressed with Select held is the cabinet's 2P Start, for games where the players take turns on the
+    /// first controller. MAME reads it from the second controller's Start.
+    /// </summary>
+    public bool SelectStartsTwoPlayers { get; }
+    public bool ArcadeDriving { get; }
+    public bool SeparateDriveAndReverse { get; }
+
+    public GamepadAxes DrivingAxes(float steering, float brake, float accelerator)
+    {
+        if (!ArcadeDriving)
+            return default;
+        static short Scale(float value) => (short)Math.Round(value * short.MaxValue);
+        short Pedal(PadButton button, float value) => Replaces(button) ? (short)0 : Scale(Math.Clamp(value, 0, 1));
+        return new(Scale(Math.Clamp(steering, -1, 1)), 0, 0, 0, Pedal(PadButton.L2, brake), Pedal(PadButton.R2, accelerator));
     }
 
     public static string Setting(PadButton button) => button.ToString().ToLowerInvariant() + "_action";

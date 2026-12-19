@@ -47,6 +47,27 @@ public sealed class GamepadBindingsTests
     }
 
     [Fact]
+    public void DrivingPreservesGearButtonsAndRespectsTriggerOverrides()
+    {
+        var pad = new GamepadBindings(GameSystem.Arcade, new Dictionary<string, string> { ["l2_action"] = "x" }, "crzytaxi");
+        Assert.True(pad.SeparateDriveAndReverse);
+        Assert.Equal(("b", "a", "x", "accelerator"), (pad.Label(PadButton.A), pad.Label(PadButton.B),
+            pad.Label(PadButton.L2), pad.Label(PadButton.R2)));
+        Assert.Equal(new GamepadAxes(-32767, 0, 0, 0, 0, 32767), pad.DrivingAxes(-1, 1, 1));
+        Assert.False(new GamepadBindings(GameSystem.Arcade, mameShortname: "outrun").SeparateDriveAndReverse);
+        Assert.False(new GamepadBindings(GameSystem.Arcade, mameShortname: "polepos").ArcadeDriving);
+    }
+
+    [Fact]
+    public void SelectStartsTwoPlayersOnlyWhereAnArcadeReleaseSaysSo()
+    {
+        var overrides = new Dictionary<string, string> { ["two_player_start"] = "select_start" };
+        Assert.True(new GamepadBindings(GameSystem.Arcade, overrides).SelectStartsTwoPlayers);
+        Assert.False(new GamepadBindings(GameSystem.Arcade).SelectStartsTwoPlayers);
+        Assert.False(new GamepadBindings(GameSystem.Snes, overrides).SelectStartsTwoPlayers);
+    }
+
+    [Fact]
     public void Atari7800LabelsTheYButtonAsReset()
     {
         var pad = new GamepadBindings(GameSystem.Atari7800);

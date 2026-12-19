@@ -41,7 +41,21 @@ public readonly record struct NesFrame(ReadOnlyMemory<byte> Rgba, int Width, int
 
 public readonly record struct ZapperInput(short X, short Y, bool Trigger);
 
-public readonly record struct N64Axes(short StickX, short StickY, short CStickX, short CStickY);
+public readonly record struct GamepadAxes(short StickX, short StickY, short CStickX, short CStickY,
+    short LeftTrigger = 0, short RightTrigger = 0)
+{
+    // Libretro analog indices 0 and 1 are sticks. Index 2 uses RetroPad button IDs.
+    internal short Read(uint index, uint id) => (index, id) switch
+    {
+        (0, 0) => StickX,
+        (0, 1) => StickY,
+        (1, 0) => CStickX,
+        (1, 1) => CStickY,
+        (2, 12) => LeftTrigger,
+        (2, 13) => RightTrigger,
+        _ => 0,
+    };
+}
 
 public readonly record struct NesResumePicture(ReadOnlyMemory<byte> Rgba, int Width, int Height);
 
@@ -80,7 +94,7 @@ public sealed unsafe class NesSession : IDisposable
     private bool _disposed, _badFrame, _holdBattery, _hasRun;
     private NesButtons _player1, _player2;
     private NesButtons _recordedShoulders;
-    private N64Axes _player1Axes, _player2Axes;
+    private GamepadAxes _player1Axes, _player2Axes;
     private byte[] _rgba = [], _raw = [];
     private readonly short[] _pcm = new short[32 * 1024];
     private int _width, _height, _samples;
@@ -160,7 +174,7 @@ public sealed unsafe class NesSession : IDisposable
         IsAmigaRecordingReplay = replay && system == GameSystem.Amiga;
         N64Bindings = new(system == GameSystem.N64 ? inputOverrides : null);
         SnesBindings = new(inputOverrides);
-        Gamepad = new(system, inputOverrides);
+        Gamepad = new(system, inputOverrides, system == GameSystem.Arcade ? Path.GetFileNameWithoutExtension(gamePath) : null);
         UsesZapper = UsesZapperWith(system, inputOverrides);
         var c64 = C64LaunchSettings.From(system == GameSystem.C64 ? inputOverrides : null);
         RightStickKeyboard = !Gamepad.Replaces(PadButton.R3) && (system == GameSystem.C64 ? c64.Bindings.RightStickKeyboard
@@ -229,7 +243,7 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     public NesFrame Step(NesButtons player1 = NesButtons.None, NesButtons player2 = NesButtons.None, ZapperInput zapper = default,
-        N64Axes player1Axes = default, N64Axes player2Axes = default)
+        GamepadAxes player1Axes = default, GamepadAxes player2Axes = default)
     {
         if (UsesLiveReplayWorker)
             return _liveReplayWorker!.Run(() => Step(player1, player2, zapper, player1Axes, player2Axes));
@@ -237,7 +251,7 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     private NesFrame StepCore(NesButtons player1, NesButtons player2, ZapperInput zapper,
-        N64Axes player1Axes, N64Axes player2Axes, byte[]? checkpoint, out bool captured)
+        GamepadAxes player1Axes, GamepadAxes player2Axes, byte[]? checkpoint, out bool captured)
     {
         EnsureUsable();
         if (ShutdownRequested)
@@ -441,7 +455,7 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     /// <summary>Step once with the recorded input and capture the native state needed to reproduce this step.</summary>
-    internal N64ReplayCheckpoint? StepAndCaptureN64ReplayCheckpoint(NesButtons buttons, N64Axes axes)
+    internal N64ReplayCheckpoint? StepAndCaptureN64ReplayCheckpoint(NesButtons buttons, GamepadAxes axes)
     {
         EnsureUsable();
         if (!IsN64RecordingReplay)
@@ -782,17 +796,8 @@ public sealed unsafe class NesSession : IDisposable
 
     internal short Input(uint port, uint id) => (short)(((ushort)(port == 0 ? _player1 : _player2) >> (int)id) & 1);
 
-    internal short AnalogInput(uint port, uint stick, uint axis)
-    {
-        var value = port == 0 ? _player1Axes : _player2Axes;
-        return (stick, axis) switch
-        {
-            (0, 0) => value.StickX,
-            (0, 1) => value.StickY,
-            (1, 0) => value.CStickX,
-            _ => value.CStickY,
-        };
-    }
+    internal short AnalogInput(uint port, uint index, uint id) =>
+        (port == 0 ? _player1Axes : _player2Axes).Read(index, id);
 
     internal void ReceiveVideo(void* data, uint width, uint height, nuint pitch)
     {

@@ -337,6 +337,27 @@ public sealed class NesCoreTests : IDisposable
         Assert.Equal([false, true, false], lit);
     }
 
+    [Fact]
+    public async Task ArcadeDrivingSendsIndependentSteeringAndPedalsOnlyToDrivingGames()
+    {
+        string library = await BuildCoreAsync(Path.Combine(_data, "arcade.so"), "controller-core.c", define: "TEST_MAME");
+        NesSession Open(string driver) => new(library, Path.Combine(_data, driver + ".zip"), null,
+            Path.Combine(_data, driver), _data, _data, (_, _) => { }, null, system: GameSystem.Arcade);
+
+        GamepadAxes first, second;
+        using (var game = Open("outrun"))
+        {
+            first = game.Gamepad.DrivingAxes(-0.5f, 0.25f, 0.75f);
+            second = game.Gamepad.DrivingAxes(1, 1, 0);
+            var frame = game.Step(player1Axes: first, player2Axes: second);
+            Assert.Equal(new byte[] { 192, 32, 95, 255, 127, 127, 0, 255 }, frame.Rgba.ToArray());
+            Assert.Equal(new byte[] { 0, 0, 0, 255, 0, 0, 0, 255 }, game.Step(NesButtons.B).Rgba.ToArray());
+        }
+        using var digital = Open("atetris");
+        var neutral = digital.Step(player1Axes: first, player2Axes: second);
+        Assert.Equal(new byte[] { 0, 0, 0, 255, 0, 0, 0, 255 }, neutral.Rgba.ToArray());
+    }
+
     private Task<string> BuildControllerCoreAsync(bool n64 = false) =>
         BuildCoreAsync(Path.Combine(_data, "controller-core.so"), "controller-core.c", n64);
 

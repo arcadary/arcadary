@@ -195,7 +195,8 @@ internal sealed partial class GamePageScreen
         row.AddChild(_favorite);
         var overrides = _details.Default.Catalog?.InputOverrides;
         _controls.SetMapping(_details.System, catalog?.ControlsFor(_details.System, _details.Default.Catalog),
-            NesSession.UsesZapperWith(_details.System, overrides), new GamepadBindings(_details.System, overrides), new N64PadBindings(overrides),
+            NesSession.UsesZapperWith(_details.System, overrides), new GamepadBindings(_details.System, overrides,
+                _details.Default.Catalog?.MameShortname ?? _details.Default.LocalGame?.Title), new N64PadBindings(overrides),
             _details.Default.AmigaDisks is { } disks && disks.Slots.Count > disks.DriveCount,
             overrides?.GetValueOrDefault("r3_action") is null or "keyboard");
         if (_controls.HasMapping)

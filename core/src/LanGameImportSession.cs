@@ -323,6 +323,7 @@ public sealed partial class LanGameImportSession : IDisposable
         }
 
         GameImportResult result;
+        IReadOnlyList<string> missingParts = [];
         string extension = Path.GetExtension(fileName).ToLowerInvariant();
         bool firmware = AmigaFirmware.IsExplicitExtension(extension);
         long length = request.ContentLength64;
@@ -386,11 +387,27 @@ public sealed partial class LanGameImportSession : IDisposable
                             return;
                         }
                     }
+                    // Shared arcade chips are kept for every game that needs them, also when they arrive inside a game.
+                    var parts = extension == ".zip" ? _core.ImportArcadeParts(content) : default;
                     GameImportResult? imported = null;
-                    try { imported = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false); }
-                    catch (InvalidDataException error) when (extension == ".zip") { refusal ??= error; }
-                    if (extension == ".zip" && imported is null or { Status: GameImportStatus.NotSupported })
-                        imported = await _core.TryImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false) ?? imported;
+                    if (!parts.NothingElse)
+                    {
+                        try { imported = await _core.ImportForBrowserAsync(image, fileName, cancellationToken).ConfigureAwait(false); }
+                        catch (InvalidDataException error) when (extension == ".zip") { refusal ??= error; }
+                        if (extension == ".zip" && imported is null or { Status: GameImportStatus.NotSupported } &&
+                            await _core.TryImportArcadeForBrowserAsync(content, fileName, timeout.Token).ConfigureAwait(false) is { } arcade)
+                        {
+                            imported = arcade;
+                            missingParts = _core.MissingArcadeParts(arcade.Title, content);
+                        }
+                    }
+                    if (parts.Zips is { Count: > 0 } && imported is null or { Status: GameImportStatus.NotSupported })
+                    {
+                        await ReplyAsync(context.Response, 200,
+                            new { result = $"Installed shared arcade chips: {string.Join(", ", parts.Zips)}", firmwareInstalled = true },
+                            cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
                     if (imported is null)
                         ExceptionDispatchInfo.Throw(refusal!);
                     result = imported!;
@@ -448,6 +465,8 @@ public sealed partial class LanGameImportSession : IDisposable
             GameImportStatus.AlreadyInLibrary => "Already in your library",
             _ => result.Detail,
         };
+        if (missingParts.Count != 0)
+            message += $". {ArcadeParts.Missing(missingParts)}";
         await ReplyAsync(context.Response, 200, new { result = message, fileSha1 = result.FileSha1 }, cancellationToken).ConfigureAwait(false);
     }
 

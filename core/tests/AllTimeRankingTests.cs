@@ -14,20 +14,24 @@ public sealed class AllTimeRankingTests
         Assert.Distinct(ranks.Select(entry => entry.Game));
         Assert.Equal("Tetris", ranks[0].Title);
         Assert.Equal("gb", ranks[0].Systems[0]);
-        Assert.Equal("Wachenröder", ranks[^1].Title);
+        Assert.Equal("Sonic Spinball", ranks[^1].Title);
         Assert.Equal(63, AllTimeRanking.Find("super-mario-bros-3")?.Rank);
         Assert.Equal("atari2600", AllTimeRanking.Find("pitfall")?.Systems[0]);
         Assert.Equal(new[] { "atari7800" }, AllTimeRanking.Find("ninja-golf")?.Systems);
 
         var kungFu = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("kung-fu"));
-        Assert.Equal(725, kungFu.Rank);
+        Assert.Equal(724, kungFu.Rank);
         Assert.Equal(new[] { "nes" }, kungFu.Systems);
 
         Assert.Equal((4, "boulder-dash", "c64"), (ranks[3].Rank, ranks[3].Game, ranks[3].Systems[0]));
         Assert.Equal((9, "speedball-2-brutal-deluxe", "amiga"), (ranks[8].Rank, ranks[8].Game, ranks[8].Systems[0]));
         var zak = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("zak-mckracken-and-the-alien-mindbenders"));
-        Assert.Equal(979, zak.Rank);
+        Assert.Equal(978, zak.Rank);
         Assert.Equal(new[] { "c64", "pc" }, zak.Systems);
+        var bionicCommando = Assert.IsType<AllTimeRank>(AllTimeRanking.Find("bionic-commando"));
+        Assert.Equal(146, bionicCommando.Rank);
+        Assert.Equal(new[] { "nes", "gb" }, bionicCommando.Systems);
+        Assert.Null(AllTimeRanking.Find("bionic-commando-game-boy"));
         Assert.Equal("ps1", AllTimeRanking.Find("doom")?.Systems[0]);
         // Hardware scope keeps later releases on eligible systems.
         Assert.Equal("dreamcast", AllTimeRanking.Find("rez")?.Systems[0]);

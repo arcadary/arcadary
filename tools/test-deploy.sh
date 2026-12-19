@@ -29,7 +29,7 @@ else
     echo 'No local Steam Runtime SDK image. Pull registry.gitlab.steamos.cloud/steamrt/sniper/sdk or set ARCADARY_DEPLOY_IMAGE.' >&2
     exit 1
   fi
-  docker run --rm -i --pull never --platform linux/amd64 --network none \
+  docker run --rm -i --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
     -e HOME=/deploy-home -v "$home:/deploy-home" -v "$root/tools/install-release.sh:/install-release.sh:ro" \
     "$image" bash /install-release.sh "$checksum" < "$archive"
 fi

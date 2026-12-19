@@ -874,6 +874,77 @@ public sealed class LanGameImportSessionTests
         Assert.Equal("example", SavedName());
     }
 
+    // Registered before any upload, because the importer reads the list of shared chips once.
+    private static readonly byte[] SoundChip = [15, 1, 1], InputChip = [15, 2, 2, 2];
+    static LanGameImportSessionTests() => ArcadeParts.Needs.Value["sharing"] =
+    [
+        new("sound51", "51.bin", SoundChip.Length, GameChecksum.Sha1(SoundChip)),
+        new("input54", "54.bin", InputChip.Length, GameChecksum.Sha1(InputChip)),
+    ];
+
+    [Fact]
+    public void SharedChipsComeFromMameDevicesAndTheDefaultBios()
+    {
+        string[] Names(string driver) => [.. ArcadeParts.Needs.Value[driver].Select(chip => $"{chip.Zip}/{chip.Name}")];
+        Assert.Equal(["namco51/51xx.bin", "namco54/54xx.bin"], Names("galagamw"));
+        Assert.Equal(["neogeo/000-lo.lo", "neogeo/sfix.sfix", "neogeo/sm1.sm1", "neogeo/sp-s2.sp1"], Names("mslug"));
+        Assert.False(ArcadeParts.Needs.Value.ContainsKey("pacman"));
+    }
+
+    [Fact]
+    public async Task SharedArcadeChipsAreStoredOnceAndGivenToTheGamesThatNeedThem()
+    {
+        KnowSet("sharing", [15, 8], [15, 9]);
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        async Task<string?> UploadAsync(string name, byte[] zip)
+        {
+            using var reply = await browser.SendAsync("POST", "/upload?name=" + name, token, bytes: zip);
+            return (await JsonAsync(reply)).GetProperty("result").GetString();
+        }
+        byte[] game = CartridgeZip(("a.bin", [15, 8]), ("b.bin", [15, 9]));
+        string sha1 = GameChecksum.Sha1(game), library = Path.Combine(browser.Data, "library", sha1 + ".arcade.zip");
+        string Stage(string folder) => browser.Core.StageArcadeZip(library, new NesIdentity(sha1, sha1) { System = GameSystem.Arcade },
+            Path.Combine(browser.Data, "cache", folder));
+
+        Assert.Equal("Added. This game also needs sound51.zip and input54.zip. Add them in Add games.", await UploadAsync("sharing.zip", game));
+        Assert.Equal("This game also needs sound51.zip and input54.zip. Add them in Add games.",
+            Assert.Throws<ArcadePartsException>(() => Stage("none")).Message);
+
+        // A single small .bin must not be taken for a cartridge.
+        Assert.Equal("Installed shared arcade chips: sound51.zip", await UploadAsync("sound51.zip", CartridgeZip(("51.bin", SoundChip))));
+        // Other versions in the same ZIP are ignored, and so is the name of the chip.
+        Assert.Equal("Installed shared arcade chips: input54.zip",
+            await UploadAsync("input.zip", CartridgeZip(("renamed.ic1", InputChip), ("other.ic1", [15, 3, 3, 3]))));
+        Assert.Equal("Already in your library", await UploadAsync("sharing.zip", game));
+        Assert.Single(browser.Core.ListGames());
+
+        string staged = Stage("both"), folder = Path.GetDirectoryName(staged)!;
+        Assert.Equal(game, File.ReadAllBytes(staged));
+        Assert.Equal(SoundChip, File.ReadAllBytes(Path.Combine(folder, "sound51", "51.bin")));
+        Assert.Equal(InputChip, File.ReadAllBytes(Path.Combine(folder, "input54", "54.bin")));
+
+        string stored = Directory.GetFiles(Path.Combine(browser.Data, "saves", "mame", "system")).Single(path => path.Contains(GameChecksum.Sha1(SoundChip)));
+        File.WriteAllBytes(stored, [0]);
+        Assert.Contains("Add sound51.zip again", Assert.Throws<ArcadePartsException>(() => Stage("damaged")).Message);
+        await UploadAsync("sound51.zip", CartridgeZip(("51.bin", SoundChip)));
+        Stage("repaired");
+    }
+
+    [Fact]
+    public async Task AGameZipWithItsOwnSharedChipsNeedsNoOtherFile()
+    {
+        KnowSet("sharing", [15, 8], [15, 9], SoundChip, InputChip);
+        using var browser = new Browser();
+        string token = await browser.PairAsync();
+        byte[] zip = CartridgeZip(("a.bin", [15, 8]), ("b.bin", [15, 9]), ("51.bin", SoundChip), ("54.bin", InputChip));
+        using var added = await browser.SendAsync("POST", "/upload?name=sharing.zip", token, bytes: zip);
+        Assert.Equal("Added", (await JsonAsync(added)).GetProperty("result").GetString());
+        string sha1 = GameChecksum.Sha1(zip);
+        browser.Core.StageArcadeZip(Path.Combine(browser.Data, "library", sha1 + ".arcade.zip"),
+            new NesIdentity(sha1, sha1) { System = GameSystem.Arcade }, Path.Combine(browser.Data, "cache", "own"));
+    }
+
     [Fact]
     public async Task ArcadeImportsRejectUnsafeArchiveEntriesWithoutInstallingFiles()
     {
