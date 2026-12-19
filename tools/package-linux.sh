@@ -19,6 +19,11 @@ mame_sha256=$(core_pins release mame linux-x64)
 mame_source_pin=$(core_pins source mame)
 IFS=$'\t' read -r _ mame_source_path mame_source_sha256 <<< "$mame_source_pin"
 
+flycast_pin=$(core_pins build flycast linux-x64)
+IFS=$'\t' read -r flycast_repo flycast_commit flycast_tree flycast_image <<< "$flycast_pin"
+flycast_library=flycast_libretro.so
+flycast_source="$flycast_tree.tar.gz"
+
 swanstation_pin=$(core_pins build swanstation linux-x64)
 IFS=$'\t' read -r swanstation_repo swanstation_commit swanstation_tree swanstation_image <<< "$swanstation_pin"
 swanstation_library=swanstation_libretro.so
@@ -72,7 +77,7 @@ blastem_source_pin=$(core_pins source blastem)
 IFS=$'\t' read -r blastem_commit blastem_source_path blastem_source_sha256 <<< "$blastem_source_pin"
 
 if [[ ${1:-} == --check-cores ]]; then
-  for core in mesen bsnes mupen64plus swanstation puae mame blastem; do
+  for core in mesen bsnes mupen64plus swanstation puae mame blastem flycast; do
     core_pins build "$core" macos-arm64 >/dev/null
   done
   for core in tia prosystem; do
@@ -103,6 +108,11 @@ preview_build() {
     fi
   done
   return 1
+}
+
+flycast_build=$(preview_build flycast "$flycast_repo" "$flycast_commit" "$flycast_image" "$flycast_library" "$flycast_source") || {
+  bash "$root/tools/flycast.sh" linux-x64
+  flycast_build=$(preview_build flycast "$flycast_repo" "$flycast_commit" "$flycast_image" "$flycast_library" "$flycast_source")
 }
 
 swanstation_built() {
@@ -415,6 +425,19 @@ cp "$mupen_provenance" "$stage/output/source/mupen64plus-provenance.txt"
   printf '\n\n%s\n%s\n\n' "Mupen64Plus-Next ${mupen_commit:0:7} (GPL-2.0)" \
     "The pinned source and build instructions are in source/$mupen_source, source/patches/mupen64plus-replay-checkpoints.patch, source/mupen64plus.sh and source/mupen64plus-provenance.txt. Component notices are in the source archive."
   tar -xOzf "$mupen_build/$mupen_source" "${mupen_source%.tar.gz}/LICENSE"
+} >> "$stage/output/THIRD_PARTY_NOTICES"
+
+install -m 755 "$flycast_build/$flycast_library" "$stage/output/$flycast_library"
+cp "$flycast_build/$flycast_source" "$root/tools/flycast.sh" "$stage/output/source/"
+cp "$flycast_build/provenance.txt" "$stage/output/source/flycast-provenance.txt"
+(
+  cd "$stage/output"
+  shasum -a 256 "$flycast_library" "source/$flycast_source" source/flycast.sh source/flycast-provenance.txt
+) >> "$stage/output/SHA256SUMS"
+{
+  printf '\n\n%s\n%s\n\n' "Flycast 2.7 ${flycast_commit:0:7} (GPL-2.0-or-later)" \
+    "The corresponding source and component notices are in source/$flycast_source. The build recipe and provenance are in source/flycast.sh and source/flycast-provenance.txt."
+  tar -xOzf "$flycast_build/$flycast_source" "$flycast_tree/LICENSE"
 } >> "$stage/output/THIRD_PARTY_NOTICES"
 
 install -m 755 "$swanstation_build/$swanstation_library" "$stage/output/$swanstation_library"

@@ -14,6 +14,7 @@ public enum GameSystem
     Amiga,
     Arcade,
     MegaDrive,
+    Dreamcast,
 }
 
 public static class GameSystems
@@ -31,6 +32,7 @@ public static class GameSystems
         GameSystem.Amiga => "amiga",
         GameSystem.Arcade => "arcade",
         GameSystem.MegaDrive => "megadrive",
+        GameSystem.Dreamcast => "dreamcast",
         _ => "nes",
     };
 
@@ -47,6 +49,7 @@ public static class GameSystems
         GameSystem.Amiga => "Amiga",
         GameSystem.Arcade => "Arcade",
         GameSystem.MegaDrive => "Sega Mega Drive",
+        GameSystem.Dreamcast => "Dreamcast",
         _ => "NES",
     };
 
@@ -62,6 +65,7 @@ public static class GameSystems
         "amiga" => GameSystem.Amiga.Label(),
         "arcade" => GameSystem.Arcade.Label(),
         "megadrive" => GameSystem.MegaDrive.Label(),
+        "dreamcast" => GameSystem.Dreamcast.Label(),
         { Length: > 0 } => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
     };
@@ -87,6 +91,7 @@ public static class GameSystems
         GameSystem.Amiga => "PUAE",
         GameSystem.Arcade => "MAME",
         GameSystem.MegaDrive => "BlastEm",
+        GameSystem.Dreamcast => "Flycast",
         _ => "Mesen",
     };
 
@@ -96,13 +101,14 @@ public static class GameSystems
     public static string LibraryGroupKey(string system) => system == "gbc" ? "gb" : system;
 
     internal const string CartridgeArchiveExtension = ".zip";
+    internal const string DreamcastDiscExtension = ".dreamcast.chd";
     internal const string ArcadeZipExtension = ".arcade.zip";
     internal static readonly string[] CartridgeFileExtensions =
         [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".gbc", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib", ".adf", ".md", ".gen", ".smd"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
     // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
-        [..CartridgeFileExtensions, ".chd", ArcadeZipExtension, ..CartridgeFileExtensions.Select(extension => extension + CartridgeArchiveExtension),
+        [..CartridgeFileExtensions, ".chd", DreamcastDiscExtension, ArcadeZipExtension, ..CartridgeFileExtensions.Select(extension => extension + CartridgeArchiveExtension),
             ..CartridgeFileExtensions.Select(extension => extension + CartridgeCompression.Extension)];
 
     internal static bool IsCartridgeWrapper(string extension) =>
@@ -121,6 +127,7 @@ public static class GameSystems
         ".sfc" or ".smc" => GameSystem.Snes,
         ".z64" or ".v64" or ".n64" => GameSystem.N64,
         ".chd" => GameSystem.PlayStation,
+        DreamcastDiscExtension => GameSystem.Dreamcast,
         ".gb" => GameSystem.GameBoy,
         ".gbc" => GameSystem.GameBoyColor,
         ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => GameSystem.C64,
@@ -130,5 +137,5 @@ public static class GameSystems
         _ => GameSystem.Nes,
     };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64" or "amiga" or "arcade" or "megadrive";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64" or "amiga" or "arcade" or "megadrive" or "dreamcast";
 }

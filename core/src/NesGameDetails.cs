@@ -142,7 +142,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
                 foreach (var copy in owned.DistinctBy(copy => copy.Game.FileSha1))
                 {
                     // A payload match finds the release without establishing that its header configures the same hardware.
-                    string? label = owned.Count > 1 ? copy.Game.Title + copy.Game.Extension : null;
+                    string? label = owned.Count > 1 ? copy.Game.Title + copy.Game.DisplayExtension : null;
                     if (nameCounts[(copy.Game.Title, copy.Game.Extension)].Count() > 1)
                         label += $" · {copy.Game.FileSha1[..6]}";
                     var exactRow = new NesReleaseDetails(release, copy.Game, copy.Exact && copy.Verified,

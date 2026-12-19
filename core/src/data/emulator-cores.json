@@ -106,6 +106,14 @@
         "linux-x64": "ca4fad2fee58248f1c0a96916fc68c818c43838f60c5169a016ce3363e682f67"
       }
     },
+    "flycast": {
+      "kind": "source",
+      "repository": "https://github.com/flyinghead/flycast.git",
+      "commit": "5aa091fde632fb332c8d8c34e280d62dc951954c",
+      "source_prefix": "Flycast",
+      "display_version": "2.7",
+      "targets": ["linux-x64", "macos-arm64"]
+    },
     "swanstation": {
       "kind": "source",
       "repository": "https://github.com/libretro/swanstation.git",

@@ -64,9 +64,10 @@ public sealed unsafe class NesSession : IDisposable
 {
     private const int MaxSaveBytes = 16 * 1024 * 1024;
     private const int MaxN64StateBytes = 32 * 1024 * 1024;
+    private const int MaxDreamcastStateBytes = 64 * 1024 * 1024;
     private const int StateHeaderBytes = 4 + 32 + 32 + 32;
     private const int PictureHeaderBytes = 32 + 4 + 4;
-    private const int MaxFrameDimension = 1024;
+    internal const int MaxFrameDimension = 1024;
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
     private readonly ResumeSave _save;
@@ -143,7 +144,7 @@ public sealed unsafe class NesSession : IDisposable
 
     public bool SupportsResumeState => System is not (GameSystem.Amiga or GameSystem.Arcade);
     // VICE snapshots and BlastEm's VDP FIFO can produce different state sizes between launches.
-    private bool HasVariableResumeSize => System is GameSystem.C64 or GameSystem.MegaDrive;
+    private bool HasVariableResumeSize => System is GameSystem.C64 or GameSystem.MegaDrive or GameSystem.Dreamcast;
     public bool HasC64SelectKey => _c64SelectKey != 0;
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
@@ -417,9 +418,9 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
-        // Mupen64Plus-Next initializes on its first frame. BlastEm resets the CPU on
+        // Mupen64Plus-Next and Flycast initialize on the first frame. BlastEm resets the CPU on
         // its first frame, and VICE may replace a disk snapshot when autostart runs.
-        if (!_hasRun && (System is GameSystem.N64 or GameSystem.MegaDrive || _workingDisk is not null))
+        if (!_hasRun && (System is GameSystem.N64 or GameSystem.Dreamcast or GameSystem.MegaDrive || _workingDisk is not null))
             Step();
         fixed (byte* state = bytes.AsSpan(ResumeHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
@@ -490,6 +491,8 @@ public sealed unsafe class NesSession : IDisposable
             throw new NesSavepointException(NesSavepointFailure.ReplayMismatch);
     }
 
+    internal void AttachWorker(LiveReplayWorker worker) => _liveReplayWorker = worker;
+
     internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)
     {
         var savepoint = new NesSavepoint(fileSha1, _coreHash, ReplayPicture(), this);
@@ -557,8 +560,8 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
-        // VICE can replace a snapshot during autostart. BlastEm resets the CPU on its first frame.
-        if (!_hasRun && System is GameSystem.C64 or GameSystem.MegaDrive)
+        // Let VICE autostart, BlastEm reset the CPU, and Flycast initialize before restoring.
+        if (!_hasRun && System is GameSystem.C64 or GameSystem.MegaDrive or GameSystem.Dreamcast)
             Step();
         if (savepoint.AmigaSetup is not null && CanChangeDisk)
         {
@@ -604,7 +607,7 @@ public sealed unsafe class NesSession : IDisposable
         if (_rgba.Length == 0)
             throw new InvalidOperationException($"{System.CoreName()} did not provide a picture for the resume state.");
 
-        // Keep the snapshot prefix and publish its picture in the same rename.
+        // Store the snapshot and its picture together in the same atomic write.
         bool c64 = System == GameSystem.C64;
         byte[] bytes = new byte[ResumeHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
         var payload = bytes.AsSpan(ResumeHeaderBytes, size);
@@ -664,7 +667,7 @@ public sealed unsafe class NesSession : IDisposable
             }
             else
                 size = StateSize();
-            if (size is <= 0 or > MaxN64StateBytes)
+            if (size <= 0 || size > StateSizeLimit)
                 return null;
             int stateLength = ResumeHeaderBytes + size;
             if (file.Length < stateLength)
@@ -750,9 +753,15 @@ public sealed unsafe class NesSession : IDisposable
         if (!SupportsResumeState && !savepoint)
             return 0;
         nuint size = _core.SerializeSize();
-        int limit = System == GameSystem.N64 ? MaxN64StateBytes : MaxSaveBytes;
-        return size <= (nuint)limit ? (int)size : 0;
+        return size <= (nuint)StateSizeLimit ? (int)size : 0;
     }
+
+    private int StateSizeLimit => System switch
+    {
+        GameSystem.N64 => MaxN64StateBytes,
+        GameSystem.Dreamcast => MaxDreamcastStateBytes,
+        _ => MaxSaveBytes,
+    };
 
     private Span<byte> SaveRam()
     {

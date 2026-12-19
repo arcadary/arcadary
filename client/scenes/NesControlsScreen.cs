@@ -183,7 +183,7 @@ internal sealed partial class NesControlsScreen : Control
     {
         bool c64 = _system == GameSystem.C64;
         AddRow(_left, "swap", "Pause menu");
-        if (!c64 && _system is not (GameSystem.N64 or GameSystem.Amiga))
+        if (!c64 && _system is not (GameSystem.N64 or GameSystem.Amiga or GameSystem.Dreamcast))
             AddRow(_left, _system == GameSystem.MegaDrive ? "mode" : "select", "Shift");
         if (!c64)
             AddRow(_left, "dpad", "Arrows");
@@ -195,6 +195,8 @@ internal sealed partial class NesControlsScreen : Control
             GameSystem.MegaDrive => [(_right, "a", "Z"), (_right, "b", "X"), (_right, "c", "C"),
                 (_left, "x", "A"), (_right, "y", "S"), (_left, "z", "D")],
             GameSystem.Snes or GameSystem.Arcade => [(_right, "b", "Z"), (_right, "a", "X"), (_right, "y", "A"), (_right, "x", "S"), (_left, "l", "Q"), (_left, "r", "W")],
+            GameSystem.Dreamcast => [(_left, "stick", "WASD"), (_left, "l", "R"), (_left, "r", "T"),
+                (_right, "a", "X"), (_right, "b", "C"), (_right, "x", "Z"), (_right, "y", "V")],
             GameSystem.PlayStation => [(_left, "left-stick", "WASD"), (_left, "l3", "F"), (_left, "l", "Q"), (_left, "l2", "R"), (_left, "r", "E"),
                 (_left, "r2", "T"), (_right, "b", "X"), (_right, "a", "C"), (_right, "y", "Z"), (_right, "x", "V"),
                 (_right, "right-stick", "IJKL"), (_right, "r3", "G")],
@@ -271,7 +273,7 @@ internal sealed partial class NesControlsScreen : Control
         else if (usual.Length > 0)
         {
             AddRow(_left, "dpad", "D-pad", marks);
-            if (!_gamepad.ArcadeDriving && _system is not (GameSystem.N64 or GameSystem.PlayStation))
+            if (!_gamepad.ArcadeDriving && _system is not (GameSystem.N64 or GameSystem.PlayStation or GameSystem.Dreamcast))
                 AddRow(_left, "dpad", "Left stick", "left-stick");
         }
     }
@@ -289,11 +291,10 @@ internal sealed partial class NesControlsScreen : Control
             if (sticks.RightAction is { Length: > 0 } look)
                 _mapping[right = "pad_right_stick_action"] = new("pad_right_stick_action", look, null);
         }
-        if (_system is GameSystem.N64 or GameSystem.PlayStation)
-        {
+        if (_system is GameSystem.N64 or GameSystem.PlayStation or GameSystem.Dreamcast)
             AddRow(_left, left, "Left stick", "left-stick");
+        if (_system is GameSystem.N64 or GameSystem.PlayStation)
             AddRow(_right, right, "Right stick", "right-stick");
-        }
     }
 
     private void AddRow(VBoxContainer column, string logicalButton, string caption, params string[] marks)

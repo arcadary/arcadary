@@ -31,6 +31,8 @@ internal static class LauncherLicences
                 Notice("prosystem-CoreTone-LICENSE.txt")),
             new("BlastEm Mega Drive emulator", CoreVersion(cores, "blastem", " "), "GPL-3.0",
                 Notice("blastem-NOTICE.txt") + "\n\n" + Notice("bsnes-GPLv3.txt")),
+            new("Flycast Dreamcast emulator", CoreVersion(cores, "flycast", "+"), "GPL-2.0-or-later",
+                Notice("flycast-LICENSE.txt")),
             new("Godot Engine", engineVersion, "MIT", engineNotice),
             new(".NET runtime", Environment.Version.ToString(), "MIT", Notice("dotnet-LICENSE.txt") + "\n\n" + Notice("dotnet-ThirdPartyNotices.txt")),
             new("dav1d AV1 decoder", "1.5.5", "BSD-2-Clause", Notice("dav1d.txt")),
