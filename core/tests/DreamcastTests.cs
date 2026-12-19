@@ -54,8 +54,8 @@ public sealed class DreamcastTests
     [Fact]
     public void PlaysAndResumesInFlycast()
     {
-        string? library = Environment.GetEnvironmentVariable("ARCADARY_TEST_FLYCAST");
-        string? disc = Environment.GetEnvironmentVariable("ARCADARY_TEST_DREAMCAST_CHD");
+        var library = Environment.GetEnvironmentVariable("ARCADARY_TEST_FLYCAST");
+        var disc = Environment.GetEnvironmentVariable("ARCADARY_TEST_DREAMCAST_CHD");
         Assert.SkipUnless(File.Exists(library) && File.Exists(disc),
             "Set ARCADARY_TEST_FLYCAST and ARCADARY_TEST_DREAMCAST_CHD to a native core and a playable GD-ROM.");
         var data = Directory.CreateTempSubdirectory("arcadary-flycast-");
