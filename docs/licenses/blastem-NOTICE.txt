@@ -1,0 +1,12 @@
+BlastEm Mega Drive emulator (GNU General Public License, version 3)
+
+Copyright Mike Pavone and the BlastEm contributors.
+https://www.retrodev.com/blastem/
+https://github.com/libretro/blastem
+
+The corresponding source and libretro build files are in the packaged
+BlastEm source archive. The selected upstream Git revision is recorded in
+source/emulator-cores.json. Build the libretro core with Makefile.libretro.
+See COPYING in that source archive for the GNU General Public License.
+The bundled libchdr, LZMA SDK and zlib notices are in libchdr/LICENSE.txt,
+lzma/LICENSE.txt and zlib/LICENSE, respectively.

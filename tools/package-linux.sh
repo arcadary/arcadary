@@ -67,8 +67,12 @@ IFS=$'\t' read -r tia_commit tia_upstream_path tia_source_sha256 <<< "$tia_sourc
 prosystem_source_pin=$(core_pins source prosystem)
 IFS=$'\t' read -r _ prosystem_source_path prosystem_source_sha256 <<< "$prosystem_source_pin"
 
+blastem_sha256=$(core_pins release blastem linux-x64)
+blastem_source_pin=$(core_pins source blastem)
+IFS=$'\t' read -r blastem_commit blastem_source_path blastem_source_sha256 <<< "$blastem_source_pin"
+
 if [[ ${1:-} == --check-cores ]]; then
-  for core in mesen bsnes mupen64plus swanstation puae mame; do
+  for core in mesen bsnes mupen64plus swanstation puae mame blastem; do
     core_pins build "$core" macos-arm64 >/dev/null
   done
   for core in tia prosystem; do
@@ -258,6 +262,15 @@ if ! pinned "$prosystem_source" "$prosystem_source_sha256"; then
   exit 1
 fi
 
+blastem_source=${ARCADARY_BLASTEM_SOURCE:-$(bash "$root/tools/fetch.sh" "$blastem_source_path")}
+blastem_archive=${blastem_source_path##*/}
+release_pinned "$blastem_source" "$blastem_source_sha256"
+blastem=${ARCADARY_LINUX_BLASTEM:-"$root/build/blastem/linux-x64/blastem_libretro.so"}
+if [[ -z ${ARCADARY_LINUX_BLASTEM:-} ]] && ! pinned "$blastem" "$blastem_sha256"; then
+  ARCADARY_BLASTEM_SOURCE=$blastem_source bash "$root/tools/blastem.sh" linux-x64
+fi
+release_pinned "$blastem" "$blastem_sha256"
+
 dav1d=${ARCADARY_LINUX_DAV1D:-"$root/build/dav1d/linux-x64/libdav1d.so.7"}
 dav1d_sha256=b68530b70456699e09a1339039dff874bd77d123a4ad2106ed491c676dee1153
 if [[ -z ${ARCADARY_LINUX_DAV1D:-} ]] && ! pinned "$dav1d" "$dav1d_sha256"; then
@@ -329,8 +342,11 @@ COPYFILE_DISABLE=1 tar --no-xattrs -czf "$stage/output/$tia_archive" -C "$stage/
 tia_archive_sha256=$(shasum -a 256 "$stage/output/$tia_archive" | awk '{ print $1 }')
 install -m 755 "$prosystem" "$stage/output/prosystem_libretro.so"
 install -m 644 "$prosystem_source" "$stage/output/$prosystem_archive"
+install -m 755 "$blastem" "$stage/output/blastem_libretro.so"
 install -m 755 "$dav1d" "$stage/output/libdav1d.so.7"
 mkdir "$stage/output/source"
+install -m 644 "$blastem_source" "$stage/output/source/$blastem_archive"
+cp "$root/tools/blastem.sh" "$stage/output/source/"
 cp "$root/core/src/data/emulator-cores.json" "$root/tools/"{core-pins.py,fetch.sh,downloads.tsv} "$stage/output/source/"
 cp "$mesen_build/$mesen_source" "$mesen_build/provenance.txt" "$root/tools/mesen.sh" "$stage/output/source/"
 cp "$bsnes_build/$bsnes_source" "$root/tools/bsnes.sh" "$stage/output/source/"
@@ -343,6 +359,8 @@ cp "$sameboy_provenance" "$stage/output/source/sameboy-provenance.txt"
 printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.so \
   "$tia_archive_sha256" "$tia_archive" \
   "$prosystem_sha256" prosystem_libretro.so \
+  "$blastem_sha256" blastem_libretro.so \
+  "$blastem_source_sha256" "source/$blastem_archive" \
   "$prosystem_source_sha256" "$prosystem_archive" \
   "$(shasum -a 256 "$mesen_build/$mesen_source" | cut -d' ' -f1)" "source/$mesen_source" \
   "$bsnes_sha256" bsnes_libretro.so \
@@ -352,7 +370,7 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
 (
   cd "$stage/output"
   shasum -a 256 source/{emulator-cores.json,core-pins.py,fetch.sh,downloads.tsv} >> SHA256SUMS
-  shasum -a 256 source/patches/bsnes-exact-savestates.patch >> SHA256SUMS
+  shasum -a 256 source/blastem.sh source/patches/bsnes-exact-savestates.patch >> SHA256SUMS
   shasum -a 256 "source/$sameboy_source" "source/$rgbds_source" source/{sameboy.sh,sameboy-provenance.txt} >> SHA256SUMS
 )
 {
@@ -374,9 +392,13 @@ printf '%s  %s\n' "$mesen_sha256" mesen_libretro.so "$tia_sha256" tia_libretro.s
   cat "$root/docs/licenses/dav1d.txt"
   printf '\n\n%s\n\n' 'Concentus 2.2.3 (BSD-3-Clause)'
   cat "$root/docs/licenses/Concentus.txt"
-  for notice in tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
+  for notice in tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE blastem-NOTICE; do
     printf '\n\n'
     cat "$root/docs/licenses/$notice.txt"
+  done
+  for notice in COPYING libchdr/LICENSE.txt lzma/LICENSE.txt zlib/LICENSE; do
+    printf '\n\nBlastEm %s\n\n' "$notice"
+    tar -xOzf "$blastem_source" "blastem-$blastem_commit/$notice"
   done
 } > "$stage/output/THIRD_PARTY_NOTICES"
 

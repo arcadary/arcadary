@@ -13,6 +13,7 @@ public enum GameSystem
     GameBoyColor,
     Amiga,
     Arcade,
+    MegaDrive,
 }
 
 public static class GameSystems
@@ -29,6 +30,7 @@ public static class GameSystems
         GameSystem.C64 => "c64",
         GameSystem.Amiga => "amiga",
         GameSystem.Arcade => "arcade",
+        GameSystem.MegaDrive => "megadrive",
         _ => "nes",
     };
 
@@ -44,6 +46,7 @@ public static class GameSystems
         GameSystem.C64 => "Commodore 64",
         GameSystem.Amiga => "Amiga",
         GameSystem.Arcade => "Arcade",
+        GameSystem.MegaDrive => "Sega Mega Drive",
         _ => "NES",
     };
 
@@ -58,6 +61,7 @@ public static class GameSystems
         "c64" => GameSystem.C64.Label(),
         "amiga" => GameSystem.Amiga.Label(),
         "arcade" => GameSystem.Arcade.Label(),
+        "megadrive" => GameSystem.MegaDrive.Label(),
         { Length: > 0 } => key.ToUpperInvariant(),
         _ => GameSystem.Nes.Label(),
     };
@@ -82,6 +86,7 @@ public static class GameSystems
         GameSystem.C64 => "VICE x64sc",
         GameSystem.Amiga => "PUAE",
         GameSystem.Arcade => "MAME",
+        GameSystem.MegaDrive => "BlastEm",
         _ => "Mesen",
     };
 
@@ -93,7 +98,7 @@ public static class GameSystems
     internal const string CartridgeArchiveExtension = ".zip";
     internal const string ArcadeZipExtension = ".arcade.zip";
     internal static readonly string[] CartridgeFileExtensions =
-        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".gbc", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib", ".adf"];
+        [".nes", ".a78", ".bin", ".a26", ".sfc", ".smc", ".z64", ".v64", ".n64", ".gb", ".gbc", ".crt", ".d64", ".t64", ".tap", ".g64", ".nib", ".adf", ".md", ".gen", ".smd"];
     internal static readonly string[] GameFileExtensions = [..CartridgeFileExtensions, ".chd", CartridgeArchiveExtension];
     // Keep an existing source authoritative until a verified replacement has removed it.
     internal static readonly string[] LibraryFileExtensions =
@@ -120,9 +125,10 @@ public static class GameSystems
         ".gbc" => GameSystem.GameBoyColor,
         ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" => GameSystem.C64,
         ".adf" => GameSystem.Amiga,
+        ".md" or ".gen" or ".smd" => GameSystem.MegaDrive,
         ".arcade" => GameSystem.Arcade,
         _ => GameSystem.Nes,
     };
 
-    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64" or "amiga" or "arcade";
+    internal static bool IsSupported(string? key) => key is "nes" or "atari7800" or "atari2600" or "snes" or "n64" or "ps1" or "gb" or "gbc" or "c64" or "amiga" or "arcade" or "megadrive";
 }

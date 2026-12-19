@@ -39,14 +39,19 @@ public sealed partial class NesCore
     private static CartridgeUpload ReadCartridgeUpload(ReadOnlyMemory<byte> content, string? fileName)
     {
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
-        if (extension != GameSystems.CartridgeArchiveExtension)
-            return new CartridgeUpload(content, fileName, extension);
-
-        using var stream = MemoryMarshal.TryGetArray(content, out var buffer)
-            ? new MemoryStream(buffer.Array!, buffer.Offset, buffer.Count, writable: false)
-            : new MemoryStream(content.ToArray(), writable: false);
-        var (image, name, innerExtension) = ReadCartridgeArchive(stream);
-        return new CartridgeUpload(image, name, innerExtension, content);
+        ReadOnlyMemory<byte> image = content;
+        ReadOnlyMemory<byte> archive = default;
+        if (extension == GameSystems.CartridgeArchiveExtension)
+        {
+            using var stream = MemoryMarshal.TryGetArray(content, out var buffer)
+                ? new MemoryStream(buffer.Array!, buffer.Offset, buffer.Count, writable: false)
+                : new MemoryStream(content.ToArray(), writable: false);
+            var (decoded, name, innerExtension) = ReadCartridgeArchive(stream);
+            (image, fileName, extension, archive) = (decoded, name, innerExtension, content);
+        }
+        if (extension == ".bin" && CartridgeIdentification.HasMegaDriveHeader(image.Span))
+            extension = ".md";
+        return new CartridgeUpload(image, fileName, extension, archive);
     }
 
     private static (byte[] Image, string Name, string Extension) ReadCartridgeArchive(Stream source)

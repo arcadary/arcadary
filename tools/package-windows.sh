@@ -80,6 +80,9 @@ for core in tia prosystem; do
   build_core "$core" "${core}_libretro.dll" "$work/src/$core" || true
 done
 
+blastem=$(source_archive blastem)
+build_core blastem blastem_libretro.dll "$blastem" -f Makefile.libretro NOLTO=1 || die "could not build BlastEm"
+
 sameboy_windows() {
   local sameboy rgbds rgbds_commit
   sameboy=$(source_archive sameboy ':(exclude).github')
@@ -217,10 +220,11 @@ cp -R "$root/tools/patches" "$output/source/"
   echo "VICE, PUAE, Mupen64Plus-Next and SwanStation notices follow below. This VICE build embeds Commodore firmware (see docs/decisions/006-windows-preview-ships-every-core.md)."
   echo "Every core and dav1d were built from the source archives in the matching Windows source ZIP by source/package-windows.sh, with bsnes, PUAE and Mupen64Plus-Next patched by source/patches/."
   echo "The licences of the MinGW-w64 DLLs (libzstd and the GCC and winpthreads runtimes) follow the core notices."
-  for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE; do
+  for notice in mesen-LICENSE bsnes-LICENSE bsnes-GPLv3 bsnes-SameBoy-LICENSE sameboy-LICENSE dav1d Concentus tia-NOTICE tia-COPYING prosystem-NOTICE prosystem-LICENSE prosystem-CoreTone-LICENSE blastem-NOTICE; do
     [[ -f $root/docs/licenses/$notice.txt ]] && { printf '\n\n'; cat "$root/docs/licenses/$notice.txt"; }
   done
-  for required in "$vice/COPYING" "$vice/vice/COPYING" "$puae/COPYING" "$mupen/LICENSE" \
+  for required in "$blastem/COPYING" "$blastem/libchdr/LICENSE.txt" "$blastem/lzma/LICENSE.txt" "$blastem/zlib/LICENSE" \
+      "$vice/COPYING" "$vice/vice/COPYING" "$puae/COPYING" "$mupen/LICENSE" \
       "$mupen/mupen64plus-core/LICENSES" "$mupen/mupen64plus-rsp-hle/LICENSES" \
       "$mupen/GLideN64/LICENSE" "$swanstation/LICENSE" "$swanstation/dep/openbios/LICENSE.txt"; do
     [[ -s $required ]] || die "missing Windows licence notice: $required"

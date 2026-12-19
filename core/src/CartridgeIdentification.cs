@@ -11,6 +11,7 @@ internal static class CartridgeIdentification
     private const int A78HeaderBytes = 128;
     private const int MaxAtariPayloadBytes = 1024 * 1024;
     private const int MaxAtari2600Bytes = 512 * 1024;
+    private const int SmdHeaderBytes = 512;
 
     internal static NesIdentity IdentifyNes(ReadOnlySpan<byte> image)
     {
@@ -45,6 +46,8 @@ internal static class CartridgeIdentification
             return IdentifyNes(image);
 
         var system = GameSystems.ForExtension(extension);
+        if (system == GameSystem.MegaDrive)
+            return IdentifyMegaDrive(image, extension);
         if (system == GameSystem.Snes)
             return IdentifySnes(image);
         if (system == GameSystem.N64)
@@ -65,7 +68,7 @@ internal static class CartridgeIdentification
         bool expectsHeader = extension == ".a78";
         int headerBytes = expectsHeader ? A78HeaderBytes : 0;
         int payloadBytes = image.Length - headerBytes;
-        if (headered != expectsHeader || payloadBytes <= 0 || image.Length > MaxBytesFor(extension) ||
+        if (headered != expectsHeader || payloadBytes <= 0 || image.Length > (extension == ".bin" ? MaxAtariPayloadBytes : MaxBytesFor(extension)) ||
             (!expectsHeader && image.StartsWith("ProSystem"u8)) ||
             (extension == ".a26" && image.StartsWith("NES\u001a"u8)))
             throw new InvalidDataException("Expected a complete Atari cartridge.");
@@ -81,6 +84,52 @@ internal static class CartridgeIdentification
         {
             System = system,
         };
+    }
+
+    internal static bool HasMegaDriveHeader(ReadOnlySpan<byte> image)
+    {
+        if (image.Length < 0x200 || image[1..10].SequenceEqual("ATARI7800"u8) ||
+            image.StartsWith("SEGADISCSYSTEM"u8))
+            return false;
+
+        var header = image[0x100..];
+        return header.StartsWith("SEGA"u8) && !header.StartsWith("SEGA 32X"u8) &&
+            !header.StartsWith("SEGA PICO"u8) && !header.StartsWith("SEGATOYS PICO"u8) &&
+            !header.StartsWith("SEGA TOYS PICO"u8) && !header.StartsWith("SEGA IAC"u8) &&
+            (image.Length <= 0x512 || !image[0x512..].StartsWith("MARS Initial & Security Program"u8));
+    }
+
+    private static NesIdentity IdentifyMegaDrive(ReadOnlySpan<byte> image, string extension)
+    {
+        const int blockBytes = 16 * 1024;
+        if (image.Length > MaxBytesFor(extension))
+            throw new InvalidDataException("The Mega Drive cartridge exceeds the size limit.");
+
+        ReadOnlySpan<byte> rom = image;
+        if (extension == ".smd")
+        {
+            if (image.Length < SmdHeaderBytes + blockBytes || (image.Length - SmdHeaderBytes) % blockBytes != 0 ||
+                image[1] != 3 || image[2..8].ContainsAnyExcept((byte)0) || image[8] != 0xaa || image[9] != 0xbb)
+                throw new InvalidDataException("Expected a complete, single-file SMD cartridge.");
+
+            var decoded = GC.AllocateUninitializedArray<byte>(image.Length - SmdHeaderBytes);
+            for (int offset = 0; offset < decoded.Length; offset += blockBytes)
+            {
+                var block = image.Slice(SmdHeaderBytes + offset, blockBytes);
+                for (int i = 0; i < blockBytes / 2; i++)
+                {
+                    decoded[offset + 2 * i] = block[blockBytes / 2 + i];
+                    decoded[offset + 2 * i + 1] = block[i];
+                }
+            }
+            rom = decoded;
+        }
+
+        if (rom.Length % 2 != 0 || !HasMegaDriveHeader(rom))
+            throw new InvalidDataException("Expected a Mega Drive cartridge with a SEGA header.");
+
+        string full = GameChecksum.Sha1(image);
+        return new NesIdentity(full, extension == ".smd" ? GameChecksum.Sha1(rom) : full) { System = GameSystem.MegaDrive };
     }
 
     private static NesIdentity IdentifyN64(ReadOnlySpan<byte> image)
@@ -161,7 +210,7 @@ internal static class CartridgeIdentification
     {
         ".a78" => MaxAtariPayloadBytes + A78HeaderBytes,
         ".a26" => MaxAtari2600Bytes,
-        ".bin" => MaxAtariPayloadBytes,
+        ".smd" => MaxCartridgeBytes + SmdHeaderBytes,
         ".z64" or ".v64" or ".n64" => MaxN64CartridgeBytes,
         ".gb" or ".gbc" => MaxGameBoyCartridgeBytes,
         ".crt" or ".d64" or ".t64" or ".g64" => C64Media.MaxBytes,
@@ -173,7 +222,8 @@ internal static class CartridgeIdentification
 
     internal static void ValidateIdentifiedRawSize(int length, string extension)
     {
-        if (length > MaxBytesFor(extension) || (extension == ".bin" && length <= A78HeaderBytes))
+        if (length > (extension == ".bin" ? MaxAtariPayloadBytes : MaxBytesFor(extension)) ||
+            (extension == ".bin" && length <= A78HeaderBytes))
             throw new InvalidDataException("The file is outside the Atari cartridge size limit.");
     }
 }
