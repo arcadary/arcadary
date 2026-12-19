@@ -6,7 +6,7 @@
   <title>Library · Arcadary</title>
   <style>/* INLINE_STYLES */</style>
 </head>
-<body data-device="DEVICE_NAME">
+<body data-device="DEVICE_NAME" data-verifies="DEVICE_VERIFIES">
   <main id="pair-page" class="pair-page">
     <div class="brand"><span class="logo"></span>Arcadary</div>
     <div id="pair-connection" class="alert" role="status" hidden>
@@ -39,7 +39,7 @@
         <p class="nav-label">Library</p>
         <button type="button" data-view="all">All games <span id="all-count"></span></button>
         <button type="button" data-view="favorites">Favorites <span id="favorites-count"></span></button>
-        <button type="button" data-view="unverified">Unverified <span id="unverified-count"></span></button>
+        <button type="button" data-view="unverified" data-verification>Unverified <span id="unverified-count"></span></button>
         <p class="nav-label">Systems</p>
         <button type="button" data-view="nes">NES <span id="nes-count"></span></button>
         <button type="button" data-view="snes">SNES <span id="snes-count"></span></button>
@@ -92,7 +92,7 @@
             <option value="Atari 7800">System: Atari 7800</option>
             <option value="Atari 2600">System: Atari 2600</option>
           </select>
-          <select id="status" aria-label="Status">
+          <select id="status" aria-label="Status" data-verification>
             <option value="">Status: Any</option>
             <option value="verified">Verified</option>
             <option value="unverified">Unverified</option>
@@ -133,7 +133,7 @@
                 <th id="all-time-header"><button type="button" id="sort-all-time" class="plain sort-heading">All-time <span aria-hidden="true">↕</span></button></th>
                 <th>Year</th>
                 <th>System</th>
-                <th>On DEVICE_NAME</th>
+                <th data-verification>On DEVICE_NAME</th>
                 <th>Releases</th>
                 <th id="size-header"><button type="button" id="sort-size" class="plain sort-heading">Size <span aria-hidden="true">↕</span></button></th>
                 <th>Added</th>

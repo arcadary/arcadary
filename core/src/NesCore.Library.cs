@@ -18,8 +18,6 @@ public sealed partial class NesCore
     private Task<bool> _catalogRefresh = Task.FromResult(false);
     private readonly HashSet<string> _catalogMisses = new(StringComparer.Ordinal);
 
-    public static string DeviceName(bool steamDeck) => steamDeck ? "Steam Deck" : "Steam Machine";
-
     /// <summary>Refresh catalog data and library artwork in the background.</summary>
     public Task<bool> RefreshLibraryCatalogAsync(IReadOnlyList<NesLibraryGame> files)
     {
@@ -220,7 +218,7 @@ public sealed partial class NesCore
     }
 
     /// <summary>Group local copies using catalog data already on the device, when enabled.</summary>
-    public IReadOnlyList<NesGameDetails> ListLibraryGames(bool steamDeck)
+    public IReadOnlyList<NesGameDetails> ListLibraryGames(LauncherDevice device)
     {
         lock (_libraryLock)
         lock (_settingsLock)
@@ -244,7 +242,7 @@ public sealed partial class NesCore
                 var opened = group.First();
                 var catalog = group.Select(copy => copy.Catalog).FirstOrDefault(page => page is not null);
                 var details = ResolveOwnedGame(opened.File, opened.Match!, catalog,
-                    copies.Where(copy => !claimed.Contains(copy.File.FileSha1)), steamDeck);
+                    copies.Where(copy => !claimed.Contains(copy.File.FileSha1)), device);
                 if (details is null)
                     continue;
                 foreach (var file in InstalledMedia(details))
@@ -266,7 +264,7 @@ public sealed partial class NesCore
         string.IsNullOrWhiteSpace(match?.GameId) ? null : match.GameId;
 
     private NesGameDetails? ResolveOwnedGame(NesLibraryGame opened, NesCatalogMatch match, NesGamePage? catalog,
-        IEnumerable<LibraryCopy> copies, bool steamDeck)
+        IEnumerable<LibraryCopy> copies, LauncherDevice device)
     {
         string gameId = match.GameId!;
         string? savedDefault = ReadDefaultRelease(gameId);
@@ -280,7 +278,7 @@ public sealed partial class NesCore
         var details = catalog is null
             ? opened.IsRetainedAmigaDisk ? null : NesGameDetails.Local(opened, NesCatalogState.Unavailable, match)
             : NesGameDetails.Resolve(opened, catalog, gameId, candidates.Select(copy => (copy.File, copy.Identity)),
-                savedDefault, steamDeck, match.Status == "verified" &&
+                savedDefault, device, match.Status == "verified" &&
                     (opened.System != GameSystem.Atari7800 || opened.FileSha1 == match.Sha1),
                 catalog.Releases?.Any(AmigaDiskSet.HasDiskLayout) is true ? ReadPreferredAmigaDisks(gameId) : new HashSet<string>());
         if (details is null)
@@ -383,7 +381,7 @@ public sealed partial class NesCore
                 return false;
 
             CheckRemovalPaths();
-            var current = ListLibraryGames(steamDeck: false).FirstOrDefault(candidate =>
+            var current = ListLibraryGames(LauncherDevice.Other).FirstOrDefault(candidate =>
                 (game.GameId is null || candidate.GameId == game.GameId) &&
                 OwnedFiles(candidate).Any(file => owned.Contains(file.FileSha1)));
             if (current?.Releases.FirstOrDefault(candidate => owned.SetEquals(candidate.OwnedFiles.Select(file => file.FileSha1)))

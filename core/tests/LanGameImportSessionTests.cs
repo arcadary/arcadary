@@ -41,7 +41,7 @@ public sealed class LanGameImportSessionTests
             using var other = new TcpListener(IPAddress.Loopback, 0);
             other.Start();
             var error = Assert.ThrowsAny<Exception>(() =>
-                LanGameImportSession.StartLoopback(core, false, ((IPEndPoint)other.LocalEndpoint).Port));
+                LanGameImportSession.StartLoopback(core, LauncherDevice.SteamMachine, ((IPEndPoint)other.LocalEndpoint).Port));
             Assert.Contains("in use", LanGameImportSession.StartupError(error, OperatingSystem.IsWindows()));
         }
         finally { data.Delete(recursive: true); }
@@ -219,8 +219,8 @@ public sealed class LanGameImportSessionTests
         Assert.True((await JsonAsync(setting)).GetProperty("startAutomatically").GetBoolean());
 
         using var reopened = new NesCore(browser.Data);
-        Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(true))));
-        Assert.Single(reopened.ListFavorites(reopened.ListLibraryGames(true)));
+        Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(LauncherDevice.SteamDeck))));
+        Assert.Single(reopened.ListFavorites(reopened.ListLibraryGames(LauncherDevice.SteamDeck)));
         Assert.True(reopened.StartAddGamesAutomatically);
         Assert.True(reopened.ShareAnonymousUsageData);
         Assert.Null(reopened.CatalogConsent);
@@ -229,8 +229,8 @@ public sealed class LanGameImportSessionTests
             JsonSerializer.Serialize(new { games = new[] { id }, favorite = false }));
         Assert.Equal(HttpStatusCode.OK, unfavorite.StatusCode);
         Assert.True(browser.Session.TakeLibraryChange());
-        Assert.False(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(true))));
-        Assert.Empty(reopened.ListFavorites(reopened.ListLibraryGames(true)));
+        Assert.False(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(LauncherDevice.SteamDeck))));
+        Assert.Empty(reopened.ListFavorites(reopened.ListLibraryGames(LauncherDevice.SteamDeck)));
         using var disabled = await browser.SendAsync("POST", "/api/start-automatically", token, """{"enabled":false}""");
         Assert.False((await JsonAsync(disabled)).GetProperty("startAutomatically").GetBoolean());
         Assert.False(reopened.StartAddGamesAutomatically);
@@ -308,11 +308,11 @@ public sealed class LanGameImportSessionTests
         var files = browser.Core.ListGames();
 
         await browser.Core.RefreshLibraryCatalogAsync(files);
-        Assert.Null(Assert.Single(browser.Core.ListLibraryGames(true)).Catalog);
+        Assert.Null(Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck)).Catalog);
 
         catalog.Failure = null;
         await browser.Core.RefreshLibraryCatalogAsync(files);
-        var game = Assert.Single(browser.Core.ListLibraryGames(true));
+        var game = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck));
         Assert.Equal("Catalog title", game.Title);
         Assert.True(game.ShowVerifiedChip);
     }
@@ -332,14 +332,14 @@ public sealed class LanGameImportSessionTests
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         var files = browser.Core.ListGames();
         Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
-        Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPictureFor(GameSystem.Nes));
+        Assert.Equal(title, Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck)).Catalog?.LibraryPictureFor(GameSystem.Nes));
         Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(titleUrl)));
         Assert.Null(browser.Core.GetCachedScreenshotPath(portraitUrl));
 
         catalog.Game = catalog.Game with { CoverPicture = portrait, Pictures = [title, portrait] };
         Assert.True(await browser.Core.RefreshLibraryCatalogAsync(files));
 
-        var refreshed = Assert.Single(browser.Core.ListLibraryGames(true)).Catalog!;
+        var refreshed = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck)).Catalog!;
         Assert.Equal(portrait, refreshed.LibraryPictureFor(GameSystem.Nes));
         Assert.Equal(title, refreshed.DetailsPictureFor(GameSystem.Nes));
         var portraitPath = browser.Core.GetCachedScreenshotPath(portraitUrl);
@@ -353,7 +353,7 @@ public sealed class LanGameImportSessionTests
 
         using var offline = new NesCore(browser.Data, transport: new Catalog { Failure = new HttpRequestException("Offline") });
         Assert.False(await offline.RefreshLibraryCatalogAsync(offline.ListGames()));
-        Assert.Equal(portrait, Assert.Single(offline.ListLibraryGames(true)).Catalog?.LibraryPictureFor(GameSystem.Nes));
+        Assert.Equal(portrait, Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamDeck)).Catalog?.LibraryPictureFor(GameSystem.Nes));
         Assert.True(File.Exists(offline.GetCachedScreenshotPath(portraitUrl)));
     }
 
@@ -370,7 +370,7 @@ public sealed class LanGameImportSessionTests
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         await browser.Core.RefreshLibraryCatalogAsync(browser.Core.ListGames());
 
-        Assert.Equal(first, Assert.Single(browser.Core.ListLibraryGames(true)).Catalog?.LibraryPictureFor(GameSystem.Nes));
+        Assert.Equal(first, Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck)).Catalog?.LibraryPictureFor(GameSystem.Nes));
         Assert.True(File.Exists(browser.Core.GetCachedScreenshotPath(first.Url!)));
         Assert.Null(browser.Core.GetCachedScreenshotPath(later.Url!));
     }
@@ -428,7 +428,7 @@ public sealed class LanGameImportSessionTests
         using var other = await browser.SendAsync("POST", "/upload?name=Japan.nes", token, bytes: japan);
         Assert.Equal("Added", (await JsonAsync(other)).GetProperty("result").GetString());
 
-        var game = Assert.Single(browser.Core.ListLibraryGames(true));
+        var game = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck));
         Assert.Equal(2, game.Releases.Count(release => release.LocalGame is not null));
         Assert.Equal(new[] { japanIdentity.FileSha1, firstIdentity.FileSha1 }, browser.Core.ListGames().Select(file => file.FileSha1));
     }
@@ -469,7 +469,7 @@ public sealed class LanGameImportSessionTests
         Assert.Equal(payloadSha1, lookup.File.Sha1);
         Assert.False(lookup.IsExactFile);
 
-        var game = Assert.Single(browser.Core.ListLibraryGames(true));
+        var game = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck));
         Assert.Equal(3, game.Releases.Count(release => release.LocalGame is not null));
         Assert.True(Assert.Single(game.Releases, release => release.LocalGame?.Extension == ".bin").VerifiedCopy);
         Assert.All(game.Releases.Where(release => release.LocalGame?.Extension == ".a78"),
@@ -1009,7 +1009,7 @@ public sealed class LanGameImportSessionTests
         await browser.Core.SetCatalogConsentAsync(true, Cancellation);
         Assert.Equal("gb", (await browser.Core.LookupAsync(gbSha1, Cancellation))?.File.System);
         Assert.Equal("gbc", (await browser.Core.LookupAsync(gbcSha1, Cancellation))?.File.System);
-        var grouped = Assert.Single(browser.Core.ListLibraryGames(true));
+        var grouped = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck));
         Assert.Equal("sample", grouped.GameId);
         Assert.Equal(new[] { "Game Boy", "Game Boy Color" }, grouped.Releases.Select(release => release.SystemLabel).Order());
     }
@@ -1200,7 +1200,7 @@ public sealed class LanGameImportSessionTests
 
         using var page = await browser.SendAsync("GET", "/api/game?id=" + first, token);
         var details = await JsonAsync(page);
-        var releases = Assert.Single(browser.Core.ListLibraryGames(true)).Releases;
+        var releases = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck)).Releases;
         var usa = Assert.Single(releases, release => release.Catalog?.Region == "USA");
         Assert.Equal(2, usa.OwnedFiles.Count);
         Assert.Contains("Deck result", details.GetRawText());
@@ -1222,11 +1222,11 @@ public sealed class LanGameImportSessionTests
         using var fileRemoval = await browser.SendAsync("POST", "/api/remove", token,
             JsonSerializer.Serialize(new { files = new[] { first } }));
         Assert.Equal(HttpStatusCode.OK, fileRemoval.StatusCode);
-        var group = Assert.Single(browser.Core.ListLibraryGames(true));
+        var group = Assert.Single(browser.Core.ListLibraryGames(LauncherDevice.SteamDeck));
         Assert.True(browser.Core.IsFavorite(group));
         Assert.Equal(2, NesCore.OwnedFiles(group).Count());
         using var reopened = new NesCore(browser.Data);
-        Assert.Equal(2, NesCore.OwnedFiles(Assert.Single(reopened.ListLibraryGames(true))).Count());
+        Assert.Equal(2, NesCore.OwnedFiles(Assert.Single(reopened.ListLibraryGames(LauncherDevice.SteamDeck))).Count());
 
         await browser.Core.SetCatalogConsentAsync(false, Cancellation);
         int requests = catalog.Requests;
@@ -1249,6 +1249,38 @@ public sealed class LanGameImportSessionTests
         Assert.Equal(HttpStatusCode.NotFound, missingPicture.StatusCode);
         Assert.Empty(await missingPicture.Content.ReadAsByteArrayAsync(Cancellation));
         Assert.Equal(requests, catalog.Requests);
+    }
+
+    [Theory]
+    [InlineData(LauncherDevice.SteamMachine, "Steam Machine", "Machine result", false)]
+    [InlineData(LauncherDevice.SteamDeck, "Steam Deck", "Deck result", true)]
+    [InlineData(LauncherDevice.Other, "computer", null, null)]
+    public async Task BrowserReceivesOnlyTheResultOfTheDeviceRunningTheLauncher(LauncherDevice device, string name,
+        string? reason, bool? verified)
+    {
+        var catalog = new Catalog();
+        using var browser = new Browser(transport: catalog, device: device);
+        string file = browser.Import(1);
+        catalog.Game = new NesGamePage("example", "Catalog title", null, null, null, null, null, null, null, null,
+            [CatalogRelease("USA", file)], null, null);
+        await browser.Core.SetCatalogConsentAsync(true, Cancellation);
+        string token = await browser.PairAsync();
+
+        using var page = await browser.SendAsync("GET", "/");
+        string html = await page.Content.ReadAsStringAsync(Cancellation);
+        Assert.Contains($"Connect to your {name}", html);
+        Assert.Contains($"data-verifies=\"{(reason is null ? "false" : "true")}\"", html);
+        Assert.DoesNotContain("DEVICE_", html);
+
+        using var game = await browser.SendAsync("GET", "/api/game?id=" + file, token);
+        var details = await JsonAsync(game);
+        var release = Assert.Single(details.GetProperty("releases").EnumerateArray());
+        foreach (var result in new[] { details.GetProperty("verification"), release.GetProperty("verification") })
+            Assert.Equal(reason, result.ValueKind == JsonValueKind.Null ? null : result.GetProperty("reason").GetString());
+
+        using var list = await browser.SendAsync("GET", "/api/library", token);
+        var summary = Assert.Single((await JsonAsync(list)).GetProperty("games").EnumerateArray());
+        Assert.Equal(verified, summary.GetProperty("verified").Deserialize<bool?>());
     }
 
     private static NesCatalogRelease CatalogRelease(string region, params string[] files) =>
@@ -1313,14 +1345,15 @@ public sealed class LanGameImportSessionTests
         public NesCore Core { get; }
         public LanGameImportSession Session { get; }
 
-        public Browser(bool pairingOpen = true, HttpMessageHandler? transport = null)
+        public Browser(bool pairingOpen = true, HttpMessageHandler? transport = null,
+            LauncherDevice device = LauncherDevice.SteamDeck)
         {
             Core = new NesCore(Data, transport: transport);
             using var socket = new TcpListener(IPAddress.Loopback, 0);
             socket.Start();
             int port = ((IPEndPoint)socket.LocalEndpoint).Port;
             socket.Stop();
-            Session = LanGameImportSession.StartLoopback(Core, true, port, pairingOpen);
+            Session = LanGameImportSession.StartLoopback(Core, device, port, pairingOpen);
             _client.BaseAddress = Session.Address.GetAwaiter().GetResult();
         }
 
