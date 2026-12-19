@@ -35,8 +35,8 @@ public sealed partial class NesCore
             if (StoredCartridgeExtension(sha1) is { } stored && stored != GameSystems.ArcadeZipExtension)
                 throw new InvalidDataException("This file is already installed in another format.");
             string path = GamePath(sha1, GameSystems.ArcadeZipExtension);
-            RejectLink(path);
-            RejectLink(path + ".title");
+            LibraryPath.RejectLink(path);
+            LibraryPath.RejectLink(path + ".title");
             bool installed = File.Exists(path);
             var catalog = CachedArcadeRelease(identity);
             string? saved = ValidMameShortname(ReadTitle(path));
@@ -155,7 +155,7 @@ public sealed partial class NesCore
 
     internal string StageArcadeZip(string path, NesIdentity identity, string scratch)
     {
-        RejectLink(path + ".title");
+        LibraryPath.RejectLink(path + ".title");
         string shortname = ValidMameShortname(CachedArcadeRelease(identity)?.MatchedRelease?.MameShortname) ??
             ValidMameShortname(ReadTitle(path)) ??
             throw EmulatorLoadException.For(GameSystem.Arcade, "The Arcade game is missing its MAME set shortname.");
@@ -165,8 +165,8 @@ public sealed partial class NesCore
         string searchPath = $"{scratch};{scratch}/mame/bios;{scratch}/mame/roms";
         if (scratch.AsSpan().ContainsAny(';', '"') || Encoding.UTF8.GetByteCount(searchPath) >= 512)
             throw EmulatorLoadException.For(GameSystem.Arcade, "Move Arcadary data to a shorter path without semicolons or quotation marks for MAME.");
-        RejectLink(Path.Combine(_data, "cache"));
-        RejectLink(Path.GetDirectoryName(scratch)!);
+        LibraryPath.RejectLink(Path.Combine(_data, "cache"));
+        LibraryPath.RejectLink(Path.GetDirectoryName(scratch)!);
         Directory.CreateDirectory(scratch);
         string staged = Path.Combine(scratch, shortname + ".zip");
         File.Copy(path, staged);

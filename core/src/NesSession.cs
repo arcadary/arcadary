@@ -64,8 +64,15 @@ public sealed unsafe class NesSession : IDisposable
 {
     private const int MaxSaveBytes = 16 * 1024 * 1024;
     private const int MaxN64StateBytes = 32 * 1024 * 1024;
-    private const int StateHeaderBytes = 4 + 32 + 32 + 32;
-    private const int PictureHeaderBytes = 32 + 4 + 4;
+    // Resume files store a signature and three SHA-256 hashes before the core state.
+    private const int StateSignatureBytes = 4;
+    private const int StateCoreHashOffset = StateSignatureBytes;
+    private const int StateBatteryHashOffset = StateCoreHashOffset + SHA256.HashSizeInBytes;
+    private const int StatePayloadHashOffset = StateBatteryHashOffset + SHA256.HashSizeInBytes;
+    private const int StateHeaderBytes = StatePayloadHashOffset + SHA256.HashSizeInBytes;
+    private const int PictureWidthOffset = SHA256.HashSizeInBytes;
+    private const int PictureHeightOffset = PictureWidthOffset + sizeof(int);
+    private const int PictureHeaderBytes = PictureHeightOffset + sizeof(int);
     private const int MaxFrameDimension = 1024;
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
@@ -176,7 +183,7 @@ public sealed unsafe class NesSession : IDisposable
         _workingDisk = workingDisk;
         _c64StartKey = c64.StartKey;
         _c64SelectKey = c64.SelectKey;
-        _lastDisk = workingDisk is null ? null : NesCore.ReadWritableDisk(workingDisk);
+        _lastDisk = workingDisk is null ? null : WritableDisk.Read(workingDisk);
         library = Path.GetFullPath(library);
         try
         {
@@ -620,17 +627,17 @@ public sealed unsafe class NesSession : IDisposable
         (c64 ? "AN02"u8 : "AN01"u8).CopyTo(bytes);
         if (c64)
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(StateHeaderBytes), size);
-        _coreHash.CopyTo(bytes.AsSpan(4));
+        _coreHash.CopyTo(bytes.AsSpan(StateCoreHashOffset, SHA256.HashSizeInBytes));
         byte[]? disk = _workingDisk is null ? null : CurrentDisk();
         ReadOnlySpan<byte> battery = disk is null ? SaveRam() : disk;
-        SHA256.HashData(battery, bytes.AsSpan(36, 32));
-        SHA256.HashData(payload, bytes.AsSpan(68, 32));
+        SHA256.HashData(battery, bytes.AsSpan(StateBatteryHashOffset, SHA256.HashSizeInBytes));
+        SHA256.HashData(payload, bytes.AsSpan(StatePayloadHashOffset, SHA256.HashSizeInBytes));
 
         var picture = bytes.AsSpan(ResumeHeaderBytes + size);
-        BinaryPrimitives.WriteInt32LittleEndian(picture[32..], _width);
-        BinaryPrimitives.WriteInt32LittleEndian(picture[36..], _height);
+        BinaryPrimitives.WriteInt32LittleEndian(picture[PictureWidthOffset..], _width);
+        BinaryPrimitives.WriteInt32LittleEndian(picture[PictureHeightOffset..], _height);
         _rgba.CopyTo(picture[PictureHeaderBytes..]);
-        SHA256.HashData(picture[32..], picture[..32]);
+        SHA256.HashData(picture[PictureWidthOffset..], picture[..SHA256.HashSizeInBytes]);
         // Keep replay RAM isolated through a failed Save, including on disposal.
         bool changed = !battery.IsEmpty && !battery.SequenceEqual(_lastDisk ?? _lastBattery);
         _save.Write(bytes, changed ? battery : []);
@@ -655,7 +662,7 @@ public sealed unsafe class NesSession : IDisposable
             {
                 if (file.Length < ResumeHeaderBytes)
                     return null;
-                Span<byte> storedSize = stackalloc byte[4];
+                Span<byte> storedSize = stackalloc byte[sizeof(int)];
                 file.Position = StateHeaderBytes;
                 file.ReadExactly(storedSize);
                 size = BinaryPrimitives.ReadInt32LittleEndian(storedSize);
@@ -670,14 +677,14 @@ public sealed unsafe class NesSession : IDisposable
                 return null;
             var bytes = new byte[stateLength];
             file.ReadExactly(bytes);
-            if (!bytes.AsSpan(0, 4).SequenceEqual(c64 ? "AN02"u8 : "AN01"u8) ||
-                !bytes.AsSpan(4, 32).SequenceEqual(_coreHash) ||
-                !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(ResumeHeaderBytes))))
+            if (!bytes.AsSpan(0, StateSignatureBytes).SequenceEqual(c64 ? "AN02"u8 : "AN01"u8) ||
+                !bytes.AsSpan(StateCoreHashOffset, SHA256.HashSizeInBytes).SequenceEqual(_coreHash) ||
+                !bytes.AsSpan(StatePayloadHashOffset, SHA256.HashSizeInBytes).SequenceEqual(SHA256.HashData(bytes.AsSpan(ResumeHeaderBytes))))
                 return null;
 
             // While a savepoint session holds its battery RAM back, the file on disk still decides.
             ReadOnlySpan<byte> battery = _workingDisk is not null ? CurrentDisk() : _holdBattery ? _lastBattery.AsSpan() : SaveRam();
-            batteryChanged = !bytes.AsSpan(36, 32).SequenceEqual(SHA256.HashData(battery));
+            batteryChanged = !bytes.AsSpan(StateBatteryHashOffset, SHA256.HashSizeInBytes).SequenceEqual(SHA256.HashData(battery));
             if (batteryChanged)
                 return null;
             if (includePicture)
@@ -689,9 +696,9 @@ public sealed unsafe class NesSession : IDisposable
         catch (EndOfStreamException) { return null; }
     }
 
-    private int ResumeHeaderBytes => System == GameSystem.C64 ? StateHeaderBytes + 4 : StateHeaderBytes;
+    private int ResumeHeaderBytes => System == GameSystem.C64 ? StateHeaderBytes + sizeof(int) : StateHeaderBytes;
 
-    private byte[] CurrentDisk() => NesCore.ReadWritableDisk(_workingDisk!) ??
+    private byte[] CurrentDisk() => WritableDisk.Read(_workingDisk!) ??
         throw new IOException($"The {System.Label()} working disk is missing.");
 
     private void FlushDisk()
@@ -718,11 +725,11 @@ public sealed unsafe class NesSession : IDisposable
         var bytes = new byte[(int)length];
         if (file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length)
             return null;
-        int width = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(32));
-        int height = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(36));
+        int width = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(PictureWidthOffset));
+        int height = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(PictureHeightOffset));
         if (width is < 1 or > MaxFrameDimension || height is < 1 or > MaxFrameDimension ||
             length != PictureHeaderBytes + width * height * 4 ||
-            !bytes.AsSpan(0, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(32))))
+            !bytes.AsSpan(0, SHA256.HashSizeInBytes).SequenceEqual(SHA256.HashData(bytes.AsSpan(PictureWidthOffset))))
             return null;
         return new NesResumePicture(bytes.AsMemory(PictureHeaderBytes), width, height);
     }

@@ -4,9 +4,6 @@ namespace Arcadary.Core;
 
 public sealed class LibraryFileMissingException() : IOException("The game file is no longer in the library.");
 
-public sealed class LibraryPathRedirectedException() : IOException(
-    "Arcadary cannot use symbolic links for the library or its data. Use a folder without symbolic links.");
-
 internal sealed class GameRunningException() : InvalidOperationException(
     "Close the game on the launcher before removing it.");
 
@@ -135,36 +132,26 @@ public sealed partial class NesCore
         lock (_settingsLock)
         {
             CheckLibraryDirectory();
-            if (extension == ".bin")
+            if (ResolveCartridgeIdentity(upload, extension, identity, out extension) is not { } resolved)
             {
-                if (RawAtariStorageExtension(identity.FileSha1) is not { } identified)
-                {
-                    if (checkOnline && CatalogConsent is true)
-                        return null;
-                    string reason = CatalogConsent is not true ? "Catalog lookup is required to identify an Atari .bin" :
-                        lookupUnavailable ? "Atari catalog lookup failed. Try adding this .bin again." :
-                        "No Atari cartridge catalog match for this .bin";
-                    return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
-                }
-                CartridgeIdentification.ValidateIdentifiedRawSize(upload.Image.Length, identified);
-                extension = identified;
-                identity = extension == ".a26" ? CartridgeIdentification.Identify(upload.Image.Span, extension) : identity;
+                if (checkOnline && CatalogConsent is true)
+                    return null;
+                string reason = CatalogConsent is not true ? "Catalog lookup is required to identify an Atari .bin" :
+                    lookupUnavailable ? "Atari catalog lookup failed. Try adding this .bin again." :
+                    "No Atari cartridge catalog match for this .bin";
+                return new GameImportResult(fileName, GameImportStatus.NotSupported, reason);
             }
-            // The preference may have changed while the upload was checked or compressed.
-            upload = ChooseCartridgeStorage(upload);
-            extension = upload.StoredExtension(extension, identity.System);
-            if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
+            identity = resolved;
+            var storage = PrepareCartridgeStorage(upload, identity, extension);
+            string path = storage.Path;
+            if (storage.KeepsInstalledFormat)
             {
-                string storedPath = GamePath(identity.FileSha1, stored);
-                RejectLink(storedPath);
-                string storedTitle = ReadTitle(storedPath) ?? Path.GetFileNameWithoutExtension(fileName);
-                string storedSystem = GameSystems.ForExtension(stored).Label();
+                string storedTitle = ReadTitle(path) ?? Path.GetFileNameWithoutExtension(fileName);
+                string storedSystem = GameSystems.ForExtension(storage.Extension).Label();
                 return RestoreRetainedAmigaDisk(identity)
                     ? new GameImportResult(storedTitle, GameImportStatus.Added, storedSystem, identity.FileSha1)
                     : new GameImportResult(storedTitle, GameImportStatus.AlreadyInLibrary, storedSystem);
             }
-            string path = GamePath(identity.FileSha1, extension);
-            RejectLink(path);
             bool alreadyStored = File.Exists(path) &&
                 !(identity.System == GameSystem.Amiga && File.Exists(RetainedAmigaDiskPath(identity.FileSha1)));
             if (!alreadyStored && identity.System == GameSystem.Nes && CatalogConsent is true)
@@ -176,7 +163,7 @@ public sealed partial class NesCore
                     return null;
             }
 
-            StoreCartridge(upload.StoredBytes, identity, extension, fileName);
+            StoreCartridge(storage.Upload.StoredBytes, identity, storage.Extension, fileName);
             string title = ReadTitle(path) ?? Path.GetFileNameWithoutExtension(fileName);
             string system = identity.System.Label();
             return alreadyStored ? new GameImportResult(title, GameImportStatus.AlreadyInLibrary, system)
@@ -346,7 +333,7 @@ public sealed partial class NesCore
         {
             var settings = ReadSettings();
             var favorites = settings.FavoriteGames ?? [];
-            var keys = games.SelectMany(OwnedFiles).Select(file => ValidateSha1(file.FileSha1));
+            var keys = games.SelectMany(OwnedFiles).Select(file => GameChecksum.ValidateSha1(file.FileSha1));
             if (favorite)
                 favorites.UnionWith(keys);
             else
@@ -376,7 +363,7 @@ public sealed partial class NesCore
         lock (_libraryLock)
         lock (_settingsLock)
         {
-            var owned = release.OwnedFiles.Select(file => ValidateSha1(file.FileSha1)).ToHashSet(StringComparer.Ordinal);
+            var owned = release.OwnedFiles.Select(file => GameChecksum.ValidateSha1(file.FileSha1)).ToHashSet(StringComparer.Ordinal);
             if (owned.Count == 0 || !game.Releases.Contains(release))
                 return false;
 
@@ -400,7 +387,7 @@ public sealed partial class NesCore
             CheckPlayingMedia(removed);
             var paths = removed.SelectMany(LibraryMediaPaths).Distinct().ToArray();
             foreach (string path in paths)
-                RejectLink(path);
+                LibraryPath.RejectLink(path);
 
             ReadFavorites([current]);
             StageRemoval([], paths, kept);
@@ -422,7 +409,7 @@ public sealed partial class NesCore
     {
         lock (_libraryLock)
         {
-            var files = fileSha1s.Select(ValidateSha1).ToHashSet(StringComparer.Ordinal);
+            var files = fileSha1s.Select(GameChecksum.ValidateSha1).ToHashSet(StringComparer.Ordinal);
             CheckPlayingMedia(files);
 
             CheckRemovalPaths();
@@ -431,7 +418,7 @@ public sealed partial class NesCore
 
             var paths = DefaultReleasesFor(files).Concat(files.SelectMany(DeletionPaths)).Distinct().ToArray();
             foreach (string path in paths)
-                RejectLink(path);
+                LibraryPath.RejectLink(path);
 
             lock (_settingsLock)
                 StageRemoval(files, paths);
@@ -448,7 +435,7 @@ public sealed partial class NesCore
             string key = Path.GetFileName(path);
             if (key.Length != 64 || key.AsSpan().ContainsAnyExcept("0123456789abcdef"))
                 continue;
-            RejectLink(path);
+            LibraryPath.RejectLink(path);
             if (files.Contains(File.ReadAllText(path)))
                 yield return path;
         }
@@ -474,14 +461,8 @@ public sealed partial class NesCore
         .Select(extension => GamePath(sha1, extension)).SelectMany(path => new[] { path + ".title", path })
         .Append(CatalogSha1Path(sha1)).Append(RetainedAmigaDiskPath(sha1));
 
-    internal static void RejectLink(string path)
-    {
-        if (new FileInfo(path).LinkTarget is not null)
-            throw new LibraryPathRedirectedException();
-    }
-
     private string SaveDirectory => Path.Combine(_data, "saves");
-    private string SavePrefix(string sha1) => Path.Combine(SaveDirectory, ValidateSha1(sha1));
+    private string SavePrefix(string sha1) => Path.Combine(SaveDirectory, GameChecksum.ValidateSha1(sha1));
     private string CoreSaveDirectory(GameSystem system) => Path.Combine(SaveDirectory, system.CoreName().ToLowerInvariant());
 
     /// <summary>Where a system keeps a ROM that several of its games need.</summary>
@@ -489,10 +470,10 @@ public sealed partial class NesCore
     {
         string systemDirectory = Path.Combine(coreSaveDirectory, "system");
         string path = Path.Combine(systemDirectory, fileName);
-        RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
-        RejectLink(coreSaveDirectory);
-        RejectLink(systemDirectory);
-        RejectLink(path);
+        LibraryPath.RejectLink(Path.GetDirectoryName(coreSaveDirectory)!);
+        LibraryPath.RejectLink(coreSaveDirectory);
+        LibraryPath.RejectLink(systemDirectory);
+        LibraryPath.RejectLink(path);
         return path;
     }
 
@@ -501,8 +482,8 @@ public sealed partial class NesCore
 
     private void CheckLibraryDirectory()
     {
-        RejectLink(_data);
-        RejectLink(LibraryDirectory);
+        LibraryPath.RejectLink(_data);
+        LibraryPath.RejectLink(LibraryDirectory);
         if (Directory.Exists(PendingRemoval))
             throw new IOException("Restart Arcadary to finish recovering the library.");
     }

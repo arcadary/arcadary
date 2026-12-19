@@ -108,7 +108,7 @@ internal sealed class N64ReplayAnchors(string directory, string recordingId, Nes
         SHA256.HashData(bytes.AsSpan(DigestBytes), bytes);
         try
         {
-            NesCore.RejectLink(directory);
+            LibraryPath.RejectLink(directory);
             AtomicFile.Write(PathFor(anchor), bytes);
             Trim();
         }

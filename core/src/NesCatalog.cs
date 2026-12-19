@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
@@ -9,6 +10,11 @@ namespace Arcadary.Core;
 
 internal sealed class NesCatalog : IDisposable
 {
+    private const int UnreadableDocumentWarning = 1;
+    private const int InvalidDocumentWarning = 2;
+    private const int MediaEvictionWarning = 4;
+    private int _cacheWarnings;
+
     private const int MaxJsonBytes = 1024 * 1024;
     private const int MaxRecordingBytes = 8 * 1024 * 1024;
     private const int MaxVideoBytes = 480 * 1024 * 1024;
@@ -128,7 +134,7 @@ internal sealed class NesCatalog : IDisposable
                 continue;
             foreach (var file in release!.Files ?? [])
             {
-                if (file?.Sha1 is not { } sha1 || !NesCore.IsSha1(sha1))
+                if (file?.Sha1 is not { } sha1 || !GameChecksum.IsSha1(sha1))
                     continue;
                 try
                 {
@@ -144,7 +150,7 @@ internal sealed class NesCatalog : IDisposable
     private NesCatalogLookup? FindInCachedGame(string sha1, GameSystem system)
     {
         string id;
-        try { id = File.ReadAllText(GameFileIndexPath(NesCore.ValidateSha1(sha1))); }
+        try { id = File.ReadAllText(GameFileIndexPath(GameChecksum.ValidateSha1(sha1))); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
         var game = GetCachedDocument<NesGamePage>(GameRoute(id));
         if (game?.Id != id)
@@ -195,7 +201,7 @@ internal sealed class NesCatalog : IDisposable
         return recording;
     }
 
-    private static string FileRoute(string sha1) => $"/v1/files/{NesCore.ValidateSha1(sha1)}.json";
+    private static string FileRoute(string sha1) => $"/v1/files/{GameChecksum.ValidateSha1(sha1)}.json";
     private static string GameRoute(string gameId) => $"/v1/games/{Uri.EscapeDataString(gameId)}.json";
 
     internal static bool TryGetMediaUri(string url, [NotNullWhen(true)] out Uri? uri) =>
@@ -383,7 +389,12 @@ internal sealed class NesCatalog : IDisposable
         foreach (var entry in entries.OrderBy(entry => _retainedArtwork.Contains(entry.Path)).ThenBy(entry => entry.LastUsed))
         {
             try { File.Delete(entry.Path); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            catch (FileNotFoundException) { continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                WarnAboutCache(MediaEvictionWarning, "Arcadary could not evict an entry from the media cache.");
+                continue;
+            }
             bytes -= entry.Length;
             if (bytes <= _mediaCacheBytes)
             {
@@ -552,14 +563,20 @@ internal sealed class NesCatalog : IDisposable
         return ReadCachedDocument<T>(cache);
     }
 
-    private static StreamReader? OpenCachedDocument(string path)
+    private StreamReader? OpenCachedDocument(string path)
     {
         try
         {
             // Read the entry and close the file so a refresh can replace it, which Windows refuses while it is open.
             return new StreamReader(new MemoryStream(File.ReadAllBytes(path), writable: false));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            WarnAboutCache(UnreadableDocumentWarning, "Arcadary could not read a cached catalog document.");
+            return null;
+        }
     }
 
     private static EntityTagHeaderValue? ReadCachedTag(StreamReader? cache)
@@ -572,17 +589,29 @@ internal sealed class NesCatalog : IDisposable
         catch (IOException) { return null; }
     }
 
-    private static T? ReadCachedDocument<T>(StreamReader? cache) where T : class
+    private T? ReadCachedDocument<T>(StreamReader? cache) where T : class
     {
         if (cache is null)
             return null;
         try { return JsonSerializer.Deserialize<T>(cache.ReadToEnd(), DocumentJson); }
-        catch (IOException) { }
-        catch (JsonException) { }
+        catch (IOException)
+        {
+            WarnAboutCache(UnreadableDocumentWarning, "Arcadary could not read a cached catalog document.");
+        }
+        catch (JsonException)
+        {
+            WarnAboutCache(InvalidDocumentWarning, "Arcadary ignored a malformed cached catalog document.");
+        }
         return null;
     }
 
-    private static (T? Value, bool IsCached, bool NotFound, bool Changed) ReadOfflineDocument<T>(
+    private void WarnAboutCache(int warning, string message)
+    {
+        if ((Interlocked.Or(ref _cacheWarnings, warning) & warning) == 0)
+            Trace.TraceWarning(message);
+    }
+
+    private (T? Value, bool IsCached, bool NotFound, bool Changed) ReadOfflineDocument<T>(
         StreamReader? cache, Func<T, bool> matches) where T : class
     {
         var value = ReadCachedDocument<T>(cache);
