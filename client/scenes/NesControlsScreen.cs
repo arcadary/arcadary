@@ -200,8 +200,8 @@ internal sealed partial class NesControlsScreen : Control
             GameSystem.C64 => [(_right, "c64-keyboard", "Physical keys")],
             _ => [(_right, "a", "X"), (_right, "b", "Z")],
         };
-        foreach (var (column, button, key) in rows)
-            AddRow(column, button, key);
+        foreach (var group in NesCatalogControl.GroupByAction(rows, row => row.Button, _mapping))
+            AddRow(group.First().Column, group.First().Button, string.Join(" / ", group.Select(row => row.Key)));
         if (_gamepad.ArcadeDriving)
         {
             AddRow(_left, "steer", "Left / Right");
@@ -232,9 +232,10 @@ internal sealed partial class NesControlsScreen : Control
                 .Select(entry => (_left, entry.Button, $"D-pad {entry.Name}", "dpad-" + entry.Name)),
         ];
         AddRow(_left, "swap", dualSense ? "L1 / R1" : "LB / RB", "l1", "r1");
-        var rows = buttons.Where(entry => !_mapping.ContainsKey("swap") || entry.Button is not (PadButton.L or PadButton.R))
+        var mapped = buttons.Where(entry => !_mapping.ContainsKey("swap") || entry.Button is not (PadButton.L or PadButton.R))
             .Select(entry => (entry.Column, entry.Button, entry.Caption, entry.Mark, Label: LabelFor(entry.Button)))
-            .Where(entry => entry.Label.Length > 0).GroupBy(entry => entry.Label).ToArray();
+            .Where(entry => entry.Label.Length > 0);
+        var rows = NesCatalogControl.GroupByAction(mapped, entry => entry.Label, _mapping).ToArray();
         foreach (var group in rows.Where(group => group.First().Button == PadButton.Select))
             AddGroup(group);
         AddDirections();
@@ -250,7 +251,7 @@ internal sealed partial class NesControlsScreen : Control
         }
 
         void AddGroup(IGrouping<string, (VBoxContainer Column, PadButton Button, string Caption, string Mark, string Label)> group) =>
-            AddRow(group.First().Column, group.Key, string.Join(" / ", group.Select(entry => entry.Caption)),
+            AddRow(group.First().Column, group.First().Label, string.Join(" / ", group.Select(entry => entry.Caption)),
                 [.. group.Select(entry => entry.Mark)]);
     }
 

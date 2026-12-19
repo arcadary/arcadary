@@ -43,6 +43,19 @@ public sealed class NesCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ButtonsWithTheSameActionShareOneRow()
+    {
+        var mappings = NesCatalogControl.ActiveMappings([
+            new("a", "Fire", "Shoots one missile."), new("b", "fire ", null), new("x", "Fire", null), new("y", "Jump", null),
+        ]);
+
+        var rows = NesCatalogControl.GroupByAction(["a", "y", "b", "z", "x"], button => button, mappings)
+            .Select(row => string.Join(",", row)).ToArray();
+
+        Assert.Equal(["a,b,x", "y"], rows);
+    }
+
+    [Fact]
     public void MissingOrInactiveControlsHaveNoMappings()
     {
         Assert.Empty(NesCatalogControl.ActiveMappings(null));
