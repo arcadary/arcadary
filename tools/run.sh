@@ -25,6 +25,7 @@ fi
 case "$(uname -sm)" in
   'Darwin arm64')
     local_mupen="$root/build/mupen64plus/macos-arm64/mupen64plus_next_libretro.dylib"
+    local_flycast="$root/build/flycast/macos-arm64/flycast_libretro.dylib"
     local_swanstation="$root/build/swanstation/macos-arm64/swanstation_libretro.dylib"
     local_sameboy="$root/build/sameboy/macos-arm64/sameboy_libretro.dylib"
     local_puae="$root/build/puae/macos-arm64/puae_libretro.dylib"
@@ -32,6 +33,7 @@ case "$(uname -sm)" in
     ;;
   'Linux x86_64')
     local_mupen="$root/build/mupen64plus/linux-x64/mupen64plus_next_libretro.so"
+    local_flycast="$root/build/flycast/linux-x64/flycast_libretro.so"
     local_swanstation="$root/build/swanstation/linux-x64/swanstation_libretro.so"
     local_sameboy="$root/build/sameboy/linux-x64/sameboy_libretro.so"
     local_puae="$root/build/puae/linux-x64/puae_libretro.so"
@@ -39,6 +41,7 @@ case "$(uname -sm)" in
     ;;
   *)
     local_mupen=""
+    local_flycast=""
     local_swanstation=""
     local_sameboy=""
     local_puae=""
@@ -47,6 +50,9 @@ case "$(uname -sm)" in
 esac
 if [[ -z ${ARCADARY_MUPEN64PLUS:-} && -f $local_mupen ]]; then
   export ARCADARY_MUPEN64PLUS="$local_mupen"
+fi
+if [[ -z ${ARCADARY_FLYCAST:-} && -f $local_flycast ]]; then
+  export ARCADARY_FLYCAST="$local_flycast"
 fi
 if [[ -z ${ARCADARY_SWANSTATION:-} && -f $local_swanstation ]]; then
   export ARCADARY_SWANSTATION="$local_swanstation"

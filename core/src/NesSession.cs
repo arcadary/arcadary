@@ -64,9 +64,10 @@ public sealed unsafe class NesSession : IDisposable
 {
     private const int MaxSaveBytes = 16 * 1024 * 1024;
     private const int MaxN64StateBytes = 32 * 1024 * 1024;
+    private const int MaxDreamcastStateBytes = 64 * 1024 * 1024;
     private const int StateHeaderBytes = 4 + 32 + 32 + 32;
     private const int PictureHeaderBytes = 32 + 4 + 4;
-    private const int MaxFrameDimension = 1024;
+    internal const int MaxFrameDimension = 1024;
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly Libretro _core;
     private readonly ResumeSave _save;
@@ -415,9 +416,9 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
-        // Mupen64Plus-Next initializes on its first frame. VICE can override a disk snapshot
+        // Start Mupen64Plus-Next and Flycast before restoring. VICE can override a disk snapshot
         // loaded before its first frame starts autostart.
-        if (!_hasRun && (System == GameSystem.N64 || _workingDisk is not null))
+        if (!_hasRun && (System is GameSystem.N64 or GameSystem.Dreamcast || _workingDisk is not null))
             Step();
         fixed (byte* state = bytes.AsSpan(ResumeHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
@@ -487,6 +488,8 @@ public sealed unsafe class NesSession : IDisposable
         if (!PictureSha1().AsSpan().SequenceEqual(expectedPictureSha1))
             throw new NesSavepointException(NesSavepointFailure.ReplayMismatch);
     }
+
+    internal void AttachWorker(LiveReplayWorker worker) => _liveReplayWorker = worker;
 
     internal NesSavepoint HoldLiveFrame(string fileSha1, LiveReplayWorker worker)
     {
@@ -602,7 +605,7 @@ public sealed unsafe class NesSession : IDisposable
         if (_rgba.Length == 0)
             throw new InvalidOperationException($"{System.CoreName()} did not provide a picture for the resume state.");
 
-        // Keep the AN01 snapshot prefix and publish its picture in the same rename.
+        // Store the snapshot and its picture together in the same atomic write.
         bool c64 = System == GameSystem.C64;
         byte[] bytes = new byte[ResumeHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
         var payload = bytes.AsSpan(ResumeHeaderBytes, size);
@@ -617,8 +620,8 @@ public sealed unsafe class NesSession : IDisposable
                     : $"{System.CoreName()} could not serialize the resume state.");
         }
 
-        (c64 ? "AN02"u8 : "AN01"u8).CopyTo(bytes);
-        if (c64)
+        (HasVariableResumeSize ? "AN02"u8 : "AN01"u8).CopyTo(bytes);
+        if (HasVariableResumeSize)
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(StateHeaderBytes), size);
         _coreHash.CopyTo(bytes.AsSpan(4));
         byte[]? disk = _workingDisk is null ? null : CurrentDisk();
@@ -649,9 +652,8 @@ public sealed unsafe class NesSession : IDisposable
         try
         {
             using var file = File.OpenRead(_save.State);
-            bool c64 = System == GameSystem.C64;
             int size;
-            if (c64)
+            if (HasVariableResumeSize)
             {
                 if (file.Length < ResumeHeaderBytes)
                     return null;
@@ -663,14 +665,14 @@ public sealed unsafe class NesSession : IDisposable
             }
             else
                 size = StateSize();
-            if (size is <= 0 or > MaxN64StateBytes)
+            if (size <= 0 || size > (System == GameSystem.Dreamcast ? MaxDreamcastStateBytes : MaxN64StateBytes))
                 return null;
             int stateLength = ResumeHeaderBytes + size;
             if (file.Length < stateLength)
                 return null;
             var bytes = new byte[stateLength];
             file.ReadExactly(bytes);
-            if (!bytes.AsSpan(0, 4).SequenceEqual(c64 ? "AN02"u8 : "AN01"u8) ||
+            if (!bytes.AsSpan(0, 4).SequenceEqual(HasVariableResumeSize ? "AN02"u8 : "AN01"u8) ||
                 !bytes.AsSpan(4, 32).SequenceEqual(_coreHash) ||
                 !bytes.AsSpan(68, 32).SequenceEqual(SHA256.HashData(bytes.AsSpan(ResumeHeaderBytes))))
                 return null;
@@ -689,7 +691,8 @@ public sealed unsafe class NesSession : IDisposable
         catch (EndOfStreamException) { return null; }
     }
 
-    private int ResumeHeaderBytes => System == GameSystem.C64 ? StateHeaderBytes + 4 : StateHeaderBytes;
+    private bool HasVariableResumeSize => System is GameSystem.C64 or GameSystem.Dreamcast;
+    private int ResumeHeaderBytes => HasVariableResumeSize ? StateHeaderBytes + 4 : StateHeaderBytes;
 
     private byte[] CurrentDisk() => NesCore.ReadWritableDisk(_workingDisk!) ??
         throw new IOException($"The {System.Label()} working disk is missing.");
@@ -749,7 +752,12 @@ public sealed unsafe class NesSession : IDisposable
         if (!SupportsResumeState && !savepoint)
             return 0;
         nuint size = _core.SerializeSize();
-        int limit = System == GameSystem.N64 ? MaxN64StateBytes : MaxSaveBytes;
+        int limit = System switch
+        {
+            GameSystem.N64 => MaxN64StateBytes,
+            GameSystem.Dreamcast => MaxDreamcastStateBytes,
+            _ => MaxSaveBytes,
+        };
         return size <= (nuint)limit ? (int)size : 0;
     }
 

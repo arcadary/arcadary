@@ -16,6 +16,7 @@ public sealed record NesLibraryGame(string FileSha1, string Title, DateTimeOffse
     public string Extension { get; internal init; } = ".nes";
     internal bool IsRetainedAmigaDisk { get; init; }
     public GameSystem System => GameSystems.ForExtension(Extension);
+    internal string DisplayExtension => Extension == GameSystems.DreamcastDiscExtension ? ".chd" : Extension;
     public C64MediaType? C64MediaType => C64Media.TypeFor(GameSystems.WithoutArchiveExtension(Extension));
 }
 
@@ -42,7 +43,7 @@ public sealed partial class NesCore : IDisposable
         ".z64" or ".v64" or ".n64" => CartridgeIdentification.MaxN64CartridgeBytes,
         ".gb" or ".gbc" => CartridgeIdentification.MaxGameBoyCartridgeBytes,
         ".crt" or ".d64" or ".t64" or ".tap" or ".g64" or ".nib" or ".adf" => CartridgeIdentification.MaxBytesFor(extension),
-        PlayStationDiscExtension => MaxPlayStationDiscBytes,
+        OpticalDiscExtension => MaxOpticalDiscBytes,
         _ => CartridgeIdentification.MaxCartridgeBytes,
     };
 
@@ -50,7 +51,7 @@ public sealed partial class NesCore : IDisposable
     {
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;
         if (extension == ".chd")
-            return ImportPlayStationDiscAsync(source, fileName!, expectedLength: null, CancellationToken.None)
+            return ImportOpticalDiscAsync(source, fileName!, expectedLength: null, CancellationToken.None)
                 .GetAwaiter().GetResult().Identity;
 
         int uploadLimit = UploadLimitFor(extension);
@@ -178,7 +179,7 @@ public sealed partial class NesCore : IDisposable
     {
         string extension = Path.GetExtension(path);
         string sha1 = Path.GetFileNameWithoutExtension(path);
-        if (GameSystems.IsCartridgeWrapper(extension))
+        if (GameSystems.IsCartridgeWrapper(extension) || path.EndsWith(GameSystems.DreamcastDiscExtension, StringComparison.Ordinal))
         {
             extension = Path.GetExtension(sha1) + extension;
             sha1 = Path.GetFileNameWithoutExtension(sha1);
@@ -278,6 +279,26 @@ public sealed partial class NesCore : IDisposable
         IReadOnlyList<byte[]>? amigaDisks = null)
     {
         lock (_libraryLock)
+            if (!File.Exists(GamePath(fileSha1, GameSystems.DreamcastDiscExtension)))
+                return OpenSession(coreLibrary, fileSha1, ownSaveDirectory, replay, inputOverrides, amigaSetup, amigaDisks);
+        if (replay || ownSaveDirectory)
+            throw new NesSavepointException(NesSavepointFailure.Unavailable);
+
+        // Flycast keeps its OpenGL context current on an emulator thread separate from Godot.
+        var worker = new LiveReplayWorker();
+        return worker.Prepare(() =>
+        {
+            var session = OpenSession(coreLibrary, fileSha1, ownSaveDirectory, replay, inputOverrides, amigaSetup, amigaDisks);
+            session.AttachWorker(worker);
+            return session;
+        }).GetAwaiter().GetResult();
+    }
+
+    private NesSession OpenSession(string coreLibrary, string fileSha1, bool ownSaveDirectory, bool replay,
+        IReadOnlyDictionary<string, string>? inputOverrides, NesAmigaRecordingSetup? amigaSetup,
+        IReadOnlyList<byte[]>? amigaDisks)
+    {
+        lock (_libraryLock)
         {
             CheckLibraryDirectory();
             string path = GamePath(fileSha1);
@@ -359,11 +380,20 @@ public sealed partial class NesCore : IDisposable
                 string saveDirectory = ownSaveDirectory || amigaDisk || arcade ? scratch! : coreSaveDirectory;
                 RejectLink(SaveDirectory);
                 RejectLink(saveDirectory);
-                if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
+                if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation or GameSystem.Dreamcast)
                     RejectLink(Path.Combine(saveDirectory, "system"));
                 if (system == GameSystem.PlayStation && Directory.Exists(Path.Combine(saveDirectory, "system")))
                     foreach (string file in Directory.EnumerateFiles(Path.Combine(saveDirectory, "system")))
                         RejectLink(file);
+                if (system == GameSystem.Dreamcast)
+                {
+                    string firmware = Path.Combine(saveDirectory, "system", "dc");
+                    RejectLink(firmware);
+                    foreach (string directory in new[] { saveDirectory, firmware })
+                        if (Directory.Exists(directory))
+                            foreach (string file in Directory.EnumerateFileSystemEntries(directory))
+                                RejectLink(file);
+                }
                 if (system == GameSystem.N64)
                 {
                     string mupenData = Path.Combine(saveDirectory, "system", "Mupen64plus");
@@ -641,8 +671,8 @@ public sealed partial class NesCore : IDisposable
     {
         using var stream = File.OpenRead(path);
         string extension = LibraryFileInfo(path)?.Extension ?? Path.GetExtension(path);
-        if (extension == ".chd")
-            return (null, ReadPlayStationDisc(stream, path, fileSha1));
+        if (Path.GetExtension(extension) == OpticalDiscExtension)
+            return (null, ReadOpticalDisc(stream, path, fileSha1, GameSystems.ForExtension(extension)));
         if (extension == GameSystems.ArcadeZipExtension)
             return (null, ReadArcadeIdentity(stream, fileSha1));
 
@@ -779,7 +809,7 @@ public sealed partial class NesCore : IDisposable
         try
         {
             string extension = LibraryFileInfo(path)?.Extension ?? Path.GetExtension(path);
-            if (extension == PlayStationDiscExtension)
+            if (Path.GetExtension(extension) == OpticalDiscExtension)
                 return ReadInstalledGame(path, fileSha1).Identity;
 
             string catalogSha1 = File.ReadAllText(CatalogSha1Path(fileSha1));
@@ -791,7 +821,7 @@ public sealed partial class NesCore : IDisposable
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            if (Path.GetExtension(path) == PlayStationDiscExtension)
+            if (Path.GetExtension(path) == OpticalDiscExtension)
                 return null;
         }
 

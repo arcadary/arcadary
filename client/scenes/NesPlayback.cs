@@ -654,6 +654,11 @@ public sealed partial class NesPlayback : Control
                 player1Axes = WithCButton(game.Gamepad.Assigned(button), player1Axes);
             player2Axes = ReadAnalogSticks(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
         }
+        else if (game.System == GameSystem.Dreamcast)
+        {
+            player1Axes = ReadDreamcastAxes(controllers.FirstOrDefault(-1), keyboard: true, game.Gamepad);
+            player2Axes = ReadDreamcastAxes(controllers.Count > 1 ? controllers[1] : -1, keyboard: false);
+        }
         else if (game.Gamepad.ArcadeDriving)
         {
             player1Axes = ReadDriving(controllers.FirstOrDefault(-1), game.Gamepad, keyboard: true);
@@ -816,7 +821,7 @@ public sealed partial class NesPlayback : Control
         bool Usual(PadButton button) => controller >= 0 && pad?.Replaces(button) != true && Held(controller, button);
         bool Pressed(JoyButton button, Key key) => Usual(PadButtonFor(button)) || keyboard && Input.IsPhysicalKeyPressed(key);
 
-        bool useStickForDpad = controller >= 0 && !game.Gamepad.ArcadeDriving && system is not (GameSystem.N64 or GameSystem.PlayStation);
+        bool useStickForDpad = controller >= 0 && !game.Gamepad.ArcadeDriving && system is not (GameSystem.N64 or GameSystem.PlayStation or GameSystem.Dreamcast);
         float x = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftX) : 0;
         float y = useStickForDpad ? Input.GetJoyAxis(controller, JoyAxis.LeftY) : 0;
         NesButtons buttons = NesButtons.None;
@@ -893,6 +898,13 @@ public sealed partial class NesPlayback : Control
                     if (Usual(PadButton.R2)) buttons |= map.RightTrigger.Input;
                 }
                 if (keyboard && Input.IsPhysicalKeyPressed(Key.C)) buttons |= N64PadBindings.Standard.LeftTrigger.Input;
+            }
+            else if (system == GameSystem.Dreamcast)
+            {
+                if (Pressed(JoyButton.A, Key.X)) buttons |= NesButtons.B;
+                if (Pressed(JoyButton.B, Key.C)) buttons |= NesButtons.A;
+                if (Pressed(JoyButton.X, Key.Z)) buttons |= NesButtons.Y;
+                if (Pressed(JoyButton.Y, Key.V)) buttons |= NesButtons.X;
             }
             else if (system == GameSystem.PlayStation)
             {
@@ -1026,6 +1038,24 @@ public sealed partial class NesPlayback : Control
         return gamepad.DrivingAxes(Read(JoyAxis.LeftX),
             keyboard && Input.IsPhysicalKeyPressed(Key.R) ? 1 : Read(JoyAxis.TriggerLeft),
             keyboard && Input.IsPhysicalKeyPressed(Key.T) ? 1 : Read(JoyAxis.TriggerRight));
+    }
+
+    private static GamepadAxes ReadDreamcastAxes(int controller, bool keyboard, GamepadBindings? bindings = null)
+    {
+        short Trigger(PadButton button, JoyAxis axis, Key key)
+        {
+            if (keyboard && Input.IsPhysicalKeyPressed(key))
+                return short.MaxValue;
+            if (controller < 0 || bindings?.Replaces(button) == true)
+                return 0;
+            return (short)Math.Round(Math.Clamp(Input.GetJoyAxis(controller, axis), 0, 1) * short.MaxValue);
+        }
+
+        return ReadAnalogSticks(controller, keyboard) with
+        {
+            LeftTrigger = Trigger(PadButton.L2, JoyAxis.TriggerLeft, Key.R),
+            RightTrigger = Trigger(PadButton.R2, JoyAxis.TriggerRight, Key.T),
+        };
     }
 
     private static GamepadAxes ReadAnalogSticks(int controller, bool keyboard, N64StickRouting routing = default)

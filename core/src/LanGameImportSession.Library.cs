@@ -169,7 +169,7 @@ public sealed partial class LanGameImportSession
                 files = release.OwnedFiles.Select(file => new
                 {
                     id = file.FileSha1,
-                    name = file.Title + file.Extension,
+                    name = file.Title + file.DisplayExtension,
                     isDefault = release == game.Default && file == release.LocalGame,
                 }),
             }),

@@ -41,6 +41,13 @@ public sealed class GamepadBindings
         ["c_up"] = new("c-buttons", NesButtons.None, 0, -1), ["c_down"] = new("c-buttons", NesButtons.None, 0, 1),
         ["c_left"] = new("c-buttons", NesButtons.None, -1), ["c_right"] = new("c-buttons", NesButtons.None, 1),
     });
+    private static readonly Dictionary<string, PadInput> Dreamcast = With(Directions, new()
+    {
+        ["a"] = new("a", NesButtons.B), ["b"] = new("b", NesButtons.A),
+        ["x"] = new("x", NesButtons.Y), ["y"] = new("y", NesButtons.X),
+        ["l"] = new("l", NesButtons.L2), ["r"] = new("r", NesButtons.R2),
+        ["start"] = new("start", NesButtons.Start),
+    });
     private static readonly Dictionary<string, PadInput> PlayStation = With(Directions, new()
     {
         ["cross"] = new("b", NesButtons.B), ["circle"] = new("a", NesButtons.A),
@@ -112,6 +119,7 @@ public sealed class GamepadBindings
         GameSystem.Arcade => Arcade,
         GameSystem.N64 => N64,
         GameSystem.PlayStation => PlayStation,
+        GameSystem.Dreamcast => Dreamcast,
         GameSystem.Atari2600 => Atari2600,
         GameSystem.Atari7800 => Atari7800,
         _ => new Dictionary<string, PadInput>(),
@@ -154,6 +162,10 @@ public sealed class GamepadBindings
                 break;
             case GameSystem.Arcade:
                 Set("b", "a", "y", "x", "l", "r");
+                break;
+            case GameSystem.Dreamcast:
+                Set("a", "b", "x", "y", l2: "l", r2: "r");
+                labels[PadButton.Select] = "";
                 break;
             case GameSystem.PlayStation:
                 Set("b", "a", "y", "x", "l", "r", "l2", "r2", "l3", "r3");

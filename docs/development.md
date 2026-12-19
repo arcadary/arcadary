@@ -189,6 +189,24 @@ before enablement.
 Set `ARCADARY_TEST_PUAE` and `ARCADARY_TEST_KICKSTART13` to run the native test
 that writes an emulated sector and checks it after reopening the disk.
 
+The Dreamcast preview uses Flycast with OpenGL. Add Games accepts self-contained
+CHD v5 discs with GD-ROM metadata. Convert a player-supplied GDI using
+`chdman createcd -i "Game.gdi" -o "Game.chd"` and upload the resulting CHD.
+The left stick and independent LT and RT reach the emulated controller.
+
+Build with `mise run flycast -- macos-arm64` or `mise run flycast -- linux-x64`.
+The macOS build uses CMake and Xcode command line tools. Linux uses the
+digest-pinned Steam Runtime SDK container. The Windows package uses CMake
+and Ninja in MSYS2 MINGW64. Each build records the upstream and submodule
+revisions and exports their corresponding source. Set `ARCADARY_FLYCAST`
+to point to a local core explicitly. Run `ARCADARY_TEST_OPENGL=1 mise run check`
+to include the real offscreen OpenGL framebuffer test.
+
+Flycast can boot using its built-in replacement BIOS. Optional player-provided
+Dreamcast firmware goes under `saves/flycast/system/dc` in the launcher data.
+Flycast manages game-specific VMU files inside the launcher data. Arcadary
+checks the core binary checksum before restoring a resume snapshot.
+
 The PlayStation preview uses SwanStation with software rendering. `mise run run` picks up the local build automatically. Set `ARCADARY_SWANSTATION` to use a different local core library. SwanStation includes an OpenBIOS fallback. An optional BIOS supplied by the player goes under the launcher data directory at `saves/swanstation/system`.
 
 The build fetches the SwanStation commit from the emulator lock with git, checks the commit ID and keeps the source archive in the Arcadary cache. The Linux build uses the same pinned Steam Runtime SDK as the other cores and pulls it if it is not installed.

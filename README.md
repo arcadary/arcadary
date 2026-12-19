@@ -11,7 +11,7 @@ Public installation packages are coming soon. We're looking for early playtester
 - **An organized library.** Arcadary recognizes known game files, sorts them by title, and groups releases of the same game. Enable catalog lookup to see game details, custom posters, and backdrops for many classics.
 - **A couch-first interface.** Browse, play, and resume with a controller in a full-screen interface inspired by Steam Big Picture.
 - **Game-specific defaults.** Arcadary applies catalog settings for known releases, including emulator options and controller mappings where needed. Where a game has a controls guide, you can see what each button does.
-- **1,000 games worth trying.** **All-Time Best** is a built-in ranking across systems, from early home consoles through the PlayStation, Nintendo 64, and Dreamcast era. The list includes games through 2002. Dreamcast games are included for browsing.
+- **1,000 games worth trying.** **All-Time Best** is a built-in ranking across systems, from early home consoles through the PlayStation, Nintendo 64, and Dreamcast era. The list includes games through 2002.
 - **Playthroughs you can take over.** Watch a chaptered walkthrough and use **Play from here** to take control from the frame you’re watching. This works with a compatible recording and a matching copy of the game.
 - **A quick look at other games.** **Sample play** offers a short gameplay video, with one sample per game and system where available.
 - **Automatic compression.** Turn on **Auto-compress ROMs** in **Disk usage** to save space on eligible game files. **Compress existing games** runs the same pass once.
@@ -28,7 +28,7 @@ Open **Add Games** in the launcher. On a laptop or phone on the same network, op
 
 Arcadary supports NES, SNES, Game Boy, Game Boy Color, Atari 2600, and Atari 7800 cartridges. Add loose cartridge files or ZIPs with a single supported game file. A headerless Atari `.bin` needs an exact catalog checksum to identify its system when first added.
 
-PlayStation, Nintendo 64, Commodore 64, and Amiga are available in preview builds. See [the development guide](docs/development.md) for preview setup and supported file formats.
+PlayStation, Nintendo 64, Commodore 64, Amiga, and Dreamcast are available in preview builds. See [the development guide](docs/development.md) for preview setup and supported file formats.
 
 ## Thank you
 
