@@ -32,7 +32,7 @@ The service is maintained in `arcadary/service`. The spike repository is a read-
 
 Set `ARCADARY_TEST_DAV1D` to a built library to enable the native playthrough tests. The WebM reader and managed Opus tests run on every test invocation.
 
-The launcher shows only the catalog result for the device it runs on. `SteamDeck=1` identifies a Steam Deck. The DMI vendor `Valve` and product `Fremont` identify a Steam Machine. Other computers, including PCs with SteamOS, show no device results. Run with `SteamDeck=1` to see them during development. The Playthrough smoke test checks both a Steam Deck and another computer.
+The launcher shows only the catalog result for the device it runs on. The DMI vendor `Valve` and product `Fremont` identify a Steam Machine. On other hardware, `SteamDeck=1` identifies a Steam Deck. Other computers, including PCs with SteamOS, show no device results. Run with `SteamDeck=1` to see them during development. The Playthrough smoke test checks both a Steam Deck and another computer.
 
 For the Nintendo 64 preview, build Mupen64Plus-Next and run `mise run run`. The macOS build uses system zlib and libpng. The Linux build uses the pinned Steam Runtime SDK and links to the system OpenGL library. Both builds use Angrylion for software frames and CXD4 for the signal processor. Set `ARCADARY_MUPEN64PLUS` to select the built core explicitly and `ARCADARY_TEST_MUPEN64PLUS` to run the synthetic cartridge test. The build directory contains the pinned source archive and provenance.
 

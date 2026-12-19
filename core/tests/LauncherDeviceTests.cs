@@ -13,7 +13,7 @@ public sealed class LauncherDeviceTests : IDisposable
     [InlineData(null, "Valve", "Fremont", LauncherDevice.SteamMachine)]
     [InlineData("0", "Valve", "Fremont", LauncherDevice.SteamMachine)]
     [InlineData("1", null, null, LauncherDevice.SteamDeck)]
-    [InlineData("1", "Valve", "Fremont", LauncherDevice.SteamDeck)]
+    [InlineData("1", "Valve", "Fremont", LauncherDevice.SteamMachine)]
     [InlineData(null, "Valve", "Other product", LauncherDevice.Other)]
     [InlineData(null, "Other vendor", "Fremont", LauncherDevice.Other)]
     [InlineData(null, "Valve", null, LauncherDevice.Other)]

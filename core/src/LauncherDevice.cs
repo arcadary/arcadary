@@ -10,8 +10,8 @@ public static class LauncherDevices
 
     // SteamOS also runs on ordinary PCs and reports the Deck variant on a Steam Machine, so only the hardware tells them apart.
     internal static LauncherDevice Detect(string? steamDeck, string dmi) =>
-        steamDeck == "1" ? LauncherDevice.SteamDeck
-        : ReadDmi(dmi, "sys_vendor") == "Valve" && ReadDmi(dmi, "product_name") == "Fremont" ? LauncherDevice.SteamMachine
+        ReadDmi(dmi, "sys_vendor") == "Valve" && ReadDmi(dmi, "product_name") == "Fremont" ? LauncherDevice.SteamMachine
+        : steamDeck == "1" ? LauncherDevice.SteamDeck
         : LauncherDevice.Other;
 
     public static string Name(this LauncherDevice device) => device switch
