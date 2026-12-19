@@ -39,8 +39,9 @@ trap 'rm -rf "$work"' EXIT
 tar -xzf "$archive" -C "$work" --strip-components=1
 if [[ $target == linux-x64 ]]; then
   docker image inspect "$image" >/dev/null 2>&1 || docker pull --platform linux/amd64 "$image"
+  # BlastEm's Python CPU generator iterates sets while emitting C code.
   docker run --rm --pull never --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
-    --volume "$work:/work" --workdir /work "$image" make -f Makefile.libretro -j8 CC=gcc NOLTO=1
+    --env PYTHONHASHSEED=0 --volume "$work:/work" --workdir /work "$image" make -f Makefile.libretro -j8 CC=gcc NOLTO=1
   sha256=$(pins release blastem linux-x64)
   printf '%s  %s\n' "$sha256" "$work/$library" | shasum -a 256 -c --status || {
     echo 'BlastEm build differs from the pinned Linux SHA-256.' >&2
