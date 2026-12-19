@@ -36,7 +36,7 @@ public sealed class NesLibraryManagementTests : IDisposable
         core.SetDefaultRelease("first", first);
         core.SetDefaultRelease("second", second);
         core.RecordPlay(first);
-        foreach (var game in core.ListLibraryGames(false))
+        foreach (var game in core.ListLibraryGames(LauncherDevice.SteamMachine))
             core.SetFavorite(game, true);
 
         Assert.True(core.RemoveLibraryFile(first));
@@ -56,9 +56,9 @@ public sealed class NesLibraryManagementTests : IDisposable
         Assert.Equal(second, File.ReadAllText(remainingDefault));
         var missing = Assert.Throws<LibraryFileMissingException>(() => core.Start("mesen", first));
         Assert.DoesNotContain(first, missing.Message);
-        Assert.True(core.IsFavorite(Assert.Single(core.ListLibraryGames(false))));
+        Assert.True(core.IsFavorite(Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine))));
         core.Import(new MemoryStream(image), original);
-        Assert.False(core.IsFavorite(core.ListLibraryGames(false).Single(game => game.Default.LocalGame?.FileSha1 == first)));
+        Assert.False(core.IsFavorite(core.ListLibraryGames(LauncherDevice.SteamMachine).Single(game => game.Default.LocalGame?.FileSha1 == first)));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class NesLibraryManagementTests : IDisposable
         }
         else
         {
-            Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(false))));
+            Assert.True(reopened.IsFavorite(Assert.Single(reopened.ListLibraryGames(LauncherDevice.SteamMachine))));
             Assert.Equal("progress", File.ReadAllText(save));
             Assert.Equal("progress", File.ReadAllText(mapper));
         }

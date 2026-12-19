@@ -207,10 +207,12 @@ def seed_manage_release(data):
         write_document(docs, f"files/{checksum}", {"sha1": checksum, "system": "amiga", "game_id": game_id})
         files.append({"sha1": checksum, "disk_number": slot, "status": "verified"})
     europe, usa, shared = files
+    warning = {"status": "attention", "reason": "The title screen flickers."}
     write_document(docs, f"games/{game_id}", {
         "id": game_id, "title": "Manage Release Fixture",
         "releases": [
-            {"system": "amiga", "region": "Europe", "disk_count": 2, "files": [europe, shared]},
+            {"system": "amiga", "region": "Europe", "disk_count": 2, "files": [europe, shared],
+             "verification": {"steam_machine": warning, "steam_deck": warning}},
             {"system": "amiga", "region": "USA", "disk_count": 2, "files": [usa], "shared_disks": [shared]},
         ],
     })
@@ -287,7 +289,9 @@ def main():
         if headless:
             command.append("--headless")
             user_args.append("--smoke-headless")
-        subprocess.run([*command, "--", *user_args], env=env, check=True, timeout=45)
+        # The first run checks device results as a Steam Deck. The later runs check that another computer shows none.
+        env.pop("SteamDeck", None)
+        subprocess.run([*command, "--", *user_args], env={**env, "SteamDeck": "1"}, check=True, timeout=45)
         launches = [json.loads(line) for line in (data / "launches.jsonl").read_text().splitlines()]
         assert [(entry["action"], entry["system"], entry["title"]) for entry in launches] == [
             ("play", "atari7800", "B Compatible Fixture"),

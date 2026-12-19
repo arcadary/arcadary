@@ -214,7 +214,7 @@ internal sealed partial class GamePageScreen
     private void RefreshAfterReleaseRemoval()
     {
         var ownedFiles = NesCore.OwnedFiles(_details).Select(file => file.FileSha1).ToHashSet(StringComparer.Ordinal);
-        var updated = _core.ListLibraryGames(DeviceBadge.IsDeck).FirstOrDefault(game => _details.GameId is { } gameId
+        var updated = _core.ListLibraryGames(DeviceBadge.Current).FirstOrDefault(game => _details.GameId is { } gameId
             ? game.GameId == gameId
             : NesCore.OwnedFiles(game).Any(file => ownedFiles.Contains(file.FileSha1)));
         if (updated?.Default.LocalGame is not { } nextGame)
@@ -285,7 +285,7 @@ internal sealed partial class GamePageScreen
             focus.GrabFocus();
         _overlayReturnFocus = null;
         ShowInfoHints();
-        if (refreshDisks && _core.GetCachedGameDetails(_openedGame, DeviceBadge.IsDeck) is { } updated)
+        if (refreshDisks && _core.GetCachedGameDetails(_openedGame, DeviceBadge.Current) is { } updated)
             _pendingDetails = updated;
         ApplyPendingDetails();
     }
