@@ -27,6 +27,12 @@ public sealed class GamepadBindings
     {
         ["x"] = new("x", NesButtons.X), ["y"] = new("y", NesButtons.Y), ["l"] = new("l", NesButtons.L), ["r"] = new("r", NesButtons.R),
     });
+    private static readonly Dictionary<string, PadInput> MegaDrive = With(Directions, new()
+    {
+        ["a"] = new("a", NesButtons.B), ["b"] = new("b", NesButtons.A), ["c"] = new("c", NesButtons.R),
+        ["x"] = new("x", NesButtons.Y), ["y"] = new("y", NesButtons.X), ["z"] = new("z", NesButtons.L),
+        ["mode"] = new("mode", NesButtons.Select), ["start"] = new("start", NesButtons.Start),
+    });
     // MAME numbers the cabinet's buttons, and the guidance names them after the RetroPad.
     private static readonly Dictionary<string, PadInput> Arcade = With(Snes, new()
     {
@@ -109,6 +115,7 @@ public sealed class GamepadBindings
     {
         GameSystem.Nes or GameSystem.GameBoy or GameSystem.GameBoyColor => Nintendo,
         GameSystem.Snes => Snes,
+        GameSystem.MegaDrive => MegaDrive,
         GameSystem.Arcade => Arcade,
         GameSystem.N64 => N64,
         GameSystem.PlayStation => PlayStation,
@@ -151,6 +158,10 @@ public sealed class GamepadBindings
                 Set(n64.South.Key, n64.East.Key, n64.West.Key, n64.North.Key, n64.LeftBumper.Key, n64.RightBumper.Key,
                     n64.LeftTrigger.Key, n64.RightTrigger.Key);
                 labels[PadButton.Select] = "";
+                break;
+            case GameSystem.MegaDrive:
+                Set("b", "c", "a", "y", "x", "z");
+                labels[PadButton.Select] = "mode";
                 break;
             case GameSystem.Arcade:
                 Set("b", "a", "y", "x", "l", "r");

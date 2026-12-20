@@ -149,6 +149,8 @@ public sealed unsafe class NesSession : IDisposable
     }
 
     public bool SupportsResumeState => System is not (GameSystem.Amiga or GameSystem.Arcade);
+    // VICE snapshots and BlastEm's VDP FIFO can produce different state sizes between launches.
+    private bool HasVariableResumeSize => System is GameSystem.C64 or GameSystem.MegaDrive;
     public bool HasC64SelectKey => _c64SelectKey != 0;
     internal ZapperInput Zapper { get; private set; }
     public bool ShutdownRequested { get; internal set; }
@@ -422,9 +424,9 @@ public sealed unsafe class NesSession : IDisposable
         EnsureUsable();
         if (ReadResume(out _, out _, includePicture: false) is not { } bytes)
             return false;
-        // Mupen64Plus-Next initializes on its first frame. VICE can override a disk snapshot
-        // loaded before its first frame starts autostart.
-        if (!_hasRun && (System == GameSystem.N64 || _workingDisk is not null))
+        // Mupen64Plus-Next initializes on its first frame. BlastEm resets the CPU on
+        // its first frame, and VICE may replace a disk snapshot when autostart runs.
+        if (!_hasRun && (System is GameSystem.N64 or GameSystem.MegaDrive || _workingDisk is not null))
             Step();
         fixed (byte* state = bytes.AsSpan(ResumeHeaderBytes))
             return _core.Unserialize(state, (nuint)(bytes.Length - ResumeHeaderBytes)) != 0;
@@ -562,8 +564,8 @@ public sealed unsafe class NesSession : IDisposable
             throw new InvalidOperationException("The savepoint was created with a different emulator core.");
         // The state carries the recording's battery RAM. The player's battery file stays as it is until they save.
         _holdBattery = true;
-        // VICE initializes autostart on its first frame, which can overwrite the restored tape or disk state.
-        if (!_hasRun && System == GameSystem.C64)
+        // VICE can replace a snapshot during autostart. BlastEm resets the CPU on its first frame.
+        if (!_hasRun && System is GameSystem.C64 or GameSystem.MegaDrive)
             Step();
         if (savepoint.AmigaSetup is not null && CanChangeDisk)
         {
@@ -609,7 +611,7 @@ public sealed unsafe class NesSession : IDisposable
         if (_rgba.Length == 0)
             throw new InvalidOperationException($"{System.CoreName()} did not provide a picture for the resume state.");
 
-        // Keep the AN01 snapshot prefix and publish its picture in the same rename.
+        // Keep the snapshot prefix and publish its picture in the same rename.
         bool c64 = System == GameSystem.C64;
         byte[] bytes = new byte[ResumeHeaderBytes + size + PictureHeaderBytes + _rgba.Length];
         var payload = bytes.AsSpan(ResumeHeaderBytes, size);
@@ -624,8 +626,8 @@ public sealed unsafe class NesSession : IDisposable
                     : $"{System.CoreName()} could not serialize the resume state.");
         }
 
-        (c64 ? "AN02"u8 : "AN01"u8).CopyTo(bytes);
-        if (c64)
+        (HasVariableResumeSize ? "AN02"u8 : "AN01"u8).CopyTo(bytes);
+        if (HasVariableResumeSize)
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(StateHeaderBytes), size);
         _coreHash.CopyTo(bytes.AsSpan(StateCoreHashOffset, SHA256.HashSizeInBytes));
         byte[]? disk = _workingDisk is null ? null : CurrentDisk();
@@ -656,9 +658,8 @@ public sealed unsafe class NesSession : IDisposable
         try
         {
             using var file = File.OpenRead(_save.State);
-            bool c64 = System == GameSystem.C64;
             int size;
-            if (c64)
+            if (HasVariableResumeSize)
             {
                 if (file.Length < ResumeHeaderBytes)
                     return null;
@@ -677,7 +678,7 @@ public sealed unsafe class NesSession : IDisposable
                 return null;
             var bytes = new byte[stateLength];
             file.ReadExactly(bytes);
-            if (!bytes.AsSpan(0, StateSignatureBytes).SequenceEqual(c64 ? "AN02"u8 : "AN01"u8) ||
+            if (!bytes.AsSpan(0, StateSignatureBytes).SequenceEqual(HasVariableResumeSize ? "AN02"u8 : "AN01"u8) ||
                 !bytes.AsSpan(StateCoreHashOffset, SHA256.HashSizeInBytes).SequenceEqual(_coreHash) ||
                 !bytes.AsSpan(StatePayloadHashOffset, SHA256.HashSizeInBytes).SequenceEqual(SHA256.HashData(bytes.AsSpan(ResumeHeaderBytes))))
                 return null;
@@ -696,7 +697,7 @@ public sealed unsafe class NesSession : IDisposable
         catch (EndOfStreamException) { return null; }
     }
 
-    private int ResumeHeaderBytes => System == GameSystem.C64 ? StateHeaderBytes + sizeof(int) : StateHeaderBytes;
+    private int ResumeHeaderBytes => HasVariableResumeSize ? StateHeaderBytes + sizeof(int) : StateHeaderBytes;
 
     private byte[] CurrentDisk() => WritableDisk.Read(_workingDisk!) ??
         throw new IOException($"The {System.Label()} working disk is missing.");

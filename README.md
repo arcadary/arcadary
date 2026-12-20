@@ -28,10 +28,10 @@ Open **Add Games** in the launcher. On a laptop or phone on the same network, op
 
 Arcadary supports NES, SNES, Game Boy, Game Boy Color, Atari 2600, and Atari 7800 cartridges. Add loose cartridge files or ZIPs with a single supported game file. A headerless Atari `.bin` needs an exact catalog checksum to identify its system when first added.
 
-PlayStation, Nintendo 64, Commodore 64, and Amiga are available in preview builds. See [the development guide](docs/development.md) for preview setup and supported file formats.
+PlayStation, Nintendo 64, Sega Mega Drive (Genesis), Commodore 64, and Amiga are available in preview builds. See [the development guide](docs/development.md) for preview setup and supported file formats.
 
 ## Thank you
 
-A big thank-you to the Libretro community and the people behind Mesen, bsnes, SameBoy, Tia, ProSystem, Mupen64Plus-Next, SwanStation, VICE, and PUAE. Arcadary depends on years of work by emulator authors, core maintainers, and contributors who have made it possible to play these games on new hardware. Thank you also to the maintainers of Godot, dav1d, Concentus, and Zstandard. [Core sources and version pins](core/src/data/emulator-cores.json) · [License notices](docs/licenses/)
+A big thank-you to the Libretro community and the people behind Mesen, bsnes, SameBoy, Tia, ProSystem, Mupen64Plus-Next, SwanStation, BlastEm, VICE, and PUAE. Arcadary depends on years of work by emulator authors, core maintainers, and contributors who have made it possible to play these games on new hardware. Thank you also to the maintainers of Godot, dav1d, Concentus, and Zstandard. [Core sources and version pins](core/src/data/emulator-cores.json) · [License notices](docs/licenses/)
 
 Yes, this is AI slop made with love. We use AI to help build Arcadary, and we care deeply about how these games look, feel, and play. We’re putting that care into the launcher we want to use on the couch, in celebration of retro games and the people who made them.

@@ -15,7 +15,7 @@ mkdir "$stage/app"
 tar -xzf "$stage/package.tar.gz" -C "$stage/app"
 cd "$stage/app"
 sha256sum --quiet -c SHA256SUMS
-native_libraries=(./{mesen,bsnes,sameboy,tia,prosystem,mupen64plus_next,swanstation,puae,vice_x64sc,arcade}_libretro.so ./libdav1d.so.7)
+native_libraries=(./{mesen,bsnes,sameboy,tia,prosystem,blastem,mupen64plus_next,swanstation,puae,vice_x64sc,arcade}_libretro.so ./libdav1d.so.7)
 for library in "${native_libraries[@]}"; do
   if [[ ! -s $library ]]; then
     echo "The package is missing $library." >&2

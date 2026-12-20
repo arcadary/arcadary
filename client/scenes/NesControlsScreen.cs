@@ -184,7 +184,7 @@ internal sealed partial class NesControlsScreen : Control
         bool c64 = _system == GameSystem.C64;
         AddRow(_left, "swap", "Pause menu");
         if (!c64 && _system is not (GameSystem.N64 or GameSystem.Amiga))
-            AddRow(_left, "select", "Shift");
+            AddRow(_left, _system == GameSystem.MegaDrive ? "mode" : "select", "Shift");
         if (!c64)
             AddRow(_left, "dpad", "Arrows");
         (VBoxContainer Column, string Button, string Key)[] rows = _system switch
@@ -192,6 +192,8 @@ internal sealed partial class NesControlsScreen : Control
             GameSystem.Atari2600 => [(_right, "b", "Z")],
             GameSystem.N64 => [(_left, "stick", "WASD"), (_left, "l", "Q"), (_left, "z", "C"), (_right, "c-buttons", "IJKL"),
                 (_right, "a", "X"), (_right, "b", "Z"), (_right, "r", "E")],
+            GameSystem.MegaDrive => [(_right, "a", "Z"), (_right, "b", "X"), (_right, "c", "C"),
+                (_left, "x", "A"), (_right, "y", "S"), (_left, "z", "D")],
             GameSystem.Snes or GameSystem.Arcade => [(_right, "b", "Z"), (_right, "a", "X"), (_right, "y", "A"), (_right, "x", "S"), (_left, "l", "Q"), (_left, "r", "W")],
             GameSystem.PlayStation => [(_left, "left-stick", "WASD"), (_left, "l3", "F"), (_left, "l", "Q"), (_left, "l2", "R"), (_left, "r", "E"),
                 (_left, "r2", "T"), (_right, "b", "X"), (_right, "a", "C"), (_right, "y", "Z"), (_right, "x", "V"),
