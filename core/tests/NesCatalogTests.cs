@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -40,6 +41,19 @@ public sealed class NesCatalogTests : IDisposable
         ]);
 
         Assert.Equal(action, Assert.Single(mappings).Value);
+    }
+
+    [Fact]
+    public void ButtonsWithTheSameActionShareOneRow()
+    {
+        var mappings = NesCatalogControl.ActiveMappings([
+            new("a", "Fire", "Shoots one missile."), new("b", "fire ", null), new("x", "Fire", null), new("y", "Jump", null),
+        ]);
+
+        var rows = NesCatalogControl.GroupByAction(["a", "y", "b", "z", "x"], button => button, mappings)
+            .Select(row => string.Join(",", row)).ToArray();
+
+        Assert.Equal(["a,b,x", "y"], rows);
     }
 
     [Fact]

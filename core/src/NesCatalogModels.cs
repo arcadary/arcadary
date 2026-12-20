@@ -88,6 +88,12 @@ public sealed record NesCatalogControl(string? Button, string? Action, string? D
         }
         return mappings;
     }
+
+    /// <summary>Groups the mapped buttons by the action they send, in first-seen order, so buttons with the same action share one row.</summary>
+    public static IEnumerable<IGrouping<string, T>> GroupByAction<T>(IEnumerable<T> buttons, Func<T, string> logicalButton,
+        IReadOnlyDictionary<string, NesCatalogControl> mappings) =>
+        buttons.Where(button => mappings.ContainsKey(logicalButton(button)))
+            .GroupBy(button => mappings[logicalButton(button)].Action!.Trim(), StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed record NesCatalogRelease(
