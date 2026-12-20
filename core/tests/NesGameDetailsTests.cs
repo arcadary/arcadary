@@ -46,21 +46,21 @@ public sealed class NesGameDetailsTests : IDisposable
 
         var library = core.ListGames();
         Assert.Equal(history.Select(entry => entry.FileSha1),
-            core.ListLibraryGames(false).OrderByDescending(game => game.LastPlayed)
+            core.ListLibraryGames(LauncherDevice.SteamMachine).OrderByDescending(game => game.LastPlayed)
                 .Select(game => game.Default.LocalGame!.FileSha1));
         await core.SetCatalogConsentAsync(true, Cancellation);
-        await core.GetGameDetailsAsync(library.Single(file => file.FileSha1 == japanUsa.FileSha1), false, Cancellation);
+        await core.GetGameDetailsAsync(library.Single(file => file.FileSha1 == japanUsa.FileSha1), LauncherDevice.SteamMachine, Cancellation);
 
         var offlineTransport = new CatalogTransport();
         using var offline = new NesCore(_data, transport: offlineTransport);
         library = offline.ListGames();
-        var games = offline.ListLibraryGames(false);
+        var games = offline.ListLibraryGames(LauncherDevice.SteamMachine);
         Assert.Equal(3, games.Count);
         var recent = games.OrderByDescending(game => game.LastPlayed).ToArray();
         Assert.Equal(new[] { local1.FileSha1, alternate.FileSha1, local2.FileSha1 },
             recent.Select(game => game.Default.LocalGame!.FileSha1));
         Assert.Equal("Dr. Mario", recent[1].Title);
-        var details = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(recent[1].Default.LocalGame!, false));
+        var details = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(recent[1].Default.LocalGame!, LauncherDevice.SteamMachine));
         Assert.Equal(alternate.FileSha1, details.Default.LocalGame?.FileSha1);
         Assert.Equal(new[] { "Japan / USA", "Europe" }, details.Releases.Select(row => row.Catalog?.Region));
         Assert.Equal(new[] { japanUsa.FileSha1, alternate.FileSha1, europe.FileSha1 }.Order(StringComparer.Ordinal),
@@ -69,7 +69,7 @@ public sealed class NesGameDetailsTests : IDisposable
 
         // Setting a preferred release changes Play's default, without moving the game in Recently Played.
         offline.SetDefaultRelease("dr-mario", japanUsa.FileSha1);
-        var preferred = Assert.Single(offline.ListLibraryGames(false), game => game.GameId == "dr-mario");
+        var preferred = Assert.Single(offline.ListLibraryGames(LauncherDevice.SteamMachine), game => game.GameId == "dr-mario");
         Assert.Equal(japanUsa.FileSha1, preferred.Default.LocalGame?.FileSha1);
         Assert.True(preferred.HasExplicitDefault);
         Assert.Equal(recent[1].LastPlayed, preferred.LastPlayed);
@@ -95,26 +95,26 @@ public sealed class NesGameDetailsTests : IDisposable
         await core.SetCatalogConsentAsync(true, Cancellation);
         await core.LookupAsync(nes, Cancellation);
 
-        var initial = Assert.Single(core.ListLibraryGames(false));
+        var initial = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.Equal(nes.FileSha1, initial.Default.LocalGame?.FileSha1);
         Assert.False(initial.HasExplicitDefault);
 
         core.RecordPlay(atari.FileSha1);
         using var reopened = new NesCore(_data, transport: new CatalogTransport());
-        var recent = Assert.Single(reopened.ListLibraryGames(false));
+        var recent = Assert.Single(reopened.ListLibraryGames(LauncherDevice.SteamMachine));
         var playedRelease = Assert.Single(recent.Releases, row => row.LocalGame?.FileSha1 == atari.FileSha1);
         Assert.NotNull(playedRelease.LastPlayed);
         Assert.Equal(playedRelease.LastPlayed, recent.LastPlayed);
         Assert.Equal(nes.FileSha1, recent.Default.LocalGame?.FileSha1);
         Assert.False(recent.HasExplicitDefault);
-        var details = Assert.IsType<NesGameDetails>(reopened.GetCachedGameDetails(playedRelease.LocalGame!, false));
+        var details = Assert.IsType<NesGameDetails>(reopened.GetCachedGameDetails(playedRelease.LocalGame!, LauncherDevice.SteamMachine));
         Assert.Equal(nes.FileSha1, details.Default.LocalGame?.FileSha1);
         Assert.False(Directory.Exists(Path.Combine(_data, "config", "default-releases")));
 
         reopened.SetDefaultRelease("game-1", atari.FileSha1);
         reopened.RecordPlay(nes.FileSha1);
         using var withChoice = new NesCore(_data, transport: new CatalogTransport());
-        var preferred = Assert.Single(withChoice.ListLibraryGames(false));
+        var preferred = Assert.Single(withChoice.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.Equal(atari.FileSha1, preferred.Default.LocalGame?.FileSha1);
         Assert.True(preferred.HasExplicitDefault);
     }
@@ -140,7 +140,7 @@ public sealed class NesGameDetailsTests : IDisposable
         ], null, null);
         await core.SetCatalogConsentAsync(true, Cancellation);
         await core.LookupAsync(first, Cancellation);
-        Assert.Equal(first.FileSha1, Assert.Single(core.ListLibraryGames(false)).Default.LocalGame?.FileSha1);
+        Assert.Equal(first.FileSha1, Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).Default.LocalGame?.FileSha1);
 
         core.RecordPlay(played.FileSha1);
         if (playEurope)
@@ -148,10 +148,10 @@ public sealed class NesGameDetailsTests : IDisposable
         File.SetLastWriteTimeUtc(Path.Combine(_data, "played", played.FileSha1), DateTime.UtcNow.AddDays(-1));
 
         using var reopened = new NesCore(_data, transport: new CatalogTransport());
-        var listed = Assert.Single(reopened.ListLibraryGames(false));
+        var listed = Assert.Single(reopened.ListLibraryGames(LauncherDevice.SteamMachine));
         var opened = reopened.ListGames().First();
         Assert.Equal(first.FileSha1, opened.FileSha1);
-        var details = Assert.IsType<NesGameDetails>(reopened.GetCachedGameDetails(opened, false));
+        var details = Assert.IsType<NesGameDetails>(reopened.GetCachedGameDetails(opened, LauncherDevice.SteamMachine));
         foreach (var game in new[] { listed, details })
         {
             var usa = Assert.Single(game.Releases, row => row.Catalog?.Region == "USA");
@@ -185,13 +185,13 @@ public sealed class NesGameDetailsTests : IDisposable
         await core.LookupAsync(europe, Cancellation);
         core.SetDefaultRelease("dr-mario", europe.FileSha1);
 
-        var game = Assert.Single(core.ListLibraryGames(false));
+        var game = Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine));
         Assert.Equal("dr-mario", game.GameId);
         Assert.Equal(europe.FileSha1, game.Default.LocalGame?.FileSha1);
         var owned = new[] { japanUsa.FileSha1, europe.FileSha1 }.Order(StringComparer.Ordinal);
         Assert.Equal(owned, NesCore.OwnedFiles(game).Select(file => file.FileSha1).Order(StringComparer.Ordinal));
 
-        var details = await core.GetGameDetailsAsync(game.Default.LocalGame!, false, Cancellation);
+        var details = await core.GetGameDetailsAsync(game.Default.LocalGame!, LauncherDevice.SteamMachine, Cancellation);
         Assert.Equal(owned, NesCore.OwnedFiles(details).Select(file => file.FileSha1).Order(StringComparer.Ordinal));
         Assert.Equal(europe.FileSha1, details.Default.LocalGame?.FileSha1);
     }
@@ -223,8 +223,8 @@ public sealed class NesGameDetailsTests : IDisposable
                 new("does_not_work", null, null, null), new("works", null, null, null)),
         ], [cover], null);
 
-        Assert.Null(core.GetCachedGameDetails(opened, false));
-        var local = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        Assert.Null(core.GetCachedGameDetails(opened, LauncherDevice.SteamMachine));
+        var local = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
         Assert.Equal(NesCatalogState.NotLookedUp, local.CatalogState);
         Assert.Null(local.Catalog);
         Assert.Same(opened, Assert.Single(local.Releases).LocalGame);
@@ -232,9 +232,9 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.False(File.Exists(Sidecar(alternate)));
 
         await core.SetCatalogConsentAsync(true, Cancellation);
-        Assert.Null(core.GetCachedGameDetails(opened, false));
+        Assert.Null(core.GetCachedGameDetails(opened, LauncherDevice.SteamMachine));
         Assert.Equal(0, transport.Requests);
-        var machine = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        var machine = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
         Assert.Equal(NesCatalogState.Found, machine.CatalogState);
         Assert.Equal(alternate.CatalogSha1, File.ReadAllText(Sidecar(alternate)));
         Assert.Equal(japan.CatalogSha1, File.ReadAllText(Sidecar(japan)));
@@ -246,14 +246,20 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.NotNull(machine.Default.LastPlayed);
         Assert.Null(machine.Releases[2].LocalGame);
 
-        var deck = await core.GetGameDetailsAsync(opened, true, Cancellation);
+        var deck = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamDeck, Cancellation);
         Assert.False(deck.ShowVerifiedChip);
         Assert.Equal("Audio drops out.", deck.Default.DeviceResult?.Reason);
+
+        var other = await core.GetGameDetailsAsync(opened, LauncherDevice.Other, Cancellation);
+        Assert.True(other.Default.VerifiedCopy);
+        Assert.False(other.ShowVerifiedChip);
+        Assert.All(other.Releases, row => Assert.Null(row.DeviceResult));
+        Assert.All(Assert.Single(core.ListLibraryGames(LauncherDevice.Other)).Releases, row => Assert.Null(row.DeviceResult));
 
         core.SetDefaultRelease(machine.GameId!, japan.FileSha1);
         var offlineTransport = new CatalogTransport();
         using var offline = new NesCore(_data, transport: offlineTransport);
-        var stored = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(opened, true));
+        var stored = Assert.IsType<NesGameDetails>(offline.GetCachedGameDetails(opened, LauncherDevice.SteamDeck));
         Assert.Equal(NesCatalogState.Found, stored.CatalogState);
         Assert.Equal("Platform Game", stored.Catalog?.Title);
         Assert.Equal(cover, stored.Catalog?.CoverPicture);
@@ -262,7 +268,7 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.True(stored.ShowVerifiedChip);
         Assert.Equal(0, offlineTransport.Requests);
 
-        var reopened = await offline.GetGameDetailsAsync(opened, true, Cancellation);
+        var reopened = await offline.GetGameDetailsAsync(opened, LauncherDevice.SteamDeck, Cancellation);
         Assert.Equal(NesCatalogState.Found, reopened.CatalogState);
         Assert.Equal("Japan", reopened.Default.Catalog?.Region);
         Assert.Equal(japan.FileSha1, reopened.Default.LocalGame?.FileSha1);
@@ -270,14 +276,14 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.True(reopened.ShowVerifiedChip);
 
         File.Delete(Path.Combine(_data, "library", japan.FileSha1 + ".nes"));
-        var removed = await offline.GetGameDetailsAsync(opened, true, Cancellation);
+        var removed = await offline.GetGameDetailsAsync(opened, LauncherDevice.SteamDeck, Cancellation);
         Assert.Equal(usa.FileSha1, removed.Default.LocalGame?.FileSha1);
         Assert.False(removed.HasExplicitDefault);
         Assert.Null(removed.Releases.Single(row => row.Catalog?.Region == "Japan").LocalGame);
 
         await offline.SetCatalogConsentAsync(false, Cancellation);
-        Assert.Null(offline.GetCachedGameDetails(opened, true));
-        Assert.Equal(NesCatalogState.NotLookedUp, (await offline.GetGameDetailsAsync(opened, true, Cancellation)).CatalogState);
+        Assert.Null(offline.GetCachedGameDetails(opened, LauncherDevice.SteamDeck));
+        Assert.Equal(NesCatalogState.NotLookedUp, (await offline.GetGameDetailsAsync(opened, LauncherDevice.SteamDeck, Cancellation)).CatalogState);
         Assert.True(File.Exists(Directory.GetFiles(Path.Combine(_data, "config", "default-releases")).Single()));
     }
 
@@ -292,7 +298,7 @@ public sealed class NesGameDetailsTests : IDisposable
             [Release("USA", [new(identity.FileSha1, "verified")], null, null)], null, null);
         var opened = Assert.Single(core.ListGames());
         await core.SetCatalogConsentAsync(true, Cancellation);
-        await core.GetGameDetailsAsync(opened, false, Cancellation);
+        await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
         int requests = transport.Requests;
 
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -300,13 +306,13 @@ public sealed class NesGameDetailsTests : IDisposable
         {
             await start.Task;
             for (int i = 0; i < 25; i++)
-                Assert.Equal("Catalog title", core.GetCachedGameDetails(opened, false)?.Title);
+                Assert.Equal("Catalog title", core.GetCachedGameDetails(opened, LauncherDevice.SteamMachine)?.Title);
         }, Cancellation);
         var browser = Task.Run(async () =>
         {
             await start.Task;
             for (int i = 0; i < 25; i++)
-                Assert.Equal("Catalog title", Assert.Single(core.ListLibraryGames(false)).Title);
+                Assert.Equal("Catalog title", Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).Title);
         }, Cancellation);
         start.SetResult();
         await Task.WhenAll(tv, browser).WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
@@ -329,7 +335,7 @@ public sealed class NesGameDetailsTests : IDisposable
         var opened = Assert.Single(core.ListGames());
         await core.SetCatalogConsentAsync(true, Cancellation);
 
-        var page = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        var page = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
 
         Assert.Equal(expected, page.CatalogState);
         Assert.Null(page.Catalog);
@@ -337,7 +343,7 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Null(page.AllTimeRank);
         Assert.Null(Assert.Single(core.ListGames()).AllTimeRank);
         Assert.Same(opened, Assert.Single(page.Releases).LocalGame);
-        Assert.Null(core.GetCachedGameDetails(opened, false));
+        Assert.Null(core.GetCachedGameDetails(opened, LauncherDevice.SteamMachine));
         Assert.Equal(failGameLookup ? 3 : 2, transport.Requests);
     }
 
@@ -355,27 +361,27 @@ public sealed class NesGameDetailsTests : IDisposable
             [Release("USA", [new(identity.CatalogSha1, "unverified")], null, null)], null, null);
         var opened = Assert.Single(core.ListGames());
 
-        Assert.Null((await core.GetGameDetailsAsync(opened, false, Cancellation)).AllTimeRank);
+        Assert.Null((await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation)).AllTimeRank);
         Assert.Equal(0, transport.Requests);
         await core.SetCatalogConsentAsync(true, Cancellation);
         Assert.Null(Assert.Single(core.ListGames()).AllTimeRank);
         Assert.Equal(0, transport.Requests);
 
-        var page = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        var page = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
         Assert.Equal(gameFailure is null ? NesCatalogState.Found : NesCatalogState.Unavailable, page.CatalogState);
         Assert.Equal(58, page.AllTimeRank?.Rank);
         Assert.Equal(page.AllTimeRank, Assert.Single(core.ListGames()).AllTimeRank);
-        Assert.Equal(page.AllTimeRank, Assert.Single(core.ListLibraryGames(false)).AllTimeRank);
+        Assert.Equal(page.AllTimeRank, Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).AllTimeRank);
         Assert.Equal(3, transport.Requests);
 
         using var offline = new NesCore(_data, transport: new CatalogTransport());
         var cached = Assert.Single(offline.ListGames());
         Assert.Equal(page.AllTimeRank, cached.AllTimeRank);
-        Assert.Equal(page.AllTimeRank, (await offline.GetGameDetailsAsync(cached, false, Cancellation)).AllTimeRank);
+        Assert.Equal(page.AllTimeRank, (await offline.GetGameDetailsAsync(cached, LauncherDevice.SteamMachine, Cancellation)).AllTimeRank);
 
         await offline.SetCatalogConsentAsync(false, Cancellation);
         Assert.Null(Assert.Single(offline.ListGames()).AllTimeRank);
-        Assert.Null((await offline.GetGameDetailsAsync(cached, false, Cancellation)).AllTimeRank);
+        Assert.Null((await offline.GetGameDetailsAsync(cached, LauncherDevice.SteamMachine, Cancellation)).AllTimeRank);
     }
 
     [Fact]
@@ -394,7 +400,7 @@ public sealed class NesGameDetailsTests : IDisposable
 
         var opened = Assert.Single(core.ListGames());
         Assert.Null(opened.CachedCoverPath);
-        var details = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        var details = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
         Assert.Equal(cover, details.Catalog?.CoverPicture);
         Assert.Null(Assert.Single(core.ListGames()).CachedCoverPath);
 
@@ -427,7 +433,7 @@ public sealed class NesGameDetailsTests : IDisposable
         core.SetDefaultRelease("game-1", second.FileSha1);
 
         var opened = core.ListGames().Single(game => game.FileSha1 == first.FileSha1);
-        var page = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        var page = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
         Assert.Same(Assert.Single(page.Releases), page.Default);
         Assert.Equal(second.FileSha1, page.Default.LocalGame?.FileSha1);
         Assert.True(page.Default.VerifiedCopy);
@@ -452,7 +458,7 @@ public sealed class NesGameDetailsTests : IDisposable
         await core.SetCatalogConsentAsync(true, Cancellation);
 
         var opened = core.ListGames().Single(game => game.FileSha1 == exact.FileSha1);
-        var page = await core.GetGameDetailsAsync(opened, false, Cancellation);
+        var page = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamMachine, Cancellation);
 
         Assert.Equal(2, transport.Requests);
         Assert.Equal("Japan", page.Default.Catalog?.Region);
@@ -463,6 +469,25 @@ public sealed class NesGameDetailsTests : IDisposable
         Assert.Equal(alternate.FileSha1, page.Releases[0].LocalGame?.FileSha1);
         Assert.Equal("Europe", page.Releases[2].Catalog?.Region);
         Assert.Null(page.Releases[2].LocalGame);
+    }
+
+    [Fact]
+    public async Task ASteamDeckNeverShowsTheSteamMachineResult()
+    {
+        var transport = new CatalogTransport();
+        using var core = new NesCore(_data, transport: transport);
+        var file = Import(core, "Game", 1);
+        transport.Game = new NesGamePage("game-1", "Platform Game", null, null, null, null, null, null, null, null,
+            [Release("USA", [new(file.CatalogSha1, "verified")], new("works", "Machine only.", null, null), null)], null, null);
+        await core.SetCatalogConsentAsync(true, Cancellation);
+
+        var opened = Assert.Single(core.ListGames());
+        var page = await core.GetGameDetailsAsync(opened, LauncherDevice.SteamDeck, Cancellation);
+        Assert.Null(page.Default.DeviceResult);
+        Assert.False(page.ShowVerifiedChip);
+        Assert.Null(Assert.Single(core.ListLibraryGames(LauncherDevice.SteamDeck)).Default.DeviceResult);
+        Assert.Equal("Machine only.",
+            Assert.Single(core.ListLibraryGames(LauncherDevice.SteamMachine)).Default.DeviceResult?.Reason);
     }
 
     private static NesCatalogRelease Release(string region, NesCatalogFile[] files,

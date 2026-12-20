@@ -22,7 +22,7 @@ public sealed partial class NesCore
     /// <summary>Report installed releases, progress and service cache sizes in app data, with free space on its volume.</summary>
     public DiskUsageReport GetDiskUsage()
     {
-        RejectLink(_data);
+        LibraryPath.RejectLink(_data);
         var data = new DirectoryInfo(_data);
         var games = new Dictionary<GameSystem, (int Count, long Bytes)>();
         var counted = new HashSet<string>(StringComparer.Ordinal);

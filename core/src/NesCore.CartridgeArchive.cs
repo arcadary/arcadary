@@ -36,6 +36,32 @@ public sealed partial class NesCore
     private CartridgeUpload ChooseCartridgeStorage(CartridgeUpload upload) =>
         upload.WithCompression(CompressGameFiles && CanCompressGameFiles);
 
+    private NesIdentity? ResolveCartridgeIdentity(CartridgeUpload upload, string extension, NesIdentity identity,
+        out string resolvedExtension)
+    {
+        resolvedExtension = extension;
+        if (extension != ".bin")
+            return identity;
+        if (RawAtariStorageExtension(identity.FileSha1) is not { } identified)
+            return null;
+
+        resolvedExtension = identified;
+        CartridgeIdentification.ValidateIdentifiedRawSize(upload.Image.Length, identified);
+        return identified == ".a26" ? CartridgeIdentification.Identify(upload.Image.Span, identified) : identity;
+    }
+
+    private (CartridgeUpload Upload, string Extension, string Path, bool KeepsInstalledFormat)
+        PrepareCartridgeStorage(CartridgeUpload upload, NesIdentity identity, string extension)
+    {
+        // Both callers hold the library and settings locks. Recheck the compression preference here.
+        upload = ChooseCartridgeStorage(upload);
+        string requested = upload.StoredExtension(extension, identity.System);
+        string stored = StoredCartridgeExtension(identity.FileSha1) ?? requested;
+        string path = GamePath(identity.FileSha1, stored);
+        LibraryPath.RejectLink(path);
+        return (upload, stored, path, stored != requested);
+    }
+
     private static CartridgeUpload ReadCartridgeUpload(ReadOnlyMemory<byte> content, string? fileName)
     {
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? string.Empty;

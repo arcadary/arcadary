@@ -23,7 +23,7 @@ public sealed partial class LanGameImportSession : IDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpListener _listener;
     private readonly NesCore _core;
-    private readonly bool _steamDeck;
+    private readonly LauncherDevice _device;
     private readonly int _port;
     private readonly LocalNetwork[] _networks;
     private readonly string[] _names;
@@ -45,10 +45,10 @@ public sealed partial class LanGameImportSession : IDisposable
     public bool IsPaired => Volatile.Read(ref _connectedCount) != 0;
     public bool IsPairingLocked { get { lock (_pairing) return _wrongCodes >= PairingAttempts; } }
 
-    private LanGameImportSession(NesCore core, bool steamDeck, int port, HttpListener listener, LocalNetwork[] networks, bool pairingOpen)
+    private LanGameImportSession(NesCore core, LauncherDevice device, int port, HttpListener listener, LocalNetwork[] networks, bool pairingOpen)
     {
         _core = core;
-        _steamDeck = steamDeck;
+        _device = device;
         _port = port;
         _networks = networks;
         _listener = listener;
@@ -70,10 +70,10 @@ public sealed partial class LanGameImportSession : IDisposable
     /// </summary>
     public static bool ThisComputerOnly => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
 
-    public static LanGameImportSession Start(NesCore core, bool steamDeck, bool pairingOpen = true)
+    public static LanGameImportSession Start(NesCore core, LauncherDevice device, bool pairingOpen = true)
     {
         if (ThisComputerOnly)
-            return StartLoopback(core, steamDeck, Port, pairingOpen);
+            return StartLoopback(core, device, Port, pairingOpen);
 
         LocalNetwork[] networks = NetworkInterface.GetAllNetworkInterfaces()
             .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
@@ -88,7 +88,7 @@ public sealed partial class LanGameImportSession : IDisposable
         if (networks.Length == 0)
             throw new InvalidOperationException("Connect this device to a local network to add games.");
 
-        return Start(core, steamDeck, Port, networks, pairingOpen, "*");
+        return Start(core, device, Port, networks, pairingOpen, "*");
     }
 
     public static string StartupError(Exception error, bool windows)
@@ -110,17 +110,17 @@ public sealed partial class LanGameImportSession : IDisposable
     }
 
     // Keep the numeric address: Windows binds a "localhost" prefix to every network interface.
-    internal static LanGameImportSession StartLoopback(NesCore core, bool steamDeck, int port, bool pairingOpen = true) =>
-        Start(core, steamDeck, port, [], pairingOpen, "127.0.0.1");
+    internal static LanGameImportSession StartLoopback(NesCore core, LauncherDevice device, int port, bool pairingOpen = true) =>
+        Start(core, device, port, [], pairingOpen, "127.0.0.1");
 
-    private static LanGameImportSession Start(NesCore core, bool steamDeck, int port, LocalNetwork[] networks, bool pairingOpen, string host)
+    private static LanGameImportSession Start(NesCore core, LauncherDevice device, int port, LocalNetwork[] networks, bool pairingOpen, string host)
     {
         var listener = new HttpListener { IgnoreWriteExceptions = true };
         listener.Prefixes.Add($"http://{host}:{port}/");
         try
         {
             listener.Start();
-            return new LanGameImportSession(core, steamDeck, port, listener, networks, pairingOpen);
+            return new LanGameImportSession(core, device, port, listener, networks, pairingOpen);
         }
         catch
         {
@@ -220,7 +220,7 @@ public sealed partial class LanGameImportSession : IDisposable
         if (request.HttpMethod == "GET" && request.RawUrl == "/")
         {
             await WriteAsync(response, 200, "text/html; charset=utf-8",
-                LanGameImportPage.ForDevice(NesCore.DeviceName(_steamDeck)), cancellationToken).ConfigureAwait(false);
+                LanGameImportPage.ForDevice(_device), cancellationToken).ConfigureAwait(false);
             return;
         }
 

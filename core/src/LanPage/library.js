@@ -2,6 +2,9 @@
 
 const $ = id => document.getElementById(id);
 const device = document.body.dataset.device;
+// The catalog has results for Steam devices only. Another computer shows none.
+const verifies = document.body.dataset.verifies === 'true';
+for (const element of document.querySelectorAll('[data-verification]')) element.hidden = !verifies;
 const isMac = /^Mac/i.test(navigator.userAgentData?.platform ?? navigator.platform);
 $('filter-shortcut').textContent = isMac ? '⌘F' : 'Ctrl+F';
 $('filter').setAttribute('aria-keyshortcuts', (isMac ? 'Meta+F' : 'Control+F') + ' /');
@@ -186,7 +189,7 @@ async function loadLibrary() {
   games = library.games;
   for (const id of selected)
     if (!games.some(game => game.files.includes(id))) selected.delete(id);
-  $('host').textContent = device + ' · ' + library.host;
+  $('host').textContent = device[0].toUpperCase() + device.slice(1) + ' · ' + library.host;
   $('auto-start').checked = library.startAutomatically;
   $('library-note').textContent = games.length === 0 ? 'Your library is empty.' :
     gameCount(games.length) + ' on your ' + device + ', ' +
@@ -368,8 +371,8 @@ function gameRow(game) {
   name.append(star, title);
   const rank = game.allTimeRank == null ? null : '#' + game.allTimeRank;
   if (rank) name.append(node('span', rank, 'rank-chip phone-rank'));
-  const status = cell(badge(game.verified), 'status-cell');
-  status.append(node('span', subtitle(game), 'phone-meta'));
+  const status = verifies ? cell(badge(game.verified), 'status-cell') : cell(subtitle(game), 'status-cell phone-meta');
+  if (verifies) status.append(node('span', subtitle(game), 'phone-meta'));
   const menu = node('details', null, 'row-menu');
   const more = node('summary', '…', 'icon');
   more.setAttribute('aria-label', 'Actions for ' + game.title);
@@ -484,7 +487,7 @@ function renderSheet(game) {
   const heading = node('h1', game.title);
   heading.id = 'sheet-title';
   const badges = node('div', null, 'sheet-badges');
-  badges.append(badge(game.verified));
+  if (verifies) badges.append(badge(game.verified));
   if (game.allTimeRank != null)
     badges.append(node('span', '#' + game.allTimeRank + ' of the all-time best', 'rank-chip'));
   meta.append(heading, node('p', subtitle(game), 'muted'), badges);
@@ -579,7 +582,7 @@ function gameInfo(game) {
   const gameFacts = facts([['Developer', game.developer], ['Publisher', game.publisher], ['Genre', game.genre], ['Players', game.players]]);
   gameFacts.classList.add('game-facts');
   if (gameFacts.childElementCount) content.append(gameFacts);
-  content.append(section('Verification on ' + device, facts([
+  if (verifies) content.append(section('Verification on ' + device, facts([
     ['Status', verdict(game.verification)], ['Reason', game.verification?.reason],
     ['Core version', game.verification?.coreVersion],
     ['Test date', game.verification?.testedAt ? formatDate(game.verification.testedAt) : null],
@@ -607,7 +610,8 @@ function releaseList(details) {
     const group = node('div', null, 'release panel');
     const heading = node('h3', release.label);
     if (release.isDefault) heading.append(' ', node('span', 'Default', 'badge'));
-    group.append(heading, node('p', verdict(release.verification), 'muted hint'));
+    group.append(heading);
+    if (verifies) group.append(node('p', verdict(release.verification), 'muted hint'));
     for (const file of release.files) {
       const row = node('div', null, 'release-file');
       row.append(node('span', file.name), button('Remove', () => {

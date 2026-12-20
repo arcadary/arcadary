@@ -76,27 +76,16 @@ public sealed partial class NesCore : IDisposable
         lock (_settingsLock)
         {
             CheckLibraryDirectory();
-            if (extension == ".bin")
+            identity = ResolveCartridgeIdentity(upload, extension, identity, out extension) ??
+                throw new InvalidDataException("This .bin file must match an Atari cartridge checksum.");
+            var storage = PrepareCartridgeStorage(upload, identity, extension);
+            if (storage.KeepsInstalledFormat)
             {
-                extension = RawAtariStorageExtension(identity.FileSha1) ??
-                    throw new InvalidDataException("This .bin file must match an Atari cartridge checksum.");
-                CartridgeIdentification.ValidateIdentifiedRawSize(image.Length, extension);
-                if (extension == ".a26")
-                    identity = CartridgeIdentification.Identify(image, extension);
-            }
-            // The preference may have changed while the upload was checked or compressed.
-            upload = ChooseCartridgeStorage(upload);
-            extension = upload.StoredExtension(extension, identity.System);
-            if (StoredCartridgeExtension(identity.FileSha1) is { } stored && extension != stored)
-            {
-                string storedPath = GamePath(identity.FileSha1, stored);
-                RejectLink(storedPath);
-                var installed = ReadInstalledGame(storedPath, identity.FileSha1).Identity;
+                var installed = ReadInstalledGame(storage.Path, identity.FileSha1).Identity;
                 RestoreRetainedAmigaDisk(identity);
                 return installed;
             }
-            RejectLink(GamePath(identity.FileSha1, extension));
-            StoreCartridge(upload.StoredBytes, identity, extension, upload.FileName);
+            StoreCartridge(storage.Upload.StoredBytes, identity, storage.Extension, storage.Upload.FileName);
         }
         return identity;
     }
@@ -106,7 +95,7 @@ public sealed partial class NesCore : IDisposable
         string path = GamePath(identity.FileSha1, extension);
         string? sharedMarker = identity.System == GameSystem.Amiga ? RetainedAmigaDiskPath(identity.FileSha1) : null;
         if (sharedMarker is not null)
-            RejectLink(sharedMarker);
+            LibraryPath.RejectLink(sharedMarker);
         AtomicFile.Write(path, image, overwrite: false);
         if (sharedMarker is not null)
             File.Delete(sharedMarker);
@@ -183,7 +172,7 @@ public sealed partial class NesCore : IDisposable
             extension = Path.GetExtension(sha1) + extension;
             sha1 = Path.GetFileNameWithoutExtension(sha1);
         }
-        return IsSha1(sha1) && GameSystems.LibraryFileExtensions.Contains(extension) ? (sha1, extension) : null;
+        return GameChecksum.IsSha1(sha1) && GameSystems.LibraryFileExtensions.Contains(extension) ? (sha1, extension) : null;
     }
 
     private static string? ReadTitle(string path)
@@ -201,8 +190,8 @@ public sealed partial class NesCore : IDisposable
             lock (_libraryLock)
             {
                 string path = Path.Combine(_data, "launches.jsonl");
-                RejectLink(_data);
-                RejectLink(path);
+                LibraryPath.RejectLink(_data);
+                LibraryPath.RejectLink(path);
                 Directory.CreateDirectory(_data);
                 var log = new FileInfo(path);
                 if (log.Exists && log.Length >= 256 * 1024)
@@ -281,7 +270,7 @@ public sealed partial class NesCore : IDisposable
         {
             CheckLibraryDirectory();
             string path = GamePath(fileSha1);
-            RejectLink(path);
+            LibraryPath.RejectLink(path);
             (byte[]? Image, NesIdentity Identity) game;
             try { game = ReadInstalledGame(path, fileSha1); }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
@@ -336,7 +325,7 @@ public sealed partial class NesCore : IDisposable
                 {
                     fileSha1 = boot.FileSha1;
                     path = GamePath(fileSha1);
-                    RejectLink(path);
+                    LibraryPath.RejectLink(path);
                     game = ReadInstalledGame(path, fileSha1);
                 }
             }
@@ -357,18 +346,18 @@ public sealed partial class NesCore : IDisposable
             {
                 string coreSaveDirectory = CoreSaveDirectory(system);
                 string saveDirectory = ownSaveDirectory || amigaDisk || arcade ? scratch! : coreSaveDirectory;
-                RejectLink(SaveDirectory);
-                RejectLink(saveDirectory);
+                LibraryPath.RejectLink(SaveDirectory);
+                LibraryPath.RejectLink(saveDirectory);
                 if (system is GameSystem.Atari7800 or GameSystem.N64 or GameSystem.PlayStation)
-                    RejectLink(Path.Combine(saveDirectory, "system"));
+                    LibraryPath.RejectLink(Path.Combine(saveDirectory, "system"));
                 if (system == GameSystem.PlayStation && Directory.Exists(Path.Combine(saveDirectory, "system")))
                     foreach (string file in Directory.EnumerateFiles(Path.Combine(saveDirectory, "system")))
-                        RejectLink(file);
+                        LibraryPath.RejectLink(file);
                 if (system == GameSystem.N64)
                 {
                     string mupenData = Path.Combine(saveDirectory, "system", "Mupen64plus");
-                    RejectLink(mupenData);
-                    RejectLink(Path.Combine(mupenData, "mupen64plus.ini"));
+                    LibraryPath.RejectLink(mupenData);
+                    LibraryPath.RejectLink(Path.Combine(mupenData, "mupen64plus.ini"));
                 }
                 string cartridgeCache = Path.Combine(_data, "cache", "cartridges");
                 string savePrefix = SavePrefix(fileSha1);
@@ -381,12 +370,12 @@ public sealed partial class NesCore : IDisposable
                     var disk = new ResumeSave(savePrefix, diskExtension);
                     if (!replay)
                         disk.Recover();
-                    RejectLink(Path.Combine(_data, "cache"));
-                    RejectLink(Path.GetDirectoryName(scratch!)!);
+                    LibraryPath.RejectLink(Path.Combine(_data, "cache"));
+                    LibraryPath.RejectLink(Path.GetDirectoryName(scratch!)!);
                     Directory.CreateDirectory(scratch!);
                     if (amigaProfile is not null)
                         AmigaDisk.StageKickstart(coreSaveDirectory, scratch!, amigaProfile);
-                    byte[]? image = replay ? null : ReadWritableDisk(disk.Battery);
+                    byte[]? image = replay ? null : WritableDisk.Read(disk.Battery);
                     if (image is null && mediaExtension == ".nib")
                     {
                         image = ConvertC64Nib(coreLibrary, game.Image!, scratch!, cartridgeCache);
@@ -409,7 +398,7 @@ public sealed partial class NesCore : IDisposable
                         {
                             string hash = diskSha1s[i];
                             string source = GamePath(hash);
-                            RejectLink(source);
+                            LibraryPath.RejectLink(source);
                             if (!File.Exists(source))
                                 throw new NesSavepointException(NesSavepointFailure.MissingAmigaDisks);
                             var installed = ReadInstalledGame(source, hash);
@@ -446,32 +435,10 @@ public sealed partial class NesCore : IDisposable
             using var converter = new NesSession(coreLibrary, input, image, Path.Combine(conversion, "disk"), conversion,
                 cartridgeCache, static (_, _) => { }, inputOverrides: null, replay: true, system: GameSystem.C64);
             // VICE writes the G64 during load and removes its TEMP directory on deinit.
-            return ReadWritableDisk(Path.Combine(conversion, "TEMP", "disk.g64")) ??
+            return WritableDisk.Read(Path.Combine(conversion, "TEMP", "disk.g64")) ??
                 throw EmulatorLoadException.For(GameSystem.C64, "VICE could not convert this NIB disk to G64.");
         }
         finally { DeleteScratch(conversion); }
-    }
-
-    internal static byte[]? ReadWritableDisk(string path)
-    {
-        try
-        {
-            RejectLink(path);
-            using var file = File.OpenRead(path);
-            string extension = Path.GetExtension(path);
-            bool amiga = extension == ".adf";
-            if (amiga)
-                AmigaDisk.Validate(file.Length);
-            else if (file.Length <= 0 || file.Length > C64Media.MaxBytes)
-                throw new InvalidDataException("The private Commodore 64 disk has an unexpected size.");
-            var bytes = new byte[(int)file.Length];
-            file.ReadExactly(bytes);
-            if (!amiga)
-                C64Media.ValidateWritableDisk(bytes, extension);
-            return bytes;
-        }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
     }
 
     /// <summary>
@@ -677,7 +644,7 @@ public sealed partial class NesCore : IDisposable
     }
 
     /// <summary>Resolve stored game info without contacting the catalog.</summary>
-    public NesGameDetails? GetCachedGameDetails(NesLibraryGame opened, bool steamDeck)
+    public NesGameDetails? GetCachedGameDetails(NesLibraryGame opened, LauncherDevice device)
     {
         lock (_libraryLock)
         lock (_settingsLock)
@@ -686,7 +653,7 @@ public sealed partial class NesCore : IDisposable
             {
                 if (CatalogConsent is not true || ReadIdentity(opened.FileSha1) is not { } identity)
                     return null;
-                var details = ResolveGameDetails(opened, identity, _catalog.GetCached(identity), steamDeck, CancellationToken.None);
+                var details = ResolveGameDetails(opened, identity, _catalog.GetCached(identity), device, CancellationToken.None);
                 return details is { Catalog: null, Releases.Count: 1, HasExplicitDefault: false } ? null : details;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -696,10 +663,10 @@ public sealed partial class NesCore : IDisposable
         }
     }
 
-    public Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
-        CancellationToken cancellationToken = default) => GetGameDetailsAsync(opened, steamDeck, null, cancellationToken);
+    public Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, LauncherDevice device,
+        CancellationToken cancellationToken = default) => GetGameDetailsAsync(opened, device, null, cancellationToken);
 
-    internal async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, bool steamDeck,
+    internal async Task<NesGameDetails> GetGameDetailsAsync(NesLibraryGame opened, LauncherDevice device,
         TimeSpan? lookupTimeout, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -736,13 +703,13 @@ public sealed partial class NesCore : IDisposable
             if (result.FileNotFound)
                 return NesGameDetails.Local(opened, NesCatalogState.NotFound);
             var lookup = result.Lookup is { Game: not null } ? result.Lookup : _catalog.GetCached(identity) ?? result.Lookup;
-            return ResolveGameDetails(opened, identity, lookup, steamDeck, cancellationToken)
+            return ResolveGameDetails(opened, identity, lookup, device, cancellationToken)
                 ?? NesGameDetails.Local(opened, NesCatalogState.Unavailable, lookup?.File);
         }
     }
 
     private NesGameDetails? ResolveGameDetails(NesLibraryGame opened, NesIdentity identity, NesCatalogLookup? lookup,
-        bool steamDeck, CancellationToken cancellationToken)
+        LauncherDevice device, CancellationToken cancellationToken)
     {
         if (lookup is null || CatalogGameId(lookup.File) is null)
             return null;
@@ -755,7 +722,7 @@ public sealed partial class NesCore : IDisposable
             var other = ReadIdentity(game.FileSha1);
             return new LibraryCopy(game, other, other is null ? null : _catalog.GetCachedMatch(other));
         });
-        return ResolveOwnedGame(opened, lookup.File, lookup.Game, copies, steamDeck);
+        return ResolveOwnedGame(opened, lookup.File, lookup.Game, copies, device);
     }
 
     private NesIdentity? ReadLibraryIdentity(string fileSha1)
@@ -772,8 +739,8 @@ public sealed partial class NesCore : IDisposable
         try
         {
             CheckLibraryDirectory();
-            RejectLink(path);
-            RejectLink(CatalogSha1Path(fileSha1));
+            LibraryPath.RejectLink(path);
+            LibraryPath.RejectLink(CatalogSha1Path(fileSha1));
         }
         catch (IOException) { return null; }
         try
@@ -783,7 +750,7 @@ public sealed partial class NesCore : IDisposable
                 return ReadInstalledGame(path, fileSha1).Identity;
 
             string catalogSha1 = File.ReadAllText(CatalogSha1Path(fileSha1));
-            if (IsSha1(catalogSha1))
+            if (GameChecksum.IsSha1(catalogSha1))
                 return new NesIdentity(fileSha1, catalogSha1)
                 {
                     System = GameSystems.ForExtension(extension),
@@ -1026,9 +993,9 @@ public sealed partial class NesCore : IDisposable
     }
 
     private string SettingsPath => Path.Combine(_data, "settings.json");
-    private string PlayHistoryPath(string sha1) => Path.Combine(_data, "played", ValidateSha1(sha1));
+    private string PlayHistoryPath(string sha1) => Path.Combine(_data, "played", GameChecksum.ValidateSha1(sha1));
     private string LibraryDirectory => Path.Combine(_data, "library");
-    private string GamePath(string sha1, string extension) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + extension);
+    private string GamePath(string sha1, string extension) => Path.Combine(LibraryDirectory, GameChecksum.ValidateSha1(sha1) + extension);
 
     private string GamePath(string sha1) => GamePath(sha1, StoredCartridgeExtension(sha1) ?? ".nes");
 
@@ -1042,17 +1009,7 @@ public sealed partial class NesCore : IDisposable
         }
         return null;
     }
-    private string CatalogSha1Path(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + ".catalog-sha1");
-
-    internal static bool IsSha1(string? value) => value?.Length == 40 &&
-        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
-
-    internal static string ValidateSha1(string sha1)
-    {
-        if (!IsSha1(sha1))
-            throw new ArgumentException("Expected a lowercase SHA-1 checksum.", nameof(sha1));
-        return sha1;
-    }
+    private string CatalogSha1Path(string sha1) => Path.Combine(LibraryDirectory, GameChecksum.ValidateSha1(sha1) + ".catalog-sha1");
 
     public void Dispose()
     {

@@ -19,7 +19,7 @@ public sealed partial class LanGameImportSession
             switch ((request.HttpMethod, path))
             {
                 case ("GET", "/api/library"):
-                    var library = _core.ListLibraryGames(_steamDeck);
+                    var library = _core.ListLibraryGames(_device);
                     var favoriteKeys = _core.ReadFavorites(library);
                     reply = new
                     {
@@ -57,7 +57,7 @@ public sealed partial class LanGameImportSession
                     break;
                 case ("POST", "/api/remove"):
                     var remove = await ReadCommandAsync<RemoveCommand>(request, cancellationToken).ConfigureAwait(false);
-                    if (remove?.Files is not { Length: > 0 } files || !files.All(NesCore.IsSha1))
+                    if (remove?.Files is not { Length: > 0 } files || !files.All(GameChecksum.IsSha1))
                     {
                         response.StatusCode = 400;
                         return;
@@ -112,14 +112,14 @@ public sealed partial class LanGameImportSession
         catch (JsonException) { return null; }
     }
 
-    private NesGameDetails? FindGame(string? id) => NesCore.IsSha1(id)
-        ? _core.ListLibraryGames(_steamDeck).FirstOrDefault(game => ContainsFile(game, id)) : null;
+    private NesGameDetails? FindGame(string? id) => GameChecksum.IsSha1(id)
+        ? _core.ListLibraryGames(_device).FirstOrDefault(game => ContainsFile(game, id)) : null;
 
     private NesGameDetails[]? FindGames(string[]? ids)
     {
-        if (ids is not { Length: > 0 } || !ids.All(NesCore.IsSha1))
+        if (ids is not { Length: > 0 } || !ids.All(GameChecksum.IsSha1))
             return null;
-        var games = _core.ListLibraryGames(_steamDeck)
+        var games = _core.ListLibraryGames(_device)
             .SelectMany(game => NesCore.OwnedFiles(game).Select(file => (file.FileSha1, Game: game)))
             .ToDictionary(pair => pair.FileSha1, pair => pair.Game, StringComparer.Ordinal);
         return ids.All(games.ContainsKey) ? ids.Select(id => games[id]).Distinct().ToArray() : null;
@@ -135,13 +135,13 @@ public sealed partial class LanGameImportSession
         return new LibraryEntry(local.FileSha1, NesCore.InstalledMedia(game).Select(file => file.FileSha1).ToArray(),
             game.Title, game.System.LibraryGroup().Label(), owned.Select(file => file.System.LibraryGroup().Label()).Distinct().ToArray(),
             game.AllTimeRank?.Rank, game.Catalog?.Year ?? game.Default.Catalog?.Year,
-            game.ShowVerifiedChip, NesCore.IsFavorite(game, favorites), game.OwnedReleaseCount, owned.Sum(_core.LibraryFileSize),
+            _device.ShowsVerification() ? game.ShowVerifiedChip : null, NesCore.IsFavorite(game, favorites), game.OwnedReleaseCount, owned.Sum(_core.LibraryFileSize),
             owned.Min(_core.AddedAt), PictureRoute(game.Catalog?.LibraryPictureFor(game.System)));
     }
 
     private async Task<object> ReadDetailsAsync(NesLibraryGame opened, CancellationToken cancellationToken)
     {
-        var game = await _core.GetGameDetailsAsync(opened, _steamDeck, TimeSpan.FromSeconds(4),
+        var game = await _core.GetGameDetailsAsync(opened, _device, TimeSpan.FromSeconds(4),
             cancellationToken).ConfigureAwait(false);
         var summary = Summary(game, _core.ReadFavorites([game]));
         var catalog = game.Catalog;
@@ -206,7 +206,7 @@ public sealed partial class LanGameImportSession
     }
 
     private sealed record LibraryEntry(string Id, string[] Files, string Title, string System, string[] Systems, int? AllTimeRank, int? Year,
-        bool Verified, bool Favorite, int Releases, long SizeBytes, DateTimeOffset Added, string? Thumbnail);
+        bool? Verified, bool Favorite, int Releases, long SizeBytes, DateTimeOffset Added, string? Thumbnail);
     private sealed record FavoriteCommand(string[]? Games, bool? Favorite);
     private sealed record RemoveCommand(string[]? Files);
     private sealed record AutoStartCommand(bool? Enabled);
