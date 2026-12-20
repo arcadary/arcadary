@@ -4,10 +4,15 @@ namespace Arcadary.Core;
 
 public enum C64MediaType { Cartridge, Tape, FloppyDisk }
 
+internal enum CrtHardware { Normal = 0, Ocean = 5, FunPlay = 7, SuperGames = 8, System3 = 15, Dinamic = 17, Zaxxon = 18, MagicDesk = 19, EasyFlash = 32 }
+
 internal static class C64Media
 {
     internal const int MaxBytes = 1024 * 1024;
     internal const int MaxTapBytes = 16 * 1024 * 1024;
+    private const int MaxCartridgeBank = 127;
+    private const int CrtChipHeaderSize = 16;
+    internal const int MaxCartridgeBytes = MaxBytes + 64 + (MaxCartridgeBank + 1) * 2 * CrtChipHeaderSize;
     private const int NibHeaderSize = 256;
     private const int NibTrackSize = 8192;
     private const int FirstNibTrack = 2;
@@ -28,7 +33,7 @@ internal static class C64Media
 
     internal static void Validate(ReadOnlySpan<byte> image, string format)
     {
-        if (image.Length > (format == ".tap" ? MaxTapBytes : MaxBytes))
+        if (image.Length > format switch { ".tap" => MaxTapBytes, ".crt" => MaxCartridgeBytes, _ => MaxBytes })
             throw new InvalidDataException("This Commodore 64 image exceeds the size limit.");
         switch (format)
         {
@@ -80,31 +85,67 @@ internal static class C64Media
         if (header < 64 || header >= image.Length || image[20] is not (1 or 2))
             throw new InvalidDataException("The CRT cartridge header is invalid.");
 
-        int hardware = BinaryPrimitives.ReadUInt16BigEndian(image[22..]);
+        var hardware = (CrtHardware)BinaryPrimitives.ReadUInt16BigEndian(image[22..]);
+        var packets = image[(int)header..];
+        if (hardware is CrtHardware.Ocean or CrtHardware.FunPlay or CrtHardware.SuperGames or CrtHardware.System3
+            or CrtHardware.Dinamic or CrtHardware.MagicDesk or CrtHardware.EasyFlash)
+        {
+            ValidateBankedCartridge(packets, allowFlash: hardware == CrtHardware.EasyFlash);
+            return;
+        }
         ReadOnlySpan<(int Bank, int Address, int Size)> expected = (hardware, image[24], image[25]) switch
         {
-            (0, 0, 1) => [(0, 0x8000, 0x2000)],
-            (0, 0, 0) => [(0, 0x8000, 0x4000)],
-            (18, _, _) => [(0, 0x8000, 0x1000), (0, 0xa000, 0x2000), (1, 0xa000, 0x2000)],
-            _ => throw new InvalidDataException("This CRT layout is unsupported. Use a standard 8 KB, 16 KB or Zaxxon cartridge."),
+            (CrtHardware.Normal, 0, 1) => [(0, 0x8000, 0x2000)],
+            (CrtHardware.Normal, 0, 0) => [(0, 0x8000, 0x4000)],
+            (CrtHardware.Zaxxon, _, _) => [(0, 0x8000, 0x1000), (0, 0xa000, 0x2000), (1, 0xa000, 0x2000)],
+            _ => throw new InvalidDataException("This CRT cartridge type is unsupported."),
         };
+        ValidateFixedCartridge(packets, expected);
+    }
+
+    private static void ValidateFixedCartridge(ReadOnlySpan<byte> packets, ReadOnlySpan<(int Bank, int Address, int Size)> expected)
+    {
         int seen = 0;
-        var packet = image[(int)header..];
-        while (!packet.IsEmpty)
+        while (!packets.IsEmpty)
         {
-            if (packet.Length < 16 || !packet.StartsWith("CHIP"u8) || packet[8] != 0 || packet[9] != 0)
-                throw new InvalidDataException("The CRT image has an invalid ROM packet.");
-            int size = BinaryPrimitives.ReadUInt16BigEndian(packet[14..]);
-            uint length = BinaryPrimitives.ReadUInt32BigEndian(packet[4..]);
-            int chip = expected.IndexOf((BinaryPrimitives.ReadUInt16BigEndian(packet[10..]),
-                BinaryPrimitives.ReadUInt16BigEndian(packet[12..]), size));
-            if (length != 16 + size || length > packet.Length || chip < 0 || (seen & (1 << chip)) != 0)
+            var chip = ReadChip(packets, allowFlash: false);
+            int index = expected.IndexOf((chip.Bank, chip.Address, chip.Size));
+            if (index < 0 || (seen & (1 << index)) != 0)
                 throw new InvalidDataException("The CRT image has a truncated or unexpected ROM packet.");
-            seen |= 1 << chip;
-            packet = packet[(int)length..];
+            seen |= 1 << index;
+            packets = packets[chip.Length..];
         }
         if (seen != (1 << expected.Length) - 1)
             throw new InvalidDataException("The CRT image is missing a ROM packet.");
+    }
+
+    private static void ValidateBankedCartridge(ReadOnlySpan<byte> packets, bool allowFlash)
+    {
+        var seen = new HashSet<(int Bank, int Address)>();
+        while (!packets.IsEmpty)
+        {
+            var chip = ReadChip(packets, allowFlash);
+            if (chip.Bank > MaxCartridgeBank || chip.Size is not (0x2000 or 0x4000) ||
+                chip.Address is not (0x8000 or 0xa000 or 0xe000) || !seen.Add((chip.Bank, chip.Address)))
+                throw new InvalidDataException("The CRT image has a truncated or unexpected ROM packet.");
+            packets = packets[chip.Length..];
+        }
+        if (seen.Count == 0)
+            throw new InvalidDataException("The CRT image is missing a ROM packet.");
+    }
+
+    private static (int Bank, int Address, int Size, int Length) ReadChip(ReadOnlySpan<byte> packet, bool allowFlash)
+    {
+        if (packet.Length < CrtChipHeaderSize || !packet.StartsWith("CHIP"u8))
+            throw new InvalidDataException("The CRT image has an invalid ROM packet.");
+        int type = BinaryPrimitives.ReadUInt16BigEndian(packet[8..]);
+        if (type != 0 && !(allowFlash && type == 2))
+            throw new InvalidDataException("The CRT image has an invalid ROM packet.");
+        int size = BinaryPrimitives.ReadUInt16BigEndian(packet[14..]);
+        uint length = BinaryPrimitives.ReadUInt32BigEndian(packet[4..]);
+        if (length != CrtChipHeaderSize + size || length > packet.Length)
+            throw new InvalidDataException("The CRT image has a truncated or unexpected ROM packet.");
+        return (BinaryPrimitives.ReadUInt16BigEndian(packet[10..]), BinaryPrimitives.ReadUInt16BigEndian(packet[12..]), size, (int)length);
     }
 
     private static void ValidateDisk(ReadOnlySpan<byte> image)

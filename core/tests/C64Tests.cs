@@ -126,6 +126,20 @@ public sealed class C64Tests
     }
 
     [Fact]
+    public void ImportsBankedGameCartridgesAndRejectsOtherCartridgeTypes()
+    {
+        using var root = new Scratch();
+        using var core = new NesCore(root.Path);
+        var fullEasyFlash = Enumerable.Range(0, 64).SelectMany(bank => new[] { (bank, 0x8000), (bank, 0xa000) }).ToArray();
+        core.Import(new MemoryStream(BankedCartridge(5, [(0, 0x8000), (1, 0x8000)])), "Ocean.crt");
+        core.Import(new MemoryStream(BankedCartridge(32, fullEasyFlash, chipType: 2)), "EasyFlash.crt");
+        Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(BankedCartridge(1, [(0, 0x8000)])), "Freezer.crt"));
+        Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(BankedCartridge(5, [(0, 0x8000)], chipType: 2)), "Flash.crt"));
+        Assert.Throws<InvalidDataException>(() => core.Import(new MemoryStream(BankedCartridge(5, [(0, 0x8000), (0, 0x8000)])), "Repeated.crt"));
+        Assert.Equal(2, core.ListGames().Count());
+    }
+
+    [Fact]
     public async Task BrowserAddsNibAndRejectsAnInvalidTrackTable()
     {
         using var browser = new LanGameImportSessionTests.Browser();
@@ -532,6 +546,27 @@ public sealed class C64Tests
         image[78] = 0x20;
         new byte[] { 9, 0x80, 9, 0x80, 0xc3, 0xc2, 0xcd, 0x38, 0x30 }.CopyTo(image, 80);
         (code ?? [0xee, 0x20, 0xd0, 0x4c, 9, 0x80]).CopyTo(image, 89);
+        return image;
+    }
+
+    private static byte[] BankedCartridge(int hardware, (int Bank, int Address)[] chips, int chipType = 0)
+    {
+        const int packetSize = 16 + 8192;
+        var image = new byte[64 + chips.Length * packetSize];
+        "C64 CARTRIDGE   "u8.CopyTo(image);
+        image[19] = 64;
+        image[20] = 1;
+        BinaryPrimitives.WriteUInt16BigEndian(image.AsSpan(22), (ushort)hardware);
+        for (int i = 0; i < chips.Length; i++)
+        {
+            var packet = image.AsSpan(64 + i * packetSize);
+            "CHIP"u8.CopyTo(packet);
+            BinaryPrimitives.WriteUInt32BigEndian(packet[4..], packetSize);
+            BinaryPrimitives.WriteUInt16BigEndian(packet[8..], (ushort)chipType);
+            BinaryPrimitives.WriteUInt16BigEndian(packet[10..], (ushort)chips[i].Bank);
+            BinaryPrimitives.WriteUInt16BigEndian(packet[12..], (ushort)chips[i].Address);
+            BinaryPrimitives.WriteUInt16BigEndian(packet[14..], 8192);
+        }
         return image;
     }
 
