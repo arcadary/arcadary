@@ -142,7 +142,7 @@ public sealed partial class NesCore
     }
 
     private static bool IsUncompressedCartridge(NesLibraryGame file) =>
-        file.System is not (GameSystem.PlayStation or GameSystem.Arcade) &&
+        file.System is not (GameSystem.PlayStation or GameSystem.Arcade or GameSystem.Dreamcast) &&
         Path.GetExtension(file.Extension) != CartridgeCompression.Extension;
 
     private static bool IsCurrentCompressionPass(Settings settings, Guid id) =>

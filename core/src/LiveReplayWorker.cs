@@ -8,14 +8,14 @@ internal sealed class LiveReplayWorker
 {
     private readonly BlockingCollection<Action> _commands = new();
 
-    internal Task<NesSavepoint> Prepare(Func<NesSavepoint> replay)
+    internal Task<T> Prepare<T>(Func<T> prepare)
     {
-        var ready = new TaskCompletionSource<NesSavepoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = Task.Factory.StartNew(() =>
         {
             try
             {
-                ready.SetResult(replay());
+                ready.SetResult(prepare());
                 foreach (var command in _commands.GetConsumingEnumerable())
                     command();
             }

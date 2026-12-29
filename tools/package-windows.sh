@@ -126,6 +126,13 @@ build_core mupen64plus mupen64plus_next_libretro.dll "$mupen" \
 swanstation=$(source_archive swanstation)
 build_core swanstation swanstation_libretro.dll "$swanstation" -f Makefile.libretro || true
 
+bash "$root/tools/flycast.sh" windows-x64 "$work/flycast" > "$work/logs/flycast.log" 2>&1 ||
+  { tail -40 "$work/logs/flycast.log" >&2; die "could not build Flycast"; }
+install -m 755 "$work/flycast/flycast_libretro.dll" "$output/flycast_libretro.dll"
+cp "$work/flycast/"*.tar.gz "$root/tools/flycast.sh" "$output/source/"
+cp "$work/flycast/provenance.txt" "$output/source/flycast-provenance.txt"
+built+=(flycast)
+
 dav1d_source=$(bash "$root/tools/fetch.sh" build/downloads/dav1d/dav1d-1.5.5.tar.xz)
 tar -xf "$dav1d_source" -C "$work/src"
 meson setup "$work/dav1d" "$work/src/dav1d-1.5.5" --buildtype=release --wrap-mode=nodownload \
@@ -235,6 +242,11 @@ cp -R "$root/tools/patches" "$output/source/"
       printf '\n\n%s\n' "${notice#"$work/src/"}"
       cat "$notice"
     done
+  printf '\n\n%s\n%s\n\n' "Flycast 2.7 (GPL-2.0-or-later)" \
+    "The corresponding source and component notices ship in the Flycast source archive with source/flycast.sh and source/flycast-provenance.txt."
+  cat "$work/flycast/LICENSE"
+  printf '\n\n'
+  cat "$root/docs/licenses/flycast-fonts.txt"
   cat "$mingw_notices"
 } > "$output/THIRD_PARTY_NOTICES.txt"
 mv "$output/source" "$work/source"
