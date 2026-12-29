@@ -124,7 +124,7 @@ public sealed record NesAmigaRecordingSetup(string? Kickstart, IReadOnlyList<str
 
     internal bool IsValid() =>
         Kickstart is AmigaDisk.A500Kickstart13Id or AmigaDisk.A500PlusKickstart204Id or AmigaDisk.A1200Kickstart31Id &&
-        DiskSha1s is { Count: >= 1 and <= 20 } disks && disks.All(NesCore.IsSha1) && disks.Distinct().Count() == disks.Count &&
+        DiskSha1s is { Count: >= 1 and <= 20 } disks && disks.All(GameChecksum.IsSha1) && disks.Distinct().Count() == disks.Count &&
         (Drives == 1 || Drives == Math.Min(disks.Count, 4));
 }
 

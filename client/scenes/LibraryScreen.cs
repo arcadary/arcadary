@@ -566,7 +566,7 @@ public partial class LibraryScreen : Control
         ResetResults();
         try
         {
-            var session = LanGameImportSession.Start(_core, DeviceBadge.IsDeck, pairingOpen);
+            var session = LanGameImportSession.Start(_core, DeviceBadge.Current, pairingOpen);
             _session = session;
             _address.Text = "Finding address…";
             _code.Text = $"{session.Code[..3]}   {session.Code[3..]}";
@@ -632,9 +632,9 @@ public partial class LibraryScreen : Control
 
     private sealed record LibrarySnapshot(NesGameDetails[] Games, HashSet<NesGameDetails> Favorites);
 
-    private static LibrarySnapshot ReadLibrary(NesCore core, bool steamDeck)
+    private static LibrarySnapshot ReadLibrary(NesCore core, LauncherDevice device)
     {
-        var games = core.ListLibraryGames(steamDeck).OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
+        var games = core.ListLibraryGames(device).OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(TileName, StringComparer.Ordinal).ToArray();
         try { return new(games, core.ListFavorites(games).ToHashSet()); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -661,8 +661,8 @@ public partial class LibraryScreen : Control
         {
             _libraryDirty = false;
             var core = _core;
-            bool steamDeck = DeviceBadge.IsDeck;
-            _libraryRead = Task.Run(() => ReadLibrary(core, steamDeck));
+            var device = DeviceBadge.Current;
+            _libraryRead = Task.Run(() => ReadLibrary(core, device));
             return;
         }
         if (_libraryRead is not { } read)
@@ -771,10 +771,11 @@ public partial class LibraryScreen : Control
         tile.Name = tileName;
         tile.TooltipText = file.System == GameSystem.Nes ? game.Title : $"{game.Title} · {file.System.LibraryGroup().Label()}";
         tile.AccessibilityName = game.Title;
-        string? status = release.DeviceResult?.Status;
+        string verdict = DeviceBadge.Current.ShowsVerification()
+            ? $" {DeviceBadge.Name}: {DeviceBadge.StatusText(release.DeviceResult?.Status)}." : string.Empty;
         bool favorite = _favoriteEntries.Contains(game);
-        tile.AccessibilityDescription = $"{(release.VerifiedCopy ? "Verified copy" : "Unverified copy")}. " +
-            $"{DeviceBadge.Name}: {DeviceBadge.StatusText(status)}." + (favorite ? " Favorite." : string.Empty);
+        tile.AccessibilityDescription = $"{(release.VerifiedCopy ? "Verified copy" : "Unverified copy")}." +
+            verdict + (favorite ? " Favorite." : string.Empty);
         tile.ClipText = true;
         tile.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         var fill = release.VerifiedCopy ? Surface(TileColor) : Surface(new Color("#161c24"), 0);

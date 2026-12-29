@@ -29,7 +29,7 @@ public sealed partial class NesCore
         {
             string hash = slot.Preferred!.FileSha1;
             string source = GamePath(hash);
-            RejectLink(source);
+            LibraryPath.RejectLink(source);
             var installed = ReadInstalledGame(source, hash);
             if (installed.Identity.System != GameSystem.Amiga)
                 throw new EmulatorLoadException("Expected an Amiga disk.");
@@ -46,7 +46,7 @@ public sealed partial class NesCore
         lock (_libraryLock)
         lock (_settingsLock)
         {
-            var identity = ReadIdentity(ValidateSha1(fileSha1)) ?? throw new LibraryFileMissingException();
+            var identity = ReadIdentity(GameChecksum.ValidateSha1(fileSha1)) ?? throw new LibraryFileMissingException();
             var cached = GetCachedGame(identity);
             var slot = GetCachedAmigaDiskSet(identity, cached)?.Slots.FirstOrDefault(slot =>
                 slot.OwnedFiles.Any(file => file.FileSha1 == identity.FileSha1));
@@ -66,7 +66,7 @@ public sealed partial class NesCore
     {
         try
         {
-            return File.ReadAllLines(CheckedAmigaDiskPreferencesPath(gameId)).Where(IsSha1)
+            return File.ReadAllLines(CheckedAmigaDiskPreferencesPath(gameId)).Where(GameChecksum.IsSha1)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
@@ -78,14 +78,14 @@ public sealed partial class NesCore
         if (identity.System != GameSystem.Amiga)
             return false;
         string marker = RetainedAmigaDiskPath(identity.FileSha1);
-        RejectLink(marker);
+        LibraryPath.RejectLink(marker);
         if (!File.Exists(marker))
             return false;
         File.Delete(marker);
         return true;
     }
 
-    private string RetainedAmigaDiskPath(string sha1) => Path.Combine(LibraryDirectory, ValidateSha1(sha1) + RetainedAmigaDiskSuffix);
+    private string RetainedAmigaDiskPath(string sha1) => Path.Combine(LibraryDirectory, GameChecksum.ValidateSha1(sha1) + RetainedAmigaDiskSuffix);
     private const string RetainedAmigaDiskSuffix = ".shared-amiga";
 
     private string CheckedAmigaDiskPreferencesPath(string gameId)
@@ -93,9 +93,9 @@ public sealed partial class NesCore
         string config = Path.Combine(_data, "config");
         string directory = Path.Combine(config, "amiga-disk-preferences");
         string path = Path.Combine(directory, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(gameId))));
-        RejectLink(config);
-        RejectLink(directory);
-        RejectLink(path);
+        LibraryPath.RejectLink(config);
+        LibraryPath.RejectLink(directory);
+        LibraryPath.RejectLink(path);
         return path;
     }
 }

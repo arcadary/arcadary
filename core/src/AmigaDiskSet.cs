@@ -78,12 +78,12 @@ public sealed class AmigaDiskSet
         var ownChecksums = (release.Files ?? []).Select(file => file?.Sha1).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var otherDisks = (gameReleases ?? []).Where(owner => !ReferenceEquals(owner, release) && HasDiskLayout(owner))
             .SelectMany(owner => (owner.Files ?? []).Where(file => file?.DiskNumber is >= 2 &&
-                file.DiskNumber <= owner.DiskCount && NesCore.IsSha1(file.Sha1)))
+                file.DiskNumber <= owner.DiskCount && GameChecksum.IsSha1(file.Sha1)))
             .ToLookup(file => (file.Sha1!.ToLowerInvariant(), file.DiskNumber));
         foreach (var file in shared)
         {
             if (file?.DiskNumber is not (>= 2) || file.DiskNumber > release.DiskCount ||
-                !NesCore.IsSha1(file.Sha1) || ownChecksums.Contains(file.Sha1))
+                !GameChecksum.IsSha1(file.Sha1) || ownChecksums.Contains(file.Sha1))
                 continue;
             string sha1 = file.Sha1!.ToLowerInvariant();
             var matches = otherDisks[(sha1, file.DiskNumber)];

@@ -173,7 +173,7 @@ public sealed partial class NesCore
                 return null;
 
             CheckLibraryDirectory();
-            RejectLink(source);
+            LibraryPath.RejectLink(source);
             original = new FileInfo(source);
             if (GamePath(file.FileSha1) != source || !original.Exists ||
                 CartridgeCompression.BlocksBytes(original.Length) <= 4096)
@@ -197,16 +197,16 @@ public sealed partial class NesCore
             if (GamePath(file.FileSha1) != source)
                 return 0;
             CheckLibraryDirectory();
-            RejectLink(source);
+            LibraryPath.RejectLink(source);
             var current = new FileInfo(source);
             if (!current.Exists || current.Length != original.Length || current.LastWriteTimeUtc != original.LastWriteTimeUtc)
                 return null;
 
             string extension = GameSystems.WithoutArchiveExtension(file.Extension) + CartridgeCompression.Extension;
             string target = GamePath(file.FileSha1, extension);
-            RejectLink(target);
-            RejectLink(source + ".title");
-            RejectLink(target + ".title");
+            LibraryPath.RejectLink(target);
+            LibraryPath.RejectLink(source + ".title");
+            LibraryPath.RejectLink(target + ".title");
             string? title = ReadTitle(source);
             try
             {

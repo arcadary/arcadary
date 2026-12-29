@@ -86,7 +86,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         _catalogEnabled = catalogEnabled;
         LibraryChanged = false;
         _installedOnly = true;
-        var cached = catalogEnabled ? _core.GetCachedGameDetails(game, DeviceBadge.IsDeck) : null;
+        var cached = catalogEnabled ? _core.GetCachedGameDetails(game, DeviceBadge.Current) : null;
         _details = cached ?? NesGameDetails.Local(game);
         _lookingUp = catalogEnabled && _details.Catalog is null;
         _activeTab = PageTab.Info;
@@ -373,7 +373,7 @@ internal sealed partial class GamePageScreen : VBoxContainer
         NesGameDetails details;
         try
         {
-            details = await Task.Run(() => _core.GetGameDetailsAsync(game, DeviceBadge.IsDeck, token), token);
+            details = await Task.Run(() => _core.GetGameDetailsAsync(game, DeviceBadge.Current, token), token);
             if (token.IsCancellationRequested)
                 return;
         }

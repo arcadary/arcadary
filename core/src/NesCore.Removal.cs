@@ -18,12 +18,12 @@ public sealed partial class NesCore
 
     private void CheckRemovalPaths()
     {
-        RejectLink(_data);
-        RejectLink(PendingRemoval);
-        RejectLink(CommittedRemoval);
-        RejectLink(SettingsPath);
+        LibraryPath.RejectLink(_data);
+        LibraryPath.RejectLink(PendingRemoval);
+        LibraryPath.RejectLink(CommittedRemoval);
+        LibraryPath.RejectLink(SettingsPath);
         foreach (string directory in RemovalDirectories)
-            RejectLink(directory);
+            LibraryPath.RejectLink(directory);
     }
 
     private string StagedPath(string path) => Path.Combine(PendingRemoval, Path.GetRelativePath(_data, path));
@@ -48,7 +48,7 @@ public sealed partial class NesCore
             foreach (string hash in keptSharedDisks ?? [])
             {
                 string marker = RetainedAmigaDiskPath(hash);
-                RejectLink(marker);
+                LibraryPath.RejectLink(marker);
                 if (File.Exists(marker))
                     continue;
                 // Record each new marker before publishing it so an interrupted removal can undo it.
@@ -94,23 +94,23 @@ public sealed partial class NesCore
         foreach (string directory in RemovalDirectories)
         {
             string staged = StagedPath(directory);
-            RejectLink(staged);
+            LibraryPath.RejectLink(staged);
             if (!Directory.Exists(staged))
                 continue;
             foreach (string file in Directory.EnumerateFiles(staged))
             {
-                RejectLink(file);
+                LibraryPath.RejectLink(file);
                 File.Move(file, Path.Combine(directory, Path.GetFileName(file)));
             }
         }
 
-        RejectLink(RemovedFavorites);
+        LibraryPath.RejectLink(RemovedFavorites);
         if (File.Exists(RemovedFavorites))
         {
             var settings = ReadSettings();
             var favorites = settings.FavoriteGames ?? [];
             int before = favorites.Count;
-            favorites.UnionWith(File.ReadAllLines(RemovedFavorites).Select(ValidateSha1));
+            favorites.UnionWith(File.ReadAllLines(RemovedFavorites).Select(GameChecksum.ValidateSha1));
             if (favorites.Count != before)
                 WriteSettings(settings with { FavoriteGames = favorites });
             File.Delete(RemovedFavorites);
@@ -118,9 +118,9 @@ public sealed partial class NesCore
 
         foreach (string staged in Directory.EnumerateFiles(PendingRemoval, "*" + RetainedAmigaDiskSuffix))
         {
-            RejectLink(staged);
+            LibraryPath.RejectLink(staged);
             string marker = RetainedAmigaDiskPath(Path.GetFileNameWithoutExtension(staged));
-            RejectLink(marker);
+            LibraryPath.RejectLink(marker);
             File.Delete(marker);
             File.Delete(staged);
         }

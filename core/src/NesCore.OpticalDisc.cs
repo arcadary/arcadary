@@ -76,7 +76,7 @@ public sealed partial class NesCore
                 cancellationToken.ThrowIfCancellationRequested();
                 CheckLibraryDirectory();
                 string path = GamePath(identity.FileSha1, system == GameSystem.Dreamcast ? GameSystems.DreamcastDiscExtension : OpticalDiscExtension);
-                RejectLink(path);
+                LibraryPath.RejectLink(path);
                 bool alreadyStored = File.Exists(path);
                 if (!alreadyStored)
                 {
@@ -101,7 +101,7 @@ public sealed partial class NesCore
         var identity = new NesIdentity(expectedSha1, expectedSha1) { System = system };
         string stamp = OpticalDiscStamp(path, expectedSha1);
         string sidecar = CatalogSha1Path(expectedSha1);
-        RejectLink(sidecar);
+        LibraryPath.RejectLink(sidecar);
         try
         {
             if (File.ReadAllText(sidecar) == stamp)

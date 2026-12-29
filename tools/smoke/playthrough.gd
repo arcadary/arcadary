@@ -90,8 +90,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_B)
 	if not check(viewport.gui_get_focus_owner() == alternate, "Back from Settings restores the focused release"):
 		return
-	var device := "Steam Deck" if OS.get_environment("SteamDeck") == "1" else "Steam Machine"
-	var explanation := "Needs attention on %s. The title screen flickers." % device
+	var explanation := "Needs attention on Steam Deck. The title screen flickers."
 	if not check(label_shown(alternate.get_parent(), explanation) and label_shown(alternate.get_parent(), "Unverified")
 			and label_shown(button_named(launcher, "USA").get_parent(), "Verified")
 			and alternate.accessibility_description.contains("The title screen flickers."),
@@ -1220,12 +1219,22 @@ func check_manage_release(launcher: Node, viewport: Window) -> bool:
 	var game := button_named(launcher, "Manage Release Fixture")
 	if not check(game != null, "the two Amiga releases are grouped as one game"):
 		return false
+	if not check(game.accessibility_description == "Verified copy.", "a library tile on another computer has no device result"):
+		return false
 	game.grab_focus()
 	await tap(JOY_BUTTON_A)
+	if not check(button_named(launcher, "Game Info") != null and launcher.find_child("DeviceVerdict", true, false) == null,
+			"Game info on another computer has no device verdict"):
+		return false
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	var first := button_named(launcher, "Europe")
 	var second := button_named(launcher, "USA")
 	if not check(first != null and second != null, "both releases are installed"):
+		return false
+	if not check(first.size.y == 53 and not first.accessibility_description.contains("Steam")
+			and not first.accessibility_description.contains("flickers")
+			and not second.accessibility_description.contains("Untested"),
+			"releases on another computer have no device result or reason"):
 		return false
 	first.grab_focus()
 	await tap(JOY_BUTTON_Y)
@@ -1430,7 +1439,7 @@ func check_game_info(launcher: Node) -> bool:
 			"Game info shows the installed system first and counts distinct other systems"):
 		return false
 	var verdict := chips.find_child("DeviceVerdict", true, false) as Control
-	if not check(verdict != null and verdict.is_visible_in_tree() and verdict.tooltip_text.begins_with("Works on "),
+	if not check(verdict != null and verdict.is_visible_in_tree() and verdict.tooltip_text == "Works on Steam Deck",
 			"Game info keeps a positive device verdict visible"):
 		return false
 	var play := launcher.find_child("PlayGame", true, false) as Button

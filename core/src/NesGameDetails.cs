@@ -106,7 +106,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
         knownChecksums.Contains(identity.FileSha1) ? identity.FileSha1 : identity.CatalogSha1;
 
     internal static NesGameDetails? Resolve(NesLibraryGame opened, NesGamePage catalog, string gameId,
-        IEnumerable<(NesLibraryGame Game, NesIdentity? Identity)> copies, string? savedDefault, bool steamDeck,
+        IEnumerable<(NesLibraryGame Game, NesIdentity? Identity)> copies, string? savedDefault, LauncherDevice device,
         bool openedVerified, IReadOnlySet<string> preferredAmigaDisks)
     {
         var releases = (catalog.Releases ?? []).Where(release => release is not null).ToArray();
@@ -135,7 +135,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
             if (owned.Count > 0 && owned.All(copy => copy.Game.IsRetainedAmigaDisk))
                 owned.Clear();
             var selected = owned.FirstOrDefault();
-            var device = steamDeck ? release.Verification?.SteamDeck : release.Verification?.SteamMachine;
+            var result = release.Verification.ResultFor(device);
             if (release.System == GameSystem.Atari7800.Key() && owned.Count > 0)
             {
                 var nameCounts = owned.ToLookup(copy => (copy.Game.Title, copy.Game.Extension));
@@ -146,7 +146,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
                     if (nameCounts[(copy.Game.Title, copy.Game.Extension)].Count() > 1)
                         label += $" · {copy.Game.FileSha1[..6]}";
                     var exactRow = new NesReleaseDetails(release, copy.Game, copy.Exact && copy.Verified,
-                        copy.Exact ? device : null, copy.Game.LastPlayed)
+                        copy.Exact ? result : null, copy.Game.LastPlayed)
                     {
                         CopyLabel = label,
                     };
@@ -165,7 +165,7 @@ public sealed record NesGameDetails(NesGamePage? Catalog, string? GameId, IReadO
             if (preferredDisk is not null)
                 selected = owned.First(copy => copy.Game.FileSha1 == preferredDisk.FileSha1);
             bool verified = amigaDisks is null ? selected.Verified : amigaDisks.Slots.All(slot => slot.PreferredIsVerified);
-            var row = new NesReleaseDetails(release, selected.Game, verified, device,
+            var row = new NesReleaseDetails(release, selected.Game, verified, result,
                 owned.Max(copy => copy.Game.LastPlayed))
             {
                 AmigaDisks = amigaDisks,

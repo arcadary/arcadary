@@ -82,13 +82,13 @@ public sealed class MegaDriveTests
                 for (int i = 0; i < 5; i++)
                     frame = session.Step();
                 Assert.True(frame.Width > 0);
-                Assert.False(frame.Rgba.IsEmpty);
+                AssertRed(frame);
                 Assert.False(frame.StereoPcm.IsEmpty);
                 session.SaveResume();
             }
             using var resumed = core.Start(library!, identity.FileSha1);
             Assert.True(resumed.TryResume());
-            Assert.False(resumed.Step().Rgba.IsEmpty);
+            AssertRed(resumed.Step());
         }
         finally
         {
@@ -106,9 +106,26 @@ public sealed class MegaDriveTests
         "ARCADARY SYNTHETIC TEST"u8.CopyTo(image.AsSpan(0x120));
         "U"u8.CopyTo(image.AsSpan(0x1f0));
         BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(0x1a4), (uint)image.Length - 1);
-        // BRA.S to itself. Video and audio advance while the 68000 idles.
-        BinaryPrimitives.WriteUInt16BigEndian(image.AsSpan(0x200), 0x60fe);
+        // Fill the screen with red, so a cartridge that reaches the core still interleaved fails the test.
+        ushort[] program =
+        [
+            0x41f9, 0x00c0, 0x0004,         // LEA $C00004,A0: VDP control port
+            0x30bc, 0x8004,                 // MOVE.W #$8004,(A0): full palette
+            0x30bc, 0x8144,                 // MOVE.W #$8144,(A0): display on, Mega Drive mode
+            0x30bc, 0x8700,                 // MOVE.W #$8700,(A0): background is colour 0
+            0x20bc, 0xc000, 0x0000,         // MOVE.L #$C0000000,(A0): write to colour 0
+            0x33fc, 0x000e, 0x00c0, 0x0000, // MOVE.W #$000E,$C00000: red
+            0x60fe,                         // BRA.S to itself
+        ];
+        for (int i = 0; i < program.Length; i++)
+            BinaryPrimitives.WriteUInt16BigEndian(image.AsSpan(0x200 + 2 * i), program[i]);
         return image;
+    }
+
+    private static void AssertRed(NesFrame frame)
+    {
+        var centre = frame.Rgba.Span.Slice((frame.Height / 2 * frame.Width + frame.Width / 2) * 4, 3);
+        Assert.True(centre[0] > 200 && centre[1] < 50 && centre[2] < 50, $"Centre pixel is {centre[0]},{centre[1]},{centre[2]}.");
     }
 
     private static byte[] Interleave(byte[] image)
